@@ -1,0 +1,23 @@
+# Prerequisites
+node_modules/
+
+# Build outputs
+dist/
+*.tsbuildinfo
+
+# OS Metadata
+.DS_Store
+Thumbs.db
+
+# Environment variables (just in case you add them later)
+.env
+.env.local
+
+# Vite / IDE
+.vscode/
+.idea/
+*.local
+*.log
+
+# MuPDF WASM temporary files (if generated locally)
+*.wasm
