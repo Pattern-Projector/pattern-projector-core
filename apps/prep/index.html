@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>PP - Prep</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div id="top-bar">
+      <h2>PP - Prep</h2>
+      <div id="drop-zone">
+        <p>Click or drag a pattern PDF here</p>
+        <input
+          type="file"
+          id="pdf-upload"
+          accept=".pdf"
+          style="display: none"
+        />
+      </div>
+      <div id="status">Ready.</div>
+    </div>
+    <div id="main">
+      <div id="output-preview"></div>
+      <div id="controls-panel" style="display: none">
+        <h3>Layers</h3>
+        <div id="layer-list"></div>
+        <h3>Layout</h3>
+        <label>
+          Grid Columns
+          <input type="number" id="grid-cols" min="1" max="10" value="2" />
+        </label>
+        <label>
+          Margin (points)
+          <input
+            type="number"
+            id="margin-pt"
+            min="0"
+            max="100"
+            value="36"
+            step="1"
+          />
+        </label>
+      </div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
