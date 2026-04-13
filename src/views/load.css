@@ -1,3 +1,36 @@
+.view-load {
+  position: relative;
+  min-height: 400px;
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(37, 99, 235, 0.05);
+  backdrop-filter: blur(8px);
+  border: 4px dashed var(--primary);
+  margin: 1rem;
+  border-radius: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+  transform: scale(0.98);
+  color: var(--primary);
+}
+
+.view-load.drag-active .drop-overlay {
+  opacity: 1;
+  pointer-events: auto;
+  transform: scale(1);
+}
+
 .view-load .thumbnail svg,
 .view-load .thumbnail-preview svg {
   width: 100%;
@@ -40,4 +73,15 @@
   justify-content: center;
   overflow: hidden;
   border-bottom: 1px solid #e2e8f0;
+}
+
+/* Modern Empty State Hint */
+.empty-state-hint {
+  text-align: center;
+  padding: 4rem 2rem;
+  color: #64748b;
+}
+
+.empty-state-hint p {
+  margin: 0.5rem 0;
 }
