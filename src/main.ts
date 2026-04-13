@@ -1,7 +1,7 @@
 import "./style.css";
 import { state } from "./state";
 import { renderLoadView } from "./views/load";
-import { renderHeader } from "./lib/header";
+import { renderHeader } from "./components/header";
 // import { renderPrepView } from './views/prep';
 // import { renderTraceView } from './views/trace';
 
