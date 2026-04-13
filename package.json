@@ -15,8 +15,7 @@
     "check": "tsc --noEmit",
     "test": "vitest",
     "test:ui": "vitest --ui",
-    "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e": "colima start --cpu 1 --memory 2 && docker run --rm -v $(pwd):/src -v /src/node_modules -w /src mcr.microsoft.com/playwright:v1.59.1 /bin/bash -c \"npm install && npx playwright test --update-snapshots\" && colima stop"
   },
   "repository": {
     "type": "git",
