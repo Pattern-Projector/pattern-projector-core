@@ -1,3 +1,4 @@
+import "./style.css";
 import MupdfWorker from "./mupdf-worker.ts?worker";
 const worker = new MupdfWorker();
 

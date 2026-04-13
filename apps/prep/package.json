@@ -1,8 +1,0 @@
-{
-  "name": "@pp/prep",
-  "version": "1.0.0",
-  "type": "module",
-  "dependencies": {
-    "mupdf": "^1.27.0"
-  }
-}

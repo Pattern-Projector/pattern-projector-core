@@ -6,40 +6,30 @@ interface Layer {
 
 function getLayers(doc: any): Layer[] {
   try {
-    console.log("=== Extracting layers from mupdf document ===");
-
-    const layers: Layer[] = [];
     const layerCount = doc.countLayers?.();
 
-    console.log("Layer count:", layerCount);
-
-    if (layerCount && layerCount > 0) {
-      const seenNames = new Set<string>();
-
-      for (let i = 0; i < layerCount; i++) {
-        const name = doc.getLayerName?.(i) || `Layer ${i + 1}`;
-        const visible = doc.isLayerVisible?.(i) ?? true;
-
-        // Deduplicate by layer name (same layers repeat for each page)
-        if (!seenNames.has(name)) {
-          seenNames.add(name);
-          layers.push({
-            id: i,
-            name,
-            visible,
-          });
-          console.log(`Layer ${i}: ${name} (visible: ${visible})`);
-        }
-      }
-    } else {
+    if (!layerCount || layerCount <= 0) {
       console.log("No layers found in document");
+      return [];
     }
 
-    console.log("Unique layers found:", layers.length);
+    const layers: Layer[] = [];
+    const seenNames = new Set<string>();
+
+    for (let i = 0; i < layerCount; i++) {
+      const name = doc.getLayerName?.(i) || `Layer ${i + 1}`;
+      const visible = doc.isLayerVisible?.(i) ?? true;
+
+      if (!seenNames.has(name)) {
+        seenNames.add(name);
+        layers.push({ id: i, name, visible });
+      }
+    }
+
+    console.log(`Extracted ${layers.length} unique layers.`);
     return layers;
   } catch (err) {
-    console.warn("Failed to extract layers:", err);
-    console.error("Full error:", err);
+    console.error("Failed to extract layers:", err);
     return [];
   }
 }

@@ -1,28 +1,24 @@
 import { defineConfig } from "vite";
-import { resolve } from "path";
+import path from "path";
 
 export default defineConfig({
-  // Ensure Vite treats the project root as the base
-  root: "./",
+  resolve: {
+    alias: {
+      "@": path.resolve(__dirname, "./src"),
+    },
+  },
   optimizeDeps: {
+    // MuPDF's WASM needs to stay excluded from pre-bundling
     exclude: ["mupdf"],
   },
   worker: {
     format: "es",
   },
   server: {
+    // Required for SharedArrayBuffer/WASM security
     headers: {
       "Cross-Origin-Opener-Policy": "same-origin",
       "Cross-Origin-Embedder-Policy": "require-corp",
-    },
-  },
-  build: {
-    rollupOptions: {
-      input: {
-        prep: resolve(__dirname, "apps/prep/index.html"),
-        trace: resolve(__dirname, "apps/trace/index.html"),
-        project: resolve(__dirname, "apps/project/index.html"),
-      },
     },
   },
 });
