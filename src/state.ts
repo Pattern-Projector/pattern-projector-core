@@ -33,6 +33,11 @@ export class AppState {
     this.notifyListeners();
   }
 
+  // Explicitly trigger a re-render without changing the view mode
+  triggerNotify() {
+    this.notifyListeners();
+  }
+
   private notifyListeners() {
     this.listeners.forEach((fn) => fn(this._view));
   }

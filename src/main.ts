@@ -27,15 +27,13 @@ async function bootstrap() {
         viewContainer.appendChild(await renderLoadView());
         break;
       case "prep":
-        // appRoot.appendChild(await renderPrepView());
-        appRoot.innerHTML = "<h1>Prep View</h1>"; // Placeholder
+        viewContainer.innerHTML = "<h1>Prep View</h1>";
         break;
       case "trace":
-        // appRoot.appendChild(await renderTraceView());
-        appRoot.innerHTML = "<h1>Trace View</h1>"; // Placeholder
+        viewContainer.innerHTML = "<h1>Trace View</h1>";
         break;
       case "project":
-        appRoot.innerHTML = "<h1>Calibration & Projection</h1>";
+        viewContainer.innerHTML = "<h1>Calibration & Projection</h1>";
         break;
       default:
         state.view = "load";
