@@ -3,10 +3,11 @@
  */
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
-  attrs: Record<string, any> = {},
+  attrs: Partial<HTMLElementTagNameMap[K]> | Record<string, any> = {},
   children: (Node | string)[] = [],
 ): HTMLElementTagNameMap[K] {
   const isSvg = ["svg", "path", "g", "rect", "circle", "line"].includes(tag);
+  // SVGs require a different namespace to render correctly in the browser
   const element = isSvg
     ? (document.createElementNS(
         "http://www.w3.org/2000/svg",
@@ -16,10 +17,10 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 
   Object.entries(attrs).forEach(([key, value]) => {
     if (key.startsWith("on") && typeof value === "function") {
-      // Handle event listeners: onclick -> click
+      // Efficiently map "onclick" to addEventListener("click", ...)
       element.addEventListener(key.toLowerCase().substring(2), value);
     } else if (key === "className" || key === "class") {
-      element.className = value;
+      element.setAttribute("class", value);
     } else {
       element.setAttribute(key, value);
     }

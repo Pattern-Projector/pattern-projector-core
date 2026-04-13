@@ -10,6 +10,12 @@ export async function renderLoadView() {
   const isPDF = state.currentFileName.toLowerCase().endsWith(".pdf");
   const isSVG = state.currentFileName.toLowerCase().endsWith(".svg");
 
+  if (state.isLoading) {
+    return el("div", { class: "view-load" }, [
+      el("div", { class: "loading-overlay" }, ["Processing PDF..."]),
+    ]);
+  }
+
   const children: HTMLElement[] = [];
 
   // 1. Active Project Section
@@ -89,13 +95,7 @@ export async function renderLoadView() {
         e.preventDefault();
         const file = e.dataTransfer?.files[0];
         if (file) {
-          await handleFileSelection(file, async () => {
-            const viewContainer = document.getElementById("view-container");
-            if (viewContainer) {
-              viewContainer.innerHTML = "";
-              viewContainer.appendChild(await renderLoadView());
-            }
-          });
+          await handleFileSelection(file, () => state.triggerNotify());
         }
       },
     },
@@ -140,11 +140,7 @@ export async function renderLoadView() {
               state.pdfData = file.data;
               state.currentFileName = file.name;
               state.thumbnail = file.thumbnail || "";
-              const viewContainer = document.getElementById("view-container");
-              if (viewContainer) {
-                viewContainer.innerHTML = "";
-                viewContainer.appendChild(await renderLoadView());
-              }
+              state.triggerNotify();
             },
           },
           [

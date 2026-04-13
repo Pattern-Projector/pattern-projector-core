@@ -28,6 +28,9 @@ export async function handleFileSelection(
   file: File,
   reRenderCallback: () => void,
 ) {
+  state.isLoading = true;
+  reRenderCallback();
+
   // 1. Generate Thumbnail
   let thumbnail = "";
   if (file.type.includes("pdf")) {
@@ -48,5 +51,6 @@ export async function handleFileSelection(
   }
 
   // 5. Trigger UI update
+  state.isLoading = false;
   reRenderCallback();
 }

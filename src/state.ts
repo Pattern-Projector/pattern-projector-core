@@ -9,6 +9,7 @@ export class AppState {
   thumbnail: string = "";
   currentSvg: string | null = null;
   calibrationMatrix: number[] | null = null;
+  isLoading: boolean = false;
 
   get view() {
     return this._view;
