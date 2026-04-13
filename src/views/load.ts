@@ -1,129 +1,166 @@
 import { state } from "../state";
 import { getAllRecentFiles } from "@/lib/storage";
 import { handleFileSelection } from "../lib/file-utils";
+import { el } from "../lib/dom";
 import "./load.css";
 
 export async function renderLoadView() {
-  const container = document.createElement("div");
-  container.className = "view-load";
-
   // Check what should be visible
   const hasFile = state.currentFileName !== "";
   const isPDF = state.currentFileName.toLowerCase().endsWith(".pdf");
   const isSVG = state.currentFileName.toLowerCase().endsWith(".svg");
 
-  container.innerHTML = `
-        ${
-          hasFile
-            ? `
-            <section class="active-project">
-                <div id="current-thumbnail" class="thumbnail-preview">
-                    ${state.thumbnail ? state.thumbnail : `<span style="font-size: 2rem;">📄</span>`}
-                </div>
-                <div class="project-details">
-                    <h3>${state.currentFileName}</h3>
-                    <div class="button-group">
-                        ${isPDF ? `<button id="go-prep" class="btn">Edit/Prep PDF</button>` : ""}
-                        <button id="go-trace" class="btn">Trace Lines</button>
-                        ${isSVG ? `<button id="go-project" class="btn btn-primary">Start Projecting</button>` : ""}
-                    </div>
-                </div>
-            </section>
-        `
-            : ""
-        }
+  const children: HTMLElement[] = [];
 
-        <section class="drop-zone" id="drop-zone">
-            <p>Drag & Drop Pattern (PDF, JPG, PNG, SVG)</p>
-            <p class="small">or use the Open button above</p>
-        </section>
+  // 1. Active Project Section
+  if (hasFile) {
+    const thumbContainer = el("div", {
+      id: "current-thumbnail",
+      class: "thumbnail-preview",
+    });
 
-        <section class="recent-projects">
-            <h2>Recently Viewed</h2>
-            <div id="recent-list" class="recent-grid">
-                <p class="loading">Loading recent projects...</p>
-            </div>
-        </section>
-    `;
-
-  // 1. Setup Drop Zone Listener
-  const dropZone = container.querySelector("#drop-zone") as HTMLElement;
-
-  container
-    .querySelector("#go-prep")
-    ?.addEventListener("click", () => (state.view = "prep"));
-  container
-    .querySelector("#go-trace")
-    ?.addEventListener("click", () => (state.view = "trace"));
-  container
-    .querySelector("#go-project")
-    ?.addEventListener("click", () => (state.view = "project"));
-
-  // 2. Drag & Drop Logic
-  dropZone.ondragover = (e) => {
-    e.preventDefault();
-    dropZone.classList.add("active");
-  };
-  dropZone.ondragleave = () => dropZone.classList.remove("active");
-  dropZone.ondrop = async (e) => {
-    e.preventDefault();
-    const file = e.dataTransfer?.files[0];
-    if (file) {
-      await handleFileSelection(file, async () => {
-        const viewContainer = document.getElementById("view-container");
-        if (viewContainer) {
-          viewContainer.innerHTML = "";
-          viewContainer.appendChild(await renderLoadView());
-        }
-      });
+    if (state.thumbnail) {
+      thumbContainer.innerHTML = state.thumbnail;
+    } else {
+      thumbContainer.append(el("span", { style: "font-size: 2rem;" }, ["📄"]));
     }
-  };
 
-  // 3. Render the Recent List
-  renderRecentList(container.querySelector("#recent-list")!);
+    const buttonGroup = el(
+      "div",
+      { class: "button-group" },
+      [
+        isPDF
+          ? el(
+              "button",
+              {
+                id: "go-prep",
+                class: "btn",
+                onclick: () => (state.view = "prep"),
+              },
+              ["Edit/Prep PDF"],
+            )
+          : "",
+        el(
+          "button",
+          {
+            id: "go-trace",
+            class: "btn",
+            onclick: () => (state.view = "trace"),
+          },
+          ["Trace Lines"],
+        ),
+        isSVG
+          ? el(
+              "button",
+              {
+                id: "go-project",
+                class: "btn btn-primary",
+                onclick: () => (state.view = "project"),
+              },
+              ["Start Projecting"],
+            )
+          : "",
+      ].filter(Boolean) as HTMLElement[],
+    );
 
-  return container;
-}
-
-async function renderRecentList(listContainer: HTMLElement) {
-  const recents = await getAllRecentFiles();
-
-  if (recents.length === 0) {
-    listContainer.innerHTML = "<p>No recent patterns found.</p>";
-    return;
+    children.push(
+      el("section", { class: "active-project" }, [
+        thumbContainer,
+        el("div", { class: "project-details" }, [
+          el("h3", {}, [state.currentFileName]),
+          buttonGroup,
+        ]),
+      ]),
+    );
   }
 
-  listContainer.innerHTML = recents
-    .map(
-      (file) => `
-        <div class="recent-card" data-id="${file.id}">
-            <div class="thumbnail">
-                ${file.thumbnail ? file.thumbnail : file.type.toUpperCase()}
-            </div>
-            <div class="info">
-                <span class="name">${file.name}</span>
-                <span class="date">${new Date(file.lastOpened).toLocaleDateString()}</span>
-            </div>
-        </div>
-    `,
-    )
-    .join("");
-
-  // Attach click listeners to cards
-  listContainer.querySelectorAll(".recent-card").forEach((card) => {
-    card.addEventListener("click", async () => {
-      const id = card.getAttribute("data-id")!;
-      const selected = recents.find((f) => f.id === id);
-      if (selected) {
-        state.pdfData = selected.data;
-        state.currentFileName = selected.name;
-        state.thumbnail = selected.thumbnail || "";
-        const viewContainer = document.getElementById("view-container");
-        if (viewContainer) {
-          viewContainer.innerHTML = "";
-          viewContainer.appendChild(await renderLoadView());
+  // 2. Drop Zone Section
+  const dropZone = el(
+    "section",
+    {
+      class: "drop-zone",
+      id: "drop-zone",
+      ondragover: (e: DragEvent) => {
+        e.preventDefault();
+        dropZone.classList.add("active");
+      },
+      ondragleave: () => dropZone.classList.remove("active"),
+      ondrop: async (e: DragEvent) => {
+        e.preventDefault();
+        const file = e.dataTransfer?.files[0];
+        if (file) {
+          await handleFileSelection(file, async () => {
+            const viewContainer = document.getElementById("view-container");
+            if (viewContainer) {
+              viewContainer.innerHTML = "";
+              viewContainer.appendChild(await renderLoadView());
+            }
+          });
         }
-      }
-    });
+      },
+    },
+    [
+      el("p", {}, ["Drag & Drop Pattern (PDF, JPG, PNG, SVG)"]),
+      el("p", { class: "small" }, ["or use the Open button above"]),
+    ],
+  );
+  children.push(dropZone);
+
+  // 3. Recent Projects Section
+  const recentList = el("div", { id: "recent-list", class: "recent-grid" }, [
+    el("p", { class: "loading" }, ["Loading recent projects..."]),
+  ]);
+  children.push(
+    el("section", { class: "recent-projects" }, [
+      el("h2", {}, ["Recently Viewed"]),
+      recentList,
+    ]),
+  );
+
+  // Render the list asynchronously
+  getAllRecentFiles().then((recents) => {
+    recentList.innerHTML = ""; // Clear loader
+    if (recents.length === 0) {
+      recentList.append(el("p", {}, ["No recent patterns found."]));
+    } else {
+      recents.forEach((file) => {
+        const cardThumb = el("div", { class: "thumbnail" });
+        if (file.thumbnail) {
+          cardThumb.innerHTML = file.thumbnail;
+        } else {
+          cardThumb.textContent = file.type.toUpperCase();
+        }
+
+        const card = el(
+          "div",
+          {
+            class: "recent-card",
+            "data-id": file.id,
+            onclick: async () => {
+              state.pdfData = file.data;
+              state.currentFileName = file.name;
+              state.thumbnail = file.thumbnail || "";
+              const viewContainer = document.getElementById("view-container");
+              if (viewContainer) {
+                viewContainer.innerHTML = "";
+                viewContainer.appendChild(await renderLoadView());
+              }
+            },
+          },
+          [
+            cardThumb,
+            el("div", { class: "info" }, [
+              el("span", { class: "name" }, [file.name]),
+              el("span", { class: "date" }, [
+                new Date(file.lastOpened).toLocaleDateString(),
+              ]),
+            ]),
+          ],
+        );
+        recentList.append(card);
+      });
+    }
   });
+
+  return el("div", { class: "view-load" }, children);
 }
