@@ -1,0 +1,44 @@
+export type ViewMode = "load" | "prep" | "trace" | "project" | "info";
+
+export class AppState {
+  private _view: ViewMode = "load";
+  private listeners: Array<(view: ViewMode) => void> = [];
+
+  pdfData: Blob | null = null;
+  currentFileName: string = "";
+  currentSvg: string | null = null;
+  calibrationMatrix: number[] | null = null;
+
+  get view() {
+    return this._view;
+  }
+
+  // Standard update: Changes view + Pushes to Browser History
+  set view(newView: ViewMode) {
+    if (this._view === newView) return;
+    this._view = newView;
+
+    // Record this move in the browser history
+    history.pushState({ view: newView }, "", "");
+
+    this.notifyListeners();
+  }
+
+  // "Silent" update: Changes view WITHOUT touching Browser History
+  // Used specifically for the 'popstate' (Back/Forward) listener
+  silentSetView(newView: ViewMode) {
+    if (this._view === newView) return;
+    this._view = newView;
+    this.notifyListeners();
+  }
+
+  private notifyListeners() {
+    this.listeners.forEach((fn) => fn(this._view));
+  }
+
+  onViewChange(callback: (view: ViewMode) => void) {
+    this.listeners.push(callback);
+  }
+}
+
+export const state = new AppState();
