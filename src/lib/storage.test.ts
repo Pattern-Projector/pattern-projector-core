@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { saveFileToIDB, getAllRecentFiles } from "./storage";
+import { saveFileToIDB, getAllRecentFiles } from "@/lib/storage";
 
 describe("Storage Logic", () => {
   it("should save a file and retrieve it from the recent list", async () => {

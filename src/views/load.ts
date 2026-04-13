@@ -1,8 +1,8 @@
-import { state } from "../state";
+import { state } from "@/state";
 import { getAllRecentFiles } from "@/lib/storage";
-import { handleFileSelection } from "../lib/file-utils";
-import { el } from "../lib/dom";
-import "./load.css";
+import { handleFileSelection } from "@/lib/file-utils";
+import { el } from "@/lib/dom";
+import "@/views/load.css";
 
 export async function renderLoadView() {
   // Check what should be visible
