@@ -5,10 +5,30 @@ export async function renderLoadView() {
   const container = document.createElement("div");
   container.className = "view-load";
 
+  // Check what should be visible
+  const hasFile = state.currentFileName !== "";
+  const isPDF = state.currentFileName.toLowerCase().endsWith(".pdf");
+  const isSVG = state.currentFileName.toLowerCase().endsWith(".svg");
+
   container.innerHTML = `
+        ${
+          hasFile
+            ? `
+            <section class="active-project" style="margin-bottom: 2rem; padding: 1rem; background: #e2e8f0; border-radius: 8px;">
+                <h3>Selected: ${state.currentFileName}</h3>
+                <div class="button-group">
+                    ${isPDF ? `<button id="go-prep" class="btn">Edit/Prep PDF</button>` : ""}
+                    <button id="go-trace" class="btn">Trace Lines</button>
+                    ${isSVG ? `<button id="go-project" class="btn btn-primary">Start Projecting</button>` : ""}
+                </div>
+            </section>
+        `
+            : ""
+        }
+
         <section class="drop-zone" id="drop-zone">
             <p>Drag & Drop Pattern (PDF, JPG, PNG, SVG)</p>
-            <input type="file" id="file-input" hidden accept=".pdf,.jpg,.jpeg,.png" />
+            <input type="file" id="file-input" hidden accept=".pdf,.jpg,.jpeg,.png,.svg" />
             <button class="btn-primary">Browse Files</button>
         </section>
         
@@ -34,6 +54,16 @@ export async function renderLoadView() {
     if (file) await handleFileSelection(file);
   };
 
+  container
+    .querySelector("#go-prep")
+    ?.addEventListener("click", () => (state.view = "prep"));
+  container
+    .querySelector("#go-trace")
+    ?.addEventListener("click", () => (state.view = "trace"));
+  container
+    .querySelector("#go-project")
+    ?.addEventListener("click", () => (state.view = "project"));
+
   // 2. Drag & Drop Logic
   dropZone.ondragover = (e) => {
     e.preventDefault();
@@ -53,18 +83,20 @@ export async function renderLoadView() {
 }
 
 async function handleFileSelection(file: File) {
-  // 1. Save to IndexedDB
+  // 1. Save to IDB
   const savedFile = await saveFileToIDB(file);
 
-  // 2. Update Global State without changing the view yet
+  // 2. Update state
   state.pdfData = savedFile.data;
   state.currentFileName = savedFile.name;
 
-  // 3. Re-render the load view to show "Current Project" options
-  // instead of jumping straight to prep
-  const appRoot = document.getElementById("app")!;
-  appRoot.innerHTML = "";
-  appRoot.appendChild(await renderLoadView());
+  // 3. FORCE RE-RENDER
+  // Since we are in the 'load' view, we just call the render function again
+  const appRoot = document.getElementById("app");
+  if (appRoot) {
+    appRoot.innerHTML = "";
+    appRoot.appendChild(await renderLoadView());
+  }
 }
 
 async function renderRecentList(listContainer: HTMLElement) {
