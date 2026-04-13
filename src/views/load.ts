@@ -1,6 +1,6 @@
 import { state } from "../state";
-import { saveFileToIDB, getAllRecentFiles } from "@/lib/storage";
-import MupdfWorker from "../mupdf-worker.ts?worker";
+import { getAllRecentFiles } from "@/lib/storage";
+import { handleFileSelection } from "../lib/file-utils";
 import "./load.css";
 
 export async function renderLoadView() {
@@ -35,10 +35,9 @@ export async function renderLoadView() {
 
         <section class="drop-zone" id="drop-zone">
             <p>Drag & Drop Pattern (PDF, JPG, PNG, SVG)</p>
-            <input type="file" id="file-input" hidden accept=".pdf,.jpg,.jpeg,.png,.svg" />
-            <button class="btn-primary">Browse Files</button>
+            <p class="small">or use the Open button above</p>
         </section>
-        
+
         <section class="recent-projects">
             <h2>Recently Viewed</h2>
             <div id="recent-list" class="recent-grid">
@@ -47,19 +46,8 @@ export async function renderLoadView() {
         </section>
     `;
 
-  // 1. Setup File Input Listeners
-  const fileInput = container.querySelector("#file-input") as HTMLInputElement;
-  const browseBtn = container.querySelector(
-    ".btn-primary",
-  ) as HTMLButtonElement;
+  // 1. Setup Drop Zone Listener
   const dropZone = container.querySelector("#drop-zone") as HTMLElement;
-
-  browseBtn.onclick = () => fileInput.click();
-
-  fileInput.onchange = async (e) => {
-    const file = (e.target as HTMLInputElement).files?.[0];
-    if (file) await handleFileSelection(file);
-  };
 
   container
     .querySelector("#go-prep")
@@ -80,59 +68,21 @@ export async function renderLoadView() {
   dropZone.ondrop = async (e) => {
     e.preventDefault();
     const file = e.dataTransfer?.files[0];
-    if (file) await handleFileSelection(file);
+    if (file) {
+      await handleFileSelection(file, async () => {
+        const viewContainer = document.getElementById("view-container");
+        if (viewContainer) {
+          viewContainer.innerHTML = "";
+          viewContainer.appendChild(await renderLoadView());
+        }
+      });
+    }
   };
 
   // 3. Render the Recent List
   renderRecentList(container.querySelector("#recent-list")!);
 
   return container;
-}
-
-async function handleFileSelection(file: File) {
-  // 1. Generate Thumbnail
-  let thumbnail = "";
-  if (file.type.includes("pdf")) {
-    thumbnail = await getPDFThumbnail(file);
-  }
-
-  // 2. Save to IDB
-  const savedFile = await saveFileToIDB(file, thumbnail);
-
-  // 3. Update state
-  state.pdfData = savedFile.data;
-  state.currentFileName = savedFile.name;
-  state.thumbnail = savedFile.thumbnail || "";
-
-  // 4. FORCE RE-RENDER
-  // Since we are in the 'load' view, we just call the render function again
-  const appRoot = document.getElementById("app");
-  if (appRoot) {
-    appRoot.innerHTML = "";
-    appRoot.appendChild(await renderLoadView());
-  }
-}
-
-async function getPDFThumbnail(file: File): Promise<string> {
-  return new Promise((resolve) => {
-    const tempWorker = new MupdfWorker();
-    tempWorker.onmessage = (e) => {
-      if (e.data.type === "THUMBNAIL") resolve(e.data.svg);
-      if (e.data.type === "ERROR") resolve("");
-      tempWorker.terminate();
-    };
-    tempWorker.onerror = () => {
-      resolve("");
-      tempWorker.terminate();
-    };
-
-    file
-      .arrayBuffer()
-      .then((buf) => {
-        tempWorker.postMessage({ type: "GET_THUMBNAIL", pdfBuffer: buf });
-      })
-      .catch(() => resolve(""));
-  });
 }
 
 async function renderRecentList(listContainer: HTMLElement) {
@@ -168,10 +118,10 @@ async function renderRecentList(listContainer: HTMLElement) {
         state.pdfData = selected.data;
         state.currentFileName = selected.name;
         state.thumbnail = selected.thumbnail || "";
-        const appRoot = document.getElementById("app");
-        if (appRoot) {
-          appRoot.innerHTML = "";
-          appRoot.appendChild(await renderLoadView());
+        const viewContainer = document.getElementById("view-container");
+        if (viewContainer) {
+          viewContainer.innerHTML = "";
+          viewContainer.appendChild(await renderLoadView());
         }
       }
     });
