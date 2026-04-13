@@ -12,6 +12,11 @@ async function bootstrap() {
   // Render the persistent Header once at the top level
   appRoot.appendChild(renderHeader());
 
+  // Initialize history state for the first load so we can return to it later.
+  if (!history.state) {
+    history.replaceState({ view: state.view }, "", "");
+  }
+
   // Create a container specifically for the dynamic views
   const viewContainer = document.createElement("div");
   viewContainer.id = "view-container";
@@ -42,11 +47,10 @@ async function bootstrap() {
 
   // Handle Browser Back/Forward buttons
   window.addEventListener("popstate", (event) => {
-    if (event.state && event.state.view) {
-      // Update the internal state without triggering a new pushState
-      state.silentSetView(event.state.view);
-      route();
-    }
+    // Default to 'load' if we returned to the initial entry without state
+    const targetView = (event.state && event.state.view) || "load";
+    // Update the internal state; this triggers state.onViewChange -> route()
+    state.silentSetView(targetView);
   });
 
   // Listen for state changes (view swaps, file loads, etc.)
