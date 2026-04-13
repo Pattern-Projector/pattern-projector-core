@@ -33,7 +33,7 @@
 }
 
 .logo svg {
-  color: #3b82f6;
+  color: var(--primary);
   width: 32px;
   height: 32px;
   flex-shrink: 0;
