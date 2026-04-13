@@ -129,6 +129,24 @@ self.onmessage = async (event) => {
   const { type, pdfBuffer } = event.data;
 
   try {
+    if (type === "GET_THUMBNAIL") {
+      const doc = mupdf.Document.openDocument(pdfBuffer, "application/pdf");
+      const page = doc.loadPage(0);
+      const bounds = page.getBounds();
+      const buf = new mupdf.Buffer();
+      const writer = new mupdf.DocumentWriter(buf, "svg", "");
+      const device = writer.beginPage(bounds);
+      page.run(device, [1, 0, 0, 1, 0, 0]);
+      writer.endPage();
+      writer.close();
+      const svg = buf.asString();
+      buf.destroy();
+      page.destroy();
+      doc.destroy();
+      self.postMessage({ type: "THUMBNAIL", svg });
+      return;
+    }
+
     if (type === "GET_LAYERS") {
       const doc = mupdf.Document.openDocument(pdfBuffer, "application/pdf");
       const layers = getLayers(doc);

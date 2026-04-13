@@ -1,5 +1,7 @@
 import { state } from "../state";
 import { saveFileToIDB, getAllRecentFiles } from "@/lib/storage";
+import MupdfWorker from "../mupdf-worker.ts?worker";
+import "./load.css";
 
 export async function renderLoadView() {
   const container = document.createElement("div");
@@ -14,12 +16,17 @@ export async function renderLoadView() {
         ${
           hasFile
             ? `
-            <section class="active-project" style="margin-bottom: 2rem; padding: 1rem; background: #e2e8f0; border-radius: 8px;">
-                <h3>Selected: ${state.currentFileName}</h3>
-                <div class="button-group">
-                    ${isPDF ? `<button id="go-prep" class="btn">Edit/Prep PDF</button>` : ""}
-                    <button id="go-trace" class="btn">Trace Lines</button>
-                    ${isSVG ? `<button id="go-project" class="btn btn-primary">Start Projecting</button>` : ""}
+            <section class="active-project">
+                <div id="current-thumbnail" class="thumbnail-preview">
+                    ${state.thumbnail ? state.thumbnail : `<span style="font-size: 2rem;">📄</span>`}
+                </div>
+                <div class="project-details">
+                    <h3>${state.currentFileName}</h3>
+                    <div class="button-group">
+                        ${isPDF ? `<button id="go-prep" class="btn">Edit/Prep PDF</button>` : ""}
+                        <button id="go-trace" class="btn">Trace Lines</button>
+                        ${isSVG ? `<button id="go-project" class="btn btn-primary">Start Projecting</button>` : ""}
+                    </div>
                 </div>
             </section>
         `
@@ -83,20 +90,49 @@ export async function renderLoadView() {
 }
 
 async function handleFileSelection(file: File) {
-  // 1. Save to IDB
-  const savedFile = await saveFileToIDB(file);
+  // 1. Generate Thumbnail
+  let thumbnail = "";
+  if (file.type.includes("pdf")) {
+    thumbnail = await getPDFThumbnail(file);
+  }
 
-  // 2. Update state
+  // 2. Save to IDB
+  const savedFile = await saveFileToIDB(file, thumbnail);
+
+  // 3. Update state
   state.pdfData = savedFile.data;
   state.currentFileName = savedFile.name;
+  state.thumbnail = savedFile.thumbnail || "";
 
-  // 3. FORCE RE-RENDER
+  // 4. FORCE RE-RENDER
   // Since we are in the 'load' view, we just call the render function again
   const appRoot = document.getElementById("app");
   if (appRoot) {
     appRoot.innerHTML = "";
     appRoot.appendChild(await renderLoadView());
   }
+}
+
+async function getPDFThumbnail(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const tempWorker = new MupdfWorker();
+    tempWorker.onmessage = (e) => {
+      if (e.data.type === "THUMBNAIL") resolve(e.data.svg);
+      if (e.data.type === "ERROR") resolve("");
+      tempWorker.terminate();
+    };
+    tempWorker.onerror = () => {
+      resolve("");
+      tempWorker.terminate();
+    };
+
+    file
+      .arrayBuffer()
+      .then((buf) => {
+        tempWorker.postMessage({ type: "GET_THUMBNAIL", pdfBuffer: buf });
+      })
+      .catch(() => resolve(""));
+  });
 }
 
 async function renderRecentList(listContainer: HTMLElement) {
@@ -111,7 +147,9 @@ async function renderRecentList(listContainer: HTMLElement) {
     .map(
       (file) => `
         <div class="recent-card" data-id="${file.id}">
-            <div class="thumbnail">${file.type.toUpperCase()}</div>
+            <div class="thumbnail">
+                ${file.thumbnail ? file.thumbnail : file.type.toUpperCase()}
+            </div>
             <div class="info">
                 <span class="name">${file.name}</span>
                 <span class="date">${new Date(file.lastOpened).toLocaleDateString()}</span>
@@ -125,7 +163,17 @@ async function renderRecentList(listContainer: HTMLElement) {
   listContainer.querySelectorAll(".recent-card").forEach((card) => {
     card.addEventListener("click", async () => {
       const id = card.getAttribute("data-id")!;
-      // Logic to pull from IDB and set state.view
+      const selected = recents.find((f) => f.id === id);
+      if (selected) {
+        state.pdfData = selected.data;
+        state.currentFileName = selected.name;
+        state.thumbnail = selected.thumbnail || "";
+        const appRoot = document.getElementById("app");
+        if (appRoot) {
+          appRoot.innerHTML = "";
+          appRoot.appendChild(await renderLoadView());
+        }
+      }
     });
   });
 }

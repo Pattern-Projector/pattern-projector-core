@@ -6,6 +6,7 @@ export class AppState {
 
   pdfData: Blob | null = null;
   currentFileName: string = "";
+  thumbnail: string = "";
   currentSvg: string | null = null;
   calibrationMatrix: number[] | null = null;
 

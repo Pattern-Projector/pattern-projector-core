@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const isDocker = process.env.NODE_ENV === "docker" || !!process.env.CI;
+
 export default defineConfig({
   testDir: "./src",
   testMatch: "**/*.spec.ts",
@@ -11,9 +13,11 @@ export default defineConfig({
   },
   // This starts your Vite dev server automatically before tests run
   webServer: {
-    command: "npm run dev",
+    // Only bind to 0.0.0.0 if we are inside a container
+    command: isDocker ? "npm run dev -- --host 0.0.0.0" : "npm run dev",
     url: "http://localhost:5173",
     reuseExistingServer: !process.env.CI,
+    stdout: "pipe",
   },
   projects: [
     {

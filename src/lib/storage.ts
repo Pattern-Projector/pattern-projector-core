@@ -4,6 +4,7 @@ export interface RecentFile {
   type: "pdf" | "img";
   lastOpened: number;
   data: Blob;
+  thumbnail?: string;
 }
 
 const DB_NAME = "PatternProjectorDB";
@@ -19,14 +20,21 @@ async function getDB() {
   });
 }
 
-export async function saveFileToIDB(file: File): Promise<RecentFile> {
+export async function saveFileToIDB(
+  file: File,
+  thumbnail?: string,
+): Promise<RecentFile> {
   const db = await getDB();
+  const existingFiles = await getAllRecentFiles();
+  const existing = existingFiles.find((f) => f.name === file.name);
+
   const recentFile: RecentFile = {
-    id: crypto.randomUUID(),
+    id: existing ? existing.id : crypto.randomUUID(),
     name: file.name,
     type: file.type.includes("pdf") ? "pdf" : "img",
     lastOpened: Date.now(),
     data: file, // Store the blob directly
+    thumbnail: thumbnail || existing?.thumbnail,
   };
 
   return new Promise((resolve, reject) => {

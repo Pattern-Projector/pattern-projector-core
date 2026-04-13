@@ -19,9 +19,6 @@ Thumbs.db
 *.local
 *.log
 
-# MuPDF WASM temporary files (if generated locally)
-*.wasm
-
 # Playwright
 /test-results/
 /playwright-report/
@@ -29,4 +26,4 @@ Thumbs.db
 /playwright/.cache/
 /playwright/.auth/
 
-.continue/
+.aiexclude

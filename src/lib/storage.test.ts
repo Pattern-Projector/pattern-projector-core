@@ -16,4 +16,23 @@ describe("Storage Logic", () => {
     expect(recents.length).toBeGreaterThan(0);
     expect(recents[0].name).toBe("test-pattern.pdf");
   });
+
+  it("should prevent duplicate files in the list by updating existing entries", async () => {
+    const fileName = "unique-pattern.pdf";
+    const file1 = new File(["content 1"], fileName, {
+      type: "application/pdf",
+    });
+    const file2 = new File(["content 2"], fileName, {
+      type: "application/pdf",
+    });
+
+    await saveFileToIDB(file1);
+    const initialList = await getAllRecentFiles();
+
+    await saveFileToIDB(file2);
+    const updatedList = await getAllRecentFiles();
+
+    expect(updatedList.length).toBe(initialList.length);
+    expect(updatedList[0].name).toBe(fileName);
+  });
 });
