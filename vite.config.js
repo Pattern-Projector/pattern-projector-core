@@ -14,6 +14,9 @@ export default defineConfig({
   worker: {
     format: "es",
   },
+  build: {
+    target: "esnext",
+  },
   server: {
     // Required for SharedArrayBuffer/WASM security
     headers: {
