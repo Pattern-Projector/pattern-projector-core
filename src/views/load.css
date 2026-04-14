@@ -1,6 +1,7 @@
 .view-load {
   position: relative;
   min-height: 400px;
+  padding: 2rem 1.5rem;
 }
 
 .drop-overlay {

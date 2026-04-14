@@ -9,3 +9,7 @@
 
 - [ ] Add a "Delete" button to Recent Cards
 - [ ] Add a max number of recently viewed based on size restrictions maybe?
+- [ ] Add toast when ready to use offline
+- [ ] Add install button
+- [ ] Add consistent button styles
+- [ ] Render thumbnails for SVG and images

@@ -2,6 +2,7 @@ import "@/style.css";
 import { state } from "@/state";
 import { renderLoadView } from "@/views/load";
 import { renderHeader } from "@/components/header";
+import { renderFooter } from "@/components/footer";
 import { handleFileSelection } from "@/lib/file-utils";
 import { getAllRecentFiles } from "@/lib/storage";
 
@@ -47,6 +48,7 @@ async function bootstrap() {
     switch (state.view) {
       case "load":
         viewContainer.appendChild(await renderLoadView());
+        viewContainer.appendChild(renderFooter());
         break;
       case "prep":
         viewContainer.innerHTML = "<h1>Prep View</h1>";
