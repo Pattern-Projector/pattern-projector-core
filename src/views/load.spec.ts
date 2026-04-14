@@ -30,7 +30,7 @@ test.describe("Load View Integration", () => {
         "%%EOF",
     );
 
-    await page.setInputFiles("#file-input", {
+    await page.setInputFiles("#header-file-input", {
       name: "my-quilt-pattern.pdf",
       mimeType: "application/pdf",
       buffer: minimalPdf,
@@ -51,6 +51,57 @@ test.describe("Load View Integration", () => {
     await expect(thumbnailSvg).toBeVisible({ timeout: 10000 });
 
     // 5. Visual Snapshot - This locks in your "Active Project" design
-    await expect(page).toHaveScreenshot("after-upload-actions.png");
+    // We mask the 'recently viewed' section because it's dynamic (dates/order)
+    // which prevents the 3% pixel mismatch you are seeing.
+    await expect(page).toHaveScreenshot("after-upload-actions.png", {
+      mask: [page.locator(".recent-projects")],
+    });
+  });
+
+  test("should toggle the drag overlay when a file is dragged over", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const overlay = page.locator(".drop-overlay");
+    await expect(overlay).toHaveCSS("opacity", "0");
+
+    // Simulate drag enter
+    await page.dispatchEvent(".view-load", "dragenter");
+    await expect(overlay).toHaveCSS("opacity", "1");
+
+    // Simulate drag leave
+    await page.dispatchEvent(".drop-overlay", "dragleave");
+    await expect(overlay).toHaveCSS("opacity", "0");
+  });
+
+  test("should navigate to prep view and return via back button", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    // 1. Upload a minimal PDF to make the Prep button appear
+    const minimalPdf = Buffer.from(
+      "%PDF-1.1\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >> endobj\n4 0 obj << /Length 1 >> stream\n endstream\nendobj\nxref\n0 5\n0000000000 65535 f\ntrailer << /Size 5 /Root 1 0 R >>\nstartxref\n190\n%%EOF",
+    );
+    await page.setInputFiles("#header-file-input", {
+      name: "test.pdf",
+      mimeType: "application/pdf",
+      buffer: minimalPdf,
+    });
+
+    // 2. Click the UI button to transition to 'prep' view
+    const prepButton = page.locator("#go-prep");
+    await expect(prepButton).toBeVisible();
+    await prepButton.click();
+
+    // 3. Verify navigation worked
+    await expect(page.locator("h1")).toContainText("Prep View");
+
+    // 4. Test the browser's back button
+    await page.goBack();
+    await expect(
+      page.getByRole("heading", { name: "Recently Viewed" }),
+    ).toBeVisible();
   });
 });
