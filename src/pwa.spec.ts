@@ -35,17 +35,21 @@ test.describe("PWA Offline Support", () => {
       }
     });
 
-    // 4. Ensure network is idle so the SW has finished background caching modules
+    // 4. Reload once while online to allow the active Service Worker to cache the app's JS/CSS
+    await page.reload({ waitUntil: "networkidle" });
+
+    // 5. Ensure network is idle so the SW has finished background caching modules
     await page.waitForLoadState("networkidle");
     // Give the Service Worker a moment to finish writing assets to the disk cache
     await page.waitForTimeout(2000);
 
-    // 4. Go offline
+    // 6. Go offline
     await context.setOffline(true);
 
-    // 5. Reload the page and verify it still works
+    // 7. Reload the page and verify it still works
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.locator("#app")).toBeVisible();
+    // Verify the app renders its content by checking for the brand name
+    await expect(page.locator(".brand-name")).toBeVisible();
     await expect(page.locator(".brand-name")).toContainText(
       "Pattern Projector",
     );
