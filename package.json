@@ -23,7 +23,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/courtneypattison/pattern-projector-core.git"
+    "url": "git+https://github.com/Pattern-Projector/pattern-projector-core.git"
   },
   "license": "AGPL-3.0-only",
   "devDependencies": {
