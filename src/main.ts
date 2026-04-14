@@ -2,8 +2,25 @@ import "@/style.css";
 import { state } from "@/state";
 import { renderLoadView } from "@/views/load";
 import { renderHeader } from "@/components/header";
-// import { renderPrepView } from './views/prep';
-// import { renderTraceView } from './views/trace';
+import { handleFileSelection } from "@/lib/file-utils";
+import { getAllRecentFiles } from "@/lib/storage";
+
+// Register Service Worker for Offline & PWA features
+if ("serviceWorker" in navigator && import.meta.env.PROD) {
+  window.addEventListener("DOMContentLoaded", () => {
+    navigator.serviceWorker
+      .register("/sw.js")
+      .then((registration) => {
+        console.log(
+          "Service Worker registered with scope:",
+          registration.scope,
+        );
+      })
+      .catch((error) => {
+        console.error("Service Worker registration failed:", error);
+      });
+  });
+}
 
 async function bootstrap() {
   const appRoot = document.getElementById("app");
@@ -60,6 +77,19 @@ async function bootstrap() {
 
   // Initial Route
   route();
+
+  // Check for shared file from Share Target
+  const urlParams = new URLSearchParams(window.location.search);
+  const shareId = urlParams.get("shareId");
+  if (shareId) {
+    const recents = await getAllRecentFiles();
+    const shared = recents.find((f) => f.id === shareId);
+    if (shared && shared.data instanceof File) {
+      // Use existing logic to process the shared file (generates thumbnails, etc.)
+      await handleFileSelection(shared.data, () => state.triggerNotify());
+      window.history.replaceState({}, "", "/");
+    }
+  }
 }
 
 // Start the app

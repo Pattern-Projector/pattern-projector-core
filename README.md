@@ -1,5 +1,5 @@
 # pattern-projector-core
 
-Fast, framework-free pattern projection. Prep, trace, and project garment patterns with zero bloat.
+Fast and accurate pattern projection: prep, trace, and project sewing patterns.
 
 This project is powered by MuPDF.js under the AGPL license.

@@ -30,7 +30,7 @@ export function renderHeader() {
           id: "logo-home",
           onclick: () => (state.view = "load"),
         },
-        [logoIcon],
+        [logoIcon, el("span", { class: "brand-name" }, ["Pattern Projector"])],
       ),
       el("div", { class: "header-actions" }, [
         fileInput,

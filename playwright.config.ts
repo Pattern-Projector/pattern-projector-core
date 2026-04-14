@@ -8,16 +8,19 @@ export default defineConfig({
   fullyParallel: false, // Better for 8GB RAM to avoid crashing
   reporter: "html",
   use: {
-    baseURL: "http://localhost:5173",
+    baseURL: "http://localhost:4173",
     trace: "on-first-retry",
   },
-  // This starts your Vite dev server automatically before tests run
+  // This starts your Vite preview server (production build) before tests run
   webServer: {
     // Only bind to 0.0.0.0 if we are inside a container
-    command: isDocker ? "npm run dev -- --host 0.0.0.0" : "npm run dev",
-    url: "http://localhost:5173",
-    reuseExistingServer: !process.env.CI,
+    command: isDocker
+      ? "npm run build && npm run preview -- --host 0.0.0.0"
+      : "npm run build && npm run preview",
+    url: "http://localhost:4173",
+    reuseExistingServer: false, // Force fresh build/preview for PWA tests
     stdout: "pipe",
+    timeout: 120000, // Give it 2 minutes to build and start
   },
   projects: [
     {
