@@ -13,7 +13,6 @@ test.describe("PWA Offline Support", () => {
       for (const key of cacheKeys) {
         await caches.delete(key);
       }
-      window.location.reload();
     });
 
     // 2. Initial load to register Service Worker and trigger asset fetching
@@ -36,7 +35,7 @@ test.describe("PWA Offline Support", () => {
       }
     });
 
-    // 3. Ensure network is idle so the SW has finished background caching modules
+    // 4. Ensure network is idle so the SW has finished background caching modules
     await page.waitForLoadState("networkidle");
     // Give the Service Worker a moment to finish writing assets to the disk cache
     await page.waitForTimeout(2000);

@@ -46,13 +46,11 @@ test.describe("Load View Integration", () => {
     await expect(prepButton).toContainText("Edit/Prep PDF");
 
     // 4. Verify thumbnail is generated
-    // We specifically wait for an <svg> to be injected by the worker
     const thumbnailSvg = page.locator("#current-thumbnail svg");
     await expect(thumbnailSvg).toBeVisible({ timeout: 10000 });
 
-    // 5. Visual Snapshot - This locks in your "Active Project" design
-    // We mask the 'recently viewed' section because it's dynamic (dates/order)
-    // which prevents the 3% pixel mismatch you are seeing.
+    // 5. Visual Snapshot
+    // Mask the 'recently viewed' section because it's dynamic (dates/order)
     await expect(page).toHaveScreenshot("after-upload-actions.png", {
       mask: [page.locator(".recent-projects")],
     });
