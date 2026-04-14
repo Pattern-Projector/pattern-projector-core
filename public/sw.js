@@ -9,6 +9,11 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
+  // Enable Navigation Preload if supported
+  if (self.registration.navigationPreload) {
+    event.waitUntil(self.registration.navigationPreload.enable());
+  }
+
   // Clean up old caches if the version changes
   event.waitUntil(
     caches.keys().then((cacheNames) => {
@@ -68,13 +73,34 @@ self.addEventListener("fetch", (event) => {
 
   event.respondWith(
     (async () => {
+      // Special handling for navigation (HTML) requests to prevent version skew
+      if (event.request.mode === "navigate") {
+        const cachedResponse = await caches.match("/");
+        if (cachedResponse) return cachedResponse;
+
+        // If not in cache, try preload, then network
+        const preloadResponse = await event.preloadResponse;
+        if (preloadResponse) return preloadResponse;
+
+        return fetch(event.request);
+      }
+
       const cachedResponse = await caches.match(event.request);
       if (cachedResponse) return cachedResponse;
 
+      // Try to use navigation preload response if available
+      const preloadResponse = await event.preloadResponse;
+      if (preloadResponse) return preloadResponse;
+
       try {
         const networkResponse = await fetch(event.request);
-        // Cache successful GET responses from our own origin
-        if (networkResponse && networkResponse.status === 200) {
+
+        // Cache successful responses or opaque cross-origin responses (status 0)
+        // This ensures Google Fonts and external WASM assets are cached.
+        const isSuccess = networkResponse.status === 200;
+        const isOpaque = networkResponse.status === 0;
+
+        if (networkResponse && (isSuccess || isOpaque)) {
           const cache = await caches.open(CACHE_NAME);
           cache.put(event.request, networkResponse.clone());
         }
