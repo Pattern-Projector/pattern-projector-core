@@ -1,6 +1,7 @@
 import { state } from "@/state";
 import { getAllRecentFiles } from "@/lib/storage";
 import { handleFileSelection } from "@/lib/file-utils";
+import { t, tNode } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import "@/views/load.css";
 
@@ -12,7 +13,7 @@ export async function renderLoadView() {
 
   if (state.isLoading) {
     return el("div", { class: "view-load" }, [
-      el("div", { class: "loading-overlay" }, ["Processing PDF..."]),
+      el("div", { class: "loading-overlay" }, [t("General.loading")]),
     ]);
   }
 
@@ -52,7 +53,7 @@ export async function renderLoadView() {
                 class: "btn",
                 onclick: () => (state.view = "prep"),
               },
-              ["Edit/Prep PDF"],
+              [t("Core.prepPDF")],
             )
           : "",
         el(
@@ -62,7 +63,7 @@ export async function renderLoadView() {
             class: "btn",
             onclick: () => (state.view = "trace"),
           },
-          ["Trace Lines"],
+          [t("Core.traceLines")],
         ),
         isSVG
           ? el(
@@ -72,7 +73,7 @@ export async function renderLoadView() {
                 class: "btn btn-primary",
                 onclick: () => (state.view = "project"),
               },
-              ["Start Projecting"],
+              [t("Core.startProjecting")],
             )
           : "",
       ].filter(Boolean) as HTMLElement[],
@@ -93,22 +94,35 @@ export async function renderLoadView() {
   if (!hasFile) {
     children.push(
       el("section", { class: "empty-state-hint" }, [
-        el("p", { style: "font-weight: 500;" }, ["No pattern active"]),
-        el("p", { class: "small" }, [
-          "Drag a file here or use Open Pattern above",
-        ]),
+        el("p", { style: "font-weight: 500;" }, [t("Core.emptyHint")]),
+        el(
+          "p",
+          { class: "small" },
+          tNode("Core.emptyHint2", {
+            openPattern: (text) =>
+              el(
+                "button",
+                {
+                  class: "btn-inline-link",
+                  onclick: () =>
+                    document.getElementById("header-file-input")?.click(),
+                },
+                [text],
+              ),
+          }),
+        ),
       ]),
     );
   }
 
   // 3. Recent Projects Section
   const recentList = el("div", { id: "recent-list", class: "recent-grid" }, [
-    el("p", { class: "loading" }, ["Loading recent projects..."]),
+    el("p", { class: "loading" }, [t("Core.loadingRecent")]),
   ]);
 
   children.push(
     el("section", { class: "recent-projects" }, [
-      el("h2", {}, ["Recently Viewed"]),
+      el("h2", {}, [t("Core.recentlyViewed")]),
       recentList,
     ]),
   );
@@ -123,8 +137,8 @@ export async function renderLoadView() {
       },
       ["upload_file"],
     ),
-    el("h2", { style: "margin: 0;" }, ["Drop to Open Pattern"]),
-    el("p", {}, ["PDF, SVG, or Images"]),
+    el("h2", { style: "margin: 0;" }, [t("Core.dropToOpen")]),
+    el("p", {}, [t("Core.fileTypes")]),
   ]);
 
   // 5. Main View Container (Now initialized with ALL children)
@@ -163,7 +177,7 @@ export async function renderLoadView() {
   getAllRecentFiles().then((recents) => {
     recentList.innerHTML = ""; // Clear loader
     if (recents.length === 0) {
-      recentList.append(el("p", {}, ["No recent patterns found."]));
+      recentList.append(el("p", {}, [t("Core.noRecent")]));
     } else {
       recents.forEach((file) => {
         const cardThumb = el("div", { class: "thumbnail" });

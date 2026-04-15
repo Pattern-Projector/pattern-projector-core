@@ -1,6 +1,13 @@
 import { state } from "@/state";
 import { deferredInstallPrompt, wasInstalled } from "@/main";
 import { handleFileSelection } from "@/lib/file-utils";
+import {
+  t,
+  getLanguage,
+  setLanguage,
+  SUPPORTED_LANGS,
+  getLanguageName,
+} from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import "@/components/header.css";
 
@@ -20,11 +27,9 @@ function showOpenInstructions() {
     },
     [
       el("div", { class: "open-instructions-modal" }, [
-        el("h2", {}, ["App Already Installed"]),
+        el("h2", {}, [t("Core.appInstalled")]),
         el("p", {}, [
-          isIOS || isSafari
-            ? "To open Pattern Projector as an app, look for it in your Home Screen or App Library."
-            : "Look for the 'App Installed' icon in your browser's address bar (usually a small square with an arrow) to switch to the standalone app.",
+          isIOS || isSafari ? t("Core.openIOS") : t("Core.openDesktop"),
         ]),
         el(
           "button",
@@ -33,7 +38,7 @@ function showOpenInstructions() {
             style: "margin-top: 1rem; width: 100%;",
             onclick: () => overlay.remove(),
           },
-          ["Got it"],
+          [t("Core.gotIt")],
         ),
       ]),
     ],
@@ -66,6 +71,25 @@ export function renderHeader() {
 
   const actions: HTMLElement[] = [fileInput];
 
+  // Language Selector
+  const langSelector = el(
+    "select",
+    {
+      class: "lang-selector",
+      title: t("HomePage.choose-language"),
+      onchange: (e: Event) => {
+        setLanguage((e.target as HTMLSelectElement).value);
+        state.triggerNotify();
+      },
+    },
+    SUPPORTED_LANGS.map((lang) =>
+      el("option", { value: lang, selected: getLanguage() === lang }, [
+        getLanguageName(lang),
+      ]),
+    ),
+  );
+  actions.push(langSelector);
+
   // Only show the button if not in standalone and we have a prompt or know it's installed
   if (
     !isStandalone &&
@@ -76,7 +100,7 @@ export function renderHeader() {
       "button",
       {
         class: "btn-install-link",
-        title: isInstallable ? "Install App" : "Open in App",
+        title: isInstallable ? t("InstallButton.title") : t("Core.openInApp"),
         onclick: async () => {
           if (isInstallable) {
             deferredInstallPrompt.prompt();
@@ -100,7 +124,7 @@ export function renderHeader() {
           isInstallable ? "download" : "launch",
         ]),
         el("span", { class: "btn-text" }, [
-          isInstallable ? "Install App" : "Open in App",
+          isInstallable ? t("InstallButton.title") : t("Core.openInApp"),
         ]),
       ],
     );
@@ -109,7 +133,8 @@ export function renderHeader() {
 
   actions.push(
     el("button", { class: "btn-primary", onclick: () => fileInput.click() }, [
-      "Open Pattern",
+      el("span", { class: "material-symbols-rounded" }, ["upload_file"]),
+      el("span", { class: "btn-text" }, [t("Header.openPDF")]),
     ]),
   );
 
@@ -122,7 +147,7 @@ export function renderHeader() {
           id: "logo-home",
           onclick: () => (state.view = "load"),
         },
-        [logoIcon, el("span", { class: "brand-name" }, ["Pattern Projector"])],
+        [logoIcon, el("span", { class: "brand-name" }, [t("Core.brand")])],
       ),
       el("div", { class: "header-actions" }, actions),
     ]),

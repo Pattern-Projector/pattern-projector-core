@@ -21,6 +21,9 @@ export function el<K extends keyof HTMLElementTagNameMap>(
       element.addEventListener(key.toLowerCase().substring(2), value);
     } else if (key === "className" || key === "class") {
       element.setAttribute("class", value);
+    } else if (key === "value" || key === "selected" || key === "checked") {
+      // Set as property instead of attribute for form states
+      (element as any)[key] = value;
     } else {
       element.setAttribute(key, value);
     }
