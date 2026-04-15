@@ -1,0 +1,163 @@
+import { state } from "@/state";
+import {
+  t,
+  getLanguage,
+  setLanguage,
+  SUPPORTED_LANGS,
+  getLanguageName,
+} from "@/lib/i18n";
+import { el } from "@/lib/dom";
+
+type SidebarSection = "main" | "language" | "settings" | "support" | "about";
+let currentSidebarSection: SidebarSection = "main";
+
+export function toggleSidebar() {
+  const existing = document.querySelector(".sidebar-overlay");
+  if (existing) {
+    existing.remove();
+    return;
+  }
+
+  currentSidebarSection = "main";
+  const container = document.body;
+
+  const updateSidebar = () => {
+    const existingSidebar = document.querySelector(".sidebar-overlay");
+    if (existingSidebar) {
+      existingSidebar.replaceWith(renderSidebar());
+    }
+  };
+
+  const renderSectionContent = (): Node[] => {
+    switch (currentSidebarSection) {
+      case "main":
+        return [
+          menuItem("language", "language", () => {
+            currentSidebarSection = "language";
+            updateSidebar();
+          }),
+          menuItem("description", "docs", () =>
+            window.open(
+              "https://github.com/Pattern-Projector/pattern-projector-core",
+              "_blank",
+            ),
+          ),
+          menuItem("settings", "settings", () => {
+            currentSidebarSection = "settings";
+            updateSidebar();
+          }),
+          menuItem("favorite", "support", () => {
+            currentSidebarSection = "support";
+            updateSidebar();
+          }),
+          menuItem("info", "about", () => {
+            currentSidebarSection = "about";
+            updateSidebar();
+          }),
+        ];
+      case "language":
+        return SUPPORTED_LANGS.map((lang) => {
+          const isSelected = getLanguage() === lang;
+          return el(
+            "button",
+            {
+              class: `menu-item ${isSelected ? "active" : ""}`,
+              style: isSelected
+                ? "background: rgba(126, 34, 206, 0.15); font-weight: 600; color: var(--primary);"
+                : "",
+              onclick: () => {
+                setLanguage(lang);
+                state.triggerNotify();
+                // Optionally return to main or stay here. Closing for now.
+                const overlay = document.querySelector(".sidebar-overlay");
+                if (overlay) overlay.remove();
+              },
+            },
+            [
+              getLanguageName(lang),
+              isSelected
+                ? el(
+                    "span",
+                    {
+                      class: "material-symbols-rounded",
+                      style: "margin-left: auto; font-size: 1.2rem;",
+                    },
+                    ["check"],
+                  )
+                : "",
+            ].filter(Boolean) as (Node | string)[],
+          );
+        });
+      default:
+        return [
+          el("div", { style: "padding: 1.5rem; color: #64748b;" }, [
+            "Coming soon...",
+          ]),
+        ];
+    }
+  };
+
+  const menuItem = (icon: string, labelKey: string, onclick: () => void) =>
+    el("button", { class: "menu-item", onclick }, [
+      el("span", { class: "material-symbols-rounded" }, [icon]),
+      t(`Core.${labelKey}`),
+      el(
+        "span",
+        {
+          class: "material-symbols-rounded",
+          style: "margin-left: auto; font-size: 1.2rem; opacity: 0.5;",
+        },
+        ["chevron_right"],
+      ),
+    ]);
+
+  const renderSidebar = () => {
+    const sidebarOverlay = el(
+      "div",
+      {
+        class: "sidebar-overlay",
+        onclick: (e: Event) => {
+          if (e.target === sidebarOverlay) sidebarOverlay.remove();
+        },
+      },
+      [
+        el("div", { class: "sidebar-drawer" }, [
+          el(
+            "div",
+            { class: "sidebar-header" },
+            [
+              currentSidebarSection !== "main"
+                ? el(
+                    "button",
+                    {
+                      class: "btn-ghost",
+                      style: "padding: 0 0.5rem; height: 32px;",
+                      onclick: (e: Event) => {
+                        e.stopPropagation();
+                        currentSidebarSection = "main";
+                        updateSidebar();
+                      },
+                    },
+                    [
+                      el("span", { class: "material-symbols-rounded" }, [
+                        "arrow_back",
+                      ]),
+                    ],
+                  )
+                : null,
+              el("h2", { style: "margin: 0; font-size: 1.25rem;" }, [
+                t(
+                  `Core.${currentSidebarSection === "main" ? "menu" : currentSidebarSection}`,
+                ),
+              ]),
+            ].filter(Boolean) as Node[],
+          ),
+          el("div", { class: "sidebar-content" }, renderSectionContent()),
+        ]),
+      ],
+    );
+    return sidebarOverlay;
+  };
+
+  container.appendChild(renderSidebar());
+}

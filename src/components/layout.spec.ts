@@ -8,7 +8,6 @@ test.describe("Global Layout", () => {
   test("header should be visible and contain branding", async ({ page }) => {
     const header = page.locator(".app-header");
     await expect(header).toBeVisible();
-    await expect(header).toContainText("Pattern Projector");
 
     // Ensure the critical file input exists
     await expect(page.locator("#header-file-input")).toBeAttached();

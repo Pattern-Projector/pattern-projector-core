@@ -63,29 +63,41 @@ async function bootstrap() {
 
   // The Router: Swaps views based on state.view
   const route = async () => {
-    // Update the header (now reactive to install prompts)
-    headerContainer.innerHTML = "";
-    headerContainer.appendChild(renderHeader());
-
-    // Clear only the dynamic view content, keeping the header intact
-    viewContainer.innerHTML = "";
+    let viewNode: Node | string;
+    let showFooter = false;
 
     switch (state.view) {
       case "load":
-        viewContainer.appendChild(await renderLoadView());
-        viewContainer.appendChild(renderFooter());
+        viewNode = await renderLoadView();
+        showFooter = true;
         break;
       case "prep":
-        viewContainer.innerHTML = "<h1>Prep View</h1>";
+        viewNode = "<h1>Prep View</h1>";
         break;
       case "trace":
-        viewContainer.innerHTML = "<h1>Trace View</h1>";
+        viewNode = "<h1>Trace View</h1>";
         break;
       case "project":
-        viewContainer.innerHTML = "<h1>Calibration & Projection</h1>";
+        viewNode = "<h1>Calibration & Projection</h1>";
         break;
       default:
         state.view = "load";
+        viewNode = await renderLoadView();
+        showFooter = true;
+    }
+
+    // Perform all DOM updates in a single synchronous block after async work is done.
+    // replaceChildren is an atomic way to clear and set content.
+    headerContainer.replaceChildren(renderHeader());
+
+    if (typeof viewNode === "string") {
+      viewContainer.innerHTML = viewNode;
+    } else {
+      viewContainer.replaceChildren(viewNode);
+    }
+
+    if (showFooter) {
+      viewContainer.appendChild(renderFooter());
     }
   };
 

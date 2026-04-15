@@ -30,10 +30,6 @@
   transition: transform 0.2s ease;
 }
 
-.footer-link:hover svg {
-  transform: scale(1.1) rotate(-5deg);
-}
-
 /* Layout helpers to ensure sticky behavior */
 #app {
   display: flex;

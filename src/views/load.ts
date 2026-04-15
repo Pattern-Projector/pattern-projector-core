@@ -8,12 +8,12 @@ import "@/views/load.css";
 export async function renderLoadView() {
   // Check what should be visible
   const hasFile = state.currentFileName !== "";
-  const isPDF = state.currentFileName.toLowerCase().endsWith(".pdf");
-  const isSVG = state.currentFileName.toLowerCase().endsWith(".svg");
+  const fileName = state.currentFileName.toLowerCase();
+  const isPDF = fileName.endsWith(".pdf");
 
   if (state.isLoading) {
     return el("div", { class: "view-load" }, [
-      el("div", { class: "loading-overlay" }, [t("General.loading")]),
+      el("div", { class: "loading-overlay" }, [t("Core.loading")]),
     ]);
   }
 
@@ -50,7 +50,7 @@ export async function renderLoadView() {
               "button",
               {
                 id: "go-prep",
-                class: "btn",
+                class: "btn-ghost",
                 onclick: () => (state.view = "prep"),
               },
               [t("Core.prepPDF")],
@@ -60,22 +60,20 @@ export async function renderLoadView() {
           "button",
           {
             id: "go-trace",
-            class: "btn",
+            class: "btn-ghost",
             onclick: () => (state.view = "trace"),
           },
           [t("Core.traceLines")],
         ),
-        isSVG
-          ? el(
-              "button",
-              {
-                id: "go-project",
-                class: "btn btn-primary",
-                onclick: () => (state.view = "project"),
-              },
-              [t("Core.startProjecting")],
-            )
-          : "",
+        el(
+          "button",
+          {
+            id: "go-project",
+            class: "btn-ghost",
+            onclick: () => (state.view = "project"),
+          },
+          [t("Core.startProjecting")],
+        ),
       ].filter(Boolean) as HTMLElement[],
     );
 

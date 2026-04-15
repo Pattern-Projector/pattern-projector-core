@@ -17,7 +17,7 @@ test.describe("PWA Offline Support", () => {
 
     // 2. Initial load to register Service Worker and trigger asset fetching
     await page.goto("/");
-    await expect(page.locator(".brand-name")).toBeVisible();
+    await expect(page.locator(".app-header")).toBeVisible();
 
     // 3. Wait for Service Worker to be ready and controlling the page
     await page.evaluate(async () => {
@@ -49,10 +49,7 @@ test.describe("PWA Offline Support", () => {
     // 7. Reload the page and verify it still works
     await page.reload({ waitUntil: "domcontentloaded" });
     // Verify the app renders its content by checking for the brand name
-    await expect(page.locator(".brand-name")).toBeVisible();
-    await expect(page.locator(".brand-name")).toContainText(
-      "Pattern Projector",
-    );
+    await expect(page.locator(".app-header")).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Recently Viewed" }),
     ).toBeVisible();

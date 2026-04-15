@@ -1,6 +1,10 @@
 {
   "Core": {
     "brand": "Pattern Projector",
+    "viewLoad": "Home",
+    "viewPrep": "Prep PDF",
+    "viewTrace": "Trace Lines",
+    "viewProject": "Project",
     "recentlyViewed": "Recently Viewed",
     "emptyHint": "No pattern open",
     "emptyHint2": "Drag a file here, <openPattern>open a pattern</openPattern>, or select a recently viewed pattern below.",
@@ -12,10 +16,19 @@
     "prepPDF": "Edit/Prep PDF",
     "traceLines": "Trace Lines",
     "startProjecting": "Start Projecting",
+    "loading": "Loading...",
     "loadingRecent": "Loading recent projects...",
     "dropToOpen": "Drop to Open Pattern",
     "fileTypes": "PDF, SVG, or Images",
-    "noRecent": "No recent patterns found."
+    "noRecent": "No recent patterns found.",
+    "noFileTooltip": "Open a PDF pattern to enable this tool",
+    "menu": "Menu",
+    "back": "Back",
+    "docs": "Documentation",
+    "settings": "Settings",
+    "support": "Support & Donations",
+    "about": "About",
+    "language": "Language"
   },
   "HomePage": {
     "youTubeSrc": "https://www.youtube.com/embed/videoseries?si=80RVInkOM45wCyMB&amp;list=PLz35rzAwtPHC0IvLaBdWZWaYQxcr4sMlr",
