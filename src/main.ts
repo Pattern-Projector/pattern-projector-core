@@ -6,6 +6,26 @@ import { renderFooter } from "@/components/footer";
 import { handleFileSelection } from "@/lib/file-utils";
 import { getAllRecentFiles } from "@/lib/storage";
 
+/** Global state to handle PWA installation prompt */
+export let deferredInstallPrompt: any = null;
+/** Flag to track if the app was installed during this session */
+export let wasInstalled = false;
+
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  // If the browser offers the install prompt, the app is not currently installed
+  localStorage.removeItem("pwa-installed");
+  state.triggerNotify(); // Re-render to show install button
+});
+
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  wasInstalled = true;
+  localStorage.setItem("pwa-installed", "true");
+  state.triggerNotify(); // Re-render to update or hide button
+});
+
 // Register Service Worker for Offline & PWA features
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("DOMContentLoaded", () => {
@@ -27,21 +47,26 @@ async function bootstrap() {
   const appRoot = document.getElementById("app");
   if (!appRoot) return;
 
-  // Render the persistent Header once at the top level
-  appRoot.appendChild(renderHeader());
-
   // Initialize history state for the first load so we can return to it later.
   if (!history.state) {
     history.replaceState({ view: state.view }, "", "");
   }
 
-  // Create a container specifically for the dynamic views
+  // Create containers for persistent and dynamic components
+  const headerContainer = document.createElement("div");
+  headerContainer.id = "header-container";
+  appRoot.appendChild(headerContainer);
+
   const viewContainer = document.createElement("div");
   viewContainer.id = "view-container";
   appRoot.appendChild(viewContainer);
 
   // The Router: Swaps views based on state.view
   const route = async () => {
+    // Update the header (now reactive to install prompts)
+    headerContainer.innerHTML = "";
+    headerContainer.appendChild(renderHeader());
+
     // Clear only the dynamic view content, keeping the header intact
     viewContainer.innerHTML = "";
 

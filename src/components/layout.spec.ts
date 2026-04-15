@@ -42,4 +42,72 @@ test.describe("Global Layout", () => {
     // We can't fully navigate yet as prep view is a placeholder,
     // but we can check the logic once the prep view is implemented.
   });
+
+  test.describe("PWA Installation", () => {
+    test("should show install button when beforeinstallprompt fires", async ({
+      page,
+    }) => {
+      // Trigger the install prompt event manually to simulate browser behavior
+      await page.evaluate(() => {
+        const event = new Event("beforeinstallprompt") as any;
+        // Mock required PWA event methods
+        event.prompt = () => Promise.resolve();
+        event.userChoice = Promise.resolve({ outcome: "accepted" });
+        window.dispatchEvent(event);
+      });
+
+      const installBtn = page.locator(".btn-install-link");
+      await expect(installBtn).toBeVisible();
+      await expect(installBtn).toContainText("Install App");
+    });
+
+    test("should show Open in App button when already installed", async ({
+      page,
+    }) => {
+      // Mock the installed state in localStorage
+      await page.evaluate(() => {
+        localStorage.setItem("pwa-installed", "true");
+      });
+
+      // Reload to ensure the Header picks up the localStorage change
+      await page.reload();
+
+      const openBtn = page.locator(".btn-install-link");
+      await expect(openBtn).toBeVisible();
+      await expect(openBtn).toContainText("Open in App");
+    });
+
+    test("should switch to Open in App after successful installation", async ({
+      page,
+    }) => {
+      // 1. Simulate browser signaling app is installable
+      await page.evaluate(() => {
+        const event = new Event("beforeinstallprompt") as any;
+        window.dispatchEvent(event);
+      });
+
+      // 2. Simulate user successfully installing the app
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event("appinstalled"));
+      });
+
+      const openBtn = page.locator(".btn-install-link");
+      await expect(openBtn).toContainText("Open in App");
+    });
+
+    test("should show instructions modal when Open in App is clicked on desktop", async ({
+      page,
+    }) => {
+      await page.evaluate(() => {
+        localStorage.setItem("pwa-installed", "true");
+      });
+      await page.reload();
+
+      await page.locator(".btn-install-link").click();
+
+      const modal = page.locator(".open-instructions-modal");
+      await expect(modal).toBeVisible();
+      await expect(modal).toContainText("App Already Installed");
+    });
+  });
 });
