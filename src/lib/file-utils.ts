@@ -69,30 +69,40 @@ export async function handleFileSelection(
   state.isLoading = true;
   reRenderCallback();
 
-  // 1. Generate Thumbnail
-  let thumbnail = "";
-  if (file.type.includes("pdf")) {
-    thumbnail = await getPDFThumbnail(file);
-  } else if (file.type.includes("svg")) {
-    thumbnail = await file.text();
-  } else if (file.type.startsWith("image/")) {
-    thumbnail = await getImageThumbnail(file);
-  }
+  // 1. Save to IDB immediately (without waiting for thumbnail)
+  const savedFile = await saveFileToIDB(file);
 
-  // 2. Save to IDB
-  const savedFile = await saveFileToIDB(file, thumbnail);
-
-  // 3. Update state
+  // 2. Update state so buttons/tools are available right away
   state.fileData = savedFile.data;
   state.currentFileName = savedFile.name;
   state.thumbnail = savedFile.thumbnail || "";
+  state.isLoading = false;
 
-  // 4. Update view if not already on a project-ready view
   if (state.view === "info") {
     state.view = "load";
   }
-
-  // 5. Trigger UI update
-  state.isLoading = false;
   reRenderCallback();
+
+  // 3. Kick off background thumbnail generation if missing
+  if (!state.thumbnail) {
+    state.isThumbnailLoading = true;
+    reRenderCallback();
+
+    let thumbnail = "";
+    if (file.type.includes("pdf")) {
+      thumbnail = await getPDFThumbnail(file);
+    } else if (file.type.includes("svg")) {
+      thumbnail = await file.text();
+    } else if (file.type.startsWith("image/")) {
+      thumbnail = await getImageThumbnail(file);
+    }
+
+    // Only update if the user hasn't switched files in the meantime
+    if (state.currentFileName === file.name) {
+      state.thumbnail = thumbnail;
+      state.isThumbnailLoading = false;
+      await saveFileToIDB(file, thumbnail);
+      reRenderCallback();
+    }
+  }
 }

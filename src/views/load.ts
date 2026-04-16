@@ -90,7 +90,16 @@ export async function renderLoadView() {
       class: "thumbnail-preview",
     });
 
-    if (state.thumbnail && isRaster) {
+    if (state.isThumbnailLoading) {
+      thumbContainer.append(
+        el("div", { class: "thumbnail-loader" }, [
+          el("span", { class: "material-symbols-rounded spinning" }, [
+            "progress_activity",
+          ]),
+          el("span", {}, [t("Core.loading")]),
+        ]),
+      );
+    } else if (state.thumbnail && isRaster) {
       const img = document.createElement("img");
       img.src = state.thumbnail;
       img.alt = state.currentFileName;
