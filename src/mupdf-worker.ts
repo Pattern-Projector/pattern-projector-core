@@ -1,12 +1,49 @@
 import { getLayers, renderWithLayers, stitchSVGs } from "@/lib/pdf-logic";
 
+/**
+ * Detects the document format from the buffer signature.
+ * Returns format strings recognizable by MuPDF's openDocument.
+ */
+function getMuPDFFormat(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer.slice(0, 12));
+  const signature = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  if (signature.startsWith("25504446")) return "pdf";
+  if (signature.startsWith("89504e47")) return "png";
+  if (signature.startsWith("ffd8ff")) return "jpeg";
+  if (signature.startsWith("47494638")) return "gif";
+  if (signature.startsWith("52494646") && signature.endsWith("57454250"))
+    return "webp";
+
+  const text = new TextDecoder().decode(buffer.slice(0, 1024));
+  if (/<svg/i.test(text)) return "svg";
+
+  return "pdf";
+}
+
+/** Maps standard MIME types to short format names MuPDF prefers */
+function normalizeFormat(mime: string): string | undefined {
+  if (!mime) return undefined;
+  if (mime.includes("pdf")) return "pdf";
+  if (mime.includes("svg")) return "svg";
+  if (mime.includes("png")) return "png";
+  if (mime.includes("jpeg") || mime.includes("jpg")) return "jpeg";
+  if (mime.includes("gif")) return "gif";
+  if (mime.includes("webp")) return "webp";
+  return mime;
+}
+
 self.onmessage = async (event) => {
   const mupdf = await import("mupdf");
-  const { type, pdfBuffer } = event.data;
+  const { type, pdfBuffer, mimeType: providedMimeType } = event.data;
+  const mimeType =
+    normalizeFormat(providedMimeType) || getMuPDFFormat(pdfBuffer);
 
   try {
     if (type === "GET_THUMBNAIL") {
-      const doc = mupdf.Document.openDocument(pdfBuffer, "application/pdf");
+      const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       const page = doc.loadPage(0);
       const bounds = page.getBounds();
       const buf = new mupdf.Buffer();
@@ -24,7 +61,7 @@ self.onmessage = async (event) => {
     }
 
     if (type === "GET_LAYERS") {
-      const doc = mupdf.Document.openDocument(pdfBuffer, "application/pdf");
+      const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       const layers = getLayers(doc);
       const pageCount = doc.countPages();
       doc.destroy();
@@ -34,7 +71,7 @@ self.onmessage = async (event) => {
 
     if (type === "RENDER") {
       const { enabledLayers, cols, marginPt } = event.data;
-      const doc = mupdf.Document.openDocument(pdfBuffer, "application/pdf");
+      const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       const pageCount = doc.countPages();
 
       const svgs: string[] = [];
@@ -67,7 +104,7 @@ self.onmessage = async (event) => {
     }
 
     // Legacy: handle simple render request (no layers)
-    const doc = mupdf.Document.openDocument(pdfBuffer, "application/pdf");
+    const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
     const pageCount = doc.countPages();
     const svgs: string[] = [];
 

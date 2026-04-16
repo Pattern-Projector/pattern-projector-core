@@ -24,6 +24,44 @@ export async function getPDFThumbnail(file: File): Promise<string> {
   });
 }
 
+export async function getImageThumbnail(file: File): Promise<string> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      const MAX_SIZE = 200;
+      let width = img.naturalWidth; // also prefer naturalWidth/naturalHeight
+      let height = img.naturalHeight;
+
+      if (width > height) {
+        if (width > MAX_SIZE) {
+          height *= MAX_SIZE / width;
+          width = MAX_SIZE;
+        }
+      } else {
+        if (height > MAX_SIZE) {
+          width *= MAX_SIZE / height;
+          height = MAX_SIZE;
+        }
+      }
+
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      ctx?.drawImage(img, 0, 0, width, height);
+
+      URL.revokeObjectURL(url); // ✅ safe to revoke now — drawing is done
+      resolve(canvas.toDataURL("image/webp", 0.7));
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve("");
+    };
+    img.src = url;
+  });
+}
+
 export async function handleFileSelection(
   file: File,
   reRenderCallback: () => void,
@@ -35,13 +73,17 @@ export async function handleFileSelection(
   let thumbnail = "";
   if (file.type.includes("pdf")) {
     thumbnail = await getPDFThumbnail(file);
+  } else if (file.type.includes("svg")) {
+    thumbnail = await file.text();
+  } else if (file.type.startsWith("image/")) {
+    thumbnail = await getImageThumbnail(file);
   }
 
   // 2. Save to IDB
   const savedFile = await saveFileToIDB(file, thumbnail);
 
   // 3. Update state
-  state.pdfData = savedFile.data;
+  state.fileData = savedFile.data;
   state.currentFileName = savedFile.name;
   state.thumbnail = savedFile.thumbnail || "";
 

@@ -4,7 +4,7 @@ export class AppState {
   private _view: ViewMode = "load";
   private listeners: Array<(view: ViewMode) => void> = [];
 
-  pdfData: Blob | null = null;
+  fileData: Blob | null = null;
   currentFileName: string = "";
   thumbnail: string = "";
   currentSvg: string | null = null;

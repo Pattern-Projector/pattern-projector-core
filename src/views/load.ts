@@ -1,5 +1,5 @@
 import { state } from "@/state";
-import { getAllRecentFiles } from "@/lib/storage";
+import { getAllRecentFiles, getFileById } from "@/lib/storage";
 import { handleFileSelection } from "@/lib/file-utils";
 import { t, tNode } from "@/lib/i18n";
 import { el } from "@/lib/dom";
@@ -8,8 +8,12 @@ import "@/views/load.css";
 export async function renderLoadView() {
   // Check what should be visible
   const hasFile = state.currentFileName !== "";
-  const fileName = state.currentFileName.toLowerCase();
-  const isPDF = fileName.endsWith(".pdf");
+  // Use state.fileData.type for current file checks
+  const isPDF = state.fileData?.type === "application/pdf";
+  const isRaster =
+    typeof state.fileData?.type === "string" &&
+    state.fileData.type.startsWith("image/") &&
+    !state.fileData.type.includes("svg");
 
   if (state.isLoading) {
     return el("div", { class: "view-load" }, [
@@ -19,6 +23,66 @@ export async function renderLoadView() {
 
   const children: HTMLElement[] = [];
 
+  // Fetch recent files once at the start. Since this view is awaited in the router,
+  // this prevents the UI from flickering between "loading" and "ready" states.
+  const recents = await getAllRecentFiles();
+  const recentItems: HTMLElement[] = [];
+
+  if (recents.length === 0) {
+    recentItems.push(el("p", {}, [t("Core.noRecent")]));
+  } else {
+    recents.forEach((file) => {
+      const cardThumb = el("div", { class: "thumbnail" });
+      const isImg =
+        typeof file.mimeType === "string" &&
+        file.mimeType.startsWith("image/") &&
+        !file.mimeType.includes("svg");
+
+      if (file.thumbnail && isImg) {
+        const img = document.createElement("img");
+        img.src = file.thumbnail;
+        img.alt = file.name;
+        cardThumb.appendChild(img);
+      } else if (file.thumbnail) {
+        cardThumb.innerHTML = file.thumbnail;
+      } else {
+        cardThumb.textContent =
+          file.name.split(".").pop()?.toUpperCase() || "???";
+      }
+
+      const card = el(
+        "div",
+        {
+          class: "recent-card",
+          "data-id": file.id,
+          onclick: async () => {
+            state.isLoading = true;
+            state.triggerNotify();
+
+            const fullFile = await getFileById(file.id);
+            if (!fullFile) return;
+
+            state.fileData = fullFile.data;
+            state.currentFileName = file.name;
+            state.thumbnail = file.thumbnail || "";
+            state.isLoading = false;
+            state.triggerNotify();
+          },
+        },
+        [
+          cardThumb,
+          el("div", { class: "info" }, [
+            el("span", { class: "name" }, [file.name]),
+            el("span", { class: "date" }, [
+              new Date(file.lastOpened).toLocaleDateString(),
+            ]),
+          ]),
+        ],
+      );
+      recentItems.push(card);
+    });
+  }
+
   // 1. Active Project Section
   if (hasFile) {
     const thumbContainer = el("div", {
@@ -26,7 +90,12 @@ export async function renderLoadView() {
       class: "thumbnail-preview",
     });
 
-    if (state.thumbnail) {
+    if (state.thumbnail && isRaster) {
+      const img = document.createElement("img");
+      img.src = state.thumbnail;
+      img.alt = state.currentFileName;
+      thumbContainer.appendChild(img);
+    } else if (state.thumbnail) {
       thumbContainer.innerHTML = state.thumbnail;
     } else {
       thumbContainer.append(
@@ -114,9 +183,11 @@ export async function renderLoadView() {
   }
 
   // 3. Recent Projects Section
-  const recentList = el("div", { id: "recent-list", class: "recent-grid" }, [
-    el("p", { class: "loading" }, [t("Core.loadingRecent")]),
-  ]);
+  const recentList = el(
+    "div",
+    { id: "recent-list", class: "recent-grid" },
+    recentItems,
+  );
 
   children.push(
     el("section", { class: "recent-projects" }, [
@@ -170,47 +241,6 @@ export async function renderLoadView() {
       await handleFileSelection(file, () => state.triggerNotify());
     }
   };
-
-  // Render the list asynchronously
-  getAllRecentFiles().then((recents) => {
-    recentList.innerHTML = ""; // Clear loader
-    if (recents.length === 0) {
-      recentList.append(el("p", {}, [t("Core.noRecent")]));
-    } else {
-      recents.forEach((file) => {
-        const cardThumb = el("div", { class: "thumbnail" });
-        if (file.thumbnail) {
-          cardThumb.innerHTML = file.thumbnail;
-        } else {
-          cardThumb.textContent = file.type.toUpperCase();
-        }
-
-        const card = el(
-          "div",
-          {
-            class: "recent-card",
-            "data-id": file.id,
-            onclick: async () => {
-              state.pdfData = file.data;
-              state.currentFileName = file.name;
-              state.thumbnail = file.thumbnail || "";
-              state.triggerNotify();
-            },
-          },
-          [
-            cardThumb,
-            el("div", { class: "info" }, [
-              el("span", { class: "name" }, [file.name]),
-              el("span", { class: "date" }, [
-                new Date(file.lastOpened).toLocaleDateString(),
-              ]),
-            ]),
-          ],
-        );
-        recentList.append(card);
-      });
-    }
-  });
 
   return viewLoad;
 }

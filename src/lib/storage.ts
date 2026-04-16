@@ -1,7 +1,7 @@
 export interface RecentFile {
   id: string;
   name: string;
-  type: "pdf" | "img";
+  mimeType: string;
   lastOpened: number;
   data: Blob;
   thumbnail?: string;
@@ -9,6 +9,7 @@ export interface RecentFile {
 
 const DB_NAME = "PatternProjectorDB";
 const STORE_NAME = "files";
+const MAX_RECENT_FILES = 20;
 
 async function getDB() {
   return new Promise<IDBDatabase>((resolve, reject) => {
@@ -31,28 +32,59 @@ export async function saveFileToIDB(
   const recentFile: RecentFile = {
     id: existing ? existing.id : crypto.randomUUID(),
     name: file.name,
-    type: file.type.includes("pdf") ? "pdf" : "img",
+    mimeType: file.type,
     lastOpened: Date.now(),
     data: file, // Store the blob directly
     thumbnail: thumbnail || existing?.thumbnail,
   };
 
-  return new Promise((resolve, reject) => {
+  const saved = await new Promise<RecentFile>((resolve, reject) => {
     const transaction = db.transaction(STORE_NAME, "readwrite");
     transaction.objectStore(STORE_NAME).put(recentFile);
     transaction.oncomplete = () => resolve(recentFile);
     transaction.onerror = () => reject(transaction.error);
   });
+
+  // Enforce limit: remove oldest files if we exceed MAX_RECENT_FILES
+  const allFiles = await getAllRecentFiles();
+  if (allFiles.length > MAX_RECENT_FILES) {
+    const toDelete = allFiles.slice(MAX_RECENT_FILES);
+    const deleteTransaction = db.transaction(STORE_NAME, "readwrite");
+    const store = deleteTransaction.objectStore(STORE_NAME);
+    toDelete.forEach((f) => store.delete(f.id));
+  }
+
+  return saved;
 }
 
-export async function getAllRecentFiles(): Promise<RecentFile[]> {
+/**
+ * Returns all recent files excluding the heavy 'data' Blob for performance.
+ */
+export async function getAllRecentFiles(): Promise<Omit<RecentFile, "data">[]> {
   const db = await getDB();
   return new Promise((resolve) => {
     const transaction = db.transaction(STORE_NAME, "readonly");
-    const request = transaction.objectStore(STORE_NAME).getAll();
-    request.onsuccess = () => {
-      const results = request.result as RecentFile[];
-      resolve(results.sort((a, b) => b.lastOpened - a.lastOpened));
+    const store = transaction.objectStore(STORE_NAME);
+    const results: Omit<RecentFile, "data">[] = [];
+
+    store.openCursor().onsuccess = (event) => {
+      const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
+      if (cursor) {
+        const { data, ...metadata } = cursor.value;
+        results.push(metadata);
+        cursor.continue();
+      } else {
+        resolve(results.sort((a, b) => b.lastOpened - a.lastOpened));
+      }
     };
+  });
+}
+
+export async function getFileById(id: string): Promise<RecentFile | undefined> {
+  const db = await getDB();
+  const transaction = db.transaction(STORE_NAME, "readonly");
+  return new Promise((resolve) => {
+    const request = transaction.objectStore(STORE_NAME).get(id);
+    request.onsuccess = () => resolve(request.result);
   });
 }

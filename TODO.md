@@ -12,4 +12,4 @@
 - [ ] Add toast when ready to use offline
 - [x] Add install button
 - [ ] Add consistent button styles
-- [ ] Render thumbnails for SVG and images
+- [x] Render thumbnails for SVG and images
