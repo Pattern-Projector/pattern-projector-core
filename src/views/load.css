@@ -36,21 +36,28 @@
   transform: scale(1);
 }
 
-.view-load .thumbnail svg,
-.view-load .thumbnail-preview svg {
+.thumbnail svg,
+.thumbnail img,
+.thumbnail-preview svg,
+.thumbnail-preview img {
   width: 100%;
   height: 100%;
   object-fit: contain;
+  display: block;
 }
 
 /* PDF Inversion Filters for Thumbnails */
 [data-theme="dark"] .thumbnail svg,
-[data-theme="dark"] .thumbnail-preview svg {
+[data-theme="dark"] .thumbnail img,
+[data-theme="dark"] .thumbnail-preview svg,
+[data-theme="dark"] .thumbnail-preview img {
   filter: invert(1);
 }
 
 [data-theme="green"] .thumbnail svg,
-[data-theme="green"] .thumbnail-preview svg {
+[data-theme="green"] .thumbnail img,
+[data-theme="green"] .thumbnail-preview svg,
+[data-theme="green"] .thumbnail-preview img {
   /* Invert to white lines, then shift white towards green */
   filter: invert(1) sepia(1) saturate(10) hue-rotate(90deg);
 }
