@@ -5,21 +5,24 @@
   --bg-app: #ffffff;
   --bg-header: #ffffff;
   --text-main: #0f172a;
-  --text-muted: #64748b;
+  --text-muted: #475569; /* Increased contrast from ~4:1 to ~6.3:1 */
   --border-main: #e2e8f0;
   --card-bg: rgba(126, 34, 206, 0.02);
   --card-border: rgba(126, 34, 206, 0.25);
+  --primary-contrast: #7e22ce;
 }
 
-[data-theme="dark"],
-[data-theme="green"] {
+/* Theme overrides using higher specificity to ensure Axe-core detects them */
+html[data-theme="dark"],
+html[data-theme="green"] {
   --bg-app: #000000;
   --bg-header: #050505;
   --text-main: #f8fafc;
-  --text-muted: #94a3b8;
+  --text-muted: #cbd5e1; /* Increased contrast from ~5.4:1 to ~10.1:1 */
   --border-main: #262626;
   --card-bg: rgba(255, 255, 255, 0.02);
   --card-border: rgba(168, 85, 247, 0.25);
+  --primary-contrast: #c084fc; /* Light purple for ~6.8:1 contrast on black */
 }
 
 .app-header {
@@ -51,7 +54,7 @@
 }
 
 .logo svg {
-  color: var(--primary);
+  color: var(--primary-contrast);
   width: 32px;
   height: 32px;
   flex-shrink: 0;
@@ -126,12 +129,12 @@
 
 .dropdown-item:hover:not(.disabled) {
   background: rgba(126, 34, 206, 0.08);
-  color: var(--primary);
+  color: var(--primary-contrast);
 }
 
 .dropdown-item.active {
   background: rgba(var(--primary-rgb, 126, 34, 206), 0.15);
-  color: var(--primary);
+  color: var(--primary-contrast);
 }
 
 .dropdown-item.disabled {
@@ -149,20 +152,16 @@
   padding: 0 1rem;
   border: 2px solid transparent;
   background: transparent;
-  color: var(--primary);
+  color: var(--primary-contrast) !important;
 }
 
 .btn-ghost:hover {
   background: rgba(126, 34, 206, 0.08);
 }
 
-/* Specifically highlight the green mode icon with higher specificity */
-html[data-theme="green"]
-  .header-actions
-  .btn-theme-toggle
-  .material-symbols-rounded {
+/* Force green color for the theme toggle icon in green mode */
+html[data-theme="green"] .btn-theme-toggle .material-symbols-rounded {
   color: #22c55e !important;
-  opacity: 1;
 }
 
 /* Shared layout for buttons with icons and text */
@@ -189,7 +188,7 @@ html[data-theme="green"]
 .btn-install-ghost {
   background: none;
   border: none;
-  color: #6b21a8;
+  color: var(--primary-contrast);
   font-weight: 500;
   cursor: pointer;
   padding: 0.5rem;
@@ -198,7 +197,7 @@ html[data-theme="green"]
 
 .btn-install-link:hover,
 .btn-install-ghost:hover {
-  color: var(--primary);
+  color: var(--primary-contrast);
 }
 
 /* Instructions Modal Styles */
@@ -228,7 +227,7 @@ html[data-theme="green"]
 .btn-inline-link {
   background: none;
   border: none;
-  color: var(--primary);
+  color: var(--primary-contrast);
   text-decoration: underline;
   padding: 0;
   font: inherit;
@@ -302,7 +301,7 @@ html[data-theme="green"]
 
 .menu-item:hover {
   background: rgba(126, 34, 206, 0.08);
-  color: var(--primary);
+  color: var(--primary-contrast);
 }
 
 .menu-item .material-symbols-rounded {

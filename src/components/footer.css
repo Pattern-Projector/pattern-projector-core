@@ -16,17 +16,17 @@
   align-items: center;
   gap: 0.5rem;
   text-decoration: none;
-  color: #6b21a8;
+  color: var(--primary-contrast);
   font-weight: 500;
   transition: all 0.2s ease;
 }
 
 .footer-link:hover {
-  color: #7e22ce;
+  filter: brightness(1.2);
 }
 
 .footer-link svg {
-  color: #7e22ce;
+  color: var(--primary-contrast);
   transition: transform 0.2s ease;
 }
 
