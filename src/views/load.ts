@@ -5,32 +5,30 @@ import { t, tNode } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import "@/views/load.css";
 
-let cachedRecentNodes: HTMLElement[] | null = null;
+let cachedRecentList: HTMLElement | null = null;
+let isRecentCacheStale = true;
+let isFetchingRecents = false;
 
 export function invalidateLoadViewCache() {
-  cachedRecentNodes = null;
+  isRecentCacheStale = true;
 }
 
-export async function renderLoadView() {
-  // Check what should be visible
-  const hasFile = state.currentFileName !== "";
+/**
+ * Background task to fetch and build the recent projects grid.
+ * Updates the container directly once data is ready.
+ */
+async function loadRecentsLazy(contentArea: HTMLElement) {
+  if (isFetchingRecents) return;
+  isFetchingRecents = true;
 
-  const isPDF = state.fileData?.type === "application/pdf";
-  const isRaster =
-    typeof state.fileData?.type === "string" &&
-    state.fileData.type.startsWith("image/") &&
-    !state.fileData.type.includes("svg");
-
-  const children: HTMLElement[] = [];
-
-  // Optimization: Cache the actual DOM nodes for recent items.
-  // Parsing 20+ SVG thumbnails is expensive; we only want to do it once.
-  if (!cachedRecentNodes) {
-    const recents = await getAllRecentFiles();
-    cachedRecentNodes = [];
+  try {
+    const allRecents = await getAllRecentFiles();
+    isRecentCacheStale = false;
+    const recents = allRecents.slice(0, 12); // Limit for performance
+    const nodes: HTMLElement[] = [];
 
     if (recents.length === 0) {
-      cachedRecentNodes.push(el("p", {}, [t("Core.noRecent")]));
+      nodes.push(el("p", {}, [t("Core.noRecent")]));
     } else {
       recents.forEach((file) => {
         const cardThumb = el("div", { class: "thumbnail" });
@@ -45,7 +43,11 @@ export async function renderLoadView() {
           img.alt = file.name;
           cardThumb.appendChild(img);
         } else if (file.thumbnail) {
-          cardThumb.innerHTML = file.thumbnail;
+          const img = document.createElement("img");
+          // Optimization: UTF8 encoding is much faster than base64 (btoa)
+          img.src = `data:image/svg+xml;utf8,${encodeURIComponent(file.thumbnail)}`;
+          img.alt = file.name;
+          cardThumb.appendChild(img);
         } else {
           cardThumb.textContent =
             file.name.split(".").pop()?.toUpperCase() || "???";
@@ -57,6 +59,7 @@ export async function renderLoadView() {
             class: "recent-card",
             "data-id": file.id,
             onclick: async () => {
+              invalidateLoadViewCache();
               state.isLoading = true;
               state.currentFileName = "";
               state.thumbnail = "";
@@ -64,17 +67,24 @@ export async function renderLoadView() {
               state.triggerNotify();
 
               const fullFile = await getFileById(file.id);
-              if (!fullFile) {
+              if (!fullFile || !fullFile.data) {
                 state.isLoading = false;
                 state.triggerNotify();
                 return;
               }
 
-              state.fileData = fullFile.data;
-              state.currentFileName = file.name;
-              state.thumbnail = file.thumbnail || "";
-              state.isLoading = false;
-              state.triggerNotify();
+              const fileToProcess = new File([fullFile.data], fullFile.name, {
+                type: fullFile.mimeType,
+                lastModified: new Date(fullFile.lastOpened).getTime(),
+              });
+
+              await handleFileSelection(fileToProcess, () => {
+                // Only reset loading once data is populated to avoid ghosting previous file
+                if (state.currentFileName) {
+                  state.isLoading = false;
+                }
+                state.triggerNotify();
+              });
             },
           },
           [
@@ -87,10 +97,36 @@ export async function renderLoadView() {
             ]),
           ],
         );
-        cachedRecentNodes!.push(card);
+        nodes.push(card);
       });
     }
+
+    cachedRecentList = el(
+      "div",
+      { id: "recent-list", class: "recent-grid" },
+      nodes,
+    );
+
+    // Only update if the user is still on the load view and the contentArea is in the DOM
+    if (contentArea.isConnected && state.view === "load") {
+      contentArea.replaceChildren(cachedRecentList);
+    }
+  } finally {
+    isFetchingRecents = false;
   }
+}
+
+export function renderLoadView() {
+  // Check what should be visible
+  const hasFile = state.currentFileName !== "";
+
+  const isPDF = state.fileData?.type === "application/pdf";
+  const isRaster =
+    typeof state.fileData?.type === "string" &&
+    state.fileData.type.startsWith("image/") &&
+    !state.fileData.type.includes("svg");
+
+  const children: HTMLElement[] = [];
 
   // Combined Top Section (Active Project or Empty Hint)
   const statusSection = el("section", { class: "project-status-area" });
@@ -116,7 +152,10 @@ export async function renderLoadView() {
       img.alt = state.currentFileName;
       thumbContainer.appendChild(img);
     } else if (state.thumbnail) {
-      thumbContainer.innerHTML = state.thumbnail;
+      const img = document.createElement("img");
+      img.src = `data:image/svg+xml;utf8,${encodeURIComponent(state.thumbnail)}`;
+      img.alt = state.currentFileName;
+      thumbContainer.appendChild(img);
     } else {
       thumbContainer.append(
         el(
@@ -203,19 +242,31 @@ export async function renderLoadView() {
 
   children.push(statusSection);
 
-  // 3. Recent Projects Section (Now using cached nodes)
-  const recentList = el(
-    "div",
-    { id: "recent-list", class: "recent-grid" },
-    cachedRecentNodes,
-  );
+  // 3. Recent Projects Section (Now Lazy)
+  const recentSection = el("section", { class: "recent-projects" }, [
+    el("h2", {}, [t("Core.recentlyViewed")]),
+  ]);
+  const recentGridContainer = el("div", { class: "recent-grid-container" });
+  recentSection.appendChild(recentGridContainer);
 
-  children.push(
-    el("section", { class: "recent-projects" }, [
-      el("h2", {}, [t("Core.recentlyViewed")]),
-      recentList,
-    ]),
-  );
+  if (cachedRecentList && !isRecentCacheStale) {
+    recentGridContainer.appendChild(cachedRecentList);
+  } else if (cachedRecentList) {
+    // Show old list while refreshing in background (No Flash!)
+    recentGridContainer.appendChild(cachedRecentList);
+    loadRecentsLazy(recentGridContainer);
+  } else {
+    // Cold start - Show Skeleton cards
+    const skeletonGrid = el("div", { class: "recent-grid" }, [
+      ...Array.from({ length: 4 }).map(() =>
+        el("div", { class: "recent-card skeleton" }),
+      ),
+    ]);
+    recentGridContainer.appendChild(skeletonGrid);
+    // Trigger lazy load in the background
+    loadRecentsLazy(recentGridContainer);
+  }
+  children.push(recentSection);
 
   // 4. Drop Overlay
   const dropOverlay = el("div", { class: "drop-overlay" }, [
@@ -259,13 +310,13 @@ export async function renderLoadView() {
     viewLoad.classList.remove("drag-active");
     const file = e.dataTransfer?.files[0];
     if (file) {
+      invalidateLoadViewCache();
       state.isLoading = true;
       state.currentFileName = "";
       state.thumbnail = "";
       state.fileData = null as any;
       state.triggerNotify();
       await handleFileSelection(file, () => {
-        invalidateLoadViewCache();
         // Only reset loading once data is populated to avoid ghosting previous file
         if (state.currentFileName) {
           state.isLoading = false;

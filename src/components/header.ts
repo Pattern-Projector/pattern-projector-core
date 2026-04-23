@@ -53,13 +53,13 @@ export function renderHeader() {
     onchange: async (e: Event) => {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (file) {
+        invalidateLoadViewCache();
         state.isLoading = true;
         state.currentFileName = "";
         state.thumbnail = "";
         state.fileData = null as any;
         state.triggerNotify();
         await handleFileSelection(file, () => {
-          invalidateLoadViewCache();
           // Only reset loading once data is populated to avoid flickering
           if (state.currentFileName) {
             state.isLoading = false;
@@ -213,6 +213,7 @@ export function renderHeader() {
           class: "logo",
           id: "logo-home",
           onclick: () => {
+            invalidateLoadViewCache();
             state.view = "load";
             state.triggerNotify();
           },
