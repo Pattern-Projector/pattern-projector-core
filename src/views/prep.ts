@@ -14,14 +14,18 @@ let cachedPrepData: {
   svgs: string[] | null;
 } | null = null;
 
-// Persist settings across re-renders (prevents resetting to 1 column during background loads)
-let currentCols = 1;
-let currentMargin = 0;
+// Persist settings across re-renders to prevent resets during background processing
+let currentLineCount = 1;
+let currentLineDirection: "column" | "row" = "column";
+let currentVerticalAlignment: "top" | "bottom" = "top";
+let currentHorizontalMargin = 0;
+let currentVerticalMargin = 0;
+let currentPageRange = "1-";
 
 let onWorkerMessage: ((data: any) => void) | null = null;
 
 worker.onmessage = (event) => {
-  // Use explicit access to avoid ReferenceErrors in some environments
+  // Explicitly access properties to avoid ReferenceErrors in the global listener
   const type = event.data.type;
   const layers = event.data.layers;
   const pageCount = event.data.pageCount;
@@ -43,6 +47,7 @@ worker.onmessage = (event) => {
             enabledLayers: layers
               .filter((l: any) => l.visible)
               .map((l: any) => l.id),
+            pageRange: currentPageRange,
             renderIndividual: true, // Request individual page array
           },
           [bufferCopy],
@@ -93,97 +98,95 @@ export function renderPrepView() {
   let lastPinchMidX = 0;
   let lastPinchMidY = 0;
 
+  // 1. Declare UI Elements first to avoid ReferenceErrors in logic functions
+  const rangeInput = el("input", {
+    type: "text",
+    value: currentPageRange,
+    placeholder: "e.g. 1-5,0,6",
+    onchange: () => triggerRender(),
+  }) as HTMLInputElement;
+  const directionSelect = el(
+    "select",
+    { onchange: () => updateGridLayout(false) },
+    [
+      el("option", { value: "column" }, [t("StitchMenu.columnCount")]),
+      el("option", { value: "row" }, [t("StitchMenu.rowCount")]),
+    ],
+  ) as HTMLSelectElement;
+  directionSelect.value = currentLineDirection;
+  const lineCountInput = el("input", {
+    type: "number",
+    value: currentLineCount.toString(),
+    min: "1",
+    oninput: () => updateGridLayout(false),
+  }) as HTMLInputElement;
+  const alignmentSelect = el(
+    "select",
+    { onchange: () => updateGridLayout(false) },
+    [
+      el("option", { value: "top" }, [t("StitchMenu.topAlignment")]),
+      el("option", { value: "bottom" }, [t("StitchMenu.bottomAlignment")]),
+    ],
+  ) as HTMLSelectElement;
+  alignmentSelect.value = currentVerticalAlignment;
+  const horizontalInput = el("input", {
+    type: "number",
+    value: currentHorizontalMargin.toString(),
+    oninput: () => updateGridLayout(false),
+  }) as HTMLInputElement;
+  const verticalInput = el("input", {
+    type: "number",
+    value: currentVerticalMargin.toString(),
+    oninput: () => updateGridLayout(false),
+  }) as HTMLInputElement;
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
   const layerList = el("div", { class: "layer-list" });
   const pageGrid = el("div", { class: "page-grid" });
   const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
 
-  let currentPageSVGs: string[] = cachedPrepData?.svgs || [];
-
-  function updateTransform() {
-    zoomWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
-  }
-
-  function fitToScreen() {
-    const rect = preview.getBoundingClientRect();
-    const gridRect = pageGrid.getBoundingClientRect();
-
-    if (gridRect.width === 0 || gridRect.height === 0) return;
-
-    const padding = 40;
-    const gridW = gridRect.width / zoomScale;
-    const gridH = gridRect.height / zoomScale;
-
-    // Safety: Prevent division by zero or NaN if the grid hasn't reflowed yet
-    if (gridW <= 0 || gridH <= 0) return;
-
-    let scale = Math.min(
-      (rect.width - padding) / gridW,
-      (rect.height - padding) / gridH,
-    );
-
-    zoomScale = scale;
-    panX = (rect.width - gridW * zoomScale) / 2;
-    panY = (rect.height - gridH * zoomScale) / 2;
-    updateTransform();
-  }
-
-  // Convert to function declarations for hoisting
-  function updateGridLayout(autoFit: boolean = false) {
-    currentCols = parseInt(gridColsInput.value) || 1;
-    currentMargin = parseInt(marginInput.value) || 0;
-
-    pageGrid.style.gridTemplateColumns = `repeat(${currentCols}, max-content)`;
-    pageGrid.style.columnGap = `${-currentMargin}pt`;
-    pageGrid.style.rowGap = `${-currentMargin}pt`;
-
-    pageGrid.replaceChildren(
-      ...currentPageSVGs.map((svgMarkup) => {
-        const page = el("div", { class: "page-item" });
-        page.innerHTML = svgMarkup;
-        return page;
-      }),
-    );
-
-    if (autoFit) {
-      setTimeout(fitToScreen, 0);
-    }
-  }
-
-  const gridColsInput = el("input", {
-    type: "number",
-    id: "grid-cols",
-    value: currentCols.toString(),
-    min: "1",
-  }) as HTMLInputElement;
-  const marginInput = el("input", {
-    type: "number",
-    id: "margin-pt",
-    value: currentMargin.toString(),
-    min: "-500",
-  }) as HTMLInputElement;
-
   const sidebar = el("aside", { class: "prep-sidebar" }, [
     el("h2", {}, [t("StitchMenu.pageRange")]),
     el("div", { class: "control-group" }, [
-      el("label", { for: "grid-cols" }, [t("StitchMenu.columnCount")]),
-      gridColsInput,
+      rangeInput,
+      el("p", { class: "small-hint" }, [t("StitchMenu.zeros")]),
+    ]),
+    el("h2", {}, [t("StitchMenu.layout")]),
+    el("div", { class: "control-group inline" }, [
+      directionSelect,
+      lineCountInput,
+    ]),
+    el("div", { class: "control-group" }, [alignmentSelect]),
+    el("div", { class: "control-group" }, [
+      el("label", {}, [t("StitchMenu.horizontal")]),
+      horizontalInput,
     ]),
     el("div", { class: "control-group" }, [
-      el("label", { for: "margin-pt" }, [t("StitchMenu.verticalOverlap")]),
-      marginInput,
+      el("label", {}, [t("StitchMenu.vertical")]),
+      verticalInput,
     ]),
     el(
       "button",
       {
         class: "btn-ghost",
-        style: "margin-top: 0.5rem; width: 100%; justify-content: center;",
+        style: "width: 100%; justify-content: center; margin-top: 0.5rem;",
         onclick: () => fitToScreen(),
       },
       [
         el("span", { class: "material-symbols-rounded" }, ["fullscreen_exit"]),
         t("Header.recenter"),
+      ],
+    ),
+    el(
+      "button",
+      {
+        class: "btn-primary",
+        style: "width: 100%; margin-top: 1rem;",
+        onclick: () => {}, // Save logic coming soon
+      },
+      [
+        el("span", { class: "material-symbols-rounded" }, ["save"]),
+        t("SaveMenu.save"),
       ],
     ),
     el("h2", {}, [t("LayerMenu.title")]),
@@ -195,6 +198,73 @@ export function renderPrepView() {
     preview,
     status,
   ]);
+
+  let currentPageSVGs: string[] = cachedPrepData?.svgs || [];
+
+  // 2. Logic Functions (Hoisted)
+  onWorkerMessage = handleWorkerData;
+
+  function updateTransform() {
+    const flip = currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
+    zoomWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale}) ${flip}`;
+  }
+
+  function fitToScreen() {
+    const rect = preview.getBoundingClientRect();
+    const gridRect = pageGrid.getBoundingClientRect();
+    if (gridRect.width === 0 || gridRect.height === 0) return;
+    const padding = 40;
+    const gridW = gridRect.width / zoomScale;
+    const gridH = gridRect.height / zoomScale;
+    if (gridW <= 0 || gridH <= 0) return;
+    const scale = Math.min(
+      (rect.width - padding) / gridW,
+      (rect.height - padding) / gridH,
+    );
+    zoomScale = scale;
+    panX = (rect.width - gridW * zoomScale) / 2;
+    panY = (rect.height - gridH * zoomScale) / 2;
+    updateTransform();
+  }
+
+  function updateGridLayout(autoFit: boolean = false) {
+    currentLineCount = parseInt(lineCountInput.value) || 1;
+    currentLineDirection = directionSelect.value as "column" | "row";
+    currentVerticalAlignment = alignmentSelect.value as "top" | "bottom";
+    currentHorizontalMargin = parseInt(horizontalInput.value) || 0;
+    currentVerticalMargin = parseInt(verticalInput.value) || 0;
+    currentPageRange = rangeInput.value;
+
+    pageGrid.style.gridAutoFlow =
+      currentLineDirection === "column" ? "row" : "column";
+    if (currentLineDirection === "column") {
+      pageGrid.style.gridTemplateColumns = `repeat(${currentLineCount}, max-content)`;
+      pageGrid.style.gridTemplateRows = "";
+    } else {
+      pageGrid.style.gridTemplateRows = `repeat(${currentLineCount}, max-content)`;
+      pageGrid.style.gridTemplateColumns = "";
+    }
+
+    pageGrid.style.columnGap = `${-currentHorizontalMargin}pt`;
+    pageGrid.style.rowGap = `${-currentVerticalMargin}pt`;
+    pageGrid.style.transform =
+      currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
+
+    pageGrid.replaceChildren(
+      ...currentPageSVGs.map((svgMarkup) => {
+        const page = el("div", {
+          class: "page-item",
+          style:
+            currentVerticalAlignment === "bottom"
+              ? "transform: scaleY(-1);"
+              : "",
+        });
+        page.innerHTML = svgMarkup;
+        return page;
+      }),
+    );
+    if (autoFit) setTimeout(fitToScreen, 0);
+  }
 
   const applyZoom = (newScale: number, originX: number, originY: number) => {
     const clampedScale = Math.max(0.1, Math.min(20, newScale));
@@ -223,6 +293,7 @@ export function renderPrepView() {
           type: "RENDER",
           pdfBuffer: bufferCopy,
           enabledLayers,
+          pageRange: currentPageRange,
           renderIndividual: true,
         },
         [bufferCopy],
@@ -292,8 +363,7 @@ export function renderPrepView() {
   preview.addEventListener("pointerup", release);
   preview.addEventListener("pointercancel", release);
 
-  // UI Update Logic
-  const handleWorkerData = (data: any) => {
+  function handleWorkerData(data: any) {
     const type = data.type;
     const layers = data.layers;
     const pageCount = data.pageCount;
@@ -321,10 +391,7 @@ export function renderPrepView() {
     } else if (type === "ERROR") {
       status.textContent = `Error: ${message}`;
     }
-  };
-
-  // Register this view to receive worker updates
-  onWorkerMessage = handleWorkerData;
+  }
 
   // Initialize from cache if possible
   if (
@@ -366,11 +433,7 @@ export function renderPrepView() {
     reader.readAsArrayBuffer(fileToProcess);
   }
 
-  // UI updates only (No worker trip needed for layout changes!)
-  gridColsInput.oninput = () => updateGridLayout(false);
-  marginInput.oninput = () => updateGridLayout(false);
-
-  // Perform initial layout if data exists
+  // Apply layout if pattern SVGs are already in memory
   if (currentPageSVGs.length > 0) {
     updateGridLayout(true);
   }

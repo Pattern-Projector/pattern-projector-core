@@ -35,9 +35,34 @@ function normalizeFormat(mime: string): string | undefined {
   return mime;
 }
 
+/** Parses range strings like "1-3,0,5" into 0-based indices. -1 represents a blank page. */
+function getPageNumbers(range: string, total: number): number[] {
+  if (!range || range.trim() === "" || range === "1-") {
+    return Array.from({ length: total }, (_, i) => i);
+  }
+  const result: number[] = [];
+  const parts = range.split(",");
+  for (const part of parts) {
+    if (part.includes("-")) {
+      const [startStr, endStr] = part.split("-");
+      const start = parseInt(startStr) || 1;
+      const end = endStr === "" ? total : parseInt(endStr) || total;
+      for (let i = start; i <= end; i++) {
+        if (i > 0 && i <= total) result.push(i - 1);
+        else if (i === 0) result.push(-1);
+      }
+    } else {
+      const val = parseInt(part);
+      if (val === 0) result.push(-1);
+      else if (val > 0 && val <= total) result.push(val - 1);
+    }
+  }
+  return result;
+}
+
 self.onmessage = async (event) => {
   const mupdf = await import("mupdf");
-  const { type, pdfBuffer, mimeType: providedMimeType } = event.data;
+  const { type, pdfBuffer, mimeType: providedMimeType, pageRange } = event.data;
   const mimeType =
     normalizeFormat(providedMimeType) || getMuPDFFormat(pdfBuffer);
 
@@ -70,21 +95,31 @@ self.onmessage = async (event) => {
     }
 
     if (type === "RENDER") {
-      const { enabledLayers, cols, marginPt, renderIndividual } = event.data;
+      const { enabledLayers, cols, marginPt, renderIndividual, pageRange } =
+        event.data;
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       const pageCount = doc.countPages();
 
       const svgs: string[] = [];
-      let pageWidthPt = 612; // Default Letter width
-      let pageHeightPt = 792; // Default Letter height
+      let pageWidthPt = 0;
+      let pageHeightPt = 0;
+      const pagesToRender = getPageNumbers(pageRange || "", pageCount);
 
-      for (let i = 0; i < pageCount; i++) {
-        if (i === 0) {
-          const page = doc.loadPage(0);
-          const bounds = page.getBounds();
-          pageWidthPt = bounds[2] - bounds[0];
-          pageHeightPt = bounds[3] - bounds[1];
-          page.destroy();
+      // Get dimensions from the first valid page
+      const firstValid = pagesToRender.find((p) => p !== -1) ?? 0;
+      const dimPage = doc.loadPage(firstValid);
+      const bounds = dimPage.getBounds();
+      pageWidthPt = bounds[2] - bounds[0];
+      pageHeightPt = bounds[3] - bounds[1];
+      dimPage.destroy();
+
+      for (const i of pagesToRender) {
+        if (i === -1) {
+          // Return an empty SVG for blank pages to maintain grid flow
+          svgs.push(
+            `<svg width="${pageWidthPt}" height="${pageHeightPt}" xmlns="http://www.w3.org/2000/svg"></svg>`,
+          );
+          continue;
         }
 
         const svg = renderWithLayers(doc, enabledLayers, i, mupdf);

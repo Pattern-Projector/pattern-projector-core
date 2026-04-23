@@ -26,6 +26,26 @@
   gap: 0.25rem;
 }
 
+.control-group.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.control-group.inline select {
+  flex: 1;
+  min-width: 0;
+}
+.control-group.inline input {
+  width: 65px;
+}
+
+.small-hint {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  margin: 0.25rem 0 0;
+}
+
 .layer-list label {
   display: flex;
   align-items: center;
