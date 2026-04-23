@@ -47,6 +47,14 @@ async function bootstrap() {
   const appRoot = document.getElementById("app");
   if (!appRoot) return;
 
+  // Initialize Theme
+  const savedTheme =
+    localStorage.getItem("theme") ||
+    (window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "dark"
+      : "light");
+  document.documentElement.dataset.theme = savedTheme;
+
   // Initialize history state for the first load so we can return to it later.
   if (!history.state) {
     history.replaceState({ view: state.view }, "", "");

@@ -6,8 +6,8 @@
   justify-content: center;
   align-items: center;
   gap: 1.5rem 2.5rem;
-  border-top: 1px solid #e2e8f0;
-  background-color: white;
+  border-top: 1px solid var(--border-main);
+  background-color: var(--bg-header);
   font-size: 0.875rem;
 }
 

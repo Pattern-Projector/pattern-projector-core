@@ -19,13 +19,13 @@ body {
     system-ui,
     -apple-system,
     sans-serif;
-  background: var(--bg);
+  background: var(--bg-app);
+  color: var(--text-main);
 }
 
 #app {
   padding: 0;
-  max-width: 1000px;
-  margin: 0 auto;
+  width: 100%;
 }
 
 .drop-zone {
