@@ -150,6 +150,20 @@ export function toggleSidebar() {
                   `Core.${currentSidebarSection === "main" ? "menu" : currentSidebarSection}`,
                 ),
               ]),
+              el(
+                "button",
+                {
+                  class: "btn-ghost",
+                  style:
+                    "padding: 0 0.5rem; height: 32px; margin-left: auto; color: var(--text-main) !important;",
+                  title: t("General.close"),
+                  onclick: (e: Event) => {
+                    e.stopPropagation();
+                    document.querySelector(".sidebar-overlay")?.remove();
+                  },
+                },
+                [el("span", { class: "material-symbols-rounded" }, ["close"])],
+              ),
             ].filter(Boolean) as Node[],
           ),
           el("div", { class: "sidebar-content" }, renderSectionContent()),

@@ -25,6 +25,17 @@ html[data-theme="green"] {
   --primary-contrast: #c084fc; /* Light purple for ~6.8:1 contrast on black */
 }
 
+/* Dark mode specific hover refinements */
+html[data-theme="dark"] .btn-ghost:hover,
+html[data-theme="green"] .btn-ghost:hover {
+  background: rgba(255, 255, 255, 0.15) !important;
+}
+
+html[data-theme="dark"] .menu-item:hover,
+html[data-theme="green"] .menu-item:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+}
+
 .app-header {
   height: 60px;
   border-bottom: 1px solid var(--border-main);
@@ -81,7 +92,7 @@ html[data-theme="green"] {
 
 .dropdown-trigger {
   background: var(--bg-header);
-  border: 1px solid rgba(126, 34, 206, 0.5);
+  border: 1px solid var(--primary-contrast);
   padding: 0 0.75rem;
   color: var(--text-main);
   cursor: pointer;
@@ -152,11 +163,11 @@ html[data-theme="green"] {
   padding: 0 1rem;
   border: 2px solid transparent;
   background: transparent;
-  color: var(--primary-contrast) !important;
+  color: var(--primary-contrast);
 }
 
 .btn-ghost:hover {
-  background: rgba(126, 34, 206, 0.08);
+  background: rgba(126, 34, 206, 0.12);
 }
 
 /* Force green color for the theme toggle icon in green mode */
