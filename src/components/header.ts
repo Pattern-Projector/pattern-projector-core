@@ -53,14 +53,14 @@ export function renderHeader() {
     onchange: async (e: Event) => {
       const file = (e.target as HTMLInputElement).files?.[0];
       if (file) {
-        invalidateLoadViewCache();
         state.isLoading = true;
         state.currentFileName = "";
         state.thumbnail = "";
         state.fileData = null as any;
         state.triggerNotify();
         await handleFileSelection(file, () => {
-          // Only reset loading once data is populated to avoid flickering
+          invalidateLoadViewCache();
+          // Reset loading only when data is ready to prevent UI flickering
           if (state.currentFileName) {
             state.isLoading = false;
           }
@@ -81,7 +81,6 @@ export function renderHeader() {
   const logoIcon = el("div", { class: "logo-icon" });
   logoIcon.innerHTML = LOGO_SVG;
 
-  // Installation logic
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
   const isPwaInstalled = localStorage.getItem("pwa-installed") === "true";
   const isChromeAndroid =
@@ -95,7 +94,6 @@ export function renderHeader() {
   const isSVG = fileName.endsWith(".svg");
   const isImage = /\.(jpg|jpeg|png|webp)$/i.test(fileName);
 
-  // Only show the button if not in standalone and we have a prompt or know it's installed
   if (
     !isStandalone &&
     (deferredInstallPrompt || wasInstalled || isPwaInstalled)
@@ -115,10 +113,9 @@ export function renderHeader() {
             }
           } else {
             if (isChromeAndroid) {
-              // On Android, navigating home is the best way to trigger the native prompt
+              // On Android Chrome, re-navigating can trigger the native install prompt
               window.location.href = "/";
             } else {
-              // On Desktop/iOS, show the instructional popup
               showOpenInstructions();
             }
           }
@@ -136,7 +133,6 @@ export function renderHeader() {
     actions.push(installBtn);
   }
 
-  // Theme Toggle
   const themes = ["light", "dark", "green"] as const;
   const currentTheme =
     (document.documentElement.dataset.theme as (typeof themes)[number]) ||
@@ -176,7 +172,6 @@ export function renderHeader() {
     ),
   );
 
-  // "Open Pattern" is always the primary button in the header on the Load page
   actions.push(
     el(
       "button",
@@ -193,7 +188,6 @@ export function renderHeader() {
     ),
   );
 
-  // Hamburger Menu Button
   actions.push(
     el(
       "button",

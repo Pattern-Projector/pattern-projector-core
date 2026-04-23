@@ -6,15 +6,12 @@ import { renderFooter } from "@/components/footer";
 import { handleFileSelection } from "@/lib/file-utils";
 import { getAllRecentFiles } from "@/lib/storage";
 
-/** Global state to handle PWA installation prompt */
 export let deferredInstallPrompt: any = null;
-/** Flag to track if the app was installed during this session */
 export let wasInstalled = false;
 
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  // If the browser offers the install prompt, the app is not currently installed
   localStorage.removeItem("pwa-installed");
   state.triggerNotify(); // Re-render to show install button
 });
@@ -26,7 +23,6 @@ window.addEventListener("appinstalled", () => {
   state.triggerNotify(); // Re-render to update or hide button
 });
 
-// Register Service Worker for Offline & PWA features
 if ("serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("DOMContentLoaded", () => {
     navigator.serviceWorker
@@ -47,7 +43,6 @@ async function bootstrap() {
   const appRoot = document.getElementById("app");
   if (!appRoot) return;
 
-  // Initialize Theme
   const savedTheme =
     localStorage.getItem("theme") ||
     (window.matchMedia("(prefers-color-scheme: dark)").matches
@@ -55,12 +50,10 @@ async function bootstrap() {
       : "light");
   document.documentElement.dataset.theme = savedTheme;
 
-  // Initialize history state for the first load so we can return to it later.
   if (!history.state) {
     history.replaceState({ view: state.view }, "", "");
   }
 
-  // Create containers for persistent and dynamic components
   const headerContainer = document.createElement("div");
   headerContainer.id = "header-container";
   appRoot.appendChild(headerContainer);
@@ -69,7 +62,6 @@ async function bootstrap() {
   viewContainer.id = "view-container";
   appRoot.appendChild(viewContainer);
 
-  // The Router: Swaps views based on state.view
   const route = async () => {
     let viewNode: Node | string;
     let showFooter = false;
@@ -94,8 +86,7 @@ async function bootstrap() {
         showFooter = true;
     }
 
-    // Perform all DOM updates in a single synchronous block after async work is done.
-    // replaceChildren is an atomic way to clear and set content.
+    // replaceChildren is an atomic way to update content and prevent layout flickering.
     headerContainer.replaceChildren(renderHeader());
 
     if (typeof viewNode === "string") {
@@ -109,15 +100,11 @@ async function bootstrap() {
     }
   };
 
-  // Handle Browser Back/Forward buttons
   window.addEventListener("popstate", (event) => {
-    // Default to 'load' if we returned to the initial entry without state
     const targetView = (event.state && event.state.view) || "load";
-    // Update the internal state; this triggers state.onViewChange -> route()
     state.silentSetView(targetView);
   });
 
-  // Listen for state changes (view swaps, file loads, etc.)
   state.onViewChange(() => {
     route();
   });
@@ -125,7 +112,6 @@ async function bootstrap() {
   // Initial Route
   route();
 
-  // Check for shared file from Share Target
   const urlParams = new URLSearchParams(window.location.search);
   const shareId = urlParams.get("shareId");
   if (shareId) {

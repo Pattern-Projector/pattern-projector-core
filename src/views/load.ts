@@ -15,10 +15,9 @@ export function invalidateLoadViewCache() {
 
 /**
  * Background task to fetch and build the recent projects grid.
- * Updates the container directly once data is ready.
  */
 async function loadRecentsLazy(contentArea: HTMLElement) {
-  if (isFetchingRecents) return;
+  if (isFetchingRecents || state.isLoading) return;
   isFetchingRecents = true;
 
   try {
@@ -44,7 +43,7 @@ async function loadRecentsLazy(contentArea: HTMLElement) {
           cardThumb.appendChild(img);
         } else if (file.thumbnail) {
           const img = document.createElement("img");
-          // Optimization: UTF8 encoding is much faster than base64 (btoa)
+          // Optimization: UTF8 encoding is faster than base64 for large SVG patterns
           img.src = `data:image/svg+xml;utf8,${encodeURIComponent(file.thumbnail)}`;
           img.alt = file.name;
           cardThumb.appendChild(img);
@@ -59,11 +58,7 @@ async function loadRecentsLazy(contentArea: HTMLElement) {
             class: "recent-card",
             "data-id": file.id,
             onclick: async () => {
-              invalidateLoadViewCache();
               state.isLoading = true;
-              state.currentFileName = "";
-              state.thumbnail = "";
-              state.fileData = null as any;
               state.triggerNotify();
 
               const fullFile = await getFileById(file.id);
@@ -73,16 +68,19 @@ async function loadRecentsLazy(contentArea: HTMLElement) {
                 return;
               }
 
+              state.fileData = fullFile.data;
+              state.currentFileName = fullFile.name;
+              state.thumbnail = fullFile.thumbnail || "";
+              state.isLoading = false;
+              state.triggerNotify();
+
               const fileToProcess = new File([fullFile.data], fullFile.name, {
                 type: fullFile.mimeType,
                 lastModified: new Date(fullFile.lastOpened).getTime(),
               });
 
-              await handleFileSelection(fileToProcess, () => {
-                // Only reset loading once data is populated to avoid ghosting previous file
-                if (state.currentFileName) {
-                  state.isLoading = false;
-                }
+              handleFileSelection(fileToProcess, () => {
+                invalidateLoadViewCache();
                 state.triggerNotify();
               });
             },
@@ -107,7 +105,6 @@ async function loadRecentsLazy(contentArea: HTMLElement) {
       nodes,
     );
 
-    // Only update if the user is still on the load view and the contentArea is in the DOM
     if (contentArea.isConnected && state.view === "load") {
       contentArea.replaceChildren(cachedRecentList);
     }
@@ -117,7 +114,6 @@ async function loadRecentsLazy(contentArea: HTMLElement) {
 }
 
 export function renderLoadView() {
-  // Check what should be visible
   const hasFile = state.currentFileName !== "";
 
   const isPDF = state.fileData?.type === "application/pdf";
@@ -128,7 +124,6 @@ export function renderLoadView() {
 
   const children: HTMLElement[] = [];
 
-  // Combined Top Section (Active Project or Empty Hint)
   const statusSection = el("section", { class: "project-status-area" });
 
   // 1. Active Project Section
@@ -253,8 +248,9 @@ export function renderLoadView() {
     recentGridContainer.appendChild(cachedRecentList);
   } else if (cachedRecentList) {
     // Show old list while refreshing in background (No Flash!)
+    // Only refresh if we aren't busy loading a file
     recentGridContainer.appendChild(cachedRecentList);
-    loadRecentsLazy(recentGridContainer);
+    if (!state.isLoading) loadRecentsLazy(recentGridContainer);
   } else {
     // Cold start - Show Skeleton cards
     const skeletonGrid = el("div", { class: "recent-grid" }, [
@@ -263,8 +259,7 @@ export function renderLoadView() {
       ),
     ]);
     recentGridContainer.appendChild(skeletonGrid);
-    // Trigger lazy load in the background
-    loadRecentsLazy(recentGridContainer);
+    if (!state.isLoading) loadRecentsLazy(recentGridContainer);
   }
   children.push(recentSection);
 
@@ -310,13 +305,13 @@ export function renderLoadView() {
     viewLoad.classList.remove("drag-active");
     const file = e.dataTransfer?.files[0];
     if (file) {
-      invalidateLoadViewCache();
       state.isLoading = true;
       state.currentFileName = "";
       state.thumbnail = "";
       state.fileData = null as any;
       state.triggerNotify();
       await handleFileSelection(file, () => {
+        invalidateLoadViewCache();
         // Only reset loading once data is populated to avoid ghosting previous file
         if (state.currentFileName) {
           state.isLoading = false;
