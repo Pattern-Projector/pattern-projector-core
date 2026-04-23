@@ -6,34 +6,34 @@ import "@/views/prep.css";
 
 const worker = new MupdfWorker();
 
-/**
- * Cache to store pre-rendered PDF data to avoid re-processing when switching views.
- */
 let cachedPrepData: {
   fileName: string;
   pdfBuffer: ArrayBuffer | null;
   layers: any[] | null;
   pageCount: number;
-  svg: string | null;
+  svgs: string[] | null;
 } | null = null;
 
-/**
- * Callback to update the active Prep view when worker messages arrive.
- */
+// Persist settings across re-renders (prevents resetting to 1 column during background loads)
+let currentCols = 1;
+let currentMargin = 0;
+
 let onWorkerMessage: ((data: any) => void) | null = null;
 
-/**
- * Global worker message handler to manage background processing and caching.
- */
 worker.onmessage = (event) => {
-  const { type, layers, pageCount, svg } = event.data;
+  // Use explicit access to avoid ReferenceErrors in some environments
+  const type = event.data.type;
+  const layers = event.data.layers;
+  const pageCount = event.data.pageCount;
+  const svgs = event.data.svgs;
+  const svg = event.data.svg;
 
   if (cachedPrepData && cachedPrepData.fileName === state.currentFileName) {
     if (type === "LAYERS") {
       cachedPrepData.layers = layers;
       cachedPrepData.pageCount = pageCount;
 
-      // Background auto-render: Trigger a default render immediately after layers are found
+      // Trigger background render immediately after layers are found
       const bufferCopy = cachedPrepData.pdfBuffer?.slice(0);
       if (bufferCopy) {
         worker.postMessage(
@@ -43,23 +43,19 @@ worker.onmessage = (event) => {
             enabledLayers: layers
               .filter((l: any) => l.visible)
               .map((l: any) => l.id),
-            cols: 1,
-            marginPt: 0,
+            renderIndividual: true, // Request individual page array
           },
           [bufferCopy],
         );
       }
     } else if (type === "RESULT") {
-      cachedPrepData.svg = svg;
+      cachedPrepData.svgs = svgs || (svg ? [svg] : null);
     }
   }
 
   if (onWorkerMessage) onWorkerMessage(event.data);
 };
 
-/**
- * Starts background processing for a PDF so it's ready when the user navigates to Prep.
- */
 export function preRenderPDF(file: File) {
   if (cachedPrepData?.fileName === file.name) return;
 
@@ -68,7 +64,7 @@ export function preRenderPDF(file: File) {
     pdfBuffer: null,
     layers: null,
     pageCount: 0,
-    svg: null,
+    svgs: null,
   };
 
   const reader = new FileReader();
@@ -99,21 +95,73 @@ export function renderPrepView() {
 
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
   const layerList = el("div", { class: "layer-list" });
-  const svgContainer = el("div", { class: "svg-container" });
-  const zoomWrapper = el("div", { class: "zoom-wrapper" }, [svgContainer]);
+  const pageGrid = el("div", { class: "page-grid" });
+  const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
+
+  let currentPageSVGs: string[] = cachedPrepData?.svgs || [];
+
+  function updateTransform() {
+    zoomWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
+  }
+
+  function fitToScreen() {
+    const rect = preview.getBoundingClientRect();
+    const gridRect = pageGrid.getBoundingClientRect();
+
+    if (gridRect.width === 0 || gridRect.height === 0) return;
+
+    const padding = 40;
+    const gridW = gridRect.width / zoomScale;
+    const gridH = gridRect.height / zoomScale;
+
+    // Safety: Prevent division by zero or NaN if the grid hasn't reflowed yet
+    if (gridW <= 0 || gridH <= 0) return;
+
+    let scale = Math.min(
+      (rect.width - padding) / gridW,
+      (rect.height - padding) / gridH,
+    );
+
+    zoomScale = scale;
+    panX = (rect.width - gridW * zoomScale) / 2;
+    panY = (rect.height - gridH * zoomScale) / 2;
+    updateTransform();
+  }
+
+  // Convert to function declarations for hoisting
+  function updateGridLayout(autoFit: boolean = false) {
+    currentCols = parseInt(gridColsInput.value) || 1;
+    currentMargin = parseInt(marginInput.value) || 0;
+
+    pageGrid.style.gridTemplateColumns = `repeat(${currentCols}, max-content)`;
+    pageGrid.style.columnGap = `${-currentMargin}pt`;
+    pageGrid.style.rowGap = `${-currentMargin}pt`;
+
+    pageGrid.replaceChildren(
+      ...currentPageSVGs.map((svgMarkup) => {
+        const page = el("div", { class: "page-item" });
+        page.innerHTML = svgMarkup;
+        return page;
+      }),
+    );
+
+    if (autoFit) {
+      setTimeout(fitToScreen, 0);
+    }
+  }
 
   const gridColsInput = el("input", {
     type: "number",
     id: "grid-cols",
-    value: "1",
+    value: currentCols.toString(),
     min: "1",
   }) as HTMLInputElement;
   const marginInput = el("input", {
     type: "number",
     id: "margin-pt",
-    value: "0",
-    min: "0",
+    value: currentMargin.toString(),
+    min: "-500",
   }) as HTMLInputElement;
 
   const sidebar = el("aside", { class: "prep-sidebar" }, [
@@ -126,6 +174,18 @@ export function renderPrepView() {
       el("label", { for: "margin-pt" }, [t("StitchMenu.verticalOverlap")]),
       marginInput,
     ]),
+    el(
+      "button",
+      {
+        class: "btn-ghost",
+        style: "margin-top: 0.5rem; width: 100%; justify-content: center;",
+        onclick: () => fitToScreen(),
+      },
+      [
+        el("span", { class: "material-symbols-rounded" }, ["fullscreen_exit"]),
+        t("Header.recenter"),
+      ],
+    ),
     el("h2", {}, [t("LayerMenu.title")]),
     layerList,
   ]);
@@ -135,10 +195,6 @@ export function renderPrepView() {
     preview,
     status,
   ]);
-
-  const updateTransform = () => {
-    zoomWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
-  };
 
   const applyZoom = (newScale: number, originX: number, originY: number) => {
     const clampedScale = Math.max(0.1, Math.min(20, newScale));
@@ -167,15 +223,13 @@ export function renderPrepView() {
           type: "RENDER",
           pdfBuffer: bufferCopy,
           enabledLayers,
-          cols: parseInt(gridColsInput.value) || 1,
-          marginPt: parseInt(marginInput.value) || 0,
+          renderIndividual: true,
         },
         [bufferCopy],
       );
     }, 300);
   };
 
-  // Interaction Logic
   preview.addEventListener("wheel", (e) => {
     e.preventDefault();
     const rect = preview.getBoundingClientRect();
@@ -240,7 +294,13 @@ export function renderPrepView() {
 
   // UI Update Logic
   const handleWorkerData = (data: any) => {
-    const { type, layers, pageCount, svg, message } = data;
+    const type = data.type;
+    const layers = data.layers;
+    const pageCount = data.pageCount;
+    const svgs = data.svgs;
+    const svg = data.svg;
+    const message = data.message;
+
     if (type === "LAYERS") {
       status.textContent = `PDF: ${pageCount} pages, ${layers.length} layers.`;
       layerList.innerHTML = "";
@@ -256,29 +316,10 @@ export function renderPrepView() {
       });
     } else if (type === "RESULT") {
       status.textContent = "Render complete.";
-      svgContainer.innerHTML = svg;
-      fitToScreen();
+      currentPageSVGs = svgs || (svg ? [svg] : []);
+      updateGridLayout(true);
     } else if (type === "ERROR") {
       status.textContent = `Error: ${message}`;
-    }
-  };
-
-  const fitToScreen = () => {
-    const svgElement = svgContainer.querySelector("svg");
-    if (!svgElement) return;
-    const rect = preview.getBoundingClientRect();
-    const svgW = parseFloat(svgElement.getAttribute("width") || "0");
-    const svgH = parseFloat(svgElement.getAttribute("height") || "0");
-
-    if (svgW > 0 && svgH > 0) {
-      const padding = 40;
-      zoomScale = Math.min(
-        (rect.width - padding) / svgW,
-        (rect.height - padding) / svgH,
-      );
-      panX = (rect.width - svgW * zoomScale) / 2;
-      panY = (rect.height - svgH * zoomScale) / 2;
-      updateTransform();
     }
   };
 
@@ -298,32 +339,40 @@ export function renderPrepView() {
         pageCount: cachedPrepData.pageCount,
       });
     }
-    if (cachedPrepData.svg) {
-      handleWorkerData({ type: "RESULT", svg: cachedPrepData.svg });
+    if (cachedPrepData.svgs) {
+      handleWorkerData({ type: "RESULT", svgs: cachedPrepData.svgs });
     }
   } else if (state.fileData) {
-    preRenderPDF(
+    // Cache miss or pending: start reading and processing
+    const fileToProcess =
       state.fileData instanceof File
         ? state.fileData
-        : new File([state.fileData], state.currentFileName),
-    );
-  }
+        : new File([state.fileData], state.currentFileName, {
+            type: state.fileData.type,
+          });
 
-  gridColsInput.onchange = triggerRender;
-  marginInput.onchange = triggerRender;
-
-  // Initial Load
-  if (state.fileData) {
     const reader = new FileReader();
     reader.onload = () => {
       currentPdfBuffer = reader.result as ArrayBuffer;
+      if (cachedPrepData?.fileName === state.currentFileName) {
+        cachedPrepData.pdfBuffer = currentPdfBuffer;
+      }
       worker.postMessage({
         type: "GET_LAYERS",
         pdfBuffer: currentPdfBuffer,
-        mimeType: state.fileData!.type,
+        mimeType: fileToProcess.type,
       });
     };
-    reader.readAsArrayBuffer(state.fileData);
+    reader.readAsArrayBuffer(fileToProcess);
+  }
+
+  // UI updates only (No worker trip needed for layout changes!)
+  gridColsInput.oninput = () => updateGridLayout(false);
+  marginInput.oninput = () => updateGridLayout(false);
+
+  // Perform initial layout if data exists
+  if (currentPageSVGs.length > 0) {
+    updateGridLayout(true);
   }
 
   return viewPrep;

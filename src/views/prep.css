@@ -38,6 +38,7 @@
   position: relative;
   overflow: hidden;
   cursor: grab;
+  background-color: #ffffff; /* Must be white for 'darken' blend mode to look correct */
 }
 
 .output-preview:active {
@@ -58,9 +59,21 @@
   padding: 0.5rem 1rem;
   border-radius: 4px;
   font-size: 0.8rem;
+  z-index: 10;
 }
 
-.svg-container svg {
+.page-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 1), max-content);
+}
+
+.page-item {
+  mix-blend-mode: darken;
+}
+
+.page-item svg {
   display: block;
-  box-shadow: 0 0 20px rgba(0, 0, 0, 0.1);
+  background: white;
+  /* Helps see the actual page boundaries */
+  outline: 1px solid rgba(0, 0, 0, 0.05);
 }

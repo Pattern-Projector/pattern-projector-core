@@ -70,7 +70,7 @@ self.onmessage = async (event) => {
     }
 
     if (type === "RENDER") {
-      const { enabledLayers, cols, marginPt } = event.data;
+      const { enabledLayers, cols, marginPt, renderIndividual } = event.data;
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       const pageCount = doc.countPages();
 
@@ -91,15 +91,20 @@ self.onmessage = async (event) => {
         svgs.push(svg);
       }
 
-      const stitched = stitchSVGs(
-        svgs,
-        cols,
-        pageWidthPt,
-        pageHeightPt,
-        marginPt,
-      );
+      if (renderIndividual) {
+        self.postMessage({ type: "RESULT", svgs });
+      } else {
+        const stitched = stitchSVGs(
+          svgs,
+          cols,
+          pageWidthPt,
+          pageHeightPt,
+          marginPt,
+        );
+        self.postMessage({ type: "RESULT", svg: stitched });
+      }
+
       doc.destroy();
-      self.postMessage({ type: "RESULT", svg: stitched });
       return;
     }
 
