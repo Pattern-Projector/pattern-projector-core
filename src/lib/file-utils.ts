@@ -1,6 +1,7 @@
 import { state } from "@/state";
 import { saveFileToIDB } from "@/lib/storage";
 import MupdfWorker from "@/mupdf-worker.ts?worker";
+import { preRenderPDF } from "@/views/prep";
 
 export async function getPDFThumbnail(file: File): Promise<string> {
   return new Promise((resolve) => {
@@ -104,5 +105,10 @@ export async function handleFileSelection(
       await saveFileToIDB(file, thumbnail);
       reRenderCallback();
     }
+  }
+
+  // 4. Trigger background rendering for Prep view if it's a PDF
+  if (file.type.includes("pdf")) {
+    preRenderPDF(file);
   }
 }

@@ -6,6 +6,83 @@ import "@/views/prep.css";
 
 const worker = new MupdfWorker();
 
+/**
+ * Cache to store pre-rendered PDF data to avoid re-processing when switching views.
+ */
+let cachedPrepData: {
+  fileName: string;
+  pdfBuffer: ArrayBuffer | null;
+  layers: any[] | null;
+  pageCount: number;
+  svg: string | null;
+} | null = null;
+
+/**
+ * Callback to update the active Prep view when worker messages arrive.
+ */
+let onWorkerMessage: ((data: any) => void) | null = null;
+
+/**
+ * Global worker message handler to manage background processing and caching.
+ */
+worker.onmessage = (event) => {
+  const { type, layers, pageCount, svg } = event.data;
+
+  if (cachedPrepData && cachedPrepData.fileName === state.currentFileName) {
+    if (type === "LAYERS") {
+      cachedPrepData.layers = layers;
+      cachedPrepData.pageCount = pageCount;
+
+      // Background auto-render: Trigger a default render immediately after layers are found
+      const bufferCopy = cachedPrepData.pdfBuffer?.slice(0);
+      if (bufferCopy) {
+        worker.postMessage(
+          {
+            type: "RENDER",
+            pdfBuffer: bufferCopy,
+            enabledLayers: layers
+              .filter((l: any) => l.visible)
+              .map((l: any) => l.id),
+            cols: 1,
+            marginPt: 0,
+          },
+          [bufferCopy],
+        );
+      }
+    } else if (type === "RESULT") {
+      cachedPrepData.svg = svg;
+    }
+  }
+
+  if (onWorkerMessage) onWorkerMessage(event.data);
+};
+
+/**
+ * Starts background processing for a PDF so it's ready when the user navigates to Prep.
+ */
+export function preRenderPDF(file: File) {
+  if (cachedPrepData?.fileName === file.name) return;
+
+  cachedPrepData = {
+    fileName: file.name,
+    pdfBuffer: null,
+    layers: null,
+    pageCount: 0,
+    svg: null,
+  };
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    cachedPrepData!.pdfBuffer = reader.result as ArrayBuffer;
+    worker.postMessage({
+      type: "GET_LAYERS",
+      pdfBuffer: reader.result,
+      mimeType: file.type,
+    });
+  };
+  reader.readAsArrayBuffer(file);
+}
+
 export function renderPrepView() {
   let currentPdfBuffer: ArrayBuffer | null = null;
   let renderTimeout: number | null = null;
@@ -161,9 +238,9 @@ export function renderPrepView() {
   preview.addEventListener("pointerup", release);
   preview.addEventListener("pointercancel", release);
 
-  // Worker Event Handling
-  worker.onmessage = (event) => {
-    const { type, layers, pageCount, svg, message } = event.data;
+  // UI Update Logic
+  const handleWorkerData = (data: any) => {
+    const { type, layers, pageCount, svg, message } = data;
     if (type === "LAYERS") {
       status.textContent = `PDF: ${pageCount} pages, ${layers.length} layers.`;
       layerList.innerHTML = "";
@@ -177,14 +254,60 @@ export function renderPrepView() {
         cb.onchange = triggerRender;
         layerList.appendChild(el("label", {}, [cb, ` ${l.name}`]));
       });
-      triggerRender();
     } else if (type === "RESULT") {
       status.textContent = "Render complete.";
       svgContainer.innerHTML = svg;
+      fitToScreen();
     } else if (type === "ERROR") {
       status.textContent = `Error: ${message}`;
     }
   };
+
+  const fitToScreen = () => {
+    const svgElement = svgContainer.querySelector("svg");
+    if (!svgElement) return;
+    const rect = preview.getBoundingClientRect();
+    const svgW = parseFloat(svgElement.getAttribute("width") || "0");
+    const svgH = parseFloat(svgElement.getAttribute("height") || "0");
+
+    if (svgW > 0 && svgH > 0) {
+      const padding = 40;
+      zoomScale = Math.min(
+        (rect.width - padding) / svgW,
+        (rect.height - padding) / svgH,
+      );
+      panX = (rect.width - svgW * zoomScale) / 2;
+      panY = (rect.height - svgH * zoomScale) / 2;
+      updateTransform();
+    }
+  };
+
+  // Register this view to receive worker updates
+  onWorkerMessage = handleWorkerData;
+
+  // Initialize from cache if possible
+  if (
+    cachedPrepData?.fileName === state.currentFileName &&
+    cachedPrepData.pdfBuffer
+  ) {
+    currentPdfBuffer = cachedPrepData.pdfBuffer;
+    if (cachedPrepData.layers) {
+      handleWorkerData({
+        type: "LAYERS",
+        layers: cachedPrepData.layers,
+        pageCount: cachedPrepData.pageCount,
+      });
+    }
+    if (cachedPrepData.svg) {
+      handleWorkerData({ type: "RESULT", svg: cachedPrepData.svg });
+    }
+  } else if (state.fileData) {
+    preRenderPDF(
+      state.fileData instanceof File
+        ? state.fileData
+        : new File([state.fileData], state.currentFileName),
+    );
+  }
 
   gridColsInput.onchange = triggerRender;
   marginInput.onchange = triggerRender;
