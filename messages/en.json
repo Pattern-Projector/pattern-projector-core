@@ -2,8 +2,8 @@
   "Core": {
     "brand": "Pattern Projector",
     "viewLoad": "Home",
-    "viewPrep": "Prep PDF",
-    "viewTrace": "Trace Lines",
+    "viewPrep": "Prep",
+    "viewTrace": "Trace",
     "viewProject": "Project",
     "recentlyViewed": "Recently Viewed",
     "emptyHint": "No pattern open",
