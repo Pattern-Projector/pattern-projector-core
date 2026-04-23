@@ -4,6 +4,7 @@ import { handleFileSelection } from "@/lib/file-utils";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import { renderViewSelector } from "@/components/view-selector";
+import { invalidateLoadViewCache } from "@/views/load";
 import { toggleSidebar } from "@/components/sidebar";
 import "@/components/header.css";
 
@@ -51,8 +52,29 @@ export function renderHeader() {
     accept: ".pdf,.jpg,.jpeg,.png,.svg",
     onchange: async (e: Event) => {
       const file = (e.target as HTMLInputElement).files?.[0];
-      if (file) await handleFileSelection(file, () => state.triggerNotify());
+      if (file) {
+        state.isLoading = true;
+        state.currentFileName = "";
+        state.thumbnail = "";
+        state.fileData = null as any;
+        state.triggerNotify();
+        await handleFileSelection(file, () => {
+          invalidateLoadViewCache();
+          // Only reset loading once data is populated to avoid flickering
+          if (state.currentFileName) {
+            state.isLoading = false;
+          }
+          state.triggerNotify();
+        });
+      } else {
+        state.isLoading = false;
+        state.triggerNotify();
+      }
       (e.target as HTMLInputElement).value = "";
+    },
+    oncancel: () => {
+      state.isLoading = false;
+      state.triggerNotify();
     },
   });
 
@@ -120,7 +142,9 @@ export function renderHeader() {
       "button",
       {
         class: state.view === "load" ? "btn-primary" : "btn-ghost",
-        onclick: () => fileInput.click(),
+        onclick: () => {
+          fileInput.click();
+        },
       },
       [
         el("span", { class: "material-symbols-rounded" }, ["upload_file"]),

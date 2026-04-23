@@ -39,15 +39,22 @@
   object-fit: contain;
 }
 
-.active-project {
+.project-status-area {
+  height: 180px; /* Fixed height ensures stability across all loading/empty/active states */
   margin-bottom: 2rem;
   padding: 1.5rem;
   background: #f8fafc;
   border: 1px solid #e2e8f0;
   border-radius: 12px;
   display: flex;
-  gap: 1.5rem;
   align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+}
+
+.active-project {
+  gap: 1.5rem;
+  width: 100%;
 }
 
 .thumbnail-preview {
@@ -78,11 +85,27 @@
 
 /* Modern Empty State Hint */
 .empty-state-hint {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
   text-align: center;
-  padding: 4rem 2rem;
   color: #64748b;
 }
 
 .empty-state-hint p {
   margin: 0.5rem 0;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinning {
+  display: inline-block;
+  animation: spin 1s linear infinite;
 }

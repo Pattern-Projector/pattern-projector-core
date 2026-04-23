@@ -5,98 +5,109 @@ import { t, tNode } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import "@/views/load.css";
 
+let cachedRecentNodes: HTMLElement[] | null = null;
+
+export function invalidateLoadViewCache() {
+  cachedRecentNodes = null;
+}
+
 export async function renderLoadView() {
   // Check what should be visible
   const hasFile = state.currentFileName !== "";
-  // Use state.fileData.type for current file checks
+
   const isPDF = state.fileData?.type === "application/pdf";
   const isRaster =
     typeof state.fileData?.type === "string" &&
     state.fileData.type.startsWith("image/") &&
     !state.fileData.type.includes("svg");
 
-  if (state.isLoading) {
-    return el("div", { class: "view-load" }, [
-      el("div", { class: "loading-overlay" }, [t("Core.loading")]),
-    ]);
-  }
-
   const children: HTMLElement[] = [];
 
-  // Fetch recent files once at the start. Since this view is awaited in the router,
-  // this prevents the UI from flickering between "loading" and "ready" states.
-  const recents = await getAllRecentFiles();
-  const recentItems: HTMLElement[] = [];
+  // Optimization: Cache the actual DOM nodes for recent items.
+  // Parsing 20+ SVG thumbnails is expensive; we only want to do it once.
+  if (!cachedRecentNodes) {
+    const recents = await getAllRecentFiles();
+    cachedRecentNodes = [];
 
-  if (recents.length === 0) {
-    recentItems.push(el("p", {}, [t("Core.noRecent")]));
-  } else {
-    recents.forEach((file) => {
-      const cardThumb = el("div", { class: "thumbnail" });
-      const isImg =
-        typeof file.mimeType === "string" &&
-        file.mimeType.startsWith("image/") &&
-        !file.mimeType.includes("svg");
+    if (recents.length === 0) {
+      cachedRecentNodes.push(el("p", {}, [t("Core.noRecent")]));
+    } else {
+      recents.forEach((file) => {
+        const cardThumb = el("div", { class: "thumbnail" });
+        const isImg =
+          typeof file.mimeType === "string" &&
+          file.mimeType.startsWith("image/") &&
+          !file.mimeType.includes("svg");
 
-      if (file.thumbnail && isImg) {
-        const img = document.createElement("img");
-        img.src = file.thumbnail;
-        img.alt = file.name;
-        cardThumb.appendChild(img);
-      } else if (file.thumbnail) {
-        cardThumb.innerHTML = file.thumbnail;
-      } else {
-        cardThumb.textContent =
-          file.name.split(".").pop()?.toUpperCase() || "???";
-      }
+        if (file.thumbnail && isImg) {
+          const img = document.createElement("img");
+          img.src = file.thumbnail;
+          img.alt = file.name;
+          cardThumb.appendChild(img);
+        } else if (file.thumbnail) {
+          cardThumb.innerHTML = file.thumbnail;
+        } else {
+          cardThumb.textContent =
+            file.name.split(".").pop()?.toUpperCase() || "???";
+        }
 
-      const card = el(
-        "div",
-        {
-          class: "recent-card",
-          "data-id": file.id,
-          onclick: async () => {
-            state.isLoading = true;
-            state.triggerNotify();
+        const card = el(
+          "div",
+          {
+            class: "recent-card",
+            "data-id": file.id,
+            onclick: async () => {
+              state.isLoading = true;
+              state.currentFileName = "";
+              state.thumbnail = "";
+              state.fileData = null as any;
+              state.triggerNotify();
 
-            const fullFile = await getFileById(file.id);
-            if (!fullFile) return;
+              const fullFile = await getFileById(file.id);
+              if (!fullFile) {
+                state.isLoading = false;
+                state.triggerNotify();
+                return;
+              }
 
-            state.fileData = fullFile.data;
-            state.currentFileName = file.name;
-            state.thumbnail = file.thumbnail || "";
-            state.isLoading = false;
-            state.triggerNotify();
+              state.fileData = fullFile.data;
+              state.currentFileName = file.name;
+              state.thumbnail = file.thumbnail || "";
+              state.isLoading = false;
+              state.triggerNotify();
+            },
           },
-        },
-        [
-          cardThumb,
-          el("div", { class: "info" }, [
-            el("span", { class: "name" }, [file.name]),
-            el("span", { class: "date" }, [
-              new Date(file.lastOpened).toLocaleDateString(),
+          [
+            cardThumb,
+            el("div", { class: "info" }, [
+              el("span", { class: "name" }, [file.name]),
+              el("span", { class: "date" }, [
+                new Date(file.lastOpened).toLocaleDateString(),
+              ]),
             ]),
-          ]),
-        ],
-      );
-      recentItems.push(card);
-    });
+          ],
+        );
+        cachedRecentNodes!.push(card);
+      });
+    }
   }
 
+  // Combined Top Section (Active Project or Empty Hint)
+  const statusSection = el("section", { class: "project-status-area" });
+
   // 1. Active Project Section
-  if (hasFile) {
+  if (hasFile || state.isLoading) {
     const thumbContainer = el("div", {
       id: "current-thumbnail",
       class: "thumbnail-preview",
     });
 
-    if (state.isThumbnailLoading) {
+    if (state.isLoading || state.isThumbnailLoading) {
       thumbContainer.append(
         el("div", { class: "thumbnail-loader" }, [
           el("span", { class: "material-symbols-rounded spinning" }, [
             "progress_activity",
           ]),
-          el("span", {}, [t("Core.loading")]),
         ]),
       );
     } else if (state.thumbnail && isRaster) {
@@ -155,47 +166,48 @@ export async function renderLoadView() {
       ].filter(Boolean) as HTMLElement[],
     );
 
-    children.push(
-      el("section", { class: "active-project" }, [
-        thumbContainer,
-        el("div", { class: "project-details" }, [
-          el("h3", {}, [state.currentFileName]),
-          buttonGroup,
+    statusSection.classList.add("active-project");
+    statusSection.append(
+      thumbContainer,
+      el("div", { class: "project-details" }, [
+        el("h3", {}, [
+          state.isLoading ? t("Core.loading") : state.currentFileName,
         ]),
+        !state.isLoading ? buttonGroup : "",
       ]),
     );
-  }
-
-  // 2. Subtle Hint for Empty State
-  if (!hasFile) {
-    children.push(
-      el("section", { class: "empty-state-hint" }, [
-        el("p", { style: "font-weight: 500;" }, [t("Core.emptyHint")]),
-        el(
-          "p",
-          { class: "small" },
-          tNode("Core.emptyHint2", {
-            openPattern: (text) =>
-              el(
-                "button",
-                {
-                  class: "btn-inline-link",
-                  onclick: () =>
-                    document.getElementById("header-file-input")?.click(),
+  } else {
+    // 2. Subtle Hint for Empty State
+    statusSection.classList.add("empty-state-hint");
+    statusSection.append(
+      el("p", { style: "font-weight: 500;" }, [t("Core.emptyHint")]),
+      el(
+        "p",
+        { class: "small" },
+        tNode("Core.emptyHint2", {
+          openPattern: (text) =>
+            el(
+              "button",
+              {
+                class: "btn-inline-link",
+                onclick: () => {
+                  document.getElementById("header-file-input")?.click();
                 },
-                [text],
-              ),
-          }),
-        ),
-      ]),
+              },
+              [text],
+            ),
+        }),
+      ),
     );
   }
 
-  // 3. Recent Projects Section
+  children.push(statusSection);
+
+  // 3. Recent Projects Section (Now using cached nodes)
   const recentList = el(
     "div",
     { id: "recent-list", class: "recent-grid" },
-    recentItems,
+    cachedRecentNodes,
   );
 
   children.push(
@@ -205,7 +217,7 @@ export async function renderLoadView() {
     ]),
   );
 
-  // 4. Modern Drop Overlay
+  // 4. Drop Overlay
   const dropOverlay = el("div", { class: "drop-overlay" }, [
     el(
       "span",
@@ -247,7 +259,19 @@ export async function renderLoadView() {
     viewLoad.classList.remove("drag-active");
     const file = e.dataTransfer?.files[0];
     if (file) {
-      await handleFileSelection(file, () => state.triggerNotify());
+      state.isLoading = true;
+      state.currentFileName = "";
+      state.thumbnail = "";
+      state.fileData = null as any;
+      state.triggerNotify();
+      await handleFileSelection(file, () => {
+        invalidateLoadViewCache();
+        // Only reset loading once data is populated to avoid ghosting previous file
+        if (state.currentFileName) {
+          state.isLoading = false;
+        }
+        state.triggerNotify();
+      });
     }
   };
 
