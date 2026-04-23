@@ -176,4 +176,5 @@
 .spinning {
   display: inline-block;
   animation: spin 1s linear infinite;
+  color: var(--primary-contrast);
 }
