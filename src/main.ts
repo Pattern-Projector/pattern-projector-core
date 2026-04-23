@@ -1,6 +1,7 @@
 import "@/style.css";
 import { state } from "@/state";
 import { renderLoadView } from "@/views/load";
+import { renderPrepView } from "@/views/prep";
 import { renderHeader } from "@/components/header";
 import { renderFooter } from "@/components/footer";
 import { handleFileSelection } from "@/lib/file-utils";
@@ -72,7 +73,7 @@ async function bootstrap() {
         showFooter = true;
         break;
       case "prep":
-        viewNode = "<h1>Prep View</h1>";
+        viewNode = await renderPrepView();
         break;
       case "trace":
         viewNode = "<h1>Trace View</h1>";
