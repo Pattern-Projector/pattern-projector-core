@@ -491,12 +491,12 @@ export function renderPrepView() {
       currentLineDirection === "column" ? "row" : "column";
 
     if (currentLineDirection === "column") {
-      pageGrid.style.gridTemplateColumns = `repeat(${currentLineCount}, minmax(0, ${trackWidth}))`;
-      pageGrid.style.gridAutoRows = `minmax(0, ${trackHeight})`;
+      pageGrid.style.gridTemplateColumns = `repeat(${currentLineCount}, ${trackWidth})`;
+      pageGrid.style.gridAutoRows = trackHeight;
       pageGrid.style.gridTemplateRows = "";
     } else {
-      pageGrid.style.gridTemplateRows = `repeat(${currentLineCount}, minmax(0, ${trackHeight}))`;
-      pageGrid.style.gridAutoColumns = `minmax(0, ${trackWidth})`;
+      pageGrid.style.gridTemplateRows = `repeat(${currentLineCount}, ${trackHeight})`;
+      pageGrid.style.gridAutoColumns = trackWidth;
       pageGrid.style.gridTemplateColumns = "";
     }
 
