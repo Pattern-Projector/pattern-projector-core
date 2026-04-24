@@ -21,6 +21,17 @@ let currentVerticalAlignment: "top" | "bottom" = "top";
 let currentHorizontalMargin = 0;
 let currentVerticalMargin = 0;
 let currentPageRange = "1-";
+let currentPdfBuffer: ArrayBuffer | null = null;
+let zoomScale = 1;
+let panX = 0;
+let panY = 0;
+let currentPageSVGs: string[] = [];
+let lastFileName = "";
+
+const activePointers = new Map<number, { x: number; y: number }>();
+let lastPinchDist = 0;
+let lastPinchMidX = 0;
+let lastPinchMidY = 0;
 
 let activePrepTab: "stitch" | "layers" = "stitch";
 let showAdvancedStitch = false;
@@ -92,18 +103,17 @@ export function preRenderPDF(file: File) {
 }
 
 export function renderPrepView() {
-  let currentPdfBuffer: ArrayBuffer | null = null;
   let renderTimeout: number | null = null;
-  let zoomScale = 1;
-  let panX = 0;
-  let panY = 0;
   let isPanning = false;
   let panStart = { x: 0, y: 0 };
 
-  const activePointers = new Map<number, { x: number; y: number }>();
-  let lastPinchDist = 0;
-  let lastPinchMidX = 0;
-  let lastPinchMidY = 0;
+  if (lastFileName !== state.currentFileName) {
+    zoomScale = 1;
+    panX = 0;
+    panY = 0;
+    currentPageSVGs = [];
+    lastFileName = state.currentFileName;
+  }
 
   const refreshView = () => state.triggerNotify();
 
@@ -120,9 +130,6 @@ export function renderPrepView() {
     const closeHandler = (e: MouseEvent) => {
       if (!dropdownNode.contains(e.target as Node)) {
         dropdownNode.classList.remove("open");
-        dropdownNode
-          .closest(".menu-scroll-area")
-          ?.classList.remove("dropdown-open");
         document.removeEventListener("click", closeHandler);
       }
     };
@@ -210,7 +217,14 @@ export function renderPrepView() {
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
   const layerList = el("div", { class: "layer-list" });
   const pageGrid = el("div", { class: "page-grid" });
-  const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
+  const zoomWrapper = el(
+    "div",
+    {
+      class: "zoom-wrapper",
+      style: `transform: translate(${panX}px, ${panY}px) scale(${zoomScale}); transform-origin: 0 0;`,
+    },
+    [pageGrid],
+  );
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
 
   const tabControls = el("div", { class: "prep-tabs" }, [
@@ -397,8 +411,6 @@ export function renderPrepView() {
     preview,
     status,
   ]);
-
-  let currentPageSVGs: string[] = cachedPrepData?.svgs || [];
 
   // 2. Logic Functions (Hoisted)
   onWorkerMessage = handleWorkerData;
@@ -680,8 +692,9 @@ export function renderPrepView() {
         pageCount: cachedPrepData.pageCount,
       });
     }
-    if (cachedPrepData.svgs) {
-      handleWorkerData({ type: "RESULT", svgs: cachedPrepData.svgs });
+    // Silently restore SVGs from cache without triggering a full re-render cycle
+    if (cachedPrepData.svgs && currentPageSVGs.length === 0) {
+      currentPageSVGs = cachedPrepData.svgs;
     }
   } else if (state.fileData) {
     // Cache miss or pending: start reading and processing
@@ -709,7 +722,8 @@ export function renderPrepView() {
 
   // Apply layout if pattern SVGs are already in memory
   if (currentPageSVGs.length > 0) {
-    updateGridLayout(true);
+    // Only auto-fit if we are at the initial default view
+    updateGridLayout(zoomScale === 1 && panX === 0 && panY === 0);
   }
 
   return viewPrep;
