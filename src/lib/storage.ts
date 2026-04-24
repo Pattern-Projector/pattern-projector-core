@@ -29,8 +29,16 @@ export async function saveFileToIDB(
   const existingFiles = await getAllRecentFiles();
   const existing = existingFiles.find((f) => f.name === file.name);
 
+  // crypto.randomUUID requires a secure context (HTTPS or localhost).
+  // We provide a fallback for debugging over local IP addresses.
+  const id = existing
+    ? existing.id
+    : typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : Date.now().toString(36) + Math.random().toString(36).substring(2);
+
   const recentFile: RecentFile = {
-    id: existing ? existing.id : crypto.randomUUID(),
+    id,
     name: file.name,
     mimeType: file.type,
     lastOpened: Date.now(),
