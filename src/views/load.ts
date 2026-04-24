@@ -210,6 +210,7 @@ export function renderLoadView() {
     [],
   );
 
+  // Declare dropOverlay at the top to avoid ReferenceErrors
   const dropOverlay = el("div", { class: "drop-overlay" }, [
     el(
       "span",

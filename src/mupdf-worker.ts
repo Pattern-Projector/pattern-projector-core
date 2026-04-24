@@ -127,7 +127,7 @@ self.onmessage = async (event) => {
       }
 
       if (renderIndividual) {
-        self.postMessage({ type: "RESULT", svgs });
+        self.postMessage({ type: "RESULT", svgs, renderIndividual: true });
       } else {
         const stitched = stitchSVGs(
           svgs,
@@ -136,7 +136,11 @@ self.onmessage = async (event) => {
           pageHeightPt,
           marginPt,
         );
-        self.postMessage({ type: "RESULT", svg: stitched });
+        self.postMessage({
+          type: "RESULT",
+          svg: stitched,
+          renderIndividual: false,
+        });
       }
 
       doc.destroy();

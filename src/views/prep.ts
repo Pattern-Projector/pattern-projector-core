@@ -22,15 +22,18 @@ let currentHorizontalMargin = 0;
 let currentVerticalMargin = 0;
 let currentPageRange = "1-";
 
+let activePrepTab: "stitch" | "layers" = "stitch";
+let showAdvancedStitch = false;
+
 let onWorkerMessage: ((data: any) => void) | null = null;
 
 worker.onmessage = (event) => {
-  // Explicitly access properties to avoid ReferenceErrors in the global listener
   const type = event.data.type;
   const layers = event.data.layers;
   const pageCount = event.data.pageCount;
   const svgs = event.data.svgs;
   const svg = event.data.svg;
+  const renderIndividual = event.data.renderIndividual;
 
   if (cachedPrepData && cachedPrepData.fileName === state.currentFileName) {
     if (type === "LAYERS") {
@@ -54,7 +57,11 @@ worker.onmessage = (event) => {
         );
       }
     } else if (type === "RESULT") {
-      cachedPrepData.svgs = svgs || (svg ? [svg] : null);
+      // Only overwrite cache if it's the high-fidelity grid data
+      // or if we don't have any grid data yet.
+      if (renderIndividual === true || !cachedPrepData.svgs) {
+        cachedPrepData.svgs = svgs || (svg ? [svg] : null);
+      }
     }
   }
 
@@ -97,6 +104,8 @@ export function renderPrepView() {
   let lastPinchDist = 0;
   let lastPinchMidX = 0;
   let lastPinchMidY = 0;
+
+  const refreshView = () => state.triggerNotify();
 
   // 1. Declare UI Elements first to avoid ReferenceErrors in logic functions
   const rangeInput = el("input", {
@@ -148,56 +157,153 @@ export function renderPrepView() {
   const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
 
-  const sidebar = el("aside", { class: "prep-sidebar" }, [
-    el("h2", {}, [t("StitchMenu.pageRange")]),
-    el("div", { class: "control-group" }, [
-      rangeInput,
-      el("p", { class: "small-hint" }, [t("StitchMenu.zeros")]),
-    ]),
-    el("h2", {}, [t("StitchMenu.layout")]),
-    el("div", { class: "control-group inline" }, [
-      directionSelect,
-      lineCountInput,
-    ]),
-    el("div", { class: "control-group" }, [alignmentSelect]),
-    el("div", { class: "control-group" }, [
-      el("label", {}, [t("StitchMenu.horizontal")]),
-      horizontalInput,
-    ]),
-    el("div", { class: "control-group" }, [
-      el("label", {}, [t("StitchMenu.vertical")]),
-      verticalInput,
-    ]),
+  // 1a. Toolbar Tabs
+  const tabControls = el("div", { class: "prep-tabs" }, [
     el(
       "button",
       {
-        class: "btn-ghost",
-        style: "width: 100%; justify-content: center; margin-top: 0.5rem;",
-        onclick: () => fitToScreen(),
+        class: `tab-btn ${activePrepTab === "stitch" ? "active" : ""}`,
+        onclick: () => {
+          activePrepTab = "stitch";
+          refreshView();
+        },
       },
       [
-        el("span", { class: "material-symbols-rounded" }, ["fullscreen_exit"]),
-        t("Header.recenter"),
+        el("span", { class: "material-symbols-rounded" }, ["grid_on"]),
+        t("Core.viewPrep"),
       ],
     ),
     el(
       "button",
       {
-        class: "btn-primary",
-        style: "width: 100%; margin-top: 1rem;",
-        onclick: () => {}, // Save logic coming soon
+        class: `tab-btn ${activePrepTab === "layers" ? "active" : ""}`,
+        onclick: () => {
+          activePrepTab = "layers";
+          refreshView();
+        },
       },
       [
-        el("span", { class: "material-symbols-rounded" }, ["save"]),
-        t("SaveMenu.save"),
+        el("span", { class: "material-symbols-rounded" }, ["layers"]),
+        t("LayerMenu.title"),
       ],
     ),
-    el("h2", {}, [t("LayerMenu.title")]),
-    layerList,
+  ]);
+
+  // 1b. Section Content
+  const renderStitchMenu = () => {
+    return el("div", { class: "toolbar-section" }, [
+      el("div", { class: "control-group" }, [
+        el("label", {}, [t("StitchMenu.pageRange")]),
+        rangeInput,
+      ]),
+      el("div", { class: "control-group inline" }, [
+        directionSelect,
+        lineCountInput,
+      ]),
+      el(
+        "button",
+        {
+          class: `btn-ghost toggle-advanced ${showAdvancedStitch ? "active" : ""}`,
+          onclick: () => {
+            showAdvancedStitch = !showAdvancedStitch;
+            refreshView();
+          },
+        },
+        [
+          el("span", { class: "material-symbols-rounded" }, [
+            showAdvancedStitch ? "expand_less" : "settings",
+          ]),
+        ],
+      ),
+      showAdvancedStitch
+        ? el("div", { class: "advanced-controls" }, [
+            alignmentSelect,
+            el("div", { class: "overlap-inputs" }, [
+              el("div", { class: "control-group" }, [
+                el("label", {}, ["H"]),
+                horizontalInput,
+              ]),
+              el("div", { class: "control-group" }, [
+                el("label", {}, ["V"]),
+                verticalInput,
+              ]),
+            ]),
+          ])
+        : "",
+      el("div", { class: "toolbar-actions" }, [
+        el(
+          "button",
+          { class: "btn-ghost icon-only", onclick: () => fitToScreen() },
+          [
+            el("span", { class: "material-symbols-rounded" }, [
+              "fullscreen_exit",
+            ]),
+          ],
+        ),
+        el("button", { class: "btn-primary icon-only", onclick: () => {} }, [
+          el("span", { class: "material-symbols-rounded" }, ["save"]),
+        ]),
+      ]),
+    ]);
+  };
+
+  const renderLayersMenu = () => {
+    const section = el("div", { class: "toolbar-section" }, [layerList]);
+
+    const scroll = (dir: number) => {
+      section.scrollBy({
+        left: section.clientWidth * 0.7 * dir,
+        behavior: "smooth",
+      });
+    };
+
+    const prevBtn = el(
+      "button",
+      {
+        class: "btn-ghost icon-only layer-nav-btn left hidden",
+        onclick: () => scroll(-1),
+      },
+      [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
+    );
+
+    const nextBtn = el(
+      "button",
+      {
+        class: "btn-ghost icon-only layer-nav-btn right",
+        onclick: () => scroll(1),
+      },
+      [el("span", { class: "material-symbols-rounded" }, ["chevron_right"])],
+    );
+
+    section.onscroll = () => {
+      const isAtStart = section.scrollLeft <= 5;
+      const isAtEnd =
+        section.scrollLeft >= section.scrollWidth - section.clientWidth - 5;
+      prevBtn.classList.toggle("hidden", isAtStart);
+      nextBtn.classList.toggle("hidden", isAtEnd);
+    };
+
+    // Check initial state after DOM has had a moment to render
+    setTimeout(() => {
+      if (section.scrollWidth <= section.clientWidth) {
+        nextBtn.classList.add("hidden");
+      }
+    }, 100);
+
+    return el("div", { class: "toolbar-section-wrapper" }, [
+      prevBtn,
+      section,
+      nextBtn,
+    ]);
+  };
+
+  const toolbar = el("div", { class: "prep-toolbar" }, [
+    tabControls,
+    activePrepTab === "stitch" ? renderStitchMenu() : renderLayersMenu(),
   ]);
 
   const viewPrep = el("div", { class: "view-prep" }, [
-    sidebar,
+    toolbar,
     preview,
     status,
   ]);
@@ -213,17 +319,30 @@ export function renderPrepView() {
 
   function fitToScreen() {
     const rect = preview.getBoundingClientRect();
-    const gridRect = pageGrid.getBoundingClientRect();
-    if (gridRect.width === 0 || gridRect.height === 0) return;
+
+    // scrollWidth/Height provide the layout size ignoring current CSS transforms
+    const gridW = pageGrid.scrollWidth;
+    const gridH = pageGrid.scrollHeight;
+
+    if (gridW <= 0 || gridH <= 0) {
+      // Retry measurement a few times to account for SVG parsing/layout latency.
+      const retryCount = (pageGrid as any)._fitRetry || 0;
+      if (retryCount < 20) {
+        (pageGrid as any)._fitRetry = retryCount + 1;
+        requestAnimationFrame(fitToScreen);
+      }
+      return;
+    }
+    (pageGrid as any)._fitRetry = 0;
+
     const padding = 40;
-    const gridW = gridRect.width / zoomScale;
-    const gridH = gridRect.height / zoomScale;
-    if (gridW <= 0 || gridH <= 0) return;
     const scale = Math.min(
       (rect.width - padding) / gridW,
       (rect.height - padding) / gridH,
     );
-    zoomScale = scale;
+
+    // Prevent the pattern from becoming too small to see (min 5% scale)
+    zoomScale = Math.max(scale, 0.05);
     panX = (rect.width - gridW * zoomScale) / 2;
     panY = (rect.height - gridH * zoomScale) / 2;
     updateTransform();
@@ -237,10 +356,20 @@ export function renderPrepView() {
     currentVerticalMargin = parseInt(verticalInput.value) || 0;
     currentPageRange = rangeInput.value;
 
-    // Extract page dimensions from the first available SVG to calculate track sizes
-    const firstSvg = currentPageSVGs.find((s) => s.includes("width="));
-    const wMatch = firstSvg?.match(/width="([\d.]+)"/);
-    const hMatch = firstSvg?.match(/height="([\d.]+)"/);
+    // Robust extraction of page dimensions from SVG attributes or viewBox
+    const firstSvg = currentPageSVGs.find(
+      (s) => s.includes("width=") || s.includes("viewBox="),
+    );
+
+    // Improved regex to handle decimals in viewBox and various units in width/height
+    const wMatch =
+      firstSvg?.match(/width=["']([\d.]+)(?:pt|px|mm|cm|in)?["']/) ||
+      firstSvg?.match(/viewBox=["'][\d.-]+\s+[\d.-]+\s+([\d.]+)/);
+    const hMatch =
+      firstSvg?.match(/height=["']([\d.]+)(?:pt|px|mm|cm|in)?["']/) ||
+      firstSvg?.match(/viewBox=["'][\d.-]+\s+[\d.-]+\s+[\d.-]+\s+([\d.]+)/);
+
+    // Fallback to 0 if not found; CSS tracks will use max-content
     const pageWidth = wMatch ? parseFloat(wMatch[1]) : 0;
     const pageHeight = hMatch ? parseFloat(hMatch[1]) : 0;
 
@@ -303,12 +432,11 @@ export function renderPrepView() {
     if (renderTimeout) clearTimeout(renderTimeout);
     renderTimeout = window.setTimeout(() => {
       if (!currentPdfBuffer) return;
-      const layerCheckboxes = layerList.querySelectorAll(
-        ".layer-checkbox",
-      ) as NodeListOf<HTMLInputElement>;
-      const enabledLayers = Array.from(layerCheckboxes)
-        .filter((cb) => cb.checked)
-        .map((cb) => parseInt(cb.dataset.layerId || "0"));
+
+      // Query active chips instead of checkboxes
+      const enabledLayers = Array.from(
+        layerList.querySelectorAll(".layer-chip.active"),
+      ).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"));
 
       status.textContent = t("Core.loading");
       const bufferCopy = currentPdfBuffer.slice(0);
@@ -394,24 +522,61 @@ export function renderPrepView() {
     const svgs = data.svgs;
     const svg = data.svg;
     const message = data.message;
+    const renderIndividual = data.renderIndividual;
+
+    // Prevent single-page preview results from overwriting a multi-page interactive grid.
+    // This resolves the race condition between background thumbnails and grid rendering.
+    if (renderIndividual === false && currentPageSVGs.length > 1) {
+      return;
+    }
 
     if (type === "LAYERS") {
       status.textContent = `PDF: ${pageCount} pages, ${layers.length} layers.`;
-      layerList.innerHTML = "";
-      layers.forEach((l: any) => {
-        const cb = el("input", {
-          type: "checkbox",
-          class: "layer-checkbox",
-        }) as HTMLInputElement;
-        cb.checked = l.visible;
-        cb.dataset.layerId = l.id.toString();
-        cb.onchange = triggerRender;
-        layerList.appendChild(el("label", {}, [cb, ` ${l.name}`]));
-      });
-      triggerRender();
+
+      const updateLayerList = () => {
+        layerList.innerHTML = "";
+        const allHidden = layers.every((l: any) => !l.visible);
+
+        // Add the special Toggle All chip
+        layerList.appendChild(
+          el(
+            "button",
+            {
+              class: "layer-chip toggle-all",
+              onclick: () => {
+                const newState = allHidden;
+                layers.forEach((l: any) => (l.visible = newState));
+                updateLayerList();
+                triggerRender();
+              },
+            },
+            [allHidden ? t("LayerMenu.showAll") : t("LayerMenu.hideAll")],
+          ),
+        );
+
+        layers.forEach((l: any) => {
+          const chip = el(
+            "button",
+            {
+              class: `layer-chip ${l.visible ? "active" : ""}`,
+              onclick: () => {
+                l.visible = !l.visible;
+                updateLayerList();
+                triggerRender();
+              },
+            },
+            [l.name],
+          );
+          chip.dataset.layerId = l.id.toString();
+          layerList.appendChild(chip);
+        });
+      };
+
+      updateLayerList();
     } else if (type === "RESULT") {
-      status.textContent = "Render complete.";
       currentPageSVGs = svgs || (svg ? [svg] : []);
+      status.textContent = "Render complete.";
+
       updateGridLayout(true);
     } else if (type === "ERROR") {
       status.textContent = `Error: ${message}`;
