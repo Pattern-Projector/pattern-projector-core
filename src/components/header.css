@@ -2,7 +2,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap");
 
 :root {
-  --bg-app: #f8fafc; /* Subtle off-white to make white cards stand out */
+  --bg-app: #e2e8f0; /* Matches grid line color */
   --bg-header: #ffffff;
   --text-main: #0f172a;
   --text-muted: #475569; /* Increased contrast from ~4:1 to ~6.3:1 */
@@ -15,24 +15,31 @@
 /* Theme overrides using higher specificity to ensure Axe-core detects them */
 html[data-theme="dark"],
 html[data-theme="green"] {
-  --bg-app: #000000;
+  --bg-app: #262626; /* Matches grid line color */
   --bg-header: #000000;
   --text-main: #f8fafc;
   --text-muted: #cbd5e1; /* Increased contrast from ~5.4:1 to ~10.1:1 */
   --border-main: #262626;
-  --card-bg: #0c0c0e; /* Slightly elevated from pure black background */
-  --card-border: rgba(255, 255, 255, 0.1);
+  --card-bg: #000000; /* Pure black cards for high contrast */
+  --card-border: rgba(
+    255,
+    255,
+    255,
+    0.2
+  ); /* Thicker looking, higher contrast */
   --primary-contrast: #c084fc; /* Light purple for ~6.8:1 contrast on black */
 }
 
 /* Dark mode specific hover refinements */
 html[data-theme="dark"] .btn-ghost:hover,
-html[data-theme="green"] .btn-ghost:hover {
-  background: rgba(255, 255, 255, 0.15) !important;
-}
-
+html[data-theme="green"] .btn-ghost:hover,
 html[data-theme="dark"] .menu-item:hover,
 html[data-theme="green"] .menu-item:hover {
+  background: var(--card-bg) !important;
+}
+
+html[data-theme="dark"] .dropdown-item:hover,
+html[data-theme="green"] .dropdown-item:hover {
   background: rgba(255, 255, 255, 0.1) !important;
 }
 
@@ -119,7 +126,7 @@ html[data-theme="green"] .menu-item:hover {
   min-width: 200px;
   display: none;
   flex-direction: column;
-  padding: 0.5rem;
+  padding: 0.75rem;
   z-index: 1000;
 }
 
@@ -134,17 +141,27 @@ html[data-theme="green"] .menu-item:hover {
   font-weight: 500;
   font-size: 0.875rem;
   color: var(--text-muted);
-  transition: all 0.2s;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+  border: 1px solid transparent;
+  position: relative;
+  border-radius: 4px;
 }
 
 .dropdown-item:hover:not(.disabled) {
-  background: rgba(126, 34, 206, 0.08);
+  transform: translate(-2px, -2px);
+  border-color: var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
   color: var(--primary-contrast);
 }
 
 .dropdown-item.active {
-  background: rgba(var(--primary-rgb, 126, 34, 206), 0.15);
-  color: var(--primary-contrast);
+  background-color: var(--primary-contrast) !important;
+  color: #000000 !important;
+  font-weight: 700;
 }
 
 .dropdown-item.disabled {
@@ -163,10 +180,16 @@ html[data-theme="green"] .menu-item:hover {
   border: 2px solid transparent;
   background: transparent;
   color: var(--primary-contrast);
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .btn-ghost:hover {
-  background: rgba(126, 34, 206, 0.12);
+  transform: translate(-4px, -4px);
+  border-color: var(--primary-contrast);
+  box-shadow: 4px 4px 0 var(--primary-contrast);
 }
 
 /* Force green color for the theme toggle icon in green mode */
@@ -188,10 +211,15 @@ html[data-theme="green"] .btn-theme-toggle .material-symbols-rounded {
   border: none;
   background: var(--primary);
   color: white;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .btn-primary:hover {
-  filter: brightness(0.9) saturate(1.2);
+  filter: none;
+  transform: translate(-4px, -4px);
+  box-shadow: 4px 4px 0 var(--primary-contrast);
 }
 
 .btn-install-link,
@@ -292,7 +320,7 @@ html[data-theme="green"] .btn-theme-toggle .material-symbols-rounded {
 .sidebar-content {
   flex: 1;
   overflow-y: auto;
-  padding: 1rem 0;
+  padding: 1rem 0.75rem;
 }
 
 .menu-item {
@@ -306,15 +334,29 @@ html[data-theme="green"] .btn-theme-toggle .material-symbols-rounded {
   color: var(--text-muted);
   cursor: pointer;
   font-size: 1rem;
-  transition: background 0.2s;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+  border: 1px solid transparent;
+  position: relative;
+  border-radius: 8px;
 }
 
 .menu-item:hover {
-  background: rgba(126, 34, 206, 0.08);
+  transform: translate(-4px, -4px);
+  border-color: var(--primary-contrast);
+  box-shadow: 4px 4px 0 var(--primary-contrast);
   color: var(--primary-contrast);
+}
+
+.menu-item.active {
+  background-color: var(--primary-contrast) !important;
+  color: #000000 !important;
+  font-weight: 700;
 }
 
 .menu-item .material-symbols-rounded {
   font-size: 1.5rem;
-  color: #94a3b8;
+  color: inherit;
 }

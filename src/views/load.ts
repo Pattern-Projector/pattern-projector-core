@@ -86,13 +86,15 @@ async function loadRecentsLazy(contentArea: HTMLElement) {
             },
           },
           [
-            cardThumb,
-            el("div", { class: "info" }, [
+            el("div", { class: "name-area" }, [
               el("span", { class: "name" }, [file.name]),
+            ]),
+            el("div", { class: "date-area" }, [
               el("span", { class: "date" }, [
                 new Date(file.lastOpened).toLocaleDateString(),
               ]),
             ]),
+            cardThumb,
           ],
         );
         nodes.push(card);
@@ -124,7 +126,38 @@ export function renderLoadView() {
 
   const children: HTMLElement[] = [];
 
-  const statusSection = el("section", { class: "project-status-area" });
+  const statusSection = el("section", {
+    class: `project-status-area ${hasFile || state.isLoading ? "has-active" : ""}`,
+  });
+
+  // Permanent "Open Pattern" Card
+  const openCard = el(
+    "div",
+    {
+      class: "recent-card open-card",
+      onclick: () => document.getElementById("header-file-input")?.click(),
+    },
+    [
+      el("div", { class: "name-area" }, [
+        el("span", { class: "name" }, [t("Header.openPDF")]),
+      ]),
+      el("div", { class: "date-area" }, [
+        el("span", { class: "date" }, [t("Core.fileTypes")]),
+      ]),
+      el("div", { class: "thumbnail" }, [
+        el(
+          "span",
+          {
+            class: "material-symbols-rounded",
+            style: "font-size: 3rem; color: var(--primary-contrast);",
+          },
+          ["add_circle"],
+        ),
+      ]),
+    ],
+  );
+
+  statusSection.append(openCard);
 
   // 1. Active Project Section
   if (hasFile || state.isLoading) {
@@ -164,74 +197,51 @@ export function renderLoadView() {
       );
     }
 
-    const buttonGroup = el(
-      "div",
-      { class: "button-group" },
-      [
-        isPDF
-          ? el(
-              "button",
-              {
-                id: "go-prep",
-                class: "btn-ghost",
-                onclick: () => (state.view = "prep"),
-              },
-              [t("Core.prepPDF")],
-            )
-          : "",
-        el(
-          "button",
-          {
-            id: "go-trace",
-            class: "btn-ghost",
-            onclick: () => (state.view = "trace"),
-          },
-          [t("Core.traceLines")],
-        ),
-        el(
-          "button",
-          {
-            id: "go-project",
-            class: "btn-ghost",
-            onclick: () => (state.view = "project"),
-          },
-          [t("Core.startProjecting")],
-        ),
-      ].filter(Boolean) as HTMLElement[],
-    );
-
-    statusSection.classList.add("active-project");
     statusSection.append(
-      thumbContainer,
-      el("div", { class: "project-details" }, [
-        el("h3", {}, [
-          state.isLoading ? t("Core.loading") : state.currentFileName,
+      el("div", { class: "recent-card active-card" }, [
+        el("div", { class: "name-area" }, [
+          el("h3", { class: "name", style: "margin: 0; font-size: inherit;" }, [
+            state.isLoading ? t("Core.loading") : state.currentFileName,
+          ]),
         ]),
-        !state.isLoading ? buttonGroup : "",
+        el("div", { class: "date-area" }, [
+          !state.isLoading
+            ? el(
+                "div",
+                { class: "button-group" },
+                [
+                  isPDF
+                    ? el(
+                        "button",
+                        {
+                          class: "btn-ghost",
+                          onclick: () => (state.view = "prep"),
+                        },
+                        [t("Core.prepPDF")],
+                      )
+                    : "",
+                  el(
+                    "button",
+                    {
+                      class: "btn-ghost",
+                      onclick: () => (state.view = "trace"),
+                    },
+                    [t("Core.traceLines")],
+                  ),
+                  el(
+                    "button",
+                    {
+                      class: "btn-ghost",
+                      onclick: () => (state.view = "project"),
+                    },
+                    [t("Core.startProjecting")],
+                  ),
+                ].filter(Boolean) as HTMLElement[],
+              )
+            : "",
+        ]),
+        thumbContainer,
       ]),
-    );
-  } else {
-    // 2. Subtle Hint for Empty State
-    statusSection.classList.add("empty-state-hint");
-    statusSection.append(
-      el("p", { style: "font-weight: 500;" }, [t("Core.emptyHint")]),
-      el(
-        "p",
-        { class: "small" },
-        tNode("Core.emptyHint2", {
-          openPattern: (text) =>
-            el(
-              "button",
-              {
-                class: "btn-inline-link",
-                onclick: () => {
-                  document.getElementById("header-file-input")?.click();
-                },
-              },
-              [text],
-            ),
-        }),
-      ),
     );
   }
 

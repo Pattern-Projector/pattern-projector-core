@@ -49,8 +49,22 @@
 .layer-list label {
   display: flex;
   align-items: center;
-  padding: 0.25rem 0;
+  padding: 0.5rem;
   cursor: pointer;
+  border: 1px solid transparent;
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
+  position: relative;
+  border-radius: 6px;
+}
+
+.layer-list label:hover {
+  transform: translate(-2px, -2px);
+  border-color: var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  background: var(--card-bg);
 }
 
 .output-preview {

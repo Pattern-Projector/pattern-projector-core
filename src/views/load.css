@@ -67,21 +67,19 @@
   max-width: 1000px;
   flex-shrink: 0;
   margin: 0 auto 2rem auto;
-  padding: 0 1.5rem;
-  height: 180px; /* Fixed height ensures stability across all loading/empty/active states */
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 0;
-  box-shadow: none;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px;
   box-sizing: border-box;
 }
 
-.active-project {
-  gap: 1.5rem;
-  width: 100%;
+.project-status-area.has-active {
+  /* When a file is open, create a 4-column layout where the active project spans the rest */
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.active-card {
+  grid-column: span 3;
 }
 
 .thumbnail-preview {
@@ -93,7 +91,6 @@
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border: 1px solid var(--card-border);
 }
 
 .active-project h3 {
@@ -135,10 +132,12 @@
 
 .recent-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 0; /* Remove gaps for table-like connectivity */
-  border-top: 1px solid var(--card-border);
-  border-left: 1px solid var(--card-border);
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px; /* The static grid lines */
+  background-color: var(--border-main); /* Line color */
+  border: 8px solid var(--border-main);
+  border-radius: 12px;
+  overflow: visible; /* Allow cards to lift outside the grid without clipping */
 }
 
 .recent-grid-container {
@@ -147,47 +146,60 @@
 }
 
 .recent-card {
-  background: var(--card-bg);
-  border-right: 1px solid var(--card-border);
-  border-bottom: 1px solid var(--card-border);
-  border-radius: 0;
+  background: var(--card-bg); /* Solid black */
+  padding: 0; /* Remove the background-matching buffer */
+  border: 2px solid transparent;
+  border-radius: 12px;
   box-shadow: none;
+  position: relative;
   overflow: hidden;
   cursor: pointer;
   transition:
-    background-color 0.2s ease,
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
     border-color 0.2s ease;
   display: flex;
   flex-direction: column;
 }
 
 .recent-card:hover {
-  background: var(--card-bg);
+  transform: translate(-8px, -8px); /* Lift matches the new gap size */
+  z-index: 10;
   border-color: var(--primary-contrast);
+  /* Layered shadows to ensure the isometric depth stays rounded */
+  box-shadow:
+    2px 2px 0 var(--primary-contrast),
+    4px 4px 0 var(--primary-contrast),
+    6px 6px 0 var(--primary-contrast),
+    8px 8px 0 var(--primary-contrast);
 }
 
 .recent-card .thumbnail {
   height: 100px;
-  background: rgba(
-    15,
-    23,
-    42,
-    0.02
-  ); /* Slight tint difference for the image area */
+  background: var(--card-bg); /* High contrast black */
+  border-radius: 0 0 12px 12px;
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
+  border-top: none; /* Removed internal dividers */
   border-bottom: none;
 }
 
-.recent-card .info {
-  padding: 0.5rem; /* Minimal padding for text legibility */
+.recent-card .name-area {
+  padding: 0.6rem 0.75rem;
+  border-bottom: none;
+  border-radius: 12px 12px 0 0;
+  flex-grow: 1;
+  display: flex;
+  align-items: flex-start;
+}
+
+.recent-card .date-area {
+  padding: 0 0.75rem 0.6rem 0.75rem;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
-  border-top: 1px solid var(--card-border);
-  background: var(--card-bg);
+  border-radius: 0;
 }
 
 .recent-card .name {
