@@ -103,7 +103,10 @@ export function renderPrepView() {
     type: "text",
     value: currentPageRange,
     placeholder: "e.g. 1-5,0,6",
-    onchange: () => triggerRender(),
+    oninput: () => {
+      currentPageRange = rangeInput.value;
+      triggerRender();
+    },
   }) as HTMLInputElement;
   const directionSelect = el(
     "select",
@@ -384,6 +387,7 @@ export function renderPrepView() {
         cb.onchange = triggerRender;
         layerList.appendChild(el("label", {}, [cb, ` ${l.name}`]));
       });
+      triggerRender();
     } else if (type === "RESULT") {
       status.textContent = "Render complete.";
       currentPageSVGs = svgs || (svg ? [svg] : []);
