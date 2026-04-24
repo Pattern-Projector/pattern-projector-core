@@ -445,6 +445,10 @@ export function renderPrepView() {
 
       prev.classList.toggle("hidden", isAtStart || !canScroll);
       next.classList.toggle("hidden", isAtEnd || !canScroll);
+
+      if (wrapper.scrollLeft > 15) {
+        wrapper.classList.add("has-scrolled");
+      }
     };
 
     wrapper.onscroll = updateArrows;

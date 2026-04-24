@@ -228,7 +228,9 @@
   overflow: visible; /* Allow dropdowns to escape */
 }
 
-.toolbar-section-wrapper::-webkit-scrollbar { display: none; }
+.toolbar-section-wrapper::-webkit-scrollbar {
+  display: none;
+}
 
 .layer-list {
   display: flex;
@@ -239,30 +241,7 @@
   scrollbar-width: none;
 }
 
-.layer-list::-webkit-scrollbar { display: none; }
-
-.layer-nav-btn {
-  flex-shrink: 0;
-  background: var(--bg-header) !important;
-  z-index: 15; /* Above the scrollable content */
-  height: 100%;
-  border-radius: 0;
-  border-left: 1px solid var(--border-main);
-  border-right: 1px solid var(--border-main);
-  position: sticky;
-  top: 0; /* Required for sticky to work in flex container */
-  bottom: 0; /* Required for sticky to work in flex container */
-}
-
-.layer-nav-btn.left {
-  left: 0;
-}
-.layer-nav-btn.right {
-  right: 0;
-}
-}
-
-.toolbar-section-wrapper::-webkit-scrollbar {
+.layer-list::-webkit-scrollbar {
   display: none;
 }
 
@@ -270,11 +249,41 @@
   flex-shrink: 0;
   background: var(--bg-header) !important;
   z-index: 10;
-  height: 100%;
+  height: 100% !important;
   border-radius: 0;
   border-left: 1px solid var(--border-main);
   border-right: 1px solid var(--border-main);
   position: sticky;
+  top: 0;
+}
+
+@media (max-width: 768px) {
+  .layer-nav-btn.left {
+    display: none !important;
+  }
+  /* Transform right arrow into a floating hint on mobile */
+  .layer-nav-btn.right {
+    display: flex !important;
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    height: 32px !important;
+    width: 32px;
+    min-width: 32px;
+    border-radius: 50% !important;
+    background: var(--primary-contrast) !important;
+    color: var(--bg-header) !important; /* High contrast icon */
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    border: none !important;
+    justify-content: center;
+    z-index: 20;
+  }
+
+  /* Hide the hint permanently once the user scrolls or clicks */
+  .menu-scroll-area.has-scrolled .layer-nav-btn.right {
+    display: none !important;
+  }
 }
 
 .layer-nav-btn.hidden {
