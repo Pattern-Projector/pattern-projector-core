@@ -48,7 +48,7 @@
   display: flex;
   align-items: flex-end;
   gap: 1rem;
-  width: max-content; /* Critical: allows content to exceed parent width for scrolling */
+  width: max-content; /* Force container to content width to enable parent scroll */
 }
 
 .menu-fixed-actions {
@@ -65,10 +65,9 @@
 .menu-scroll-area {
   position: relative;
   display: flex;
-  align-items: stretch;
-  align-items: center; /* Vertically center content including arrows */
+  align-items: center; /* Center navigation buttons vertically */
   flex: 1;
-  min-width: 0; /* Allows flex item to shrink below content width */
+  min-width: 0;
   overflow-x: auto;
   scrollbar-width: none;
   z-index: 5;
@@ -353,12 +352,4 @@
   background: white;
   /* Helps see the actual page boundaries */
   outline: 1px solid rgba(0, 0, 0, 0.05);
-}
-
-
-.prep-menu-container {
-  display: flex;
-  align-items: stretch;
-  width: 100%;
-  overflow: visible;
 }

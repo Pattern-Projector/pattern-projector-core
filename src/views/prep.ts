@@ -268,27 +268,27 @@ export function renderPrepView() {
           },
         }),
       ]),
-      // Layout Count/Direction
+      // Layout Count (Adaptive label)
       el("div", { class: "control-group" }, [
-        el("label", {}, [t("StitchMenu.columnCount")]),
-        el("div", { class: "control-group inline" }, [
-          renderDropdown(
-            [
-              { value: "column", label: t("StitchMenu.columnCount") },
-              { value: "row", label: t("StitchMenu.rowCount") },
-            ],
-            currentLineDirection,
-            (val) => {
-              currentLineDirection = val as "column" | "row";
-              updateGridLayout(false);
-              refreshView();
-            },
-          ),
-          renderStepper(currentLineCount, 1, (val) => {
-            currentLineCount = val;
-            updateGridLayout(false);
-          }),
+        el("label", {}, [
+          currentLineDirection === "column"
+            ? t("StitchMenu.columnCount")
+            : t("StitchMenu.rowCount"),
         ]),
+        renderStepper(currentLineCount, 1, (val) => {
+          currentLineCount = val;
+          updateGridLayout(false);
+        }),
+      ]),
+      // Unified Overlap (sets both H and V)
+      el("div", { class: "control-group" }, [
+        el("label", {}, ["Overlap"]),
+        renderStepper(currentHorizontalMargin, null, (val) => {
+          currentHorizontalMargin = val;
+          currentVerticalMargin = val;
+          updateGridLayout(false);
+          refreshView(); // Keep advanced separate inputs in sync
+        }),
       ]),
       // Advanced Toggle
       el("div", { class: "control-group" }, [
@@ -312,8 +312,25 @@ export function renderPrepView() {
       // Advanced Settings
       showAdvancedStitch
         ? el("div", { class: "advanced-controls" }, [
+            // Order/Direction
             el("div", { class: "control-group" }, [
-              el("label", {}, [t("StitchMenu.topAlignment")]),
+              el("label", {}, ["Order"]),
+              renderDropdown(
+                [
+                  { value: "column", label: t("StitchMenu.columnCount") },
+                  { value: "row", label: t("StitchMenu.rowCount") },
+                ],
+                currentLineDirection,
+                (val) => {
+                  currentLineDirection = val as "column" | "row";
+                  updateGridLayout(false);
+                  refreshView();
+                },
+              ),
+            ]),
+            // Alignment
+            el("div", { class: "control-group" }, [
+              el("label", {}, ["Alignment"]),
               renderDropdown(
                 [
                   { value: "top", label: t("StitchMenu.topAlignment") },
@@ -327,21 +344,20 @@ export function renderPrepView() {
                 },
               ),
             ]),
-            el("div", { class: "overlap-inputs" }, [
-              el("div", { class: "control-group" }, [
-                el("label", {}, [t("StitchMenu.horizontal").charAt(0)]),
-                renderStepper(currentHorizontalMargin, null, (val) => {
-                  currentHorizontalMargin = val;
-                  updateGridLayout(false);
-                }),
-              ]),
-              el("div", { class: "control-group" }, [
-                el("label", {}, [t("StitchMenu.vertical").charAt(0)]),
-                renderStepper(currentVerticalMargin, null, (val) => {
-                  currentVerticalMargin = val;
-                  updateGridLayout(false);
-                }),
-              ]),
+            // Separate Overlaps
+            el("div", { class: "control-group" }, [
+              el("label", {}, ["H Overlap"]),
+              renderStepper(currentHorizontalMargin, null, (val) => {
+                currentHorizontalMargin = val;
+                updateGridLayout(false);
+              }),
+            ]),
+            el("div", { class: "control-group" }, [
+              el("label", {}, ["V Overlap"]),
+              renderStepper(currentVerticalMargin, null, (val) => {
+                currentVerticalMargin = val;
+                updateGridLayout(false);
+              }),
             ]),
           ])
         : "",
