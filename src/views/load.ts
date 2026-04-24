@@ -8,6 +8,7 @@ import "@/views/load.css";
 let cachedRecentFiles: any[] | null = null;
 let isRecentCacheStale = true;
 let isFetchingRecents = false;
+let loadingRecentId: string | null = null;
 
 export function invalidateLoadViewCache() {
   isRecentCacheStale = true;
@@ -43,13 +44,22 @@ function renderCard(file: any | "open") {
   }
 
   const isSelected = file.name === state.currentFileName;
+  const isFetching = loadingRecentId === file.id;
   const cardThumb = el("div", { class: "thumbnail" });
   const isImg =
     typeof file.mimeType === "string" &&
     file.mimeType.startsWith("image/") &&
     !file.mimeType.includes("svg");
 
-  if (file.thumbnail && isImg) {
+  if (isFetching) {
+    cardThumb.append(
+      el("div", { class: "thumbnail-loader" }, [
+        el("span", { class: "material-symbols-rounded spinning" }, [
+          "progress_activity",
+        ]),
+      ]),
+    );
+  } else if (file.thumbnail && isImg) {
     const img = document.createElement("img");
     img.src = file.thumbnail;
     img.alt = file.name;
@@ -65,7 +75,7 @@ function renderCard(file: any | "open") {
 
   const isPDF = file.name.toLowerCase().endsWith(".pdf");
   const buttons = isSelected
-    ? el("div", { class: "button-overlay" }, [
+    ? el("div", { class: "button-overlay selected-overlay" }, [
         el("div", { class: "button-group" }, [
           isPDF
             ? el(
@@ -91,26 +101,26 @@ function renderCard(file: any | "open") {
   return el(
     "div",
     {
-      class: `recent-card ${isSelected ? "active-card" : ""}`,
+      class: `recent-card ${isSelected ? "active-card" : ""} ${isFetching ? "loading-card" : ""}`,
       "data-id": file.id,
       onclick: async () => {
         if (isSelected) return; // Already active
 
-        state.isLoading = true;
+        loadingRecentId = file.id;
         state.triggerNotify();
 
         const fullFile = await getFileById(file.id);
         if (!fullFile || !fullFile.data) {
-          state.isLoading = false;
+          loadingRecentId = null;
           state.triggerNotify();
           return;
         }
 
+        // Update state atomically to prevent global flashing
         state.fileData = fullFile.data;
         state.currentFileName = fullFile.name;
         state.thumbnail = fullFile.thumbnail || "";
-        state.isLoading = false;
-        state.triggerNotify();
+        loadingRecentId = null;
 
         const fileToProcess = new File([fullFile.data], fullFile.name, {
           type: fullFile.mimeType,

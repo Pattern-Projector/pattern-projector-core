@@ -86,7 +86,7 @@
 }
 
 .recent-card.skeleton {
-  height: 236px; /* Matches name-area (approx 56px) + thumbnail (180px) */
+  height: 320px;
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   animation: pulse 2s infinite ease-in-out;
@@ -127,14 +127,16 @@
   border-radius: 12px;
   box-shadow: none;
   position: relative;
-  overflow: hidden;
+  overflow: visible; /* Allow scale expansion */
   cursor: pointer;
   transition:
     transform 0.2s ease,
     box-shadow 0.2s ease,
-    border-color 0.2s ease;
+    border-color 0.2s ease,
+    height 0.2s ease;
   display: flex;
   flex-direction: column;
+  height: 320px;
 }
 
 .recent-card:hover {
@@ -149,11 +151,25 @@
     8px 8px 0 var(--primary-contrast);
 }
 
+.recent-card.active-card {
+  z-index: 20;
+  transform: translate(-12px, -12px) scale(1.05);
+  border-color: var(--primary-contrast);
+  box-shadow:
+    2px 2px 0 var(--primary-contrast),
+    4px 4px 0 var(--primary-contrast),
+    6px 6px 0 var(--primary-contrast),
+    8px 8px 0 var(--primary-contrast),
+    10px 10px 0 var(--primary-contrast),
+    12px 12px 0 var(--primary-contrast);
+}
+
 .recent-card .thumbnail {
   position: relative;
-  height: 180px; /* Increased height to prevent buttons from being cut off */
+  height: 240px;
   background: var(--card-bg);
-  border-radius: 0 0 12px 12px;
+  border-radius: 8px;
+  margin: 0 8px 8px 8px;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -163,9 +179,15 @@
 .recent-card .button-overlay {
   position: absolute;
   inset: 0;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.8) 40%,
+    rgba(0, 0, 0, 0) 100%
+  );
   display: flex;
+  top: auto; /* Sit at bottom */
+  height: auto;
   align-items: center;
   justify-content: center;
   padding: 0.5rem;
@@ -189,7 +211,7 @@
 }
 
 .recent-card .name-area {
-  padding: 0.8rem 0.75rem;
+  padding: 0.6rem 0.75rem 0.2rem 0.75rem;
   border-bottom: none;
   border-radius: 12px 12px 0 0;
   flex-grow: 1;
