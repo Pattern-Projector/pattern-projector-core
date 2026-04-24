@@ -69,19 +69,36 @@ self.onmessage = async (event) => {
   try {
     if (type === "GET_THUMBNAIL") {
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
-      const page = doc.loadPage(0);
-      const bounds = page.getBounds();
-      const buf = new mupdf.Buffer();
-      const writer = new mupdf.DocumentWriter(buf, "svg", "");
-      const device = writer.beginPage(bounds);
-      page.run(device, [1, 0, 0, 1, 0, 0]);
-      writer.endPage();
-      writer.close();
-      const svg = buf.asString();
-      buf.destroy();
-      page.destroy();
-      doc.destroy();
-      self.postMessage({ type: "THUMBNAIL", svg });
+      try {
+        const page = doc.loadPage(0);
+        try {
+          const bounds = page.getBounds();
+          const buf = new mupdf.Buffer();
+          try {
+            const writer = new mupdf.DocumentWriter(buf, "svg", "");
+            try {
+              const device = writer.beginPage(bounds);
+              try {
+                page.run(device, [1, 0, 0, 1, 0, 0]);
+              } finally {
+                writer.endPage();
+                if (device) (device as any).destroy();
+              }
+              writer.close();
+            } finally {
+              (writer as any).destroy();
+            }
+            const svg = buf.asString();
+            self.postMessage({ type: "THUMBNAIL", svg });
+          } finally {
+            buf.destroy();
+          }
+        } finally {
+          page.destroy();
+        }
+      } finally {
+        doc.destroy();
+      }
       return;
     }
 
@@ -94,56 +111,114 @@ self.onmessage = async (event) => {
       return;
     }
 
+    if (type === "EXPORT") {
+      const { enabledLayers, cols, marginPt, pageRange, format } = event.data;
+      const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
+      try {
+        const pageCount = doc.countPages();
+        const pagesToRender = getPageNumbers(pageRange || "", pageCount);
+
+        // Get dimensions from the first valid page
+        const firstValid = pagesToRender.find((p) => p !== -1) ?? 0;
+        const dimPage = doc.loadPage(firstValid);
+        let pageWidth = 0;
+        let pageHeight = 0;
+        try {
+          const bounds = dimPage.getBounds();
+          pageWidth = bounds[2] - bounds[0];
+          pageHeight = bounds[3] - bounds[1];
+        } finally {
+          dimPage.destroy();
+        }
+
+        const rows = Math.ceil(pagesToRender.length / cols);
+        const totalWidth = cols * (pageWidth - marginPt) + marginPt;
+        const totalHeight = rows * (pageHeight - marginPt) + marginPt;
+
+        // Focus on SVG Export for simplification as requested
+        const svgs: string[] = [];
+        for (const i of pagesToRender) {
+          if (i === -1) {
+            svgs.push(
+              `<svg width="${pageWidth}" height="${pageHeight}"></svg>`,
+            );
+            continue;
+          }
+          svgs.push(renderWithLayers(doc, enabledLayers, i, mupdf));
+        }
+
+        const stitched = stitchSVGs(
+          svgs,
+          cols,
+          pageWidth,
+          pageHeight,
+          marginPt,
+        );
+        const data = new TextEncoder().encode(stitched);
+
+        self.postMessage({ type: "EXPORT_RESULT", data, format: "svg" }, [
+          data.buffer,
+        ]);
+      } finally {
+        doc.destroy();
+      }
+      return;
+    }
+
     if (type === "RENDER") {
       const { enabledLayers, cols, marginPt, renderIndividual, pageRange } =
         event.data;
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
-      const pageCount = doc.countPages();
+      try {
+        const pageCount = doc.countPages();
 
-      const svgs: string[] = [];
-      let pageWidthPt = 0;
-      let pageHeightPt = 0;
-      const pagesToRender = getPageNumbers(pageRange || "", pageCount);
+        const svgs: string[] = [];
+        let pageWidthPt = 0;
+        let pageHeightPt = 0;
+        const pagesToRender = getPageNumbers(pageRange || "", pageCount);
 
-      // Get dimensions from the first valid page
-      const firstValid = pagesToRender.find((p) => p !== -1) ?? 0;
-      const dimPage = doc.loadPage(firstValid);
-      const bounds = dimPage.getBounds();
-      pageWidthPt = bounds[2] - bounds[0];
-      pageHeightPt = bounds[3] - bounds[1];
-      dimPage.destroy();
-
-      for (const i of pagesToRender) {
-        if (i === -1) {
-          // Return an empty SVG for blank pages to maintain grid flow
-          svgs.push(
-            `<svg width="${pageWidthPt}" height="${pageHeightPt}" xmlns="http://www.w3.org/2000/svg"></svg>`,
-          );
-          continue;
+        // Get dimensions from the first valid page
+        const firstValid = pagesToRender.find((p) => p !== -1) ?? 0;
+        const dimPage = doc.loadPage(firstValid);
+        try {
+          const bounds = dimPage.getBounds();
+          pageWidthPt = bounds[2] - bounds[0];
+          pageHeightPt = bounds[3] - bounds[1];
+        } finally {
+          dimPage.destroy();
         }
 
-        const svg = renderWithLayers(doc, enabledLayers, i, mupdf);
-        svgs.push(svg);
-      }
+        for (const i of pagesToRender) {
+          if (i === -1) {
+            svgs.push(
+              `<svg width="${pageWidthPt}" height="${pageHeightPt}" xmlns="http://www.w3.org/2000/svg"></svg>`,
+            );
+            continue;
+          }
 
-      if (renderIndividual) {
-        self.postMessage({ type: "RESULT", svgs, renderIndividual: true });
-      } else {
-        const stitched = stitchSVGs(
-          svgs,
-          cols,
-          pageWidthPt,
-          pageHeightPt,
-          marginPt,
-        );
-        self.postMessage({
-          type: "RESULT",
-          svg: stitched,
-          renderIndividual: false,
-        });
-      }
+          const svg = renderWithLayers(doc, enabledLayers, i, mupdf);
+          svgs.push(svg);
+        }
 
-      doc.destroy();
+        if (renderIndividual) {
+          self.postMessage({ type: "RESULT", svgs, renderIndividual: true });
+        } else {
+          const stitched = stitchSVGs(
+            svgs,
+            cols,
+            pageWidthPt,
+            pageHeightPt,
+            marginPt,
+          );
+          self.postMessage({
+            type: "RESULT",
+            svg: stitched,
+            renderIndividual: false,
+          });
+        }
+      } finally {
+        doc.destroy();
+      }
       return;
     }
 

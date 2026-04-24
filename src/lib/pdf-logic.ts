@@ -10,16 +10,11 @@ export function getLayers(doc: any): Layer[] {
     if (!layerCount || layerCount <= 0) return [];
 
     const layers: Layer[] = [];
-    const seenNames = new Set<string>();
-
     for (let i = 0; i < layerCount; i++) {
       const name = doc.getLayerName?.(i) || `Layer ${i + 1}`;
       const visible = doc.isLayerVisible?.(i) ?? true;
-
-      if (!seenNames.has(name)) {
-        seenNames.add(name);
-        layers.push({ id: i, name, visible });
-      }
+      // Always add, using index as ID. prep.ts will filter/deduplicate if needed.
+      layers.push({ id: i, name, visible });
     }
     return layers;
   } catch (err) {
@@ -35,37 +30,38 @@ export function renderWithLayers(
   mupdf: any,
 ): string {
   const page = doc.loadPage(pageIndex);
-  const bounds = page.getBounds();
-
   try {
+    const bounds = page.getBounds();
     const layerCount = doc.countLayers?.();
     if (layerCount && layerCount > 0) {
-      const enabledNames = new Set<string>();
-      enabledLayerIndices.forEach((idx) => {
-        const name = doc.getLayerName?.(idx) || `Layer ${idx}`;
-        enabledNames.add(name);
-      });
-
       for (let i = 0; i < layerCount; i++) {
-        const name = doc.getLayerName?.(i) || `Layer ${i}`;
-        doc.setLayerVisible?.(i, enabledNames.has(name));
+        doc.setLayerVisible?.(i, enabledLayerIndices.includes(i));
       }
     }
-  } catch (err) {
-    console.warn("Failed to set layer visibility:", err);
+
+    const buf = new mupdf.Buffer();
+    try {
+      const writer = new mupdf.DocumentWriter(buf, "svg", "");
+      try {
+        const device = writer.beginPage(bounds);
+        try {
+          page.run(device, [1, 0, 0, 1, 0, 0]);
+        } finally {
+          writer.endPage();
+          // endPage MUST finish before close or destroy
+        }
+        writer.close();
+        if (device) (device as any).destroy();
+      } finally {
+        (writer as any).destroy();
+      }
+      return buf.asString();
+    } finally {
+      buf.destroy();
+    }
+  } finally {
+    page.destroy();
   }
-
-  const buf = new mupdf.Buffer();
-  const writer = new mupdf.DocumentWriter(buf, "svg", "");
-  const device = writer.beginPage(bounds);
-  page.run(device, [1, 0, 0, 1, 0, 0]);
-  writer.endPage();
-  writer.close();
-
-  const svg = buf.asString();
-  buf.destroy();
-  page.destroy();
-  return svg;
 }
 
 export function stripSVGTags(svg: string): string {
@@ -80,19 +76,40 @@ export function stitchSVGs(
   marginPt: number,
 ): string {
   const rows = Math.ceil(svgs.length / cols);
-  const cellW = pageWidthPt - marginPt * 2;
-  const cellH = pageHeightPt - marginPt * 2;
-  const totalW = cellW * cols;
-  const totalH = cellH * rows;
+  // Pattern Projector logic: marginPt is the overlap "bleed" between pages.
+  // Total dimensions for the stitched SVG, accounting for this overlap.
+  const totalW = cols * pageWidthPt - (cols - 1) * marginPt;
+  const totalH = rows * pageHeightPt - (rows - 1) * marginPt;
 
-  const pieces = svgs.map((svg, i) => {
+  const defs: string[] = [];
+  const pieces: string[] = [];
+
+  for (let i = 0; i < svgs.length; i++) {
+    // Use a standard for loop
+    const svg = svgs[i]; // Get SVG string for the current page
     const col = i % cols;
     const row = Math.floor(i / cols);
-    const x = col * cellW;
-    const y = row * cellH;
-    const inner = stripSVGTags(svg);
-    return `<svg x="${x}" y="${y}" width="${cellW}" height="${cellH}" viewBox="${marginPt} ${marginPt} ${cellW} ${cellH}" overflow="hidden" xmlns="http://www.w3.org/2000/svg">${inner}</svg>`;
-  });
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}">${pieces.join("\n")}</svg>`;
+    // Calculate translation for each page's content
+    const xTranslate = col * (pageWidthPt - marginPt);
+    const yTranslate = row * (pageHeightPt - marginPt);
+    const inner = stripSVGTags(svg);
+
+    // Define a clipPath for each page to prevent content bleeding into adjacent cells.
+    // The rect is relative to the <g> element's coordinate system (0,0).
+    const clipId = `clip-${i}`;
+    defs.push(
+      `<clipPath id="${clipId}"><rect x="0" y="0" width="${pageWidthPt}" height="${pageHeightPt}"/></clipPath>`,
+    );
+
+    // Wrap each page's SVG content in a <g> element with a transform and clip-path.
+    pieces.push(
+      `<g transform="translate(${xTranslate}, ${yTranslate})" clip-path="url(#${clipId})">${inner}</g>`,
+    );
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}">
+<defs>${defs.join("")}</defs>
+${pieces.join("")}
+</svg>`;
 }

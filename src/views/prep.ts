@@ -337,7 +337,7 @@ export function renderPrepView() {
           {
             class: "btn-primary icon-only",
             title: t("SaveMenu.save"),
-            onclick: () => {},
+            onclick: () => triggerExport("svg"),
           },
           [el("span", { class: "material-symbols-rounded" }, ["save"])],
         ),
@@ -548,6 +548,29 @@ export function renderPrepView() {
     }, 300);
   };
 
+  const triggerExport = (format: "pdf" | "svg") => {
+    if (!currentPdfBuffer) return;
+    status.textContent = t("Core.loading");
+
+    const enabledLayers = Array.from(
+      layerList.querySelectorAll(".layer-chip.active"),
+    ).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"));
+
+    const bufferCopy = currentPdfBuffer.slice(0);
+    worker.postMessage(
+      {
+        type: "EXPORT",
+        pdfBuffer: bufferCopy,
+        format,
+        enabledLayers,
+        cols: currentLineCount,
+        marginPt: currentHorizontalMargin, // Maintain overlap in both for consistency
+        pageRange: currentPageRange,
+      },
+      [bufferCopy],
+    );
+  };
+
   preview.addEventListener("wheel", (e) => {
     e.preventDefault();
     const rect = preview.getBoundingClientRect();
@@ -668,6 +691,17 @@ export function renderPrepView() {
       };
 
       updateLayerList();
+    } else if (type === "EXPORT_RESULT") {
+      const blob = new Blob([data.data], {
+        type: data.format === "pdf" ? "application/pdf" : "image/svg+xml",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `stitched-pattern.${data.format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      status.textContent = "Export complete.";
     } else if (type === "RESULT") {
       const isFirstRender = currentPageSVGs.length === 0;
       currentPageSVGs = svgs || (svg ? [svg] : []);

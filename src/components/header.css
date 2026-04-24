@@ -108,7 +108,7 @@ html[data-theme="green"] .dropdown-item:hover {
   background: var(--bg-header);
   border: 2px solid var(--primary-contrast);
   padding: 0 0.5rem;
-  color: var(--text-main);
+  color: var(--primary);
   cursor: pointer;
   justify-content: space-between;
   white-space: nowrap;
