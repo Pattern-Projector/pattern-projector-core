@@ -456,17 +456,26 @@ export function renderPrepView() {
       (s) => s.includes("width=") || s.includes("viewBox="),
     );
 
-    // Improved regex to handle decimals in viewBox and various units in width/height
+    // Extract number and unit. MuPDF usually provides points (no unit or pt)
     const wMatch =
-      firstSvg?.match(/width=["']([\d.]+)(?:pt|px|mm|cm|in)?["']/) ||
+      firstSvg?.match(/width=["']([\d.]+)(pt|px|mm|cm|in)?["']/) ||
       firstSvg?.match(/viewBox=["'][\d.-]+\s+[\d.-]+\s+([\d.]+)/);
     const hMatch =
-      firstSvg?.match(/height=["']([\d.]+)(?:pt|px|mm|cm|in)?["']/) ||
+      firstSvg?.match(/height=["']([\d.]+)(pt|px|mm|cm|in)?["']/) ||
       firstSvg?.match(/viewBox=["'][\d.-]+\s+[\d.-]+\s+[\d.-]+\s+([\d.]+)/);
 
-    // Fallback to 0 if not found; CSS tracks will use max-content
-    const pageWidth = wMatch ? parseFloat(wMatch[1]) : 0;
-    const pageHeight = hMatch ? parseFloat(hMatch[1]) : 0;
+    const toPt = (val: string | undefined, unit: string | undefined) => {
+      const n = parseFloat(val || "0");
+      if (unit === "in") return n * 72;
+      if (unit === "mm") return n * 2.83465;
+      if (unit === "cm") return n * 28.3465;
+      if (unit === "px") return n * 0.75; // 72/96
+      return n; // Default to points
+    };
+
+    // Normalize everything to PDF Points (72 DPI)
+    const pageWidth = toPt(wMatch?.[1], wMatch?.[2]);
+    const pageHeight = toPt(hMatch?.[1], hMatch?.[2]);
 
     // Track sizes are the page dimensions minus the desired overlap
     const trackWidth =
@@ -482,12 +491,12 @@ export function renderPrepView() {
       currentLineDirection === "column" ? "row" : "column";
 
     if (currentLineDirection === "column") {
-      pageGrid.style.gridTemplateColumns = `repeat(${currentLineCount}, ${trackWidth})`;
-      pageGrid.style.gridAutoRows = trackHeight;
+      pageGrid.style.gridTemplateColumns = `repeat(${currentLineCount}, minmax(0, ${trackWidth}))`;
+      pageGrid.style.gridAutoRows = `minmax(0, ${trackHeight})`;
       pageGrid.style.gridTemplateRows = "";
     } else {
-      pageGrid.style.gridTemplateRows = `repeat(${currentLineCount}, ${trackHeight})`;
-      pageGrid.style.gridAutoColumns = trackWidth;
+      pageGrid.style.gridTemplateRows = `repeat(${currentLineCount}, minmax(0, ${trackHeight}))`;
+      pageGrid.style.gridAutoColumns = `minmax(0, ${trackWidth})`;
       pageGrid.style.gridTemplateColumns = "";
     }
 

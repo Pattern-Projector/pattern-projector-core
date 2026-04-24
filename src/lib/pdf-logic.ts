@@ -102,13 +102,13 @@ export function stitchSVGs(
       `<clipPath id="${clipId}"><rect x="0" y="0" width="${pageWidthPt}" height="${pageHeightPt}"/></clipPath>`,
     );
 
-    // Wrap each page's SVG content in a <g> element with a transform and clip-path.
+    // Wrap in a translation group, then a clipping group to ensure isolation
     pieces.push(
-      `<g transform="translate(${xTranslate}, ${yTranslate})" clip-path="url(#${clipId})">${inner}</g>`,
+      `<g transform="translate(${xTranslate}, ${yTranslate})"><g clip-path="url(#${clipId})">${inner}</g></g>`,
     );
   }
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="${totalW}" height="${totalH}" viewBox="0 0 ${totalW} ${totalH}">
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="${totalW}pt" height="${totalH}pt" viewBox="0 0 ${totalW} ${totalH}">
 <defs>${defs.join("")}</defs>
 ${pieces.join("")}
 </svg>`;

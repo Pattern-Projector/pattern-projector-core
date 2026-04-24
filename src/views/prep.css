@@ -230,6 +230,8 @@
 
 .page-item {
   mix-blend-mode: darken;
+  min-width: 0;
+  min-height: 0;
 }
 
 .page-item svg {
