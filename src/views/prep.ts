@@ -120,11 +120,16 @@ export function renderPrepView() {
     const closeHandler = (e: MouseEvent) => {
       if (!dropdownNode.contains(e.target as Node)) {
         dropdownNode.classList.remove("open");
+        dropdownNode
+          .closest(".menu-scroll-area")
+          ?.classList.remove("dropdown-open");
         document.removeEventListener("click", closeHandler);
       }
     };
 
-    dropdownNode = el("div", { class: "custom-dropdown" }, [
+    const dropdownClass = "custom-dropdown";
+
+    dropdownNode = el("div", { class: dropdownClass }, [
       el(
         "div",
         {
@@ -132,6 +137,10 @@ export function renderPrepView() {
           onclick: (e) => {
             e.stopPropagation();
             const isOpen = dropdownNode.classList.toggle("open");
+            // Allow the menu to spill out by removing overflow restrictions
+            const scrollArea = dropdownNode.closest(".menu-scroll-area");
+            if (scrollArea)
+              scrollArea.classList.toggle("dropdown-open", isOpen);
             if (isOpen) document.addEventListener("click", closeHandler);
           },
         },
@@ -151,6 +160,9 @@ export function renderPrepView() {
               onclick: () => {
                 onchange(o.value);
                 dropdownNode.classList.remove("open");
+                dropdownNode
+                  .closest(".menu-scroll-area")
+                  ?.classList.remove("dropdown-open");
               },
             },
             [o.label],
@@ -242,6 +254,7 @@ export function renderPrepView() {
   // 1b. Section Content
   const renderStitchMenu = () => {
     const section = el("div", { class: "toolbar-section" }, [
+      // Page Range
       el("div", { class: "control-group" }, [
         el("label", {}, [t("StitchMenu.pageRange")]),
         el("input", {
@@ -255,6 +268,7 @@ export function renderPrepView() {
           },
         }),
       ]),
+      // Layout Count/Direction
       el("div", { class: "control-group" }, [
         el("label", {}, [t("StitchMenu.columnCount")]),
         el("div", { class: "control-group inline" }, [
@@ -276,6 +290,7 @@ export function renderPrepView() {
           }),
         ]),
       ]),
+      // Advanced Toggle
       el("div", { class: "control-group" }, [
         el("label", { style: "visibility: hidden" }, ["-"]),
         el(
@@ -294,6 +309,7 @@ export function renderPrepView() {
           ],
         ),
       ]),
+      // Advanced Settings
       showAdvancedStitch
         ? el("div", { class: "advanced-controls" }, [
             el("div", { class: "control-group" }, [
@@ -342,28 +358,40 @@ export function renderPrepView() {
       [el("span", { class: "material-symbols-rounded" }, ["chevron_right"])],
     );
 
-    const wrapper = el("div", { class: "toolbar-section-wrapper" }, [
+    const scrollArea = el("div", { class: "menu-scroll-area" }, [
       prevBtn,
       section,
-      el("div", { class: "toolbar-actions" }, [
-        el(
-          "button",
-          { class: "btn-ghost icon-only", onclick: () => fitToScreen() },
-          [
-            el("span", { class: "material-symbols-rounded" }, [
-              "fullscreen_exit",
-            ]),
-          ],
-        ),
-        el("button", { class: "btn-primary icon-only", onclick: () => {} }, [
-          el("span", { class: "material-symbols-rounded" }, ["save"]),
-        ]),
-      ]),
       nextBtn,
     ]);
 
-    setupScrolling(wrapper, prevBtn, nextBtn);
-    return wrapper;
+    const actions = el("div", { class: "menu-fixed-actions" }, [
+      el(
+        "button",
+        {
+          class: "btn-ghost icon-only",
+          title: t("Header.recenter"),
+          onclick: () => fitToScreen(),
+        },
+        [
+          el("span", { class: "material-symbols-rounded" }, [
+            "fullscreen_exit",
+          ]),
+        ],
+      ),
+      el(
+        "button",
+        {
+          class: "btn-primary icon-only",
+          title: t("SaveMenu.save"),
+          onclick: () => {},
+        },
+        [el("span", { class: "material-symbols-rounded" }, ["save"])],
+      ),
+    ]);
+
+    setupScrolling(scrollArea, prevBtn, nextBtn);
+
+    return el("div", { class: "prep-menu-container" }, [scrollArea, actions]);
   };
 
   const renderLayersMenu = () => {
@@ -380,14 +408,14 @@ export function renderPrepView() {
       [el("span", { class: "material-symbols-rounded" }, ["chevron_right"])],
     );
 
-    const wrapper = el("div", { class: "toolbar-section-wrapper" }, [
+    const scrollArea = el("div", { class: "menu-scroll-area" }, [
       prevBtn,
       section,
       nextBtn,
     ]);
 
-    setupScrolling(wrapper, prevBtn, nextBtn);
-    return wrapper;
+    setupScrolling(scrollArea, prevBtn, nextBtn);
+    return el("div", { class: "prep-menu-container" }, [scrollArea]);
   };
 
   function setupScrolling(
@@ -396,10 +424,10 @@ export function renderPrepView() {
     next: HTMLElement,
   ) {
     const updateArrows = () => {
-      const isAtStart = wrapper.scrollLeft <= 5;
+      const isAtStart = wrapper.scrollLeft <= 10;
       const isAtEnd =
-        wrapper.scrollLeft >= wrapper.scrollWidth - wrapper.clientWidth - 5;
-      const canScroll = wrapper.scrollWidth > wrapper.clientWidth + 5;
+        wrapper.scrollLeft >= wrapper.scrollWidth - wrapper.clientWidth - 10;
+      const canScroll = wrapper.scrollWidth > wrapper.clientWidth + 10;
 
       prev.classList.toggle("hidden", isAtStart || !canScroll);
       next.classList.toggle("hidden", isAtEnd || !canScroll);
@@ -408,14 +436,14 @@ export function renderPrepView() {
     wrapper.onscroll = updateArrows;
     prev.onclick = () =>
       wrapper.scrollBy({
-        left: -wrapper.clientWidth * 0.6,
+        left: -wrapper.clientWidth * 0.7,
         behavior: "smooth",
       });
     next.onclick = () =>
-      wrapper.scrollBy({ left: wrapper.clientWidth * 0.6, behavior: "smooth" });
+      wrapper.scrollBy({ left: wrapper.clientWidth * 0.7, behavior: "smooth" });
 
     // Check initial state after DOM has had a moment to render
-    setTimeout(updateArrows, 200);
+    setTimeout(updateArrows, 300);
   }
 
   const toolbar = el("div", { class: "prep-toolbar" }, [

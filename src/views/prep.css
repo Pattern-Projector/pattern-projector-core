@@ -48,25 +48,44 @@
   display: flex;
   align-items: flex-end;
   gap: 1rem;
-  flex-shrink: 0;
-  width: max-content;
-  min-width: 100%;
+  width: max-content; /* Critical: allows content to exceed parent width for scrolling */
 }
 
-.toolbar-section::-webkit-scrollbar {
-  display: none;
-}
-
-.toolbar-actions {
+.menu-fixed-actions {
   display: flex;
   gap: 0.5rem;
   padding: 0 0.75rem;
   background: var(--bg-header);
-  z-index: 6;
+  z-index: 20;
   border-left: 1px solid var(--border-main);
-  position: sticky;
-  right: 38px;
-  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.menu-scroll-area {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0; /* Allows flex item to shrink below content width */
+  overflow-x: auto;
+  scrollbar-width: none;
+  z-index: 5;
+}
+
+/* Prevent clipping of dropdown menus when they are active */
+.menu-scroll-area.dropdown-open {
+  overflow: visible !important;
+}
+
+.menu-scroll-area::-webkit-scrollbar {
+  display: none;
+}
+
+.prep-menu-container {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  overflow: visible;
 }
 
 .control-group {
@@ -198,10 +217,48 @@
   position: relative;
   display: flex;
   align-items: stretch;
-  width: 100%;
-  overflow-x: auto;
+  width: 100%; /* Fill the container */
+  overflow: visible; /* Allow dropdowns to escape */
   scrollbar-width: none;
   z-index: 5;
+}
+
+.toolbar-section-wrapper.dropdown-open {
+  overflow: visible; /* Allow dropdowns to escape */
+}
+
+.toolbar-section-wrapper::-webkit-scrollbar { display: none; }
+
+.layer-list {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  overflow-x: auto; /* Make the layer list itself scrollable */
+  scrollbar-width: none;
+}
+
+.layer-list::-webkit-scrollbar { display: none; }
+
+.layer-nav-btn {
+  flex-shrink: 0;
+  background: var(--bg-header) !important;
+  z-index: 15; /* Above the scrollable content */
+  height: 100%;
+  border-radius: 0;
+  border-left: 1px solid var(--border-main);
+  border-right: 1px solid var(--border-main);
+  position: sticky;
+  top: 0; /* Required for sticky to work in flex container */
+  bottom: 0; /* Required for sticky to work in flex container */
+}
+
+.layer-nav-btn.left {
+  left: 0;
+}
+.layer-nav-btn.right {
+  right: 0;
+}
 }
 
 .toolbar-section-wrapper::-webkit-scrollbar {
@@ -255,6 +312,7 @@
   position: relative;
   overflow: hidden;
   cursor: grab;
+  z-index: 1; /* Keep below the toolbar (z-index: 100) */
   background-color: #ffffff; /* Must be white for 'darken' blend mode to look correct */
 }
 
@@ -293,4 +351,12 @@
   background: white;
   /* Helps see the actual page boundaries */
   outline: 1px solid rgba(0, 0, 0, 0.05);
+}
+
+
+.prep-menu-container {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  overflow: visible;
 }
