@@ -9,7 +9,7 @@ export interface RecentFile {
 
 const DB_NAME = "PatternProjectorDB";
 const STORE_NAME = "files";
-const MAX_RECENT_FILES = 20;
+const MAX_RECENT_FILES = 11;
 
 async function getDB() {
   return new Promise<IDBDatabase>((resolve, reject) => {

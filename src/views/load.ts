@@ -146,7 +146,7 @@ async function loadRecentsLazy() {
   try {
     const allRecents = await getAllRecentFiles();
     isRecentCacheStale = false;
-    cachedRecentFiles = allRecents.slice(0, 12);
+    cachedRecentFiles = allRecents.slice(0, 11);
     state.triggerNotify();
   } finally {
     isFetchingRecents = false;
@@ -171,7 +171,20 @@ export function renderLoadView() {
   const recentGridContainer = el("div", { class: "recent-projects" });
 
   const buildGrid = (files: any[]) => {
-    const nodes = [renderCard("open"), ...files.map((f) => renderCard(f))];
+    const nodes = [renderCard("open")];
+
+    // Show a loading spot for new patterns being imported
+    const isNewFileLoading = state.isLoading && !state.currentFileName;
+    if (isNewFileLoading) {
+      nodes.push(el("div", { class: "recent-card skeleton" }));
+    }
+
+    // Fill the rest with existing patterns, ensuring we don't exceed 12 total spots
+    const filesToRender = isNewFileLoading
+      ? files.slice(0, 10)
+      : files.slice(0, 11);
+    nodes.push(...filesToRender.map((f) => renderCard(f)));
+
     return el("div", { id: "recent-list", class: "recent-grid" }, nodes);
   };
 
@@ -181,7 +194,7 @@ export function renderLoadView() {
   } else {
     const skeletonGrid = el("div", { class: "recent-grid" }, [
       renderCard("open"),
-      ...Array.from({ length: 3 }).map(() =>
+      ...Array.from({ length: 11 }).map(() =>
         el("div", { class: "recent-card skeleton" }),
       ),
     ]);

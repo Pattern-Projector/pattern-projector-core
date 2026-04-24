@@ -86,7 +86,7 @@
 }
 
 .recent-card.skeleton {
-  height: 160px;
+  height: 236px; /* Matches name-area (approx 56px) + thumbnail (180px) */
   background: var(--card-bg);
   border: 1px solid var(--card-border);
   animation: pulse 2s infinite ease-in-out;
