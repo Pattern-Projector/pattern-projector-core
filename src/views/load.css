@@ -71,7 +71,7 @@
   height: 180px; /* Fixed height ensures stability across all loading/empty/active states */
   background: var(--card-bg);
   border: 1px solid var(--card-border);
-  border-radius: 12px;
+  border-radius: 0;
   box-shadow: none;
   display: flex;
   align-items: center;
@@ -88,7 +88,7 @@
   width: 100px;
   height: 100px;
   background: var(--card-bg);
-  border-radius: 8px;
+  border-radius: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -110,6 +110,7 @@
 
 .recent-projects h2 {
   color: var(--text-main);
+  margin-bottom: 1rem;
 }
 
 .recent-card.skeleton {
@@ -134,20 +135,22 @@
 
 .recent-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 1.5rem;
-  margin-top: 1rem;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0; /* Remove gaps for table-like connectivity */
+  border-top: 1px solid var(--card-border);
+  border-left: 1px solid var(--card-border);
 }
 
 .recent-grid-container {
   width: 100%;
-  min-height: 160px;
+  min-height: 200px;
 }
 
 .recent-card {
   background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  border-radius: 12px;
+  border-right: 1px solid var(--card-border);
+  border-bottom: 1px solid var(--card-border);
+  border-radius: 0;
   box-shadow: none;
   overflow: hidden;
   cursor: pointer;
@@ -159,29 +162,36 @@
 }
 
 .recent-card:hover {
-  background: rgba(126, 34, 206, 0.1);
-  border-color: var(--primary);
+  background: var(--card-bg);
+  border-color: var(--primary-contrast);
 }
 
 .recent-card .thumbnail {
   height: 100px;
-  background: var(--card-bg);
+  background: rgba(
+    15,
+    23,
+    42,
+    0.02
+  ); /* Slight tint difference for the image area */
   display: flex;
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-bottom: 1px solid var(--card-border);
+  border-bottom: none;
 }
 
 .recent-card .info {
-  padding: 0.75rem;
+  padding: 0.5rem; /* Minimal padding for text legibility */
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
+  border-top: 1px solid var(--card-border);
+  background: var(--card-bg);
 }
 
 .recent-card .name {
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-main);
   white-space: normal;
   word-break: break-word;
