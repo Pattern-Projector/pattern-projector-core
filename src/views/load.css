@@ -62,26 +62,6 @@
   filter: invert(1) sepia(1) saturate(10) hue-rotate(90deg);
 }
 
-.project-status-area {
-  width: 100%;
-  max-width: 1000px;
-  flex-shrink: 0;
-  margin: 0 auto 2rem auto;
-  display: flex;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 8px;
-  box-sizing: border-box;
-}
-
-.project-status-area.has-active {
-  /* When a file is open, create a 4-column layout where the active project spans the rest */
-  grid-template-columns: repeat(4, 1fr);
-}
-
-.active-card {
-  grid-column: span 3;
-}
-
 .thumbnail-preview {
   width: 100px;
   height: 100px;
@@ -102,12 +82,7 @@
   width: 100%;
   max-width: 1000px;
   margin: 0 auto;
-  padding: 0 1.5rem;
-}
-
-.recent-projects h2 {
-  color: var(--text-main);
-  margin-bottom: 1rem;
+  padding: 0;
 }
 
 .recent-card.skeleton {
@@ -175,31 +150,51 @@
 }
 
 .recent-card .thumbnail {
-  height: 100px;
-  background: var(--card-bg); /* High contrast black */
+  position: relative;
+  height: 180px; /* Increased height to prevent buttons from being cut off */
+  background: var(--card-bg);
   border-radius: 0 0 12px 12px;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  border-top: none; /* Removed internal dividers */
-  border-bottom: none;
+}
+
+.recent-card .button-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem;
+  z-index: 5;
+}
+
+.recent-card .button-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.recent-card .button-group .btn-ghost {
+  width: 100%;
+  justify-content: center;
+  background: var(--card-bg);
+  border: 1px solid var(--primary-contrast);
+  font-size: 0.75rem;
+  height: 32px;
 }
 
 .recent-card .name-area {
-  padding: 0.6rem 0.75rem;
+  padding: 0.8rem 0.75rem;
   border-bottom: none;
   border-radius: 12px 12px 0 0;
   flex-grow: 1;
   display: flex;
   align-items: flex-start;
-}
-
-.recent-card .date-area {
-  padding: 0 0.75rem 0.6rem 0.75rem;
-  display: flex;
-  flex-direction: column;
-  border-radius: 0;
 }
 
 .recent-card .name {
@@ -209,11 +204,6 @@
   word-break: break-word;
   line-height: 1.3;
   display: block;
-}
-
-.recent-card .date {
-  font-size: 0.8rem;
-  color: var(--text-muted);
 }
 
 /* Modern Empty State Hint */

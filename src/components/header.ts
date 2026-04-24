@@ -176,22 +176,6 @@ export function renderHeader() {
     el(
       "button",
       {
-        class: state.view === "load" ? "btn-primary" : "btn-ghost",
-        onclick: () => {
-          fileInput.click();
-        },
-      },
-      [
-        el("span", { class: "material-symbols-rounded" }, ["upload_file"]),
-        el("span", { class: "btn-text" }, [t("Header.openPDF")]),
-      ],
-    ),
-  );
-
-  actions.push(
-    el(
-      "button",
-      {
         class: "btn-ghost",
         onclick: () => toggleSidebar(),
       },
