@@ -404,7 +404,9 @@ export function renderPrepView() {
     );
     const nextBtn = el(
       "button",
-      { class: "btn-ghost icon-only layer-nav-btn right hidden" },
+      {
+        class: "btn-ghost icon-only layer-nav-btn right hidden",
+      },
       [el("span", { class: "material-symbols-rounded" }, ["chevron_right"])],
     );
 

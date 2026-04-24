@@ -59,12 +59,14 @@
   z-index: 20;
   border-left: 1px solid var(--border-main);
   flex-shrink: 0;
+  align-items: center;
 }
 
 .menu-scroll-area {
   position: relative;
   display: flex;
   align-items: stretch;
+  align-items: center; /* Vertically center content including arrows */
   flex: 1;
   min-width: 0; /* Allows flex item to shrink below content width */
   overflow-x: auto;
