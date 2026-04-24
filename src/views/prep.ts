@@ -237,18 +237,40 @@ export function renderPrepView() {
     currentVerticalMargin = parseInt(verticalInput.value) || 0;
     currentPageRange = rangeInput.value;
 
+    // Extract page dimensions from the first available SVG to calculate track sizes
+    const firstSvg = currentPageSVGs.find((s) => s.includes("width="));
+    const wMatch = firstSvg?.match(/width="([\d.]+)"/);
+    const hMatch = firstSvg?.match(/height="([\d.]+)"/);
+    const pageWidth = wMatch ? parseFloat(wMatch[1]) : 0;
+    const pageHeight = hMatch ? parseFloat(hMatch[1]) : 0;
+
+    // Track sizes are the page dimensions minus the desired overlap
+    const trackWidth =
+      pageWidth > 0
+        ? `${pageWidth - currentHorizontalMargin}pt`
+        : "max-content";
+    const trackHeight =
+      pageHeight > 0
+        ? `${pageHeight - currentVerticalMargin}pt`
+        : "max-content";
+
     pageGrid.style.gridAutoFlow =
       currentLineDirection === "column" ? "row" : "column";
+
     if (currentLineDirection === "column") {
-      pageGrid.style.gridTemplateColumns = `repeat(${currentLineCount}, max-content)`;
+      pageGrid.style.gridTemplateColumns = `repeat(${currentLineCount}, ${trackWidth})`;
+      pageGrid.style.gridAutoRows = trackHeight;
       pageGrid.style.gridTemplateRows = "";
     } else {
-      pageGrid.style.gridTemplateRows = `repeat(${currentLineCount}, max-content)`;
+      pageGrid.style.gridTemplateRows = `repeat(${currentLineCount}, ${trackHeight})`;
+      pageGrid.style.gridAutoColumns = trackWidth;
       pageGrid.style.gridTemplateColumns = "";
     }
 
-    pageGrid.style.columnGap = `${-currentHorizontalMargin}pt`;
-    pageGrid.style.rowGap = `${-currentVerticalMargin}pt`;
+    // Reset gaps since we are using track sizing for overlap
+    pageGrid.style.columnGap = "0";
+    pageGrid.style.rowGap = "0";
+
     pageGrid.style.transform =
       currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
 
@@ -256,10 +278,10 @@ export function renderPrepView() {
       ...currentPageSVGs.map((svgMarkup) => {
         const page = el("div", {
           class: "page-item",
-          style:
-            currentVerticalAlignment === "bottom"
-              ? "transform: scaleY(-1);"
-              : "",
+          style: `
+            ${currentVerticalAlignment === "bottom" ? "transform: scaleY(-1);" : ""}
+            ${pageWidth > 0 ? `width: ${pageWidth}pt; height: ${pageHeight}pt;` : ""}
+          `,
         });
         page.innerHTML = svgMarkup;
         return page;
