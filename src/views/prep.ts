@@ -137,10 +137,6 @@ export function renderPrepView() {
           onclick: (e) => {
             e.stopPropagation();
             const isOpen = dropdownNode.classList.toggle("open");
-            // Allow the menu to spill out by removing overflow restrictions
-            const scrollArea = dropdownNode.closest(".menu-scroll-area");
-            if (scrollArea)
-              scrollArea.classList.toggle("dropdown-open", isOpen);
             if (isOpen) document.addEventListener("click", closeHandler);
           },
         },
@@ -160,9 +156,6 @@ export function renderPrepView() {
               onclick: () => {
                 onchange(o.value);
                 dropdownNode.classList.remove("open");
-                dropdownNode
-                  .closest(".menu-scroll-area")
-                  ?.classList.remove("dropdown-open");
               },
             },
             [o.label],
@@ -253,7 +246,7 @@ export function renderPrepView() {
 
   // 1b. Section Content
   const renderStitchMenu = () => {
-    const section = el("div", { class: "toolbar-section" }, [
+    return el("div", { class: "toolbar-section" }, [
       // Page Range
       el("div", { class: "control-group" }, [
         el("label", {}, [t("StitchMenu.pageRange")]),
@@ -283,7 +276,7 @@ export function renderPrepView() {
       // Unified Overlap (sets both H and V)
       el("div", { class: "control-group" }, [
         el("label", {}, ["Overlap"]),
-        renderStepper(currentHorizontalMargin, null, (val) => {
+        renderStepper(currentHorizontalMargin, 0, (val) => {
           currentHorizontalMargin = val;
           currentVerticalMargin = val;
           updateGridLayout(false);
@@ -303,6 +296,36 @@ export function renderPrepView() {
             },
           },
           [el("span", { class: "material-symbols-rounded" }, ["tune"])],
+        ),
+      ]),
+      // Recenter
+      el("div", { class: "control-group" }, [
+        el("label", { style: "visibility: hidden" }, ["-"]), // Placeholder for alignment
+        el(
+          "button",
+          {
+            class: "btn-ghost icon-only",
+            title: t("Header.recenter"),
+            onclick: () => fitToScreen(),
+          },
+          [
+            el("span", { class: "material-symbols-rounded" }, [
+              "center_focus_strong",
+            ]),
+          ],
+        ),
+      ]),
+      // Save
+      el("div", { class: "control-group" }, [
+        el("label", { style: "visibility: hidden" }, ["-"]), // Placeholder for alignment
+        el(
+          "button",
+          {
+            class: "btn-primary icon-only",
+            title: t("SaveMenu.save"),
+            onclick: () => {},
+          },
+          [el("span", { class: "material-symbols-rounded" }, ["save"])],
         ),
       ]),
       // Advanced Settings
@@ -343,14 +366,14 @@ export function renderPrepView() {
             // Separate Overlaps
             el("div", { class: "control-group" }, [
               el("label", {}, [t("StitchMenu.horizontal")]),
-              renderStepper(currentHorizontalMargin, null, (val) => {
+              renderStepper(currentHorizontalMargin, 0, (val) => {
                 currentHorizontalMargin = val;
                 updateGridLayout(false);
               }),
             ]),
             el("div", { class: "control-group" }, [
               el("label", {}, [t("StitchMenu.vertical")]),
-              renderStepper(currentVerticalMargin, null, (val) => {
+              renderStepper(currentVerticalMargin, 0, (val) => {
                 currentVerticalMargin = val;
                 updateGridLayout(false);
               }),
@@ -358,111 +381,11 @@ export function renderPrepView() {
           ])
         : "",
     ]);
-
-    const prevBtn = el(
-      "button",
-      { class: "btn-ghost icon-only layer-nav-btn left hidden" },
-      [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
-    );
-    const nextBtn = el(
-      "button",
-      { class: "btn-ghost icon-only layer-nav-btn right hidden" },
-      [el("span", { class: "material-symbols-rounded" }, ["chevron_right"])],
-    );
-
-    const scrollArea = el("div", { class: "menu-scroll-area" }, [
-      prevBtn,
-      section,
-      nextBtn,
-    ]);
-
-    const actions = el("div", { class: "menu-fixed-actions" }, [
-      el(
-        "button",
-        {
-          class: "btn-ghost icon-only",
-          title: t("Header.recenter"),
-          onclick: () => fitToScreen(),
-        },
-        [
-          el("span", { class: "material-symbols-rounded" }, [
-            "center_focus_strong",
-          ]),
-        ],
-      ),
-      el(
-        "button",
-        {
-          class: "btn-primary icon-only",
-          title: t("SaveMenu.save"),
-          onclick: () => {},
-        },
-        [el("span", { class: "material-symbols-rounded" }, ["save"])],
-      ),
-    ]);
-
-    setupScrolling(scrollArea, prevBtn, nextBtn);
-
-    return el("div", { class: "prep-menu-container" }, [scrollArea, actions]);
   };
 
   const renderLayersMenu = () => {
-    const section = el("div", { class: "toolbar-section" }, [layerList]);
-
-    const prevBtn = el(
-      "button",
-      { class: "btn-ghost icon-only layer-nav-btn left hidden" },
-      [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
-    );
-    const nextBtn = el(
-      "button",
-      {
-        class: "btn-ghost icon-only layer-nav-btn right hidden",
-      },
-      [el("span", { class: "material-symbols-rounded" }, ["chevron_right"])],
-    );
-
-    const scrollArea = el("div", { class: "menu-scroll-area" }, [
-      prevBtn,
-      section,
-      nextBtn,
-    ]);
-
-    setupScrolling(scrollArea, prevBtn, nextBtn);
-    return el("div", { class: "prep-menu-container" }, [scrollArea]);
+    return el("div", { class: "toolbar-section" }, [layerList]);
   };
-
-  function setupScrolling(
-    wrapper: HTMLElement,
-    prev: HTMLElement,
-    next: HTMLElement,
-  ) {
-    const updateArrows = () => {
-      const isAtStart = wrapper.scrollLeft <= 10;
-      const isAtEnd =
-        wrapper.scrollLeft >= wrapper.scrollWidth - wrapper.clientWidth - 10;
-      const canScroll = wrapper.scrollWidth > wrapper.clientWidth + 10;
-
-      prev.classList.toggle("hidden", isAtStart || !canScroll);
-      next.classList.toggle("hidden", isAtEnd || !canScroll);
-
-      if (wrapper.scrollLeft > 15) {
-        wrapper.classList.add("has-scrolled");
-      }
-    };
-
-    wrapper.onscroll = updateArrows;
-    prev.onclick = () =>
-      wrapper.scrollBy({
-        left: -wrapper.clientWidth * 0.7,
-        behavior: "smooth",
-      });
-    next.onclick = () =>
-      wrapper.scrollBy({ left: wrapper.clientWidth * 0.7, behavior: "smooth" });
-
-    // Check initial state after DOM has had a moment to render
-    setTimeout(updateArrows, 300);
-  }
 
   const toolbar = el("div", { class: "prep-toolbar" }, [
     tabControls,
@@ -734,10 +657,11 @@ export function renderPrepView() {
 
       updateLayerList();
     } else if (type === "RESULT") {
+      const isFirstRender = currentPageSVGs.length === 0;
       currentPageSVGs = svgs || (svg ? [svg] : []);
       status.textContent = "Render complete.";
 
-      updateGridLayout(true);
+      updateGridLayout(isFirstRender);
     } else if (type === "ERROR") {
       status.textContent = `Error: ${message}`;
     }

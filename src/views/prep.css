@@ -46,59 +46,20 @@
 .toolbar-section {
   padding: 0.75rem;
   display: flex;
-  align-items: flex-end;
-  gap: 1rem;
-  width: max-content; /* Force container to content width to enable parent scroll */
-}
-
-.menu-fixed-actions {
-  display: flex;
-  gap: 0.5rem;
-  padding: 0 0.75rem;
-  background: var(--bg-header);
-  z-index: 20;
-  border-left: 1px solid var(--border-main);
-  flex-shrink: 0;
   align-items: center;
-}
-
-.menu-scroll-area {
-  position: relative;
-  display: flex;
-  align-items: center; /* Center navigation buttons vertically */
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  z-index: 5;
-}
-
-/* Prevent clipping of dropdown menus when they are active */
-.menu-scroll-area.dropdown-open {
-  overflow: visible !important;
-}
-
-.menu-scroll-area::-webkit-scrollbar {
-  display: none;
+  flex-wrap: wrap;
+  gap: 1rem;
 }
 
 .prep-menu-container {
   display: flex;
-  align-items: stretch;
   width: 100%;
-  overflow: visible;
 }
 
 .control-group {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  flex-shrink: 0;
-}
-
-.control-group .custom-dropdown,
-.control-group .stepper {
-  align-self: flex-end;
 }
 
 .control-group label {
@@ -166,9 +127,9 @@
 
 .layer-list {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   gap: 0.5rem;
-  flex-shrink: 0;
+  width: 100%;
 }
 
 .layer-chip {
@@ -212,99 +173,14 @@
   color: var(--primary-contrast);
   background: transparent;
   font-weight: 600;
-}
-
-.toolbar-section-wrapper {
-  position: relative;
-  display: flex;
-  align-items: stretch;
-  width: 100%; /* Fill the container */
-  overflow: visible; /* Allow dropdowns to escape */
-  scrollbar-width: none;
-  z-index: 5;
-}
-
-.toolbar-section-wrapper.dropdown-open {
-  overflow: visible; /* Allow dropdowns to escape */
-}
-
-.toolbar-section-wrapper::-webkit-scrollbar {
-  display: none;
-}
-
-.layer-list {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 0.5rem;
-  flex-shrink: 0;
-  overflow-x: auto; /* Make the layer list itself scrollable */
-  scrollbar-width: none;
-}
-
-.layer-list::-webkit-scrollbar {
-  display: none;
-}
-
-.layer-nav-btn {
-  flex-shrink: 0;
-  background: var(--bg-header) !important;
-  z-index: 10;
-  height: 100% !important;
-  border-radius: 0;
-  border-left: 1px solid var(--border-main);
-  border-right: 1px solid var(--border-main);
-  position: sticky;
-  top: 0;
-}
-
-@media (max-width: 768px) {
-  .layer-nav-btn.left {
-    display: none !important;
-  }
-  /* Transform right arrow into a floating hint on mobile */
-  .layer-nav-btn.right {
-    display: flex !important;
-    position: absolute;
-    right: 8px;
-    top: 50%;
-    transform: translateY(-50%);
-    height: 32px !important;
-    width: 32px;
-    min-width: 32px;
-    border-radius: 50% !important;
-    background: var(--primary-contrast) !important;
-    color: var(--bg-header) !important; /* High contrast icon */
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-    border: none !important;
-    justify-content: center;
-    z-index: 20;
-  }
-
-  /* Hide the hint permanently once the user scrolls or clicks */
-  .menu-scroll-area.has-scrolled .layer-nav-btn.right {
-    display: none !important;
-  }
-}
-
-.layer-nav-btn.hidden {
-  display: none;
-}
-
-.layer-nav-btn.left {
-  border-left: none;
-  left: 0;
-}
-.layer-nav-btn.right {
-  border-right: none;
-  right: 0;
+  margin-right: 0.5rem;
 }
 
 .advanced-controls {
   display: flex;
   align-items: flex-end;
+  flex-wrap: wrap;
   gap: 0.75rem;
-  padding-left: 0.75rem;
-  border-left: 1px solid var(--border-main);
 }
 
 .overlap-inputs {
