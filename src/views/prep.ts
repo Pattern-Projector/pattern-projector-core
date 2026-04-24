@@ -208,8 +208,7 @@ export function renderPrepView() {
   onWorkerMessage = handleWorkerData;
 
   function updateTransform() {
-    const flip = currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
-    zoomWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale}) ${flip}`;
+    zoomWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
   }
 
   function fitToScreen() {
