@@ -302,11 +302,7 @@ export function renderPrepView() {
               refreshView();
             },
           },
-          [
-            el("span", { class: "material-symbols-rounded" }, [
-              showAdvancedStitch ? "expand_less" : "settings",
-            ]),
-          ],
+          [el("span", { class: "material-symbols-rounded" }, ["tune"])],
         ),
       ]),
       // Advanced Settings
@@ -390,7 +386,7 @@ export function renderPrepView() {
         },
         [
           el("span", { class: "material-symbols-rounded" }, [
-            "fullscreen_exit",
+            "center_focus_strong",
           ]),
         ],
       ),
