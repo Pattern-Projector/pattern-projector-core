@@ -63,22 +63,6 @@
   filter: invert(1) sepia(1) saturate(10) hue-rotate(90deg);
 }
 
-.thumbnail-preview {
-  width: 100px;
-  height: 100px;
-  background: var(--card-bg);
-  border-radius: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.active-project h3 {
-  margin: 0 0 0.5rem 0;
-  color: var(--text-main);
-}
-
 .recent-projects {
   width: 100%;
   max-width: 1000px;
@@ -261,28 +245,6 @@
 
 .open-card .name-area {
   flex-grow: 0;
-}
-
-.recent-card .name {
-  font-weight: 600;
-  color: var(--text-main);
-  white-space: normal;
-  word-break: break-word;
-  line-height: 1.3;
-  display: block;
-}
-
-/* Modern Empty State Hint */
-.empty-state-hint {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  text-align: center;
-  color: var(--text-muted);
-}
-
-.empty-state-hint p {
-  margin: 0.5rem 0;
 }
 
 @keyframes spin {
