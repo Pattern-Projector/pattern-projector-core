@@ -184,6 +184,26 @@
   margin: auto;
 }
 
+.btn-delete-card {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 4px;
+  display: flex;
+  transition:
+    color 0.2s,
+    transform 0.2s;
+}
+
+.btn-delete-card:hover {
+  color: #ef4444;
+  transform: scale(1.1);
+}
+
 .recent-card .button-overlay {
   position: absolute;
   inset: 0;
@@ -221,10 +241,26 @@
 .recent-card .name-area {
   padding: 0.6rem 0.75rem 0.2rem 0.75rem;
   border-bottom: none;
+  position: relative;
   border-radius: 12px 12px 0 0;
   flex-grow: 1;
   display: flex;
   align-items: flex-start;
+}
+
+.recent-card .date-area {
+  padding: 0 0.75rem 0.6rem 0.75rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.recent-card .date {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.open-card .name-area {
+  flex-grow: 0;
 }
 
 .recent-card .name {

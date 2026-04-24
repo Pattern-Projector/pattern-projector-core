@@ -1,5 +1,9 @@
 import { state } from "@/state";
-import { getAllRecentFiles, getFileById } from "@/lib/storage";
+import {
+  getAllRecentFiles,
+  getFileById,
+  deleteFileFromIDB,
+} from "@/lib/storage";
 import { handleFileSelection } from "@/lib/file-utils";
 import { t, tNode } from "@/lib/i18n";
 import { el } from "@/lib/dom";
@@ -28,6 +32,9 @@ function renderCard(file: any | "open") {
       [
         el("div", { class: "name-area" }, [
           el("span", { class: "name" }, [t("Header.openPDF")]),
+        ]),
+        el("div", { class: "date-area" }, [
+          el("span", { class: "date" }, [t("Core.fileTypes")]),
         ]),
         el("div", { class: "thumbnail" }, [
           el(
@@ -74,6 +81,30 @@ function renderCard(file: any | "open") {
   }
 
   const isPDF = file.name.toLowerCase().endsWith(".pdf");
+  const deleteBtn = isSelected
+    ? el(
+        "button",
+        {
+          class: "btn-delete-card",
+          title: t("Core.deletePattern"),
+          onclick: async (e: Event) => {
+            e.stopPropagation();
+            if (confirm(t("Core.confirmDelete"))) {
+              await deleteFileFromIDB(file.id);
+              if (state.currentFileName === file.name) {
+                state.currentFileName = "";
+                state.fileData = null as any;
+                state.thumbnail = "";
+              }
+              invalidateLoadViewCache();
+              state.triggerNotify();
+            }
+          },
+        },
+        [el("span", { class: "material-symbols-rounded" }, ["delete"])],
+      )
+    : "";
+
   const buttons = isSelected
     ? el("div", { class: "button-overlay selected-overlay" }, [
         el("div", { class: "button-group" }, [
@@ -136,6 +167,7 @@ function renderCard(file: any | "open") {
     [
       el("div", { class: "name-area" }, [
         el("span", { class: "name" }, [file.name]),
+        deleteBtn,
       ]),
       el(
         "div",
