@@ -506,8 +506,8 @@ export function renderPrepView() {
 
     // Prevent the pattern from becoming too small to see (min 5% scale)
     zoomScale = Math.max(scale, 0.05);
-    panX = (rect.width - gridW * zoomScale) / 2;
-    panY = (rect.height - gridH * zoomScale) / 2;
+    panX = Math.max(padding / 2, (rect.width - gridW * zoomScale) / 2);
+    panY = Math.max(padding / 2, (rect.height - gridH * zoomScale) / 2);
     updateTransform();
   }
 
