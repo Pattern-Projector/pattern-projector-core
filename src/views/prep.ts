@@ -342,14 +342,14 @@ export function renderPrepView() {
             ]),
             // Separate Overlaps
             el("div", { class: "control-group" }, [
-              el("label", {}, ["H Overlap"]),
+              el("label", {}, [t("StitchMenu.horizontal")]),
               renderStepper(currentHorizontalMargin, null, (val) => {
                 currentHorizontalMargin = val;
                 updateGridLayout(false);
               }),
             ]),
             el("div", { class: "control-group" }, [
-              el("label", {}, ["V Overlap"]),
+              el("label", {}, [t("StitchMenu.vertical")]),
               renderStepper(currentVerticalMargin, null, (val) => {
                 currentVerticalMargin = val;
                 updateGridLayout(false);
