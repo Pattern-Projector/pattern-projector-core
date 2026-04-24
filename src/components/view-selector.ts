@@ -10,7 +10,11 @@ export function renderViewSelector() {
 
   const views: { value: string; label: string; disabled: boolean }[] = [
     { value: "load", label: t("Core.viewLoad"), disabled: false },
-    { value: "prep", label: t("Core.viewPrep"), disabled: !isPDF || !hasFile },
+    {
+      value: "prep",
+      label: t("Core.viewStitch"),
+      disabled: !isPDF || !hasFile,
+    },
     {
       value: "trace",
       label: t("Core.viewTrace"),

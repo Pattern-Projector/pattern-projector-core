@@ -107,57 +107,107 @@ export function renderPrepView() {
 
   const refreshView = () => state.triggerNotify();
 
-  // 1. Declare UI Elements first to avoid ReferenceErrors in logic functions
-  const rangeInput = el("input", {
-    type: "text",
-    value: currentPageRange,
-    placeholder: "e.g. 1-5,0,6",
-    oninput: () => {
-      currentPageRange = rangeInput.value;
-      triggerRender();
-    },
-  }) as HTMLInputElement;
-  const directionSelect = el(
-    "select",
-    { onchange: () => updateGridLayout(false) },
-    [
-      el("option", { value: "column" }, [t("StitchMenu.columnCount")]),
-      el("option", { value: "row" }, [t("StitchMenu.rowCount")]),
-    ],
-  ) as HTMLSelectElement;
-  directionSelect.value = currentLineDirection;
-  const lineCountInput = el("input", {
-    type: "number",
-    value: currentLineCount.toString(),
-    min: "1",
-    oninput: () => updateGridLayout(false),
-  }) as HTMLInputElement;
-  const alignmentSelect = el(
-    "select",
-    { onchange: () => updateGridLayout(false) },
-    [
-      el("option", { value: "top" }, [t("StitchMenu.topAlignment")]),
-      el("option", { value: "bottom" }, [t("StitchMenu.bottomAlignment")]),
-    ],
-  ) as HTMLSelectElement;
-  alignmentSelect.value = currentVerticalAlignment;
-  const horizontalInput = el("input", {
-    type: "number",
-    value: currentHorizontalMargin.toString(),
-    oninput: () => updateGridLayout(false),
-  }) as HTMLInputElement;
-  const verticalInput = el("input", {
-    type: "number",
-    value: currentVerticalMargin.toString(),
-    oninput: () => updateGridLayout(false),
-  }) as HTMLInputElement;
+  // Input Helper Components
+  function renderDropdown(
+    options: { value: string; label: string }[],
+    currentValue: string,
+    onchange: (val: string) => void,
+  ) {
+    const currentLabel =
+      options.find((o) => o.value === currentValue)?.label || currentValue;
+    let dropdownNode: HTMLElement;
+
+    const closeHandler = (e: MouseEvent) => {
+      if (!dropdownNode.contains(e.target as Node)) {
+        dropdownNode.classList.remove("open");
+        document.removeEventListener("click", closeHandler);
+      }
+    };
+
+    dropdownNode = el("div", { class: "custom-dropdown" }, [
+      el(
+        "div",
+        {
+          class: "dropdown-trigger",
+          onclick: (e) => {
+            e.stopPropagation();
+            const isOpen = dropdownNode.classList.toggle("open");
+            if (isOpen) document.addEventListener("click", closeHandler);
+          },
+        },
+        [
+          el("span", {}, [currentLabel]),
+          el("span", { class: "material-symbols-rounded" }, ["expand_more"]),
+        ],
+      ),
+      el(
+        "div",
+        { class: "dropdown-menu" },
+        options.map((o) =>
+          el(
+            "div",
+            {
+              class: `dropdown-item ${o.value === currentValue ? "active" : ""}`,
+              onclick: () => {
+                onchange(o.value);
+                dropdownNode.classList.remove("open");
+              },
+            },
+            [o.label],
+          ),
+        ),
+      ),
+    ]);
+    return dropdownNode;
+  }
+
+  function renderStepper(
+    value: number,
+    min: number | null,
+    oninput: (val: number) => void,
+  ) {
+    const input = el("input", {
+      type: "number",
+      value: value.toString(),
+      class: "stepper-input",
+    }) as HTMLInputElement;
+    if (min !== null) input.min = min.toString();
+
+    const update = (val: number) => {
+      if (min !== null && val < min) val = min;
+      input.value = val.toString();
+      oninput(val);
+    };
+
+    input.oninput = () => update(parseInt(input.value) || 0);
+
+    return el("div", { class: "stepper" }, [
+      el(
+        "button",
+        {
+          class: "stepper-btn",
+          onclick: () => update(parseInt(input.value) - 1),
+        },
+        [el("span", { class: "material-symbols-rounded" }, ["remove"])],
+      ),
+      input,
+      el(
+        "button",
+        {
+          class: "stepper-btn",
+          onclick: () => update(parseInt(input.value) + 1),
+        },
+        [el("span", { class: "material-symbols-rounded" }, ["add"])],
+      ),
+    ]);
+  }
+
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
   const layerList = el("div", { class: "layer-list" });
   const pageGrid = el("div", { class: "page-grid" });
   const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
 
-  // 1a. Toolbar Tabs
   const tabControls = el("div", { class: "prep-tabs" }, [
     el(
       "button",
@@ -170,7 +220,7 @@ export function renderPrepView() {
       },
       [
         el("span", { class: "material-symbols-rounded" }, ["grid_on"]),
-        t("Core.viewPrep"),
+        t("Core.viewStitch"),
       ],
     ),
     el(
@@ -191,45 +241,110 @@ export function renderPrepView() {
 
   // 1b. Section Content
   const renderStitchMenu = () => {
-    return el("div", { class: "toolbar-section" }, [
+    const section = el("div", { class: "toolbar-section" }, [
       el("div", { class: "control-group" }, [
         el("label", {}, [t("StitchMenu.pageRange")]),
-        rangeInput,
-      ]),
-      el("div", { class: "control-group inline" }, [
-        directionSelect,
-        lineCountInput,
-      ]),
-      el(
-        "button",
-        {
-          class: `btn-ghost toggle-advanced ${showAdvancedStitch ? "active" : ""}`,
-          onclick: () => {
-            showAdvancedStitch = !showAdvancedStitch;
-            refreshView();
+        el("input", {
+          type: "text",
+          value: currentPageRange,
+          placeholder: "e.g. 1-5,0,6",
+          class: "technical-input",
+          oninput: (e: any) => {
+            currentPageRange = e.target.value;
+            triggerRender();
           },
-        },
-        [
-          el("span", { class: "material-symbols-rounded" }, [
-            showAdvancedStitch ? "expand_less" : "settings",
-          ]),
-        ],
-      ),
+        }),
+      ]),
+      el("div", { class: "control-group" }, [
+        el("label", {}, [t("StitchMenu.columnCount")]),
+        el("div", { class: "control-group inline" }, [
+          renderDropdown(
+            [
+              { value: "column", label: t("StitchMenu.columnCount") },
+              { value: "row", label: t("StitchMenu.rowCount") },
+            ],
+            currentLineDirection,
+            (val) => {
+              currentLineDirection = val as "column" | "row";
+              updateGridLayout(false);
+              refreshView();
+            },
+          ),
+          renderStepper(currentLineCount, 1, (val) => {
+            currentLineCount = val;
+            updateGridLayout(false);
+          }),
+        ]),
+      ]),
+      el("div", { class: "control-group" }, [
+        el("label", { style: "visibility: hidden" }, ["-"]),
+        el(
+          "button",
+          {
+            class: `btn-ghost toggle-advanced ${showAdvancedStitch ? "active" : ""}`,
+            onclick: () => {
+              showAdvancedStitch = !showAdvancedStitch;
+              refreshView();
+            },
+          },
+          [
+            el("span", { class: "material-symbols-rounded" }, [
+              showAdvancedStitch ? "expand_less" : "settings",
+            ]),
+          ],
+        ),
+      ]),
       showAdvancedStitch
         ? el("div", { class: "advanced-controls" }, [
-            alignmentSelect,
+            el("div", { class: "control-group" }, [
+              el("label", {}, [t("StitchMenu.topAlignment")]),
+              renderDropdown(
+                [
+                  { value: "top", label: t("StitchMenu.topAlignment") },
+                  { value: "bottom", label: t("StitchMenu.bottomAlignment") },
+                ],
+                currentVerticalAlignment,
+                (val) => {
+                  currentVerticalAlignment = val as "top" | "bottom";
+                  updateGridLayout(false);
+                  refreshView();
+                },
+              ),
+            ]),
             el("div", { class: "overlap-inputs" }, [
               el("div", { class: "control-group" }, [
-                el("label", {}, ["H"]),
-                horizontalInput,
+                el("label", {}, [t("StitchMenu.horizontal").charAt(0)]),
+                renderStepper(currentHorizontalMargin, null, (val) => {
+                  currentHorizontalMargin = val;
+                  updateGridLayout(false);
+                }),
               ]),
               el("div", { class: "control-group" }, [
-                el("label", {}, ["V"]),
-                verticalInput,
+                el("label", {}, [t("StitchMenu.vertical").charAt(0)]),
+                renderStepper(currentVerticalMargin, null, (val) => {
+                  currentVerticalMargin = val;
+                  updateGridLayout(false);
+                }),
               ]),
             ]),
           ])
         : "",
+    ]);
+
+    const prevBtn = el(
+      "button",
+      { class: "btn-ghost icon-only layer-nav-btn left hidden" },
+      [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
+    );
+    const nextBtn = el(
+      "button",
+      { class: "btn-ghost icon-only layer-nav-btn right hidden" },
+      [el("span", { class: "material-symbols-rounded" }, ["chevron_right"])],
+    );
+
+    const wrapper = el("div", { class: "toolbar-section-wrapper" }, [
+      prevBtn,
+      section,
       el("div", { class: "toolbar-actions" }, [
         el(
           "button",
@@ -244,58 +359,64 @@ export function renderPrepView() {
           el("span", { class: "material-symbols-rounded" }, ["save"]),
         ]),
       ]),
+      nextBtn,
     ]);
+
+    setupScrolling(wrapper, prevBtn, nextBtn);
+    return wrapper;
   };
 
   const renderLayersMenu = () => {
     const section = el("div", { class: "toolbar-section" }, [layerList]);
 
-    const scroll = (dir: number) => {
-      section.scrollBy({
-        left: section.clientWidth * 0.7 * dir,
-        behavior: "smooth",
-      });
-    };
-
     const prevBtn = el(
       "button",
-      {
-        class: "btn-ghost icon-only layer-nav-btn left hidden",
-        onclick: () => scroll(-1),
-      },
+      { class: "btn-ghost icon-only layer-nav-btn left hidden" },
       [el("span", { class: "material-symbols-rounded" }, ["chevron_left"])],
     );
-
     const nextBtn = el(
       "button",
-      {
-        class: "btn-ghost icon-only layer-nav-btn right",
-        onclick: () => scroll(1),
-      },
+      { class: "btn-ghost icon-only layer-nav-btn right hidden" },
       [el("span", { class: "material-symbols-rounded" }, ["chevron_right"])],
     );
 
-    section.onscroll = () => {
-      const isAtStart = section.scrollLeft <= 5;
-      const isAtEnd =
-        section.scrollLeft >= section.scrollWidth - section.clientWidth - 5;
-      prevBtn.classList.toggle("hidden", isAtStart);
-      nextBtn.classList.toggle("hidden", isAtEnd);
-    };
-
-    // Check initial state after DOM has had a moment to render
-    setTimeout(() => {
-      if (section.scrollWidth <= section.clientWidth) {
-        nextBtn.classList.add("hidden");
-      }
-    }, 100);
-
-    return el("div", { class: "toolbar-section-wrapper" }, [
+    const wrapper = el("div", { class: "toolbar-section-wrapper" }, [
       prevBtn,
       section,
       nextBtn,
     ]);
+
+    setupScrolling(wrapper, prevBtn, nextBtn);
+    return wrapper;
   };
+
+  function setupScrolling(
+    wrapper: HTMLElement,
+    prev: HTMLElement,
+    next: HTMLElement,
+  ) {
+    const updateArrows = () => {
+      const isAtStart = wrapper.scrollLeft <= 5;
+      const isAtEnd =
+        wrapper.scrollLeft >= wrapper.scrollWidth - wrapper.clientWidth - 5;
+      const canScroll = wrapper.scrollWidth > wrapper.clientWidth + 5;
+
+      prev.classList.toggle("hidden", isAtStart || !canScroll);
+      next.classList.toggle("hidden", isAtEnd || !canScroll);
+    };
+
+    wrapper.onscroll = updateArrows;
+    prev.onclick = () =>
+      wrapper.scrollBy({
+        left: -wrapper.clientWidth * 0.6,
+        behavior: "smooth",
+      });
+    next.onclick = () =>
+      wrapper.scrollBy({ left: wrapper.clientWidth * 0.6, behavior: "smooth" });
+
+    // Check initial state after DOM has had a moment to render
+    setTimeout(updateArrows, 200);
+  }
 
   const toolbar = el("div", { class: "prep-toolbar" }, [
     tabControls,
@@ -349,13 +470,6 @@ export function renderPrepView() {
   }
 
   function updateGridLayout(autoFit: boolean = false) {
-    currentLineCount = parseInt(lineCountInput.value) || 1;
-    currentLineDirection = directionSelect.value as "column" | "row";
-    currentVerticalAlignment = alignmentSelect.value as "top" | "bottom";
-    currentHorizontalMargin = parseInt(horizontalInput.value) || 0;
-    currentVerticalMargin = parseInt(verticalInput.value) || 0;
-    currentPageRange = rangeInput.value;
-
     // Robust extraction of page dimensions from SVG attributes or viewBox
     const firstSvg = currentPageSVGs.find(
       (s) => s.includes("width=") || s.includes("viewBox="),
