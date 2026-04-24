@@ -1,3 +1,5 @@
+/// <reference lib="webworker" />
+
 import { getLayers, renderWithLayers, stitchSVGs } from "@/lib/pdf-logic";
 
 /**
@@ -60,9 +62,11 @@ function getPageNumbers(range: string, total: number): number[] {
   return result;
 }
 
+const ctx: Worker = self as any;
+
 self.onmessage = async (event) => {
   const mupdf = await import("mupdf");
-  const { type, pdfBuffer, mimeType: providedMimeType, pageRange } = event.data;
+  const { type, pdfBuffer, mimeType: providedMimeType } = event.data;
   const mimeType =
     normalizeFormat(providedMimeType) || getMuPDFFormat(pdfBuffer);
 
@@ -73,13 +77,15 @@ self.onmessage = async (event) => {
         const page = doc.loadPage(0);
         try {
           const bounds = page.getBounds();
+          const pageWidth = bounds[2] - bounds[0];
+          const pageHeight = bounds[3] - bounds[1];
           const buf = new mupdf.Buffer();
           try {
             const writer = new mupdf.DocumentWriter(buf, "svg", "");
             try {
-              const device = writer.beginPage(bounds);
+              const device = writer.beginPage([0, 0, pageWidth, pageHeight]);
               try {
-                page.run(device, [1, 0, 0, 1, 0, 0]);
+                page.run(device, [1, 0, 0, 1, -bounds[0], -bounds[1]]);
               } finally {
                 writer.endPage();
                 if (device) (device as any).destroy();
@@ -89,7 +95,7 @@ self.onmessage = async (event) => {
               (writer as any).destroy();
             }
             const svg = buf.asString();
-            self.postMessage({ type: "THUMBNAIL", svg });
+            ctx.postMessage({ type: "THUMBNAIL", svg });
           } finally {
             buf.destroy();
           }
@@ -104,61 +110,163 @@ self.onmessage = async (event) => {
 
     if (type === "GET_LAYERS") {
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
-      const layers = getLayers(doc);
-      const pageCount = doc.countPages();
-      doc.destroy();
-      self.postMessage({ type: "LAYERS", layers, pageCount });
+      try {
+        const layers = getLayers(doc);
+        const pageCount = doc.countPages();
+        ctx.postMessage({ type: "LAYERS", layers, pageCount });
+      } finally {
+        doc.destroy();
+      }
       return;
     }
 
     if (type === "EXPORT") {
-      const { enabledLayers, cols, marginPt, pageRange, format } = event.data;
+      const {
+        enabledLayers,
+        cols, // This is currentLineCount from UI
+        marginPt,
+        pageRange,
+        format,
+        lineDirection,
+        verticalAlignment,
+      } = event.data;
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       try {
         const pageCount = doc.countPages();
         const pagesToRender = getPageNumbers(pageRange || "", pageCount);
 
-        // Get dimensions from the first valid page
         const firstValid = pagesToRender.find((p) => p !== -1) ?? 0;
         const dimPage = doc.loadPage(firstValid);
         let pageWidth = 0;
         let pageHeight = 0;
         try {
           const bounds = dimPage.getBounds();
-          pageWidth = bounds[2] - bounds[0];
-          pageHeight = bounds[3] - bounds[1];
+          pageWidth = Math.abs(bounds[2] - bounds[0]);
+          pageHeight = Math.abs(bounds[3] - bounds[1]);
         } finally {
           dimPage.destroy();
         }
 
-        const rows = Math.ceil(pagesToRender.length / cols);
-        const totalWidth = cols * (pageWidth - marginPt) + marginPt;
-        const totalHeight = rows * (pageHeight - marginPt) + marginPt;
+        // Calculate grid dimensions based on layout direction
+        const numCols =
+          lineDirection === "row"
+            ? Math.ceil(pagesToRender.length / cols)
+            : cols;
+        const numRows =
+          lineDirection === "row"
+            ? cols
+            : Math.ceil(pagesToRender.length / cols);
 
-        // Focus on SVG Export for simplification as requested
-        const svgs: string[] = [];
-        for (const i of pagesToRender) {
-          if (i === -1) {
-            svgs.push(
-              `<svg width="${pageWidth}" height="${pageHeight}"></svg>`,
-            );
-            continue;
+        // Total canvas: pages overlap by marginPt on shared edges
+        const totalWidth = numCols * pageWidth - (numCols - 1) * marginPt;
+        const totalHeight = numRows * pageHeight - (numRows - 1) * marginPt;
+
+        if (format === "pdf") {
+          // Apply layer visibility before rendering
+          const docAny = doc as any;
+          if (typeof docAny.countLayers === "function") {
+            const n = docAny.countLayers();
+            for (let i = 0; i < n; i++) {
+              docAny.setLayerVisible(i, enabledLayers.includes(i));
+            }
           }
-          svgs.push(renderWithLayers(doc, enabledLayers, i, mupdf));
+
+          const buf = new mupdf.Buffer();
+          try {
+            const writer = new mupdf.DocumentWriter(buf, "pdf", "");
+            try {
+              // PDF coordinate origin is bottom-left, so we create a canvas
+              // of full tiled size and invert Y per-page below.
+              const device = writer.beginPage([0, 0, totalWidth, totalHeight]);
+              try {
+                for (let idx = 0; idx < pagesToRender.length; idx++) {
+                  const pageIdx = pagesToRender[idx];
+                  if (pageIdx === -1) continue;
+
+                  let col, row;
+                  if (lineDirection === "row") {
+                    row = idx % cols;
+                    col = Math.floor(idx / cols);
+                  } else {
+                    col = idx % cols;
+                    row = Math.floor(idx / cols);
+                  }
+
+                  const xOffset = col * (pageWidth - marginPt);
+                  let yOffset = row * (pageHeight - marginPt);
+
+                  // If aligned to bottom, the row order is inverted in the visual stack
+                  if (verticalAlignment === "bottom") {
+                    yOffset = (numRows - 1 - row) * (pageHeight - marginPt);
+                  }
+
+                  const page = doc.loadPage(pageIdx);
+                  try {
+                    const pBounds = page.getBounds();
+                    // Direct render: Shift content to grid position while negating internal offset.
+                    // We use the matrix [1, 0, 0, 1, tx, ty]
+                    page.run(device, [
+                      1,
+                      0,
+                      0,
+                      1,
+                      xOffset - pBounds[0],
+                      yOffset - pBounds[1],
+                    ]);
+                  } finally {
+                    page.destroy();
+                  }
+                }
+              } finally {
+                writer.endPage();
+                if (device) (device as any).destroy();
+              }
+            } finally {
+              // writer.close() is MANDATORY before writer.destroy() to avoid leaks
+              try {
+                writer.close();
+              } catch (e) {
+                console.error("Failed to close PDF writer:", e);
+              }
+              (writer as any).destroy();
+            }
+
+            // buf.asUint8Array() is a WASM memory view — copy it before transfer
+            const outData = new Uint8Array(buf.asUint8Array());
+            ctx.postMessage(
+              { type: "EXPORT_RESULT", data: outData, format: "pdf" },
+              [outData.buffer],
+            );
+          } finally {
+            buf.destroy();
+          }
+        } else {
+          // SVG export — renderWithLayers handles layer visibility internally
+          const svgs: string[] = [];
+          for (const i of pagesToRender) {
+            if (i === -1) {
+              svgs.push(
+                `<svg width="${pageWidth}pt" height="${pageHeight}pt" xmlns="http://www.w3.org/2000/svg"></svg>`,
+              );
+              continue;
+            }
+            svgs.push(renderWithLayers(doc, enabledLayers, i, mupdf));
+          }
+
+          const stitched = stitchSVGs(
+            svgs,
+            lineDirection === "row"
+              ? Math.ceil(pagesToRender.length / cols)
+              : cols,
+            pageWidth,
+            pageHeight,
+            marginPt,
+          );
+          const data = new TextEncoder().encode(stitched);
+          ctx.postMessage({ type: "EXPORT_RESULT", data, format: "svg" }, [
+            data.buffer,
+          ]);
         }
-
-        const stitched = stitchSVGs(
-          svgs,
-          cols,
-          pageWidth,
-          pageHeight,
-          marginPt,
-        );
-        const data = new TextEncoder().encode(stitched);
-
-        self.postMessage({ type: "EXPORT_RESULT", data, format: "svg" }, [
-          data.buffer,
-        ]);
       } finally {
         doc.destroy();
       }
@@ -171,15 +279,12 @@ self.onmessage = async (event) => {
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       try {
         const pageCount = doc.countPages();
-
-        const svgs: string[] = [];
-        let pageWidthPt = 0;
-        let pageHeightPt = 0;
         const pagesToRender = getPageNumbers(pageRange || "", pageCount);
 
-        // Get dimensions from the first valid page
         const firstValid = pagesToRender.find((p) => p !== -1) ?? 0;
         const dimPage = doc.loadPage(firstValid);
+        let pageWidthPt = 0;
+        let pageHeightPt = 0;
         try {
           const bounds = dimPage.getBounds();
           pageWidthPt = bounds[2] - bounds[0];
@@ -188,6 +293,7 @@ self.onmessage = async (event) => {
           dimPage.destroy();
         }
 
+        const svgs: string[] = [];
         for (const i of pagesToRender) {
           if (i === -1) {
             svgs.push(
@@ -195,13 +301,11 @@ self.onmessage = async (event) => {
             );
             continue;
           }
-
-          const svg = renderWithLayers(doc, enabledLayers, i, mupdf);
-          svgs.push(svg);
+          svgs.push(renderWithLayers(doc, enabledLayers, i, mupdf));
         }
 
         if (renderIndividual) {
-          self.postMessage({ type: "RESULT", svgs, renderIndividual: true });
+          ctx.postMessage({ type: "RESULT", svgs, renderIndividual: true });
         } else {
           const stitched = stitchSVGs(
             svgs,
@@ -210,7 +314,7 @@ self.onmessage = async (event) => {
             pageHeightPt,
             marginPt,
           );
-          self.postMessage({
+          ctx.postMessage({
             type: "RESULT",
             svg: stitched,
             renderIndividual: false,
@@ -222,19 +326,19 @@ self.onmessage = async (event) => {
       return;
     }
 
-    // Legacy: handle simple render request (no layers)
+    // Legacy: simple render with no layer control
     const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
-    const pageCount = doc.countPages();
-    const svgs: string[] = [];
-
-    for (let i = 0; i < pageCount; i++) {
-      const svg = renderWithLayers(doc, [], i, mupdf);
-      svgs.push(svg);
+    try {
+      const pageCount = doc.countPages();
+      const svgs: string[] = [];
+      for (let i = 0; i < pageCount; i++) {
+        svgs.push(renderWithLayers(doc, [], i, mupdf));
+      }
+      ctx.postMessage({ type: "RESULT", svgs });
+    } finally {
+      doc.destroy();
     }
-
-    doc.destroy();
-    self.postMessage({ type: "RESULT", svgs });
   } catch (err) {
-    self.postMessage({ type: "ERROR", message: (err as Error).message });
+    ctx.postMessage({ type: "ERROR", message: (err as Error).message });
   }
 };

@@ -337,7 +337,7 @@ export function renderPrepView() {
           {
             class: "btn-primary icon-only",
             title: t("SaveMenu.save"),
-            onclick: () => triggerExport("svg"),
+            onclick: () => triggerExport("pdf"),
           },
           [el("span", { class: "material-symbols-rounded" }, ["save"])],
         ),
@@ -575,6 +575,8 @@ export function renderPrepView() {
         cols: currentLineCount,
         marginPt: currentHorizontalMargin, // Maintain overlap in both for consistency
         pageRange: currentPageRange,
+        lineDirection: currentLineDirection,
+        verticalAlignment: currentVerticalAlignment,
       },
       [bufferCopy],
     );

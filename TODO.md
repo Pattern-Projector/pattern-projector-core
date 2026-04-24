@@ -7,9 +7,10 @@
 
 ## UI / UX
 
-- [ ] Add a "Delete" button to Recent Cards
-- [ ] Add a max number of recently viewed based on size restrictions maybe?
+- [x] Add a "Delete" button to Recent Cards
+- [x] Add a max number of recently viewed based on size restrictions maybe?
 - [ ] Add toast when ready to use offline
 - [x] Add install button
 - [ ] Add consistent button styles
 - [x] Render thumbnails for SVG and images
+- [ ] turn off overscroll
