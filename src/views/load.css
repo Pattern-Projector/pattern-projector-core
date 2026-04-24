@@ -1,10 +1,9 @@
 .view-load {
   position: relative;
   background-color: var(--bg-app);
-  min-height: 400px;
   padding: 0;
   width: 100%;
-  display: flex;
+  flex: 1;
   flex-direction: column;
 }
 
@@ -67,7 +66,7 @@
   width: 100%;
   max-width: 1000px;
   margin: 0 auto;
-  padding: 0;
+  padding: 1.5rem;
 }
 
 .recent-card.skeleton {

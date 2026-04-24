@@ -12,6 +12,15 @@
   --card: #ffffff;
 }
 
+html,
+html {
+  height: 100%;
+}
+
+body {
+  min-height: 100%;
+}
+
 body {
   margin: 0;
   font-family:
@@ -19,7 +28,7 @@ body {
     system-ui,
     -apple-system,
     sans-serif;
-  background: var(--bg-app);
+  background: var(--bg-header);
   color: var(--text-main);
 }
 
