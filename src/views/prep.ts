@@ -141,7 +141,7 @@ export function renderPrepView() {
 
   const actions: ToolbarActions = {
     triggerRender: () => triggerRender(),
-    updateGridLayout: (autoFit) => updateGridLayout(autoFit),
+    updateGridLayout: () => updateGridLayout(),
     fitToScreen: () => fitToScreen(),
     triggerExport: (f, s, fn) => triggerExport(f, s, fn),
     refreshView: () => refreshView(),
@@ -183,7 +183,7 @@ export function renderPrepView() {
     updateTransform();
   }
 
-  function updateGridLayout(autoFit: boolean = false) {
+  function updateGridLayout() {
     // Robust extraction of page dimensions from SVG attributes or viewBox
     const firstSvg = currentPageSVGs.find(
       (s) => s.includes("width=") || s.includes("viewBox="),
@@ -253,7 +253,6 @@ export function renderPrepView() {
         return page;
       }),
     );
-    if (autoFit) setTimeout(fitToScreen, 0);
   }
 
   const applyZoom = (newScale: number, originX: number, originY: number) => {
@@ -540,7 +539,12 @@ export function renderPrepView() {
       currentPageSVGs = svgs || (svg ? [svg] : []);
       status.textContent = "Render complete.";
 
-      updateGridLayout(isFirstRender);
+      updateGridLayout();
+      if (isFirstRender) {
+        fitToScreen();
+      } else {
+        updateTransform();
+      }
     } else if (type === "ERROR") {
       status.textContent = `Error: ${message}`;
     }
@@ -657,8 +661,8 @@ export function renderPrepView() {
 
   // Apply layout if pattern SVGs are already in memory
   if (currentPageSVGs.length > 0) {
-    // Only auto-fit if we are at the initial default view
-    updateGridLayout(zoomScale === 1 && panX === 0 && panY === 0);
+    updateGridLayout();
+    updateTransform();
   }
 
   return viewPrep;
