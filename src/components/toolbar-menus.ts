@@ -1,0 +1,225 @@
+import { t } from "@/lib/i18n";
+import { el } from "@/lib/dom";
+import { state } from "@/state";
+import { renderDropdown } from "@/components/dropdown";
+import { renderStepper } from "@/components/stepper";
+
+export interface ToolbarActions {
+  triggerRender: () => void;
+  updateGridLayout: (autoFit?: boolean) => void;
+  fitToScreen: () => void;
+  triggerExport: (
+    format: "pdf" | "svg",
+    stitch: boolean,
+    fileName: string,
+  ) => void;
+  refreshView: () => void;
+}
+
+export interface ToolbarState {
+  currentLineCount: number;
+  currentLineDirection: "column" | "row";
+  currentVerticalAlignment: "top" | "bottom";
+  currentHorizontalMargin: number;
+  currentVerticalMargin: number;
+  currentPageRange: string;
+  showAdvancedStitch: boolean;
+  exportFormat: "pdf" | "svg";
+}
+
+export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
+  return el("div", { class: "toolbar-menu-content" }, [
+    // Page Range
+    el("div", { class: "control-group" }, [
+      el("label", {}, [t("StitchMenu.pageRange")]),
+      el("input", {
+        type: "text",
+        value: s.currentPageRange,
+        placeholder: "e.g. 1-5,0,6",
+        class: "technical-input",
+        oninput: (e: any) => {
+          s.currentPageRange = e.target.value;
+          actions.triggerRender();
+        },
+      }),
+    ]),
+    // Layout Count
+    el("div", { class: "control-group" }, [
+      el("label", {}, [
+        s.currentLineDirection === "column"
+          ? t("StitchMenu.columnCount")
+          : t("StitchMenu.rowCount"),
+      ]),
+      renderStepper(s.currentLineCount, 1, (val) => {
+        s.currentLineCount = val;
+        actions.updateGridLayout(false);
+      }),
+    ]),
+    // Overlap
+    el("div", { class: "control-group" }, [
+      el("label", {}, ["Overlap"]),
+      renderStepper(s.currentHorizontalMargin, 0, (val) => {
+        s.currentHorizontalMargin = val;
+        s.currentVerticalMargin = val;
+        actions.updateGridLayout(false);
+        actions.refreshView();
+      }),
+    ]),
+    // Advanced Toggle
+    el("div", { class: "control-group" }, [
+      el("label", {}, ["Tools"]),
+      el(
+        "button",
+        {
+          class: `btn-ghost toggle-advanced ${s.showAdvancedStitch ? "active" : ""}`,
+          onclick: () => {
+            s.showAdvancedStitch = !s.showAdvancedStitch;
+            actions.refreshView();
+          },
+        },
+        [el("span", { class: "material-symbols-rounded" }, ["tune"])],
+      ),
+    ]),
+    // Recenter
+    el("div", { class: "control-group" }, [
+      el("label", {}, ["View"]),
+      el(
+        "button",
+        {
+          class: "btn-ghost icon-only",
+          onclick: () => actions.fitToScreen(),
+        },
+        [
+          el("span", { class: "material-symbols-rounded" }, [
+            "center_focus_strong",
+          ]),
+        ],
+      ),
+    ]),
+    // Advanced Settings
+    s.showAdvancedStitch
+      ? el("div", { class: "advanced-controls" }, [
+          el("div", { class: "control-group" }, [
+            el("label", {}, ["Order"]),
+            renderDropdown(
+              [
+                { value: "column", label: t("StitchMenu.columnCount") },
+                { value: "row", label: t("StitchMenu.rowCount") },
+              ],
+              s.currentLineDirection,
+              (val) => {
+                s.currentLineDirection = val as any;
+                actions.updateGridLayout(false);
+                actions.refreshView();
+              },
+            ),
+          ]),
+          el("div", { class: "control-group" }, [
+            el("label", {}, ["Alignment"]),
+            renderDropdown(
+              [
+                { value: "top", label: t("StitchMenu.topAlignment") },
+                { value: "bottom", label: t("StitchMenu.bottomAlignment") },
+              ],
+              s.currentVerticalAlignment,
+              (val) => {
+                s.currentVerticalAlignment = val as any;
+                actions.updateGridLayout(false);
+                actions.refreshView();
+              },
+            ),
+          ]),
+        ])
+      : "",
+  ]);
+}
+
+export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
+  const baseName = state.currentFileName.replace(/\.[^/.]+$/, "");
+  let exportName = baseName + "-prepped";
+  let localFormat = s.exportFormat;
+  let localStitch = true; // Default to current tab context
+
+  const modalContent = el("div", { class: "modal-content" });
+
+  const overlay = el(
+    "div",
+    {
+      class: "modal-overlay",
+      onclick: (e: Event) => {
+        if (e.target === overlay) overlay.remove();
+      },
+    },
+    [modalContent],
+  );
+
+  const renderContent = () => {
+    modalContent.replaceChildren(
+      el("h2", {}, [t("SaveMenu.save")]),
+      el("div", { class: "control-group" }, [
+        el("label", {}, ["Filename"]),
+        el("input", {
+          type: "text",
+          value: exportName,
+          class: "technical-input",
+          oninput: (e: any) => (exportName = e.target.value),
+        }),
+      ]),
+      el("div", { class: "control-group" }, [
+        el("label", {}, ["Format"]),
+        renderDropdown(
+          [
+            { value: "svg", label: "SVG" },
+            { value: "pdf", label: "PDF" },
+          ],
+          localFormat,
+          (val) => {
+            localFormat = val as any;
+            renderContent();
+          },
+        ),
+      ]),
+      el("label", { class: "checkbox-label" }, [
+        el("input", {
+          type: "checkbox",
+          checked: localStitch,
+          onchange: (e: any) => (localStitch = e.target.checked),
+        }),
+        t("SaveMenu.exportStitches"),
+      ]),
+      el("div", { class: "modal-actions" }, [
+        el("button", { class: "btn-ghost", onclick: () => overlay.remove() }, [
+          t("General.close"),
+        ]),
+        el(
+          "button",
+          {
+            class: "btn-primary",
+            onclick: () => {
+              actions.triggerExport(localFormat, localStitch, exportName);
+              overlay.remove();
+            },
+          },
+          [t("SaveMenu.save")],
+        ),
+      ]),
+    );
+  };
+
+  renderContent();
+  document.body.appendChild(overlay);
+}
+
+export function renderExportButton(onExport: () => void) {
+  return el("div", { class: "control-group export-group" }, [
+    el("label", {}, [t("SaveMenu.save")]),
+    el(
+      "button",
+      {
+        class: "btn-primary icon-only",
+        onclick: onExport,
+      },
+      [el("span", { class: "material-symbols-rounded" }, ["download"])],
+    ),
+  ]);
+}

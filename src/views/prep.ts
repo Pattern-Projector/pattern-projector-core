@@ -3,6 +3,13 @@ import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import MupdfWorker from "@/mupdf-worker?worker";
 import "@/views/prep.css";
+import {
+  renderStitchMenu,
+  renderExportButton,
+  showExportModal,
+  ToolbarActions,
+  ToolbarState,
+} from "@/components/toolbar-menus";
 
 const worker = new MupdfWorker();
 
@@ -14,14 +21,17 @@ let cachedPrepData: {
   svgs: string[] | null;
 } | null = null;
 
-// Persist settings across re-renders to prevent resets during background processing
-let currentLineCount = 1;
-let currentLineDirection: "column" | "row" = "column";
-let currentVerticalAlignment: "top" | "bottom" = "top";
-let currentHorizontalMargin = 0;
-let currentVerticalMargin = 0;
-let currentPageRange = "1-";
-let exportFormat: "pdf" | "svg" = "svg";
+const settings: ToolbarState = {
+  currentLineCount: 1,
+  currentLineDirection: "column",
+  currentVerticalAlignment: "top",
+  currentHorizontalMargin: 0,
+  currentVerticalMargin: 0,
+  currentPageRange: "1-",
+  exportFormat: "svg",
+  showAdvancedStitch: false,
+};
+
 let currentPdfBuffer: ArrayBuffer | null = null;
 let zoomScale = 1;
 let panX = 0;
@@ -35,7 +45,6 @@ let lastPinchMidX = 0;
 let lastPinchMidY = 0;
 
 let activePrepTab: "stitch" | "layers" = "stitch";
-let showAdvancedStitch = false;
 
 let onWorkerMessage: ((data: any) => void) | null = null;
 
@@ -62,7 +71,7 @@ worker.onmessage = (event) => {
             enabledLayers: layers
               .filter((l: any) => l.visible)
               .map((l: any) => l.id),
-            pageRange: currentPageRange,
+            pageRange: settings.currentPageRange,
             renderIndividual: true, // Request individual page array
           },
           [bufferCopy],
@@ -118,404 +127,21 @@ export function renderPrepView() {
 
   const refreshView = () => state.triggerNotify();
 
-  // Input Helper Components
-  function renderDropdown(
-    options: { value: string; label: string }[],
-    currentValue: string,
-    onchange: (val: string) => void,
-  ) {
-    const currentLabel =
-      options.find((o) => o.value === currentValue)?.label || currentValue;
-    let dropdownNode: HTMLElement;
-
-    const closeHandler = (e: MouseEvent) => {
-      if (!dropdownNode.contains(e.target as Node)) {
-        dropdownNode.classList.remove("open");
-        document.removeEventListener("click", closeHandler);
-      }
-    };
-
-    const dropdownClass = "custom-dropdown";
-
-    dropdownNode = el("div", { class: dropdownClass }, [
-      el(
-        "div",
-        {
-          class: "dropdown-trigger",
-          onclick: (e) => {
-            e.stopPropagation();
-            const isOpen = dropdownNode.classList.toggle("open");
-            if (isOpen) document.addEventListener("click", closeHandler);
-          },
-        },
-        [
-          el("span", {}, [currentLabel]),
-          el("span", { class: "material-symbols-rounded" }, ["expand_more"]),
-        ],
-      ),
-      el(
-        "div",
-        { class: "dropdown-menu" },
-        options.map((o) =>
-          el(
-            "div",
-            {
-              class: `dropdown-item ${o.value === currentValue ? "active" : ""}`,
-              onclick: () => {
-                onchange(o.value);
-                dropdownNode.classList.remove("open");
-              },
-            },
-            [o.label],
-          ),
-        ),
-      ),
-    ]);
-    return dropdownNode;
-  }
-
-  function renderStepper(
-    value: number,
-    min: number | null,
-    oninput: (val: number) => void,
-  ) {
-    const input = el("input", {
-      type: "number",
-      value: value.toString(),
-      class: "stepper-input",
-    }) as HTMLInputElement;
-    if (min !== null) input.min = min.toString();
-
-    const update = (val: number) => {
-      if (min !== null && val < min) val = min;
-      input.value = val.toString();
-      oninput(val);
-    };
-
-    input.oninput = () => update(parseInt(input.value) || 0);
-
-    return el("div", { class: "stepper" }, [
-      el(
-        "button",
-        {
-          class: "stepper-btn",
-          onclick: () => update(parseInt(input.value) - 1),
-        },
-        [el("span", { class: "material-symbols-rounded" }, ["remove"])],
-      ),
-      input,
-      el(
-        "button",
-        {
-          class: "stepper-btn",
-          onclick: () => update(parseInt(input.value) + 1),
-        },
-        [el("span", { class: "material-symbols-rounded" }, ["add"])],
-      ),
-    ]);
-  }
-
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
   const layerList = el("div", { class: "layer-list" });
   const pageGrid = el("div", { class: "page-grid" });
-  const zoomWrapper = el(
-    "div",
-    {
-      class: "zoom-wrapper",
-      style: `transform: translate(${panX}px, ${panY}px) scale(${zoomScale}); transform-origin: 0 0;`,
-    },
-    [pageGrid],
-  );
+  const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
 
-  const tabControls = el("div", { class: "prep-tabs" }, [
-    el(
-      "button",
-      {
-        class: `tab-btn ${activePrepTab === "stitch" ? "active" : ""}`,
-        onclick: () => {
-          activePrepTab = "stitch";
-          refreshView();
-        },
-      },
-      [
-        el("span", { class: "material-symbols-rounded" }, ["grid_on"]),
-        t("Core.viewStitch"),
-      ],
-    ),
-    el(
-      "button",
-      {
-        class: `tab-btn ${activePrepTab === "layers" ? "active" : ""}`,
-        onclick: () => {
-          activePrepTab = "layers";
-          refreshView();
-        },
-      },
-      [
-        el("span", { class: "material-symbols-rounded" }, ["layers"]),
-        t("LayerMenu.title"),
-      ],
-    ),
-  ]);
-
-  // 1b. Section Content
-  const renderStitchMenu = () => {
-    const section = el("div", { class: "toolbar-section" }, [
-      // Page Range
-      el("div", { class: "control-group" }, [
-        el("label", {}, [t("StitchMenu.pageRange")]),
-        el("input", {
-          type: "text",
-          value: currentPageRange,
-          placeholder: "e.g. 1-5,0,6",
-          class: "technical-input",
-          oninput: (e: any) => {
-            currentPageRange = e.target.value;
-            triggerRender();
-          },
-        }),
-      ]),
-      // Layout Count (Adaptive label)
-      el("div", { class: "control-group" }, [
-        el("label", {}, [
-          currentLineDirection === "column"
-            ? t("StitchMenu.columnCount")
-            : t("StitchMenu.rowCount"),
-        ]),
-        renderStepper(currentLineCount, 1, (val) => {
-          currentLineCount = val;
-          updateGridLayout(false);
-        }),
-      ]),
-      // Unified Overlap (sets both H and V)
-      el("div", { class: "control-group" }, [
-        el("label", {}, ["Overlap"]),
-        renderStepper(currentHorizontalMargin, 0, (val) => {
-          currentHorizontalMargin = val;
-          currentVerticalMargin = val;
-          updateGridLayout(false);
-          refreshView(); // Keep advanced separate inputs in sync
-        }),
-      ]),
-      // Advanced Toggle
-      el("div", { class: "control-group" }, [
-        el("label", {}, ["Tools"]),
-        el(
-          "button",
-          {
-            class: `btn-ghost toggle-advanced ${showAdvancedStitch ? "active" : ""}`,
-            onclick: () => {
-              showAdvancedStitch = !showAdvancedStitch;
-              refreshView();
-            },
-          },
-          [el("span", { class: "material-symbols-rounded" }, ["tune"])],
-        ),
-      ]),
-      // Recenter
-      el("div", { class: "control-group" }, [
-        el("label", {}, ["View"]),
-        el(
-          "button",
-          {
-            class: "btn-ghost icon-only",
-            title: t("Header.recenter"),
-            onclick: () => fitToScreen(),
-          },
-          [
-            el("span", { class: "material-symbols-rounded" }, [
-              "center_focus_strong",
-            ]),
-          ],
-        ),
-      ]),
-      // Advanced Settings
-      showAdvancedStitch
-        ? el(
-            "div",
-            {
-              class: "advanced-controls",
-              style: "display: flex; gap: 0.75rem; flex-wrap: wrap;",
-            },
-            [
-              // Order/Direction
-              el("div", { class: "control-group" }, [
-                el("label", {}, ["Order"]),
-                renderDropdown(
-                  [
-                    { value: "column", label: t("StitchMenu.columnCount") },
-                    { value: "row", label: t("StitchMenu.rowCount") },
-                  ],
-                  currentLineDirection,
-                  (val) => {
-                    currentLineDirection = val as "column" | "row";
-                    updateGridLayout(false);
-                    refreshView();
-                  },
-                ),
-              ]),
-              // Alignment
-              el("div", { class: "control-group" }, [
-                el("label", {}, ["Alignment"]),
-                renderDropdown(
-                  [
-                    { value: "top", label: t("StitchMenu.topAlignment") },
-                    { value: "bottom", label: t("StitchMenu.bottomAlignment") },
-                  ],
-                  currentVerticalAlignment,
-                  (val) => {
-                    currentVerticalAlignment = val as "top" | "bottom";
-                    updateGridLayout(false);
-                    refreshView();
-                  },
-                ),
-              ]),
-              // Separate Overlaps
-              el("div", { class: "control-group" }, [
-                el("label", {}, [t("StitchMenu.horizontal")]),
-                renderStepper(currentHorizontalMargin, 0, (val) => {
-                  currentHorizontalMargin = val;
-                  updateGridLayout(false);
-                }),
-              ]),
-              el("div", { class: "control-group" }, [
-                el("label", {}, [t("StitchMenu.vertical")]),
-                renderStepper(currentVerticalMargin, 0, (val) => {
-                  currentVerticalMargin = val;
-                  updateGridLayout(false);
-                }),
-              ]),
-            ],
-          )
-        : "",
-    ]);
-
-    // Remove outer toolbar-section class to prevent double padding when nested
-    section.className = "toolbar-menu-content";
-    return section;
+  const actions: ToolbarActions = {
+    triggerRender: () => triggerRender(),
+    updateGridLayout: (autoFit) => updateGridLayout(autoFit),
+    fitToScreen: () => fitToScreen(),
+    triggerExport: (f, s, fn) => triggerExport(f, s, fn),
+    refreshView: () => refreshView(),
   };
 
-  const renderLayersMenu = () => {
-    return el("div", { class: "toolbar-menu-content" }, [layerList]);
-  };
-
-  const showExportModal = () => {
-    const baseName = state.currentFileName.replace(/\.[^/.]+$/, "");
-    let exportName = baseName + "-prepped";
-    let localFormat = exportFormat;
-    let localStitch = activePrepTab === "stitch";
-
-    const overlay = el(
-      "div",
-      {
-        class: "modal-overlay",
-        onclick: (e: Event) => {
-          if (e.target === overlay) overlay.remove();
-        },
-      },
-      [
-        el("div", { class: "modal-content" }, [
-          el("h2", {}, [t("SaveMenu.save")]),
-          el("div", { class: "control-group" }, [
-            el("label", {}, ["Filename"]),
-            el("input", {
-              type: "text",
-              value: exportName,
-              class: "technical-input",
-              oninput: (e: any) => (exportName = e.target.value),
-            }),
-          ]),
-          el("div", { class: "control-group" }, [
-            el("label", {}, ["Format"]),
-            el(
-              "select",
-              {
-                class: "technical-input",
-                onchange: (e: any) => (localFormat = e.target.value),
-              },
-              [
-                el(
-                  "option",
-                  { value: "svg", selected: localFormat === "svg" },
-                  ["SVG"],
-                ),
-                el(
-                  "option",
-                  { value: "pdf", selected: localFormat === "pdf" },
-                  ["PDF"],
-                ),
-              ],
-            ),
-          ]),
-          el("label", { class: "checkbox-label" }, [
-            el("input", {
-              type: "checkbox",
-              checked: localStitch,
-              onchange: (e: any) => (localStitch = e.target.checked),
-            }),
-            t("SaveMenu.exportStitches"),
-          ]),
-          el("div", { class: "modal-actions" }, [
-            el(
-              "button",
-              {
-                class: "btn-ghost",
-                onclick: () => overlay.remove(),
-              },
-              [t("General.close")],
-            ),
-            el(
-              "button",
-              {
-                class: "btn-primary",
-                onclick: () => {
-                  triggerExport(localFormat, localStitch, exportName);
-                  overlay.remove();
-                },
-              },
-              [t("SaveMenu.save")],
-            ),
-          ]),
-        ]),
-      ],
-    );
-
-    document.body.appendChild(overlay);
-  };
-
-  const renderExportGroup = () => {
-    return el("div", { class: "control-group export-group" }, [
-      el("label", {}, [t("SaveMenu.save")]),
-      el(
-        "button",
-        {
-          class: "btn-primary icon-only",
-          title: t("SaveMenu.save"),
-          onclick: () => showExportModal(),
-        },
-        [el("span", { class: "material-symbols-rounded" }, ["download"])],
-      ),
-    ]);
-  };
-
-  const toolbar = el("div", { class: "prep-toolbar" }, [
-    tabControls,
-    el("div", { class: "toolbar-section main-controls" }, [
-      activePrepTab === "stitch" ? renderStitchMenu() : renderLayersMenu(),
-      renderExportGroup(),
-    ]),
-  ]);
-
-  const viewPrep = el("div", { class: "view-prep" }, [
-    toolbar,
-    preview,
-    status,
-  ]);
-
-  // 2. Logic Functions (Hoisted)
-  onWorkerMessage = handleWorkerData;
-
+  // 2. Sub-Logic
   function updateTransform() {
     zoomWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
   }
@@ -581,22 +207,22 @@ export function renderPrepView() {
     // Track sizes are the page dimensions minus the desired overlap
     const trackWidth =
       pageWidth > 0
-        ? `${pageWidth - currentHorizontalMargin}pt`
+        ? `${pageWidth - settings.currentHorizontalMargin}pt`
         : "max-content";
     const trackHeight =
       pageHeight > 0
-        ? `${pageHeight - currentVerticalMargin}pt`
+        ? `${pageHeight - settings.currentVerticalMargin}pt`
         : "max-content";
 
     pageGrid.style.gridAutoFlow =
-      currentLineDirection === "column" ? "row" : "column";
+      settings.currentLineDirection === "column" ? "row" : "column";
 
-    if (currentLineDirection === "column") {
-      pageGrid.style.gridTemplateColumns = `repeat(${currentLineCount}, ${trackWidth})`;
+    if (settings.currentLineDirection === "column") {
+      pageGrid.style.gridTemplateColumns = `repeat(${settings.currentLineCount}, ${trackWidth})`;
       pageGrid.style.gridAutoRows = trackHeight;
       pageGrid.style.gridTemplateRows = "";
     } else {
-      pageGrid.style.gridTemplateRows = `repeat(${currentLineCount}, ${trackHeight})`;
+      pageGrid.style.gridTemplateRows = `repeat(${settings.currentLineCount}, ${trackHeight})`;
       pageGrid.style.gridAutoColumns = trackWidth;
       pageGrid.style.gridTemplateColumns = "";
     }
@@ -606,14 +232,14 @@ export function renderPrepView() {
     pageGrid.style.rowGap = "0";
 
     pageGrid.style.transform =
-      currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
+      settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
 
     pageGrid.replaceChildren(
       ...currentPageSVGs.map((svgMarkup) => {
         const page = el("div", {
           class: "page-item",
           style: `
-            ${currentVerticalAlignment === "bottom" ? "transform: scaleY(-1);" : ""}
+            ${settings.currentVerticalAlignment === "bottom" ? "transform: scaleY(-1);" : ""}
             ${pageWidth > 0 ? `width: ${pageWidth}pt; height: ${pageHeight}pt;` : ""}
           `,
         });
@@ -650,7 +276,7 @@ export function renderPrepView() {
           type: "RENDER",
           pdfBuffer: bufferCopy,
           enabledLayers,
-          pageRange: currentPageRange,
+          pageRange: settings.currentPageRange,
           renderIndividual: true,
         },
         [bufferCopy],
@@ -677,11 +303,11 @@ export function renderPrepView() {
         pdfBuffer: bufferCopy,
         format,
         enabledLayers,
-        cols: currentLineCount,
-        marginPt: currentHorizontalMargin, // Maintain overlap in both for consistency
-        pageRange: currentPageRange,
-        lineDirection: currentLineDirection,
-        verticalAlignment: currentVerticalAlignment,
+        cols: settings.currentLineCount,
+        marginPt: settings.currentHorizontalMargin,
+        pageRange: settings.currentPageRange,
+        lineDirection: settings.currentLineDirection,
+        verticalAlignment: settings.currentVerticalAlignment,
         stitch: stitch,
         fileName: fileName,
       },
@@ -830,6 +456,56 @@ export function renderPrepView() {
       status.textContent = `Error: ${message}`;
     }
   }
+
+  // 3. UI Construction
+  onWorkerMessage = handleWorkerData;
+
+  const tabControls = el("div", { class: "prep-tabs" }, [
+    el(
+      "button",
+      {
+        class: `tab-btn ${activePrepTab === "stitch" ? "active" : ""}`,
+        onclick: () => {
+          activePrepTab = "stitch";
+          refreshView();
+        },
+      },
+      [
+        el("span", { class: "material-symbols-rounded" }, ["grid_on"]),
+        t("Core.viewStitch"),
+      ],
+    ),
+    el(
+      "button",
+      {
+        class: `tab-btn ${activePrepTab === "layers" ? "active" : ""}`,
+        onclick: () => {
+          activePrepTab = "layers";
+          refreshView();
+        },
+      },
+      [
+        el("span", { class: "material-symbols-rounded" }, ["layers"]),
+        t("LayerMenu.title"),
+      ],
+    ),
+  ]);
+
+  const toolbar = el("div", { class: "prep-toolbar" }, [
+    tabControls,
+    el("div", { class: "toolbar-section main-controls" }, [
+      activePrepTab === "stitch"
+        ? renderStitchMenu(settings, actions)
+        : el("div", { class: "toolbar-menu-content" }, [layerList]),
+      renderExportButton(() => showExportModal(settings, actions)),
+    ]),
+  ]);
+
+  const viewPrep = el("div", { class: "view-prep" }, [
+    toolbar,
+    preview,
+    status,
+  ]);
 
   // Initialize from cache if possible
   if (

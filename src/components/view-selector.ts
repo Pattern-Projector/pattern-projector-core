@@ -1,6 +1,6 @@
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
-import { el } from "@/lib/dom";
+import { renderDropdown, DropdownOption } from "@/components/dropdown";
 
 export function renderViewSelector() {
   const hasFile = state.currentFileName !== "";
@@ -8,22 +8,25 @@ export function renderViewSelector() {
   const isPDF = fileName.endsWith(".pdf");
   const isSVG = fileName.endsWith(".svg");
 
-  const views: { value: string; label: string; disabled: boolean }[] = [
+  const views: DropdownOption[] = [
     { value: "load", label: t("Core.viewLoad"), disabled: false },
     {
       value: "prep",
       label: t("Core.viewPrep"),
       disabled: !isPDF || !hasFile,
+      title: !isPDF || !hasFile ? t("Core.noFileTooltip") : "",
     },
     {
       value: "trace",
       label: t("Core.viewTrace"),
       disabled: !hasFile,
+      title: !hasFile ? t("Core.noFileTooltip") : "",
     },
     {
       value: "project",
       label: t("Core.viewProject"),
       disabled: !hasFile && !isSVG,
+      title: !hasFile && !isSVG ? t("Core.noFileTooltip") : "",
     },
   ];
 
@@ -36,61 +39,8 @@ export function renderViewSelector() {
     });
   }
 
-  const currentViewLabel =
-    views.find((v) => v.value === state.view)?.label ||
-    state.view.toUpperCase();
-
-  let dropdown: HTMLElement;
-
-  const closeHandler = (e: MouseEvent) => {
-    if (!dropdown.contains(e.target as Node)) {
-      dropdown.classList.remove("open");
-      document.removeEventListener("click", closeHandler);
-    }
-  };
-
-  dropdown = el("div", { class: "custom-dropdown" }, [
-    el(
-      "div",
-      {
-        class: "dropdown-trigger",
-        onclick: (e: Event) => {
-          e.stopPropagation();
-          const isOpen = dropdown.classList.toggle("open");
-          if (isOpen) {
-            document.addEventListener("click", closeHandler);
-          } else {
-            document.removeEventListener("click", closeHandler);
-          }
-        },
-      },
-      [
-        el("span", {}, [currentViewLabel]),
-        el("span", { class: "material-symbols-rounded" }, ["expand_more"]),
-      ],
-    ),
-    el(
-      "div",
-      { class: "dropdown-menu" },
-      views.map((v) => {
-        const isActive = state.view === v.value;
-        return el(
-          "div",
-          {
-            class: `dropdown-item ${isActive ? "active" : ""} ${v.disabled ? "disabled" : ""}`,
-            title: v.disabled ? t("Core.noFileTooltip") : "",
-            onclick: (e: Event) => {
-              e.stopPropagation();
-              if (v.disabled) return;
-              state.view = v.value as any;
-              state.triggerNotify();
-            },
-          },
-          [v.label],
-        );
-      }),
-    ),
-  ]);
-
-  return dropdown;
+  return renderDropdown(views, state.view, (val) => {
+    state.view = val as any;
+    state.triggerNotify();
+  });
 }
