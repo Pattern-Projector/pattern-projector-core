@@ -21,7 +21,8 @@
 }
 
 .footer-link:hover {
-  filter: brightness(1.2);
+  color: var(--primary-contrast);
+  opacity: 0.8;
 }
 
 .footer-link svg {

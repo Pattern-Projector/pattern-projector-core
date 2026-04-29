@@ -33,194 +33,14 @@
   flex-shrink: 0;
 }
 
-/* Unified sizing for buttons and dropdowns in the header */
-.dropdown-trigger,
-.btn-primary,
-.btn-ghost {
-  height: 38px;
-  font-size: 0.875rem;
-  font-weight: 600;
-  border-radius: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  transition: all 0.2s;
-}
-
-.custom-dropdown {
-  position: relative;
-  user-select: none;
-}
-
-.dropdown-trigger {
-  background: var(--bg-header);
-  border: 2px solid var(--primary-contrast);
-  padding: 0 0.5rem;
-  color: var(--primary-contrast);
-  cursor: pointer;
-  justify-content: space-between;
-  white-space: nowrap;
-}
-
 .dropdown-trigger .material-symbols-rounded {
   font-size: 1.25rem;
-}
-
-.dropdown-trigger:hover {
-  border-color: var(--primary);
-  background: rgba(126, 34, 206, 0.08);
-}
-
-.dropdown-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  background: var(--bg-header);
-  border: 2px solid var(--border-main);
-  border-radius: 8px;
-  /* High-contrast isometric shadow */
-  box-shadow:
-    2px 2px 0 var(--border-main),
-    4px 4px 0 var(--border-main),
-    6px 6px 0 rgba(0, 0, 0, 0.15);
-  min-width: 200px;
-  display: none;
-  flex-direction: column;
-  padding: 0.5rem;
-  z-index: 1002;
-}
-
-.custom-dropdown.open .dropdown-menu {
-  display: flex;
-}
-
-.dropdown-item {
-  padding: 0.6rem 0.75rem;
-  border-radius: 4px;
-  cursor: pointer;
-  font-weight: 500;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    border-color 0.2s ease,
-    color 0.2s ease;
-  border: 1px solid transparent;
-  position: relative;
-  border-radius: 4px;
-  white-space: nowrap;
-}
-
-.dropdown-item:hover:not(.disabled) {
-  transform: translate(-2px, -2px);
-  border-color: var(--primary-contrast);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
-  color: var(--primary-contrast);
-}
-
-.dropdown-item.active {
-  background-color: var(--primary-contrast) !important;
-  color: #000000 !important;
-  font-weight: 700;
-}
-
-.dropdown-item.disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
 }
 
 .header-actions {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-}
-
-.btn-ghost {
-  padding: 0 0.5rem;
-  border: 2px solid transparent;
-  background: transparent;
-  color: var(--primary-contrast);
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    border-color 0.2s ease;
-}
-
-.btn-ghost:hover {
-  transform: translate(-4px, -4px);
-  border-color: var(--primary-contrast);
-  box-shadow: 4px 4px 0 var(--primary-contrast);
-}
-
-/* Force green color for the theme toggle icon in green mode */
-html[data-theme="green"] .btn-theme-toggle .material-symbols-rounded {
-  color: #22c55e !important;
-}
-
-/* Shared layout for buttons with icons and text */
-.btn-primary,
-.btn-install-link,
-.btn-install-ghost {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.btn-primary {
-  padding: 0 0.75rem;
-  border: none;
-  background: var(--primary-contrast);
-  color: var(--btn-text);
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease;
-}
-
-.btn-primary:hover {
-  filter: none;
-  transform: translate(-4px, -4px);
-  box-shadow: 4px 4px 0 var(--primary-contrast);
-}
-
-.btn-install-link,
-.btn-install-ghost {
-  background: none;
-  border: none;
-  color: var(--primary-contrast);
-  font-weight: 500;
-  cursor: pointer;
-  padding: 0.5rem;
-  transition: color 0.2s ease;
-}
-
-.btn-install-link:hover,
-.btn-install-ghost:hover {
-  color: var(--primary-contrast);
-}
-
-/* Instructions Modal Styles */
-.open-instructions-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(23, 15, 30, 0.5);
-  backdrop-filter: blur(4px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 2000;
-  padding: 1.5rem;
-}
-
-.open-instructions-modal {
-  background: var(--bg-header);
-  padding: 2rem;
-  border-radius: 12px;
-  max-width: 400px;
-  width: 100%;
-  box-shadow: none;
-  border: 1px solid var(--border-main);
-  text-align: center;
 }
 
 .btn-inline-link {
@@ -242,7 +62,7 @@ html[data-theme="green"] .btn-theme-toggle .material-symbols-rounded {
 .sidebar-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(23, 15, 30, 0.4);
+  background: var(--overlay-bg);
   backdrop-filter: blur(2px);
   z-index: 2000;
   display: flex;
@@ -295,10 +115,6 @@ html[data-theme="green"] .btn-theme-toggle .material-symbols-rounded {
   color: var(--text-muted);
   cursor: pointer;
   font-size: 1rem;
-  transition:
-    transform 0.2s ease,
-    box-shadow 0.2s ease,
-    border-color 0.2s ease;
   border: 1px solid transparent;
   position: relative;
   border-radius: 8px;
