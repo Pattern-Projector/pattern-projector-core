@@ -62,6 +62,44 @@ function getPageNumbers(range: string, total: number): number[] {
   return result;
 }
 
+/** Extracts unique line styles from an SVG string */
+function extractLineStyles(svg: string): any[] {
+  const styles = new Map<string, any>();
+  const pathRegex = /<path[^>]+>/g;
+  let match;
+
+  while ((match = pathRegex.exec(svg)) !== null) {
+    const tag = match[0];
+    const stroke = (tag.match(/stroke="([^"]+)"/) || [])[1] || "none";
+    const width = (tag.match(/stroke-width="([^"]+)"/) || [])[1] || "1";
+    const dash = (tag.match(/stroke-dasharray="([^"]+)"/) || [])[1] || "none";
+
+    if (stroke === "none") continue;
+
+    const id = `${stroke}|${width}|${dash}`;
+    if (!styles.has(id)) {
+      styles.set(id, { id, stroke, width, dash, visible: true });
+    }
+  }
+  return Array.from(styles.values());
+}
+
+/** Filters SVG content by hiding specific line styles via CSS */
+function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
+  if (!disabledStyleIds.length) return svg;
+
+  let css = "";
+  disabledStyleIds.forEach((id) => {
+    const [stroke, width, dash] = id.split("|");
+    const dashAttr =
+      dash === "none"
+        ? ":not([stroke-dasharray])"
+        : `[stroke-dasharray="${dash}"]`;
+    css += `path[stroke="${stroke}"][stroke-width="${width}"]${dashAttr} { display: none !important; }\n`;
+  });
+  return svg.replace(/<svg([^>]*)>/, `<svg$1><style>${css}</style>`);
+}
+
 const ctx: Worker = self as any;
 
 self.onmessage = async (event) => {
@@ -113,7 +151,19 @@ self.onmessage = async (event) => {
       try {
         const layers = getLayers(doc);
         const pageCount = doc.countPages();
-        ctx.postMessage({ type: "LAYERS", layers, pageCount });
+
+        // Render first page to extract available line styles
+        const page = doc.loadPage(0);
+        const bounds = page.getBounds();
+        const buf = new mupdf.Buffer();
+        const writer = new mupdf.DocumentWriter(buf, "svg", "");
+        const device = writer.beginPage(bounds);
+        page.run(device, [1, 0, 0, 1, 0, 0]);
+        writer.endPage();
+        writer.close();
+        const lineStyles = extractLineStyles(buf.asString());
+
+        ctx.postMessage({ type: "LAYERS", layers, pageCount, lineStyles });
       } finally {
         doc.destroy();
       }
@@ -131,6 +181,7 @@ self.onmessage = async (event) => {
         verticalAlignment,
         stitch,
         fileName,
+        disabledStyleIds,
       } = event.data;
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       try {
@@ -274,7 +325,11 @@ self.onmessage = async (event) => {
               );
               continue;
             }
-            svgs.push(renderWithLayers(doc, enabledLayers, i, mupdf));
+            let svg = renderWithLayers(doc, enabledLayers, i, mupdf);
+            if (disabledStyleIds && disabledStyleIds.length > 0) {
+              svg = filterSvgByStyles(svg, disabledStyleIds);
+            }
+            svgs.push(svg);
           }
 
           const stitched = stitchSVGs(
@@ -301,8 +356,14 @@ self.onmessage = async (event) => {
     }
 
     if (type === "RENDER") {
-      const { enabledLayers, cols, marginPt, renderIndividual, pageRange } =
-        event.data;
+      const {
+        enabledLayers,
+        disabledStyleIds,
+        cols,
+        marginPt,
+        renderIndividual,
+        pageRange,
+      } = event.data;
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       try {
         const pageCount = doc.countPages();
@@ -328,7 +389,11 @@ self.onmessage = async (event) => {
             );
             continue;
           }
-          svgs.push(renderWithLayers(doc, enabledLayers, i, mupdf));
+          let svg = renderWithLayers(doc, enabledLayers, i, mupdf);
+          if (disabledStyleIds && disabledStyleIds.length > 0) {
+            svg = filterSvgByStyles(svg, disabledStyleIds);
+          }
+          svgs.push(svg);
         }
 
         if (renderIndividual) {

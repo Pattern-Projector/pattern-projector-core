@@ -185,6 +185,30 @@
   margin-right: 0.5rem;
 }
 
+.line-style-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-left: 0.5rem;
+}
+
+.line-sample {
+  background: #ffffff;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  width: 40px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.style-label {
+  font-family: monospace;
+  font-weight: 600;
+}
+
 .advanced-controls {
   display: flex;
   align-items: flex-end;

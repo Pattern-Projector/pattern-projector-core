@@ -17,6 +17,7 @@ let cachedPrepData: {
   fileName: string;
   pdfBuffer: ArrayBuffer | null;
   layers: any[] | null;
+  lineStyles: any[] | null;
   pageCount: number;
   svgs: string[] | null;
 } | null = null;
@@ -44,13 +45,14 @@ let lastPinchDist = 0;
 let lastPinchMidX = 0;
 let lastPinchMidY = 0;
 
-let activePrepTab: "stitch" | "layers" = "stitch";
+let activePrepTab: "stitch" | "layers" | "lines" = "stitch";
 
 let onWorkerMessage: ((data: any) => void) | null = null;
 
 worker.onmessage = (event) => {
   const type = event.data.type;
   const layers = event.data.layers;
+  const lineStyles = event.data.lineStyles;
   const pageCount = event.data.pageCount;
   const svgs = event.data.svgs;
   const svg = event.data.svg;
@@ -59,6 +61,7 @@ worker.onmessage = (event) => {
   if (cachedPrepData && cachedPrepData.fileName === state.currentFileName) {
     if (type === "LAYERS") {
       cachedPrepData.layers = layers;
+      cachedPrepData.lineStyles = lineStyles;
       cachedPrepData.pageCount = pageCount;
 
       // Trigger background render immediately after layers are found
@@ -96,6 +99,7 @@ export function preRenderPDF(file: File) {
     fileName: file.name,
     pdfBuffer: null,
     layers: null,
+    lineStyles: null,
     pageCount: 0,
     svgs: null,
   };
@@ -129,6 +133,7 @@ export function renderPrepView() {
 
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
   const layerList = el("div", { class: "layer-list" });
+  const lineStyleList = el("div", { class: "layer-list" });
   const pageGrid = el("div", { class: "page-grid" });
   const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
@@ -269,6 +274,10 @@ export function renderPrepView() {
         layerList.querySelectorAll(".layer-chip.active"),
       ).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"));
 
+      const disabledStyleIds = Array.from(
+        lineStyleList.querySelectorAll(".layer-chip:not(.active)"),
+      ).map((chip) => (chip as HTMLElement).dataset.styleId || "");
+
       status.textContent = t("Core.loading");
       const bufferCopy = currentPdfBuffer.slice(0);
       worker.postMessage(
@@ -276,6 +285,7 @@ export function renderPrepView() {
           type: "RENDER",
           pdfBuffer: bufferCopy,
           enabledLayers,
+          disabledStyleIds,
           pageRange: settings.currentPageRange,
           renderIndividual: true,
         },
@@ -296,6 +306,10 @@ export function renderPrepView() {
       layerList.querySelectorAll(".layer-chip.active"),
     ).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"));
 
+    const disabledStyleIds = Array.from(
+      lineStyleList.querySelectorAll(".layer-chip:not(.active)"),
+    ).map((chip) => (chip as HTMLElement).dataset.styleId || "");
+
     const bufferCopy = currentPdfBuffer.slice(0);
     worker.postMessage(
       {
@@ -303,6 +317,7 @@ export function renderPrepView() {
         pdfBuffer: bufferCopy,
         format,
         enabledLayers,
+        disabledStyleIds,
         cols: settings.currentLineCount,
         marginPt: settings.currentHorizontalMargin,
         pageRange: settings.currentPageRange,
@@ -380,6 +395,7 @@ export function renderPrepView() {
   function handleWorkerData(data: any) {
     const type = data.type;
     const layers = data.layers;
+    const lineStyles = data.lineStyles;
     const pageCount = data.pageCount;
     const svgs = data.svgs;
     const svg = data.svg;
@@ -435,6 +451,42 @@ export function renderPrepView() {
       };
 
       updateLayerList();
+
+      const updateLineStyleList = () => {
+        lineStyleList.innerHTML = "";
+        if (!lineStyles) return;
+
+        lineStyles.forEach((s: any) => {
+          const sampleSvg = `<svg width="30" height="20" viewBox="0 0 30 20">
+            <line x1="0" y1="10" x2="30" y2="10" 
+              stroke="${s.stroke}" 
+              stroke-width="${Math.min(parseFloat(s.width), 4)}" 
+              stroke-dasharray="${s.dash}" />
+          </svg>`;
+
+          const chip = el(
+            "button",
+            {
+              class: `layer-chip line-style-chip ${s.visible ? "active" : ""}`,
+              onclick: () => {
+                s.visible = !s.visible;
+                updateLineStyleList();
+                triggerRender();
+              },
+            },
+            [
+              el("div", { class: "line-sample" }),
+              el("span", { class: "style-label" }, [`${s.width}pt`]),
+            ],
+          );
+          const sample = chip.querySelector(".line-sample") as HTMLElement;
+          if (sample) sample.innerHTML = sampleSvg;
+          chip.dataset.styleId = s.id;
+          lineStyleList.appendChild(chip);
+        });
+      };
+
+      updateLineStyleList();
     } else if (type === "EXPORT_RESULT") {
       const blob = new Blob([data.data], {
         type: data.format === "pdf" ? "application/pdf" : "image/svg+xml",
@@ -489,6 +541,20 @@ export function renderPrepView() {
         t("LayerMenu.title"),
       ],
     ),
+    el(
+      "button",
+      {
+        class: `tab-btn ${activePrepTab === "lines" ? "active" : ""}`,
+        onclick: () => {
+          activePrepTab = "lines";
+          refreshView();
+        },
+      },
+      [
+        el("span", { class: "material-symbols-rounded" }, ["line_style"]),
+        "Lines",
+      ],
+    ),
   ]);
 
   const toolbar = el("div", { class: "prep-toolbar" }, [
@@ -496,7 +562,9 @@ export function renderPrepView() {
     el("div", { class: "toolbar-section main-controls" }, [
       activePrepTab === "stitch"
         ? renderStitchMenu(settings, actions)
-        : el("div", { class: "toolbar-menu-content" }, [layerList]),
+        : activePrepTab === "layers"
+          ? el("div", { class: "toolbar-menu-content" }, [layerList])
+          : el("div", { class: "toolbar-menu-content" }, [lineStyleList]),
       renderExportButton(() => showExportModal(settings, actions)),
     ]),
   ]);
@@ -517,6 +585,7 @@ export function renderPrepView() {
       handleWorkerData({
         type: "LAYERS",
         layers: cachedPrepData.layers,
+        lineStyles: cachedPrepData.lineStyles,
         pageCount: cachedPrepData.pageCount,
       });
     }
