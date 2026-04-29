@@ -184,19 +184,6 @@ export function renderPrepView() {
   }
 
   function updateGridLayout() {
-    // Robust extraction of page dimensions from SVG attributes or viewBox
-    const firstSvg = currentPageSVGs.find(
-      (s) => s.includes("width=") || s.includes("viewBox="),
-    );
-
-    // Extract number and unit. MuPDF usually provides points (no unit or pt)
-    const wMatch =
-      firstSvg?.match(/width=["']([\d.]+)(pt|px|mm|cm|in)?["']/) ||
-      firstSvg?.match(/viewBox=["'][\d.-]+\s+[\d.-]+\s+([\d.]+)/);
-    const hMatch =
-      firstSvg?.match(/height=["']([\d.]+)(pt|px|mm|cm|in)?["']/) ||
-      firstSvg?.match(/viewBox=["'][\d.-]+\s+[\d.-]+\s+[\d.-]+\s+([\d.]+)/);
-
     const toPt = (val: string | undefined, unit: string | undefined) => {
       const n = parseFloat(val || "0");
       if (unit === "in") return n * 72;
@@ -206,9 +193,28 @@ export function renderPrepView() {
       return n; // Default to points
     };
 
-    // Normalize everything to PDF Points (72 DPI)
-    const pageWidth = toPt(wMatch?.[1], wMatch?.[2]);
-    const pageHeight = toPt(hMatch?.[1], hMatch?.[2]);
+    // Determine the grid cell size based on the largest page among visible SVGs
+    let maxWidth = 0;
+    let maxHeight = 0;
+
+    currentPageSVGs.forEach((svg) => {
+      const wMatch =
+        svg.match(/width=["']([\d.]+)(pt|px|mm|cm|in)?["']/) ||
+        svg.match(/viewBox=["'][\d.-]+\s+[\d.-]+\s+([\d.]+)/);
+      const hMatch =
+        svg.match(/height=["']([\d.]+)(pt|px|mm|cm|in)?["']/) ||
+        svg.match(/viewBox=["'][\d.-]+\s+[\d.-]+\s+[\d.-]+\s+([\d.]+)/);
+
+      if (wMatch && hMatch) {
+        const w = toPt(wMatch[1], wMatch[2]);
+        const h = toPt(hMatch[1], hMatch[2]);
+        maxWidth = Math.max(maxWidth, w);
+        maxHeight = Math.max(maxHeight, h);
+      }
+    });
+
+    const pageWidth = Math.round(maxWidth);
+    const pageHeight = Math.round(maxHeight);
 
     // Track sizes are the page dimensions minus the desired overlap
     const trackWidth =

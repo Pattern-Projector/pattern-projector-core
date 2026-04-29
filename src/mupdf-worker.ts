@@ -307,17 +307,24 @@ self.onmessage = async (event) => {
         const pageCount = doc.countPages();
         const pagesToRender = getPageNumbers(pageRange || "", pageCount);
 
-        const firstValid = pagesToRender.find((p) => p !== -1) ?? 0;
-        const dimPage = doc.loadPage(firstValid);
-        let pageWidth = 0;
-        let pageHeight = 0;
-        try {
-          const bounds = dimPage.getBounds();
-          pageWidth = Math.abs(bounds[2] - bounds[0]);
-          pageHeight = Math.abs(bounds[3] - bounds[1]);
-        } finally {
-          dimPage.destroy();
+        // Determine the grid dimensions by finding the largest width and height across all selected pages
+        let maxWidth = 0;
+        let maxHeight = 0;
+
+        for (const idx of pagesToRender) {
+          if (idx === -1) continue;
+          const p = doc.loadPage(idx);
+          try {
+            const b = p.getBounds();
+            maxWidth = Math.max(maxWidth, Math.abs(b[2] - b[0]));
+            maxHeight = Math.max(maxHeight, Math.abs(b[3] - b[1]));
+          } finally {
+            p.destroy();
+          }
         }
+
+        const pageWidth = Math.round(maxWidth);
+        const pageHeight = Math.round(maxHeight);
 
         // Calculate grid dimensions based on layout direction
         const numCols =
@@ -488,17 +495,24 @@ self.onmessage = async (event) => {
         const pageCount = doc.countPages();
         const pagesToRender = getPageNumbers(pageRange || "", pageCount);
 
-        const firstValid = pagesToRender.find((p) => p !== -1) ?? 0;
-        const dimPage = doc.loadPage(firstValid);
-        let pageWidthPt = 0;
-        let pageHeightPt = 0;
-        try {
-          const bounds = dimPage.getBounds();
-          pageWidthPt = bounds[2] - bounds[0];
-          pageHeightPt = bounds[3] - bounds[1];
-        } finally {
-          dimPage.destroy();
+        // Find the largest page dimensions in the range to set as the grid standard
+        let maxWidth = 0;
+        let maxHeight = 0;
+
+        for (const idx of pagesToRender) {
+          if (idx === -1) continue;
+          const p = doc.loadPage(idx);
+          try {
+            const b = p.getBounds();
+            maxWidth = Math.max(maxWidth, Math.abs(b[2] - b[0]));
+            maxHeight = Math.max(maxHeight, Math.abs(b[3] - b[1]));
+          } finally {
+            p.destroy();
+          }
         }
+
+        const pageWidthPt = Math.round(maxWidth);
+        const pageHeightPt = Math.round(maxHeight);
 
         const svgs: string[] = [];
         for (const i of pagesToRender) {
