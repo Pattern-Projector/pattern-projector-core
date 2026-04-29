@@ -42,7 +42,7 @@ export function renderWithLayers(
 
     const buf = new mupdf.Buffer();
     try {
-      const writer = new mupdf.DocumentWriter(buf, "svg", "");
+      const writer = new mupdf.DocumentWriter(buf, "svg", "text=text");
       try {
         const device = writer.beginPage([0, 0, pageWidth, pageHeight]);
         try {

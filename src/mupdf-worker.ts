@@ -62,40 +62,106 @@ function getPageNumbers(range: string, total: number): number[] {
   return result;
 }
 
-/** Extracts unique line styles from an SVG string */
-function extractLineStyles(svg: string): any[] {
-  const styles = new Map<string, any>();
+/** Extracts unique line and text styles, consolidating by rounded values but tracking raw strings for CSS targeting */
+function extractElementStyles(svg: string): any[] {
+  const styleGroups = new Map<string, any>();
+
+  const getAttr = (tag: string, attr: string) => {
+    const match = tag.match(new RegExp(`${attr}="([^"]+)"`));
+    return match ? match[1] : null;
+  };
+
+  // Lines
   const pathRegex = /<path[^>]+>/g;
   let match;
-
   while ((match = pathRegex.exec(svg)) !== null) {
     const tag = match[0];
-    const stroke = (tag.match(/stroke="([^"]+)"/) || [])[1] || "none";
-    const width = (tag.match(/stroke-width="([^"]+)"/) || [])[1] || "1";
-    const dash = (tag.match(/stroke-dasharray="([^"]+)"/) || [])[1] || "none";
+    const stroke = getAttr(tag, "stroke");
+    const width = getAttr(tag, "stroke-width") || "1";
+    const dash = getAttr(tag, "stroke-dasharray") || "none";
 
-    if (stroke === "none") continue;
+    if (!stroke || stroke === "none") continue;
 
-    const id = `${stroke}|${width}|${dash}`;
-    if (!styles.has(id)) {
-      styles.set(id, { id, stroke, width, dash, visible: true });
+    const roundedWidth = Math.round(parseFloat(width) * 100) / 100;
+    const key = `path|${stroke}|${roundedWidth}|${dash}`;
+
+    if (!styleGroups.has(key)) {
+      styleGroups.set(key, {
+        type: "path",
+        stroke,
+        width: roundedWidth,
+        dash: dash,
+        visible: true,
+        variants: new Set(),
+      });
     }
+
+    // Build exact CSS selector for this variant
+    let selector = `path[stroke="${stroke}"][stroke-width="${width}"]`;
+    selector +=
+      dash === "none"
+        ? ":not([stroke-dasharray])"
+        : `[stroke-dasharray="${dash}"]`;
+    styleGroups.get(key).variants.add(selector);
   }
-  return Array.from(styles.values());
+
+  // Text
+  const textRegex = /<text[^>]+>/g;
+  while ((match = textRegex.exec(svg)) !== null) {
+    const tag = match[0];
+    const fill = getAttr(tag, "fill");
+    const fontFamily = getAttr(tag, "font-family") || "sans-serif";
+    const rawSize = getAttr(tag, "font-size") || "1";
+    const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
+
+    // Clean up PDF font names (e.g. "ABCDEF+Inter-Bold" -> "Inter-Bold")
+    const cleanFont = fontFamily.includes("+")
+      ? fontFamily.split("+")[1]
+      : fontFamily;
+
+    const key = `text|${fill || "default"}|${cleanFont}|${fontSize}`;
+    if (!styleGroups.has(key)) {
+      styleGroups.set(key, {
+        type: "text",
+        fill: fill || "currentColor",
+        fontFamily: cleanFont,
+        fontSize,
+        visible: true,
+        variants: new Set(),
+      });
+    }
+
+    // Build exact CSS selector using only attributes present in the tag
+    let selector = "text";
+    if (fill) selector += `[fill="${fill}"]`;
+    else selector += ":not([fill])";
+    selector += `[font-family="${fontFamily}"]`;
+    selector += `[font-size="${rawSize}"]`;
+
+    styleGroups.get(key).variants.add(selector);
+  }
+
+  return Array.from(styleGroups.values()).map((s) => ({
+    ...s,
+    id:
+      (s.type === "path"
+        ? `${s.type}|${s.stroke}|${s.width}|${s.dash}`
+        : `${s.type}|${s.fill}|${s.fontFamily}|${s.fontSize}`) +
+      `:::${Array.from(s.variants).join(";")}`,
+  }));
 }
 
 /** Filters SVG content by hiding specific line styles via CSS */
 function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
-  if (!disabledStyleIds.length) return svg;
+  const validIds = disabledStyleIds.filter((id) => id.includes(":::"));
+  if (!validIds.length) return svg;
 
   let css = "";
-  disabledStyleIds.forEach((id) => {
-    const [stroke, width, dash] = id.split("|");
-    const dashAttr =
-      dash === "none"
-        ? ":not([stroke-dasharray])"
-        : `[stroke-dasharray="${dash}"]`;
-    css += `path[stroke="${stroke}"][stroke-width="${width}"]${dashAttr} { display: none !important; }\n`;
+  validIds.forEach((id) => {
+    const selectorData = id.substring(id.indexOf(":::") + 3);
+    selectorData.split(";").forEach((selector) => {
+      css += `${selector} { display: none !important; }\n`;
+    });
   });
   return svg.replace(/<svg([^>]*)>/, `<svg$1><style>${css}</style>`);
 }
@@ -147,21 +213,74 @@ self.onmessage = async (event) => {
     }
 
     if (type === "GET_LAYERS") {
+      const { pageRange } = event.data;
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       try {
         const layers = getLayers(doc);
         const pageCount = doc.countPages();
 
-        // Render first page to extract available line styles
-        const page = doc.loadPage(0);
-        const bounds = page.getBounds();
-        const buf = new mupdf.Buffer();
-        const writer = new mupdf.DocumentWriter(buf, "svg", "");
-        const device = writer.beginPage(bounds);
-        page.run(device, [1, 0, 0, 1, 0, 0]);
-        writer.endPage();
-        writer.close();
-        const lineStyles = extractLineStyles(buf.asString());
+        // Scan the pages specified in the range (up to 10) to capture relevant styles
+        let lineStyles: any[] = [];
+        const scanIndices = getPageNumbers(pageRange || "1-", pageCount).slice(
+          0,
+          10,
+        );
+
+        for (const i of scanIndices) {
+          if (i === -1) continue;
+          const page = doc.loadPage(i);
+          try {
+            const bounds = page.getBounds();
+            const pageWidth = Math.abs(bounds[2] - bounds[0]);
+            const pageHeight = Math.abs(bounds[3] - bounds[1]);
+            const buf = new mupdf.Buffer();
+            try {
+              const writer = new mupdf.DocumentWriter(buf, "svg", "text=text");
+              try {
+                const device = writer.beginPage([0, 0, pageWidth, pageHeight]);
+                try {
+                  page.run(device, [1, 0, 0, 1, -bounds[0], -bounds[1]]);
+                } finally {
+                  writer.endPage();
+                  if (device) (device as any).destroy();
+                }
+                writer.close();
+              } finally {
+                (writer as any).destroy();
+              }
+              const pageStyles = extractElementStyles(buf.asString());
+              lineStyles.push(...pageStyles);
+            } finally {
+              buf.destroy();
+            }
+          } finally {
+            page.destroy();
+          }
+        }
+
+        // Deduplicate styles collected across multiple pages
+        const consolidatedStyles = new Map<string, any>();
+        lineStyles.forEach((s) => {
+          // The metadata key is before the ::: delimiter
+          const key = s.id.split(":::")[0];
+          if (!consolidatedStyles.has(key)) {
+            consolidatedStyles.set(key, {
+              ...s,
+              variants: new Set(s.id.split(":::")[1].split(";")),
+            });
+          } else {
+            const existing = consolidatedStyles.get(key);
+            s.id
+              .split(":::")[1]
+              .split(";")
+              .forEach((v: string) => existing.variants.add(v));
+          }
+        });
+
+        lineStyles = Array.from(consolidatedStyles.values()).map((s) => ({
+          ...s,
+          id: `${s.id.split(":::")[0]}:::${Array.from(s.variants).join(";")}`,
+        }));
 
         ctx.postMessage({ type: "LAYERS", layers, pageCount, lineStyles });
       } finally {
@@ -326,7 +445,7 @@ self.onmessage = async (event) => {
               continue;
             }
             let svg = renderWithLayers(doc, enabledLayers, i, mupdf);
-            if (disabledStyleIds && disabledStyleIds.length > 0) {
+            if (disabledStyleIds?.length) {
               svg = filterSvgByStyles(svg, disabledStyleIds);
             }
             svgs.push(svg);
@@ -390,7 +509,7 @@ self.onmessage = async (event) => {
             continue;
           }
           let svg = renderWithLayers(doc, enabledLayers, i, mupdf);
-          if (disabledStyleIds && disabledStyleIds.length > 0) {
+          if (disabledStyleIds?.length) {
             svg = filterSvgByStyles(svg, disabledStyleIds);
           }
           svgs.push(svg);

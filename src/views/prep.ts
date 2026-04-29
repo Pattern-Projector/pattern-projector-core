@@ -39,6 +39,7 @@ let panX = 0;
 let panY = 0;
 let currentPageSVGs: string[] = [];
 let lastFileName = "";
+let lastRenderedRange = "";
 
 const activePointers = new Map<number, { x: number; y: number }>();
 let lastPinchDist = 0;
@@ -275,7 +276,9 @@ export function renderPrepView() {
       ).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"));
 
       const disabledStyleIds = Array.from(
-        lineStyleList.querySelectorAll(".layer-chip:not(.active)"),
+        lineStyleList.querySelectorAll(
+          ".layer-chip[data-style-id]:not(.active)",
+        ),
       ).map((chip) => (chip as HTMLElement).dataset.styleId || "");
 
       status.textContent = t("Core.loading");
@@ -291,6 +294,15 @@ export function renderPrepView() {
         },
         [bufferCopy],
       );
+      // Refresh styles only when the range changes to prevent UI state resets
+      if (settings.currentPageRange !== lastRenderedRange) {
+        lastRenderedRange = settings.currentPageRange;
+        worker.postMessage({
+          type: "GET_LAYERS",
+          pdfBuffer: currentPdfBuffer.slice(0),
+          pageRange: settings.currentPageRange,
+        });
+      }
     }, 300);
   };
 
@@ -307,7 +319,7 @@ export function renderPrepView() {
     ).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"));
 
     const disabledStyleIds = Array.from(
-      lineStyleList.querySelectorAll(".layer-chip:not(.active)"),
+      lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)"),
     ).map((chip) => (chip as HTMLElement).dataset.styleId || "");
 
     const bufferCopy = currentPdfBuffer.slice(0);
@@ -456,18 +468,41 @@ export function renderPrepView() {
         lineStyleList.innerHTML = "";
         if (!lineStyles) return;
 
+        const allHidden = lineStyles.every((s: any) => !s.visible);
+
+        // Add the special Toggle All chip for Lines/Styles
+        lineStyleList.appendChild(
+          el(
+            "button",
+            {
+              class: "layer-chip toggle-all",
+              onclick: () => {
+                const newState = allHidden;
+                lineStyles.forEach((s: any) => (s.visible = newState));
+                updateLineStyleList();
+                triggerRender();
+              },
+            },
+            [allHidden ? t("LayerMenu.showAll") : t("LayerMenu.hideAll")],
+          ),
+        );
+
         lineStyles.forEach((s: any) => {
-          const sampleSvg = `<svg width="30" height="20" viewBox="0 0 30 20">
-            <line x1="0" y1="10" x2="30" y2="10" 
-              stroke="${s.stroke}" 
-              stroke-width="${Math.min(parseFloat(s.width), 4)}" 
-              stroke-dasharray="${s.dash}" />
-          </svg>`;
+          const isPath = s.type === "path";
+          const sampleContent = isPath
+            ? `<svg width="30" height="20" viewBox="0 0 30 20">
+                <line x1="0" y1="10" x2="30" y2="10" 
+                  stroke="${s.stroke}" 
+                  stroke-width="${Math.min(parseFloat(s.width || "1"), 4)}" 
+                  stroke-dasharray="${s.dash || "none"}" />
+              </svg>`
+            : `<div style="color: ${s.fill}; font-family: ${s.fontFamily}; font-size: 12px; line-height: 20px; text-align: center; width: 100%; font-weight: bold;">Abc</div>`;
 
           const chip = el(
             "button",
             {
-              class: `layer-chip line-style-chip ${s.visible ? "active" : ""}`,
+              class: `layer-chip element-style-chip ${s.visible ? "active" : ""}`,
+              title: !isPath ? `${s.fontFamily} (${s.fontSize}pt)` : "",
               onclick: () => {
                 s.visible = !s.visible;
                 updateLineStyleList();
@@ -476,11 +511,13 @@ export function renderPrepView() {
             },
             [
               el("div", { class: "line-sample" }),
-              el("span", { class: "style-label" }, [`${s.width}pt`]),
+              !isPath
+                ? el("span", { class: "style-label" }, [s.fontFamily])
+                : "",
             ],
           );
           const sample = chip.querySelector(".line-sample") as HTMLElement;
-          if (sample) sample.innerHTML = sampleSvg;
+          if (sample) sample.innerHTML = sampleContent;
           chip.dataset.styleId = s.id;
           lineStyleList.appendChild(chip);
         });
@@ -612,6 +649,7 @@ export function renderPrepView() {
         type: "GET_LAYERS",
         pdfBuffer: currentPdfBuffer,
         mimeType: fileToProcess.type,
+        pageRange: settings.currentPageRange,
       });
     };
     reader.readAsArrayBuffer(fileToProcess);
