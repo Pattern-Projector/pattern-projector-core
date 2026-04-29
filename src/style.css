@@ -1,4 +1,56 @@
 @import url("https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap");
+/* Import Inter Variable Font (Weights 100-900) */
+
+:root {
+  --bg-app: #f5f3ff; /* Saturated light lavender */
+  --bg-header: #ffffff;
+  --text-main: #0f172a;
+  --btn-text: #f8fafc;
+  --text-muted: #475569; /* Increased contrast from ~4:1 to ~6.3:1 */
+  --border-main: #f5f3ff;
+  --card-bg: #ffffff; /* Opaque white for solid layering */
+  --card-border: rgba(
+    126,
+    34,
+    206,
+    0.15
+  ); /* Purple-tinted border for better contrast */
+  --primary-contrast: #7e22ce;
+}
+
+/* Theme overrides using higher specificity to ensure Axe-core detects them */
+html[data-theme="dark"],
+html[data-theme="green"] {
+  --bg-app: #0c0a10; /* Deep midnight purple */
+  --bg-header: #000000;
+  --text-main: #f8fafc;
+  --btn-text: #0c0a10;
+  --text-muted: #cbd5e1; /* Increased contrast from ~5.4:1 to ~10.1:1 */
+  --border-main: #0c0a10;
+  --card-bg: #000000; /* Pure black cards for high contrast */
+  --card-border: rgba(
+    255,
+    255,
+    255,
+    0.25
+  ); /* Sharp white border for dark mode */
+  --primary-contrast: #c084fc; /* Light purple for ~6.8:1 contrast on black */
+  --overlay-start: rgba(0, 0, 0, 1);
+  --overlay-mid: rgba(0, 0, 0, 0.8);
+}
+
+/* Dark mode specific hover refinements */
+html[data-theme="dark"] .btn-ghost:hover,
+html[data-theme="green"] .btn-ghost:hover,
+html[data-theme="dark"] .menu-item:hover,
+html[data-theme="green"] .menu-item:hover {
+  background: var(--card-bg) !important;
+}
+
+html[data-theme="dark"] .dropdown-item:hover,
+html[data-theme="green"] .dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.1) !important;
+}
 
 *,
 *::before,
