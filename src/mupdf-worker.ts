@@ -129,6 +129,8 @@ self.onmessage = async (event) => {
         format,
         lineDirection,
         verticalAlignment,
+        stitch,
+        fileName,
       } = event.data;
       const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
       try {
@@ -175,51 +177,73 @@ self.onmessage = async (event) => {
           try {
             const writer = new mupdf.DocumentWriter(buf, "pdf", "");
             try {
-              // PDF coordinate origin is bottom-left, so we create a canvas
-              // of full tiled size and invert Y per-page below.
-              const device = writer.beginPage([0, 0, totalWidth, totalHeight]);
-              try {
-                for (let idx = 0; idx < pagesToRender.length; idx++) {
-                  const pageIdx = pagesToRender[idx];
+              if (stitch) {
+                const device = writer.beginPage([
+                  0,
+                  0,
+                  totalWidth,
+                  totalHeight,
+                ]);
+                try {
+                  for (let idx = 0; idx < pagesToRender.length; idx++) {
+                    const pageIdx = pagesToRender[idx];
+                    if (pageIdx === -1) continue;
+
+                    let col, row;
+                    if (lineDirection === "row") {
+                      row = idx % cols;
+                      col = Math.floor(idx / cols);
+                    } else {
+                      col = idx % cols;
+                      row = Math.floor(idx / cols);
+                    }
+
+                    const xOffset = col * (pageWidth - marginPt);
+                    let yOffset = row * (pageHeight - marginPt);
+
+                    if (verticalAlignment === "bottom") {
+                      yOffset = (numRows - 1 - row) * (pageHeight - marginPt);
+                    }
+
+                    const page = doc.loadPage(pageIdx);
+                    try {
+                      const pBounds = page.getBounds();
+                      page.run(device, [
+                        1,
+                        0,
+                        0,
+                        1,
+                        xOffset - pBounds[0],
+                        yOffset - pBounds[1],
+                      ]);
+                    } finally {
+                      page.destroy();
+                    }
+                  }
+                } finally {
+                  writer.endPage();
+                  if (device) (device as any).destroy();
+                }
+              } else {
+                // Multi-page PDF Export (Unstitched)
+                for (const pageIdx of pagesToRender) {
                   if (pageIdx === -1) continue;
-
-                  let col, row;
-                  if (lineDirection === "row") {
-                    row = idx % cols;
-                    col = Math.floor(idx / cols);
-                  } else {
-                    col = idx % cols;
-                    row = Math.floor(idx / cols);
-                  }
-
-                  const xOffset = col * (pageWidth - marginPt);
-                  let yOffset = row * (pageHeight - marginPt);
-
-                  // If aligned to bottom, the row order is inverted in the visual stack
-                  if (verticalAlignment === "bottom") {
-                    yOffset = (numRows - 1 - row) * (pageHeight - marginPt);
-                  }
-
                   const page = doc.loadPage(pageIdx);
                   try {
                     const pBounds = page.getBounds();
-                    // Direct render: Shift content to grid position while negating internal offset.
-                    // We use the matrix [1, 0, 0, 1, tx, ty]
-                    page.run(device, [
-                      1,
-                      0,
-                      0,
-                      1,
-                      xOffset - pBounds[0],
-                      yOffset - pBounds[1],
-                    ]);
+                    const pW = Math.abs(pBounds[2] - pBounds[0]);
+                    const pH = Math.abs(pBounds[3] - pBounds[1]);
+                    const device = writer.beginPage([0, 0, pW, pH]);
+                    try {
+                      page.run(device, [1, 0, 0, 1, -pBounds[0], -pBounds[1]]);
+                    } finally {
+                      writer.endPage();
+                      if (device) (device as any).destroy();
+                    }
                   } finally {
                     page.destroy();
                   }
                 }
-              } finally {
-                writer.endPage();
-                if (device) (device as any).destroy();
               }
             } finally {
               // writer.close() is MANDATORY before writer.destroy() to avoid leaks
@@ -234,7 +258,7 @@ self.onmessage = async (event) => {
             // buf.asUint8Array() is a WASM memory view — copy it before transfer
             const outData = new Uint8Array(buf.asUint8Array());
             ctx.postMessage(
-              { type: "EXPORT_RESULT", data: outData, format: "pdf" },
+              { type: "EXPORT_RESULT", data: outData, format: "pdf", fileName },
               [outData.buffer],
             );
           } finally {
@@ -255,17 +279,20 @@ self.onmessage = async (event) => {
 
           const stitched = stitchSVGs(
             svgs,
-            lineDirection === "row"
-              ? Math.ceil(pagesToRender.length / cols)
-              : cols,
+            stitch
+              ? lineDirection === "row"
+                ? Math.ceil(pagesToRender.length / cols)
+                : cols
+              : 1,
             pageWidth,
             pageHeight,
-            marginPt,
+            stitch ? marginPt : 0,
           );
           const data = new TextEncoder().encode(stitched);
-          ctx.postMessage({ type: "EXPORT_RESULT", data, format: "svg" }, [
-            data.buffer,
-          ]);
+          ctx.postMessage(
+            { type: "EXPORT_RESULT", data, format: "svg", fileName },
+            [data.buffer],
+          );
         }
       } finally {
         doc.destroy();

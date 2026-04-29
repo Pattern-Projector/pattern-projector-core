@@ -12,7 +12,7 @@ export function renderViewSelector() {
     { value: "load", label: t("Core.viewLoad"), disabled: false },
     {
       value: "prep",
-      label: t("Core.viewStitch"),
+      label: t("Core.viewPrep"),
       disabled: !isPDF || !hasFile,
     },
     {

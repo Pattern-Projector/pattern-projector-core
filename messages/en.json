@@ -342,8 +342,10 @@
     "zeros": "Add 0s for blank pages, e.g. 1-3,0,0,4"
   },
   "SaveMenu": {
-    "save": "Export PDF",
+    "save": "Export",
     "saveTooltip": "Export PDF with stitched pages and selected layers",
+    "exportStitches": "Export Stitched",
+    "exportUnstitched": "Export Unstitched",
     "encryptedPDF": "This PDF is encrypted. Please enter the password to save the stitched PDF."
   },
   "LayerMenu": {

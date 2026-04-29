@@ -37,6 +37,12 @@ body {
   width: 100%;
 }
 
+.app-header {
+  /* Ensure header and its dropdowns are above other view content */
+  position: relative; /* Needed for z-index to apply */
+  z-index: 110; /* Higher than prep-toolbar's 100 */
+}
+
 .drop-zone {
   border: 3px dashed #cbd5e1;
   border-radius: 1rem;
