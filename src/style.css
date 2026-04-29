@@ -26,7 +26,7 @@ html[data-theme="green"] {
   --text-main: #f8fafc;
   --btn-text: #0c0a10;
   --text-muted: #cbd5e1; /* Increased contrast from ~5.4:1 to ~10.1:1 */
-  --border-main: #0c0a10;
+  --border-main: rgba(255, 255, 255, 0.25);
   --card-bg: #000000; /* Pure black cards for high contrast */
   --card-border: rgba(
     255,
