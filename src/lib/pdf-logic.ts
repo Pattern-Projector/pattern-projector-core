@@ -103,5 +103,30 @@ export function stitchSVGs(
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" width="${totalW}pt" height="${totalH}pt" viewBox="0 0 ${totalW} ${totalH}">
 <defs>${defs.join("")}</defs>
 ${pieces.join("")}
-</svg>`;
+  </svg>`;
+}
+
+/** Parses range strings like "1-3,0,5" into 0-based indices. -1 represents a blank page. */
+export function getPageNumbers(range: string, total: number): number[] {
+  if (!range || range.trim() === "" || range === "1-") {
+    return Array.from({ length: total }, (_, i) => i);
+  }
+  const result: number[] = [];
+  const parts = range.split(",");
+  for (const part of parts) {
+    if (part.includes("-")) {
+      const [startStr, endStr] = part.split("-");
+      const start = parseInt(startStr) || 1;
+      const end = endStr === "" ? total : parseInt(endStr) || total;
+      for (let i = start; i <= end; i++) {
+        if (i > 0 && i <= total) result.push(i - 1);
+        else if (i === 0) result.push(-1);
+      }
+    } else {
+      const val = parseInt(part);
+      if (val === 0) result.push(-1);
+      else if (val > 0 && val <= total) result.push(val - 1);
+    }
+  }
+  return result;
 }
