@@ -17,8 +17,8 @@ let cachedPrepData: {
   fileName: string;
   pdfBuffer: ArrayBuffer | null;
   layers: any[] | null;
-  lineStyles: any[] | null;
   pageCount: number;
+  dimensions: { width: number; height: number } | null;
   svgs: string[] | null;
 } | null = null;
 
@@ -46,7 +46,7 @@ let lastPinchDist = 0;
 let lastPinchMidX = 0;
 let lastPinchMidY = 0;
 
-let activePrepTab: "stitch" | "layers" | "lines" = "stitch";
+let activePrepTab: "stitch" | "layers" = "stitch";
 
 let onWorkerMessage: ((data: any) => void) | null = null;
 
@@ -55,6 +55,7 @@ worker.onmessage = (event) => {
   const layers = event.data.layers;
   const lineStyles = event.data.lineStyles;
   const pageCount = event.data.pageCount;
+  const dimensions = event.data.dimensions;
   const svgs = event.data.svgs;
   const svg = event.data.svg;
   const renderIndividual = event.data.renderIndividual;
@@ -62,8 +63,8 @@ worker.onmessage = (event) => {
   if (cachedPrepData && cachedPrepData.fileName === state.currentFileName) {
     if (type === "LAYERS") {
       cachedPrepData.layers = layers;
-      cachedPrepData.lineStyles = lineStyles;
       cachedPrepData.pageCount = pageCount;
+      cachedPrepData.dimensions = dimensions;
 
       // Trigger background render immediately after layers are found
       const bufferCopy = cachedPrepData.pdfBuffer?.slice(0);
@@ -100,7 +101,7 @@ export function preRenderPDF(file: File) {
     fileName: file.name,
     pdfBuffer: null,
     layers: null,
-    lineStyles: null,
+    dimensions: null,
     pageCount: 0,
     svgs: null,
   };
@@ -134,7 +135,6 @@ export function renderPrepView() {
 
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
   const layerList = el("div", { class: "layer-list" });
-  const lineStyleList = el("div", { class: "layer-list" });
   const pageGrid = el("div", { class: "page-grid" });
   const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
@@ -184,37 +184,9 @@ export function renderPrepView() {
   }
 
   function updateGridLayout() {
-    const toPt = (val: string | undefined, unit: string | undefined) => {
-      const n = parseFloat(val || "0");
-      if (unit === "in") return n * 72;
-      if (unit === "mm") return n * 2.83465;
-      if (unit === "cm") return n * 28.3465;
-      if (unit === "px") return n * 0.75; // 72/96
-      return n; // Default to points
-    };
-
-    // Determine the grid cell size based on the largest page among visible SVGs
-    let maxWidth = 0;
-    let maxHeight = 0;
-
-    currentPageSVGs.forEach((svg) => {
-      const wMatch =
-        svg.match(/width=["']([\d.]+)(pt|px|mm|cm|in)?["']/) ||
-        svg.match(/viewBox=["'][\d.-]+\s+[\d.-]+\s+([\d.]+)/);
-      const hMatch =
-        svg.match(/height=["']([\d.]+)(pt|px|mm|cm|in)?["']/) ||
-        svg.match(/viewBox=["'][\d.-]+\s+[\d.-]+\s+[\d.-]+\s+([\d.]+)/);
-
-      if (wMatch && hMatch) {
-        const w = toPt(wMatch[1], wMatch[2]);
-        const h = toPt(hMatch[1], hMatch[2]);
-        maxWidth = Math.max(maxWidth, w);
-        maxHeight = Math.max(maxHeight, h);
-      }
-    });
-
-    const pageWidth = Math.round(maxWidth);
-    const pageHeight = Math.round(maxHeight);
+    // Use dimensions provided by the worker to avoid regex errors and stretching
+    const pageWidth = cachedPrepData?.dimensions?.width || 595; // Default to A4 if missing
+    const pageHeight = cachedPrepData?.dimensions?.height || 842;
 
     // Track sizes are the page dimensions minus the desired overlap
     const trackWidth =
@@ -253,6 +225,9 @@ export function renderPrepView() {
           style: `
             ${settings.currentVerticalAlignment === "bottom" ? "transform: scaleY(-1);" : ""}
             ${pageWidth > 0 ? `width: ${pageWidth}pt; height: ${pageHeight}pt;` : ""}
+            display: flex;
+            align-items: flex-start;
+            justify-content: flex-start;
           `,
         });
         page.innerHTML = svgMarkup;
@@ -280,11 +255,7 @@ export function renderPrepView() {
         layerList.querySelectorAll(".layer-chip.active"),
       ).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"));
 
-      const disabledStyleIds = Array.from(
-        lineStyleList.querySelectorAll(
-          ".layer-chip[data-style-id]:not(.active)",
-        ),
-      ).map((chip) => (chip as HTMLElement).dataset.styleId || "");
+      const disabledStyleIds: string[] = [];
 
       status.textContent = t("Core.loading");
       const bufferCopy = currentPdfBuffer.slice(0);
@@ -296,18 +267,10 @@ export function renderPrepView() {
           disabledStyleIds,
           pageRange: settings.currentPageRange,
           renderIndividual: true,
+          gridDimensions: cachedPrepData?.dimensions,
         },
         [bufferCopy],
       );
-      // Refresh styles only when the range changes to prevent UI state resets
-      if (settings.currentPageRange !== lastRenderedRange) {
-        lastRenderedRange = settings.currentPageRange;
-        worker.postMessage({
-          type: "GET_LAYERS",
-          pdfBuffer: currentPdfBuffer.slice(0),
-          pageRange: settings.currentPageRange,
-        });
-      }
     }, 300);
   };
 
@@ -323,9 +286,7 @@ export function renderPrepView() {
       layerList.querySelectorAll(".layer-chip.active"),
     ).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"));
 
-    const disabledStyleIds = Array.from(
-      lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)"),
-    ).map((chip) => (chip as HTMLElement).dataset.styleId || "");
+    const disabledStyleIds: string[] = [];
 
     const bufferCopy = currentPdfBuffer.slice(0);
     worker.postMessage(
@@ -342,6 +303,7 @@ export function renderPrepView() {
         verticalAlignment: settings.currentVerticalAlignment,
         stitch: stitch,
         fileName: fileName,
+        gridDimensions: cachedPrepData?.dimensions,
       },
       [bufferCopy],
     );
@@ -428,6 +390,10 @@ export function renderPrepView() {
     if (type === "LAYERS") {
       status.textContent = `PDF: ${pageCount} pages, ${layers.length} layers.`;
 
+      // Update the grid layout to account for potentially new dimensions
+      updateGridLayout();
+      updateTransform();
+
       const updateLayerList = () => {
         layerList.innerHTML = "";
         const allHidden = layers.every((l: any) => !l.visible);
@@ -468,67 +434,6 @@ export function renderPrepView() {
       };
 
       updateLayerList();
-
-      const updateLineStyleList = () => {
-        lineStyleList.innerHTML = "";
-        if (!lineStyles) return;
-
-        const allHidden = lineStyles.every((s: any) => !s.visible);
-
-        // Add the special Toggle All chip for Lines/Styles
-        lineStyleList.appendChild(
-          el(
-            "button",
-            {
-              class: "layer-chip toggle-all",
-              onclick: () => {
-                const newState = allHidden;
-                lineStyles.forEach((s: any) => (s.visible = newState));
-                updateLineStyleList();
-                triggerRender();
-              },
-            },
-            [allHidden ? t("LayerMenu.showAll") : t("LayerMenu.hideAll")],
-          ),
-        );
-
-        lineStyles.forEach((s: any) => {
-          const isPath = s.type === "path";
-          const sampleContent = isPath
-            ? `<svg width="30" height="20" viewBox="0 0 30 20">
-                <line x1="0" y1="10" x2="30" y2="10" 
-                  stroke="${s.stroke}" 
-                  stroke-width="${Math.min(parseFloat(s.width || "1"), 4)}" 
-                  stroke-dasharray="${s.dash || "none"}" />
-              </svg>`
-            : `<div style="color: ${s.fill}; font-family: ${s.fontFamily}; font-size: 12px; line-height: 20px; text-align: center; width: 100%; font-weight: bold;">Abc</div>`;
-
-          const chip = el(
-            "button",
-            {
-              class: `layer-chip element-style-chip ${s.visible ? "active" : ""}`,
-              title: !isPath ? `${s.fontFamily} (${s.fontSize}pt)` : "",
-              onclick: () => {
-                s.visible = !s.visible;
-                updateLineStyleList();
-                triggerRender();
-              },
-            },
-            [
-              el("div", { class: "line-sample" }),
-              !isPath
-                ? el("span", { class: "style-label" }, [s.fontFamily])
-                : "",
-            ],
-          );
-          const sample = chip.querySelector(".line-sample") as HTMLElement;
-          if (sample) sample.innerHTML = sampleContent;
-          chip.dataset.styleId = s.id;
-          lineStyleList.appendChild(chip);
-        });
-      };
-
-      updateLineStyleList();
     } else if (type === "EXPORT_RESULT") {
       const blob = new Blob([data.data], {
         type: data.format === "pdf" ? "application/pdf" : "image/svg+xml",
@@ -588,20 +493,6 @@ export function renderPrepView() {
         t("LayerMenu.title"),
       ],
     ),
-    el(
-      "button",
-      {
-        class: `tab-btn ${activePrepTab === "lines" ? "active" : ""}`,
-        onclick: () => {
-          activePrepTab = "lines";
-          refreshView();
-        },
-      },
-      [
-        el("span", { class: "material-symbols-rounded" }, ["line_style"]),
-        "Lines",
-      ],
-    ),
   ]);
 
   const toolbar = el("div", { class: "prep-toolbar" }, [
@@ -611,7 +502,7 @@ export function renderPrepView() {
         ? renderStitchMenu(settings, actions)
         : activePrepTab === "layers"
           ? el("div", { class: "toolbar-menu-content" }, [layerList])
-          : el("div", { class: "toolbar-menu-content" }, [lineStyleList]),
+          : "",
       renderExportButton(() => showExportModal(settings, actions)),
     ]),
   ]);
@@ -632,8 +523,8 @@ export function renderPrepView() {
       handleWorkerData({
         type: "LAYERS",
         layers: cachedPrepData.layers,
-        lineStyles: cachedPrepData.lineStyles,
         pageCount: cachedPrepData.pageCount,
+        dimensions: cachedPrepData.dimensions,
       });
     }
     // Silently restore SVGs from cache without triggering a full re-render cycle
