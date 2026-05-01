@@ -18,13 +18,16 @@ async function runTask(
   mimeType: string,
   message: any,
 ): Promise<any> {
+  console.log(`[Prep] Spawning sub-worker for task: ${message.type}`);
   return new Promise((resolve, reject) => {
     const w = new MupdfWorker();
     w.onmessage = (e) => {
+      console.log(`[Prep] Sub-worker task complete: ${message.type}`);
       resolve(e.data);
       w.terminate();
     };
     w.onerror = (e) => {
+      console.error(`[Prep] Sub-worker task error: ${message.type}`, e);
       reject(e);
       w.terminate();
     };
@@ -72,10 +75,19 @@ let activePrepTab: "stitch" | "layers" | "lines" = "stitch";
 let onWorkerMessage: ((data: any) => void) | null = null;
 
 worker.onmessage = (event) => {
+  console.log(`[Prep] Main worker message: ${event.data.type}`);
+
+  // Persist metadata to cache even if the Prep view isn't active yet
+  if (cachedPrepData && event.data.type === "LAYERS") {
+    cachedPrepData.layers = event.data.layers;
+    cachedPrepData.pageCount = event.data.pageCount;
+  }
+
   if (onWorkerMessage) onWorkerMessage(event.data);
 };
 
 export function preRenderPDF(file: File) {
+  console.log("[Prep] preRenderPDF starting");
   if (cachedPrepData?.fileName === file.name) return;
   cachedPrepData = {
     fileName: file.name,
@@ -120,6 +132,138 @@ export function renderPrepView() {
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
 
   let lineStyles: any[] | null = null;
+
+  // Handle messages from the worker to update the UI and trigger further sampling
+  async function handleWorkerData(data: any) {
+    console.log(`[Prep] handleWorkerData processing: ${data.type}`);
+    const { type, layers, pageCount, svgs, svg, message, renderIndividual } =
+      data;
+
+    // Prevent background render results from overwriting a multi-page interactive grid
+    if (renderIndividual === false && currentPageSVGs.length > 1) return;
+
+    if (type === "LAYERS") {
+      if (cachedPrepData) {
+        cachedPrepData.layers = layers;
+        cachedPrepData.pageCount = pageCount;
+      }
+      status.textContent = `PDF: ${pageCount} pages, ${layers.length} layers.`;
+
+      const indices = getPageNumbers(settings.currentPageRange, pageCount);
+
+      // Trigger isolated Style Sampling for the first 5 pages
+      const sampleIndices = indices.filter((i) => i !== -1).slice(0, 5);
+      if (currentPdfBuffer && sampleIndices.length > 0) {
+        runTask(currentPdfBuffer, "application/pdf", {
+          type: "GET_STYLES",
+          pageIndices: sampleIndices,
+        }).then((d) => {
+          const consolidated = new Map<string, any>();
+          d.styles.forEach((s: any) => {
+            const key = s.id || Math.random().toString(36);
+            if (!consolidated.has(key)) {
+              consolidated.set(key, {
+                ...s,
+                variants: new Set(s.variants || []),
+              });
+            } else {
+              const existing = consolidated.get(key);
+              if (s.variants)
+                s.variants.forEach((v: string) => existing.variants.add(v));
+            }
+          });
+          lineStyles = Array.from(consolidated.values()).map((s) => ({
+            ...s,
+            id: `${s.id}:::${Array.from(s.variants).join(";")}`,
+          }));
+          updateLineStyleList();
+        });
+      }
+
+      // Trigger isolated Dimension Sampling
+      if (
+        currentPdfBuffer &&
+        !cachedPrepData?.dimensions &&
+        indices.some((i) => i !== -1)
+      ) {
+        runTask(currentPdfBuffer, "application/pdf", {
+          type: "GET_DIMENSIONS",
+          pageIndex: indices.find((i) => i !== -1)!,
+        }).then((dim) => {
+          if (cachedPrepData) {
+            cachedPrepData.dimensions = {
+              width: dim.width,
+              height: dim.height,
+            };
+            updateGridLayout();
+            updateTransform();
+          }
+        });
+      }
+
+      const updateLayerList = () => {
+        layerList.innerHTML = "";
+        const allHidden = layers.every((l: any) => !l.visible);
+        layerList.appendChild(
+          el(
+            "button",
+            {
+              class: "layer-chip toggle-all",
+              onclick: () => {
+                const newState = allHidden;
+                layers.forEach((l: any) => (l.visible = newState));
+                updateLayerList();
+                triggerRender();
+              },
+            },
+            [allHidden ? t("LayerMenu.showAll") : t("LayerMenu.hideAll")],
+          ),
+        );
+
+        layers.forEach((l: any) => {
+          const chip = el(
+            "button",
+            {
+              class: `layer-chip ${l.visible ? "active" : ""}`,
+              onclick: () => {
+                l.visible = !l.visible;
+                updateLayerList();
+                triggerRender();
+              },
+            },
+            [l.name],
+          );
+          chip.dataset.layerId = l.id.toString();
+          layerList.appendChild(chip);
+        });
+      };
+
+      updateLayerList();
+      triggerRender();
+    } else if (type === "RESULT") {
+      const isFirstRender = currentPageSVGs.length === 0;
+      currentPageSVGs = svgs || (svg ? [svg] : []);
+      if (cachedPrepData) cachedPrepData.svgs = currentPageSVGs;
+      status.textContent = "Render complete.";
+
+      updateGridLayout();
+      if (isFirstRender) fitToScreen();
+      else updateTransform();
+    } else if (type === "EXPORT_RESULT") {
+      const blob = new Blob([data.data], {
+        type: data.format === "pdf" ? "application/pdf" : "image/svg+xml",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${data.fileName || "pattern"}.${data.format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      status.textContent = "Export complete.";
+    } else if (type === "ERROR") {
+      status.textContent = `Error: ${message}`;
+    }
+  }
 
   const actions: ToolbarActions = {
     triggerRender: () => triggerRender(),
@@ -230,7 +374,9 @@ export function renderPrepView() {
   const triggerRender = async () => {
     if (renderTimeout) clearTimeout(renderTimeout);
     renderTimeout = window.setTimeout(async () => {
+      console.log("[Prep] triggerRender starting batch render");
       if (!currentPdfBuffer || !cachedPrepData) return;
+      status.textContent = t("Core.loading");
 
       const enabledLayers = Array.from(
         layerList.querySelectorAll(".layer-chip.active"),
@@ -241,8 +387,6 @@ export function renderPrepView() {
           ".layer-chip[data-style-id]:not(.active)",
         ),
       ).map((chip) => (chip as HTMLElement).dataset.styleId || "");
-
-      status.textContent = t("Core.loading");
 
       const pagesToRender = getPageNumbers(
         settings.currentPageRange,
@@ -265,13 +409,18 @@ export function renderPrepView() {
           pageRange: `${idx + 1}-${idx + 1}`,
           renderIndividual: true,
           gridDimensions: cachedPrepData!.dimensions,
-        }).then((data) => data.svgs[0]);
+        }).then((data) => {
+          if (data.type === "ERROR") throw new Error(data.message);
+          return data.svgs[0];
+        });
       });
 
       try {
         const results = await Promise.all(renderPromises);
+        console.log("[Prep] All batch render promises resolved");
         handleWorkerData({ type: "RESULT", svgs: results });
       } catch (err) {
+        console.error("[Prep] Batch render failed:", err);
         handleWorkerData({ type: "ERROR", message: (err as Error).message });
       }
     }, 300);
@@ -433,123 +582,6 @@ export function renderPrepView() {
     });
   };
 
-  async function handleWorkerData(data: any) {
-    const { type, layers, pageCount, svgs, svg, message, renderIndividual } =
-      data;
-    if (renderIndividual === false && currentPageSVGs.length > 1) return;
-    if (type === "LAYERS") {
-      if (cachedPrepData) {
-        cachedPrepData.layers = layers;
-        cachedPrepData.pageCount = pageCount;
-      }
-      status.textContent = `PDF: ${pageCount} pages, ${layers.length} layers.`;
-      const indices = getPageNumbers(settings.currentPageRange, pageCount);
-      const sampleIndices = indices.slice(0, 5);
-      const stylePromises = sampleIndices.map((idx) =>
-        idx === -1
-          ? Promise.resolve([])
-          : runTask(currentPdfBuffer!, "application/pdf", {
-              type: "GET_STYLES",
-              pageIndex: idx,
-            }).then((d) => d.styles),
-      );
-      const dimPromise = indices.some((i) => i !== -1)
-        ? runTask(currentPdfBuffer!, "application/pdf", {
-            type: "GET_DIMENSIONS",
-            pageIndex: indices.find((i) => i !== -1)!,
-          })
-        : Promise.resolve({ width: 595, height: 842 });
-
-      const [styleResults, dimResults] = await Promise.all([
-        Promise.all(stylePromises),
-        dimPromise,
-      ]);
-      if (cachedPrepData) {
-        cachedPrepData.dimensions = {
-          width: dimResults.width,
-          height: dimResults.height,
-        };
-      }
-      const allStyles = styleResults.flat();
-      const consolidated = new Map<string, any>();
-      allStyles.forEach((s: any) => {
-        const key = (s.id || "").split(":::")[0];
-        if (!consolidated.has(key)) {
-          consolidated.set(key, { ...s, variants: new Set(s.variants || []) });
-        } else {
-          const existing = consolidated.get(key);
-          (s.variants || []).forEach((v: string) => existing.variants.add(v));
-        }
-      });
-      lineStyles = Array.from(consolidated.values()).map((s) => ({
-        ...s,
-        id: `${s.id}:::${Array.from(s.variants).join(";")}`,
-      }));
-      updateLineStyleList();
-      updateGridLayout();
-      updateTransform();
-      const updateLayerList = () => {
-        layerList.innerHTML = "";
-        const allHidden = layers.every((l: any) => !l.visible);
-        layerList.appendChild(
-          el(
-            "button",
-            {
-              class: "layer-chip toggle-all",
-              onclick: () => {
-                const newState = allHidden;
-                layers.forEach((l: any) => (l.visible = newState));
-                updateLayerList();
-                triggerRender();
-              },
-            },
-            [allHidden ? t("LayerMenu.showAll") : t("LayerMenu.hideAll")],
-          ),
-        );
-        layers.forEach((l: any) => {
-          const chip = el(
-            "button",
-            {
-              class: `layer-chip ${l.visible ? "active" : ""}`,
-              onclick: () => {
-                l.visible = !l.visible;
-                updateLayerList();
-                triggerRender();
-              },
-            },
-            [l.name],
-          );
-          chip.dataset.layerId = l.id.toString();
-          layerList.appendChild(chip);
-        });
-      };
-      updateLayerList();
-      triggerRender();
-    } else if (type === "EXPORT_RESULT") {
-      const blob = new Blob([data.data], {
-        type: data.format === "pdf" ? "application/pdf" : "image/svg+xml",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${data.fileName || "pattern"}.${data.format}`;
-      a.click();
-      URL.revokeObjectURL(url);
-      status.textContent = "Export complete.";
-    } else if (type === "RESULT") {
-      const isFirstRender = currentPageSVGs.length === 0;
-      currentPageSVGs = svgs || (svg ? [svg] : []);
-      if (cachedPrepData) cachedPrepData.svgs = currentPageSVGs;
-      status.textContent = "Render complete.";
-      updateGridLayout();
-      if (isFirstRender) fitToScreen();
-      else updateTransform();
-    } else if (type === "ERROR") {
-      status.textContent = `Error: ${message}`;
-    }
-  }
-
-  // 3. UI Construction
   onWorkerMessage = handleWorkerData;
 
   const tabControls = el("div", { class: "prep-tabs" }, [

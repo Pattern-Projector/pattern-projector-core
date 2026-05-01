@@ -54,6 +54,7 @@ function extractElementStyles(svg: string): any[] {
 
       if (!styleGroups.has(key)) {
         styleGroups.set(key, {
+          id: key,
           type: "path",
           stroke,
           width: width,
@@ -91,6 +92,7 @@ function extractElementStyles(svg: string): any[] {
 
       if (!styleGroups.has(key)) {
         styleGroups.set(key, {
+          id: key,
           type: "text",
           fill: fill || "currentColor",
           fontFamily: cleanFont,
@@ -109,7 +111,10 @@ function extractElementStyles(svg: string): any[] {
       styleGroups.get(key).variants.add(selector);
     }
   }
-  return Array.from(styleGroups.values());
+  return Array.from(styleGroups.values()).map((group) => ({
+    ...group,
+    variants: Array.from(group.variants),
+  }));
 }
 
 /** Filters SVG content by hiding specific line styles via CSS */
@@ -145,6 +150,7 @@ self.onmessage = async (event) => {
   const { type, pdfBuffer, mimeType: providedMimeType } = event.data;
   const mimeType =
     normalizeFormat(providedMimeType) || getMuPDFFormat(pdfBuffer);
+  console.log(`[Worker] Received task: ${type}`);
 
   try {
     switch (type) {
@@ -185,95 +191,82 @@ self.onmessage = async (event) => {
         break;
       }
 
-      case "GET_LAYERS":
-        {
-          const { pageRange } = event.data;
-          const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
-          try {
-            const layers = getLayers(doc);
-            const pageCount = doc.countPages();
-            // 1. Scan ALL pages for dimensions (Fast)
-            const allIndices = getPageNumbers(pageRange || "1-", pageCount);
-            let maxWidth = 0;
-            let maxHeight = 0;
-
-            for (let idx = 0; idx < allIndices.length; idx++) {
-              const i = allIndices[idx];
-              if (i === -1) continue;
-              const pageDoc = mupdf.Document.openDocument(pdfBuffer, mimeType);
-              try {
-                const page = pageDoc.loadPage(i);
-                try {
-                  const bounds = page.getBounds();
-                  const w = Math.abs(bounds[2] - bounds[0]);
-                  const h = Math.abs(bounds[3] - bounds[1]);
-                  maxWidth = Math.max(maxWidth, w);
-                  maxHeight = Math.max(maxHeight, h);
-                } finally {
-                  page.destroy();
-                }
-              } finally {
-                pageDoc.destroy();
-              }
-            }
-
-            ctx.postMessage({
-              type: "LAYERS",
-              layers,
-              pageCount,
-              lineStyles: [],
-              dimensions: {
-                width: Math.round(maxWidth),
-                height: Math.round(maxHeight),
-              },
-            });
-          } finally {
-            doc.destroy();
-          }
+      case "GET_LAYERS": {
+        console.log("[Worker] Processing GET_LAYERS");
+        const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
+        try {
+          const layers = getLayers(doc);
+          const pageCount = doc.countPages();
+          ctx.postMessage({ type: "LAYERS", layers, pageCount });
+        } finally {
+          doc.destroy();
         }
         break;
+      }
+
+      case "GET_DIMENSIONS": {
+        console.log("[Worker] Processing GET_DIMENSIONS");
+        const { pageIndex } = event.data;
+        const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
+        try {
+          const page = doc.loadPage(pageIndex);
+          try {
+            const b = page.getBounds();
+            ctx.postMessage({
+              type: "DIMENSIONS",
+              width: Math.abs(b[2] - b[0]),
+              height: Math.abs(b[3] - b[1]),
+            });
+          } finally {
+            page.destroy();
+          }
+        } finally {
+          doc.destroy();
+        }
+        break;
+      }
 
       case "GET_STYLES":
         {
-          const { pageIndex } = event.data;
-          if (pageIndex === -1) {
-            ctx.postMessage({ type: "STYLES", styles: [] });
-            break;
-          }
+          console.log("[Worker] Processing GET_STYLES");
+          const { pageIndices } = event.data;
           const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
           try {
-            const page = doc.loadPage(pageIndex);
-            try {
-              const bounds = page.getBounds();
-              const w = Math.abs(bounds[2] - bounds[0]);
-              const h = Math.abs(bounds[3] - bounds[1]);
-              const buf = new mupdf.Buffer();
+            const allExtractedStyles: any[] = [];
+            for (const idx of pageIndices) {
+              if (idx === -1) continue;
+              const page = doc.loadPage(idx);
               try {
-                const writer = new mupdf.DocumentWriter(
-                  buf,
-                  "svg",
-                  "text=text",
-                );
+                const bounds = page.getBounds();
+                const w = Math.abs(bounds[2] - bounds[0]);
+                const h = Math.abs(bounds[3] - bounds[1]);
+                const buf = new mupdf.Buffer();
+                let writer: any; // Declare writer here so it's accessible in finally
                 try {
-                  const device = writer.beginPage([0, 0, w, h]);
+                  writer = new mupdf.DocumentWriter(buf, "svg", "text=text");
                   try {
-                    page.run(device, [1, 0, 0, 1, -bounds[0], -bounds[1]]);
+                    const device = writer.beginPage([0, 0, w, h]);
+                    try {
+                      page.run(device, [1, 0, 0, 1, -bounds[0], -bounds[1]]);
+                    } finally {
+                      writer.endPage();
+                      if (device) (device as any).destroy();
+                    }
+                    writer.close();
                   } finally {
-                    writer.endPage();
-                    if (device) (device as any).destroy();
+                    if (writer) (writer as any).destroy(); // Ensure writer is defined before destroying
                   }
-                  writer.close();
+                  allExtractedStyles.push(
+                    ...extractElementStyles(buf.asString()),
+                  );
                 } finally {
-                  (writer as any).destroy();
+                  buf.destroy();
                 }
-                const styles = extractElementStyles(buf.asString());
-                ctx.postMessage({ type: "STYLES", styles });
               } finally {
-                buf.destroy();
+                page.destroy();
               }
-            } finally {
-              page.destroy();
             }
+            ctx.postMessage({ type: "STYLES", styles: allExtractedStyles });
           } finally {
             doc.destroy();
           }
@@ -489,6 +482,7 @@ self.onmessage = async (event) => {
 
       case "RENDER":
         {
+          console.log("[Worker] Processing RENDER");
           const {
             enabledLayers,
             disabledStyleIds,
@@ -567,7 +561,9 @@ self.onmessage = async (event) => {
         }
         break;
     }
+    console.log(`[Worker] Task complete: ${type}`);
   } catch (err) {
+    console.error(`[Worker] Error in task ${type}:`, err);
     ctx.postMessage({ type: "ERROR", message: (err as Error).message });
   }
 };
