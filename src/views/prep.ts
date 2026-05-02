@@ -288,6 +288,7 @@ export function renderPrepView() {
             pageRange: `${idx + 1}-${idx + 1}`,
             renderIndividual: true,
             gridDimensions: cachedPrepData!.dimensions,
+            pageCount: cachedPrepData!.pageCount,
           });
           results[resultIdx] = data.svgs[0];
           completedCount++;
@@ -353,7 +354,11 @@ export function renderPrepView() {
       status.textContent = `PDF: ${pageCount} pages, ${layers.length} layers.`;
       const indices = getPageNumbers(settings.currentPageRange, pageCount);
       const sampleIndices = indices.filter((i) => i !== -1).slice(0, 5);
-      if (currentPdfBuffer && sampleIndices.length > 0) {
+      if (
+        currentPdfBuffer &&
+        sampleIndices.length > 0 &&
+        !cachedPrepData?.lineStyles
+      ) {
         worker.postMessage({
           type: "GET_STYLES",
           pdfBuffer: currentPdfBuffer,

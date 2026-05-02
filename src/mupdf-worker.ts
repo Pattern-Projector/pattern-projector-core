@@ -151,10 +151,6 @@ function normalizeFormat(mime: string): string | undefined {
   return mime;
 }
 
-/**
- * PERSISTENT WORKER CONTEXT
- * Handlers below are designed to run in a reusable worker pool.
- */
 const ctx: Worker = self as any;
 let mupdf: any = null;
 
@@ -342,12 +338,8 @@ self.onmessage = async (event) => {
                   } finally {
                     if (writer) (writer as any).destroy(); // Ensure writer is defined before destroying
                   }
-                  const extractTime = performance.now();
                   allExtractedStyles.push(
                     ...extractElementStyles(buf.asString()),
-                  );
-                  console.log(
-                    `[Worker:GET_STYLES] Styles extracted for page ${idx} in ${(performance.now() - extractTime).toFixed(2)}ms`,
                   );
                 } finally {
                   buf.destroy();
@@ -379,7 +371,10 @@ self.onmessage = async (event) => {
             gridDimensions, // Pass pre-calculated dimensions if available
           } = event.data;
           // For EXPORT, we open a fresh doc to avoid interfering with main doc state
-          const tempDoc = mupdf.Document.openDocument(pdfBuffer, mimeType);
+          const tempDoc = mupdf.Document.openDocument(
+            currentPdfBuffer!,
+            currentMimeType!,
+          );
           try {
             // Use tempDoc for export
             const pageCount = tempDoc.countPages();
@@ -423,7 +418,6 @@ self.onmessage = async (event) => {
                       totalWidth,
                       totalHeight,
                     ]);
-                    const pageRunBatchTime = performance.now();
                     try {
                       for (let idx = 0; idx < pagesToRender.length; idx++) {
                         const pageIdx = pagesToRender[idx];
@@ -466,15 +460,11 @@ self.onmessage = async (event) => {
                         }
                       }
                     } finally {
-                      console.log(
-                        `[Worker:EXPORT:PDF] Page run batch in ${(performance.now() - pageRunBatchTime).toFixed(2)}ms`,
-                      );
                       writer.endPage();
                       if (device) (device as any).destroy();
                     }
                   } else {
                     // Multi-page PDF Export (Unstitched)
-                    const pageRunBatchTime = performance.now();
                     for (const pageIdx of pagesToRender) {
                       if (pageIdx === -1) continue;
                       const docPage = mupdf.Document.openDocument(
@@ -501,12 +491,12 @@ self.onmessage = async (event) => {
                           if (device) (device as any).destroy();
                         }
                       } finally {
+                        console.log(
+                          `[Worker:EXPORT:PDF] Page run batch in ${(performance.now() - pageRunBatchTime).toFixed(2)}ms`,
+                        );
                         docPage.destroy();
                       }
                     }
-                    console.log(
-                      `[Worker:EXPORT:PDF] Page run batch in ${(performance.now() - pageRunBatchTime).toFixed(2)}ms`,
-                    );
                   }
                 } finally {
                   // writer.close() is MANDATORY before writer.destroy() to avoid leaks
@@ -584,27 +574,30 @@ self.onmessage = async (event) => {
               );
             }
           } finally {
-            tempDoc.destroy();
+            doc.destroy();
           }
         }
         break;
 
       case "RENDER":
         {
-          const renderStartTime = performance.now();
+          const startTime = performance.now(); // Use startTime from outer scope
           const {
+            pdfBuffer,
+            mimeType,
             enabledLayers,
             disabledStyleIds,
+            cols,
+            marginPt,
             renderIndividual,
             pageRange,
             gridDimensions,
-            cols,
-            marginPt,
+            pageCount: providedPageCount,
           } = event.data;
 
-          const docCount = mupdf.Document.openDocument(pdfBuffer, mimeType);
+          const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
           try {
-            const pageCount = docCount.countPages();
+            const pageCount = providedPageCount || doc.countPages();
             const pagesToRender = getPageNumbers(pageRange || "", pageCount);
 
             let pageWidthPt = gridDimensions?.width || 0;
@@ -613,7 +606,7 @@ self.onmessage = async (event) => {
             if (pageWidthPt === 0 || pageHeightPt === 0) {
               for (const i of pagesToRender) {
                 if (i === -1) continue;
-                const p = docCount.loadPage(i);
+                const p = doc.loadPage(i);
                 try {
                   const b = p.getBounds();
                   pageWidthPt = Math.max(pageWidthPt, Math.abs(b[2] - b[0]));
@@ -637,10 +630,8 @@ self.onmessage = async (event) => {
               }
 
               const pageRenderStart = performance.now();
-              // Open fresh doc per page to ensure absolute isolation within the persistent worker
-              const docPage = mupdf.Document.openDocument(pdfBuffer, mimeType);
               try {
-                let svg = renderWithLayers(docPage, enabledLayers, i, mupdf);
+                let svg = renderWithLayers(doc, enabledLayers, i, mupdf);
                 if (disabledStyleIds?.length) {
                   svg = filterSvgByStyles(svg, disabledStyleIds);
                 }
@@ -649,7 +640,7 @@ self.onmessage = async (event) => {
                   `[Worker:RENDER] Page ${i} rendered in ${(performance.now() - pageRenderStart).toFixed(2)}ms`,
                 );
               } finally {
-                docPage.destroy();
+                // Reusing doc per task is safe as worker is pooled/cleared
               }
             }
 
@@ -674,10 +665,10 @@ self.onmessage = async (event) => {
               );
             }
             console.log(
-              `[Worker:RENDER] Task complete in ${(performance.now() - renderStartTime).toFixed(2)}ms`,
+              `[Worker:RENDER] Task complete in ${(performance.now() - startTime).toFixed(2)}ms`,
             );
           } finally {
-            docCount.destroy();
+            doc.destroy();
           }
         }
         break;
