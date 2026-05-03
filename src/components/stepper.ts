@@ -23,12 +23,56 @@ export function renderStepper(
 
   input.oninput = () => update(parseInt(input.value) || 0);
 
+  let holdTimer: number | null = null;
+  let holdInterval: number | null = null;
+
+  const stopHold = (e?: PointerEvent) => {
+    if (holdTimer) {
+      clearTimeout(holdTimer);
+      holdTimer = null;
+    }
+    if (holdInterval) {
+      clearInterval(holdInterval);
+      holdInterval = null;
+    }
+    if (e?.target) {
+      (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+    }
+  };
+
+  const startHold = (e: PointerEvent, delta: number) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    // Ensure any previous hold is stopped before starting a new one
+    stopHold();
+
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+
+    const step = () => {
+      // Critical check: if the component was re-rendered and removed from DOM, stop the loop
+      if (!input.isConnected) return stopHold();
+      update((parseInt(input.value) || 0) + delta);
+    };
+
+    step();
+
+    // Wait before starting the rapid repeat
+    holdTimer = window.setTimeout(() => {
+      holdInterval = window.setInterval(() => {
+        step();
+      }, 20); // Faster repeat for large adjustments
+    }, 150); // Faster initial response
+  };
+
   return el("div", { class: "stepper" }, [
     el(
       "button",
       {
         class: "stepper-btn",
-        onclick: () => update(parseInt(input.value) - 1),
+        onpointerdown: (e: PointerEvent) => startHold(e, -1),
+        onpointerup: (e: PointerEvent) => stopHold(e),
+        onpointercancel: (e: PointerEvent) => stopHold(e),
+        oncontextmenu: (e: Event) => e.preventDefault(), // Prevent mobile context menu
       },
       [el("span", { class: "material-symbols-rounded" }, ["remove"])],
     ),
@@ -37,7 +81,10 @@ export function renderStepper(
       "button",
       {
         class: "stepper-btn",
-        onclick: () => update(parseInt(input.value) + 1),
+        onpointerdown: (e: PointerEvent) => startHold(e, 1),
+        onpointerup: (e: PointerEvent) => stopHold(e),
+        onpointercancel: (e: PointerEvent) => stopHold(e),
+        oncontextmenu: (e: Event) => e.preventDefault(),
       },
       [el("span", { class: "material-symbols-rounded" }, ["add"])],
     ),

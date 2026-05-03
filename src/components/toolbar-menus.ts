@@ -62,7 +62,6 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         s.currentHorizontalMargin = val;
         s.currentVerticalMargin = val;
         actions.updateGridLayout(false);
-        actions.refreshView();
       }),
     ]),
     // Advanced Toggle

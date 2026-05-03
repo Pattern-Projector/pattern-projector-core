@@ -202,7 +202,7 @@ export function renderPrepView() {
     updateTransform();
   };
 
-  const updateGridLayout = () => {
+  const updateGridLayout = (refreshContent = true) => {
     const pageWidth = cachedPrepData?.dimensions?.width || 595,
       pageHeight = cachedPrepData?.dimensions?.height || 842;
     const trackWidth =
@@ -224,6 +224,15 @@ export function renderPrepView() {
     }
     pageGrid.style.transform =
       settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
+
+    // Optimization: Skip expensive DOM injection if we are only adjusting layout (overlap/columns)
+    if (
+      !refreshContent &&
+      pageGrid.children.length === currentPageSVGs.length
+    ) {
+      return;
+    }
+
     pageGrid.replaceChildren(
       ...currentPageSVGs.map((svg) => {
         const p = el("div", {
@@ -494,7 +503,7 @@ export function renderPrepView() {
       currentPageSVGs = svgs || (svg ? [svg] : []);
       if (cachedPrepData) cachedPrepData.svgs = currentPageSVGs;
       status.textContent = "Render complete.";
-      updateGridLayout();
+      updateGridLayout(true);
       isFirstRender ? fitToScreen() : updateTransform();
     } else if (type === "EXPORT_RESULT") {
       const blob = new Blob([data.data], {
@@ -517,7 +526,7 @@ export function renderPrepView() {
 
   const actions: ToolbarActions = {
     triggerRender: () => triggerRender(),
-    updateGridLayout: () => updateGridLayout(),
+    updateGridLayout: (refreshContent) => updateGridLayout(refreshContent),
     fitToScreen: () => fitToScreen(),
     triggerExport: (f, s, fn) => triggerExport(f, s, fn),
     refreshView: () => refreshView(),
