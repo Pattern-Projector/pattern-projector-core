@@ -61,6 +61,7 @@ export interface PrepCache {
   lineStyles: any[] | null;
   dimensions: { width: number; height: number } | null;
   svgs: string[] | null;
+  viewTransform: { zoom: number; x: number; y: number } | null;
 }
 
 export let cachedPrepData: PrepCache | null = null;
@@ -118,6 +119,7 @@ export function preRenderPDF(file: File) {
   cachedPrepData = {
     fileName: file.name, pdfBuffer: null, layers: null,
     dimensions: null, lineStyles: null, pageCount: 0, svgs: null,
+    viewTransform: null,
   };
   const reader = new FileReader();
   reader.onload = () => {

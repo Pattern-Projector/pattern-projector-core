@@ -12,8 +12,11 @@ let activePrepTab: "stitch" | "layers" | "lines" = "stitch";
 
 export function renderPrepView() {
   const { settings, cachedPrepData, currentPageSVGs } = Engine;
+  const transform = cachedPrepData?.viewTransform || { zoom: 1, x: 0, y: 0 };
+
   const activePointers = new Map<number, { x: number; y: number }>();
-  let zoomScale = 1, panX = 0, panY = 0, lastPinchDist = 0, lastPinchMidX = 0, lastPinchMidY = 0;
+  let zoomScale = transform.zoom, panX = transform.x, panY = transform.y;
+  let lastPinchDist = 0, lastPinchMidX = 0, lastPinchMidY = 0;
   let renderTimeout: number | null = null, isPanning = false, panStart = { x: 0, y: 0 };
 
   if (Engine.cachedPrepData?.fileName !== state.currentFileName) Engine.resetSession(state.currentFileName);
@@ -25,12 +28,20 @@ export function renderPrepView() {
   const pageGrid = el("div", { class: "page-grid" }), zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
 
-  const updateTransform = () => { zoomWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`; };
+  const updateTransform = () => {
+    zoomWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
+    if (Engine.cachedPrepData) {
+      Engine.cachedPrepData.viewTransform = { zoom: zoomScale, x: panX, y: panY };
+    }
+  };
 
   const fitToScreen = () => {
     const rect = preview.getBoundingClientRect();
     const gridW = pageGrid.scrollWidth, gridH = pageGrid.scrollHeight;
-    if (gridW <= 0 || gridH <= 0) { requestAnimationFrame(fitToScreen); return; }
+    if (gridW <= 0 || gridH <= 0 || rect.width <= 0) {
+      requestAnimationFrame(fitToScreen);
+      return;
+    }
     const padding = 40;
     const scale = Math.min((rect.width - padding) / gridW, (rect.height - padding) / gridH);
     zoomScale = Math.max(scale, 0.05);
@@ -164,7 +175,7 @@ export function renderPrepView() {
       Engine.cachedPrepData!.lineStyles = Array.from(consolidated.values()).map((s) => ({ ...s, id: `${s.id}:::${Array.from(s.variants).join(";")}` }));
       updateLineStyleList();
     } else if (type === "RESULT") {
-      const isFirst = Engine.currentPageSVGs.length === 0;
+      const isFirst = !Engine.cachedPrepData?.viewTransform;
       Engine.updateCurrentSVGs(svgs || [svg]);
       if (Engine.cachedPrepData) Engine.cachedPrepData.svgs = [...Engine.currentPageSVGs];
       updateGridLayout(true); isFirst ? fitToScreen() : updateTransform();
@@ -214,6 +225,9 @@ export function renderPrepView() {
     ]),
   ]);
 
-  if (Engine.currentPageSVGs.length > 0) { updateGridLayout(); updateTransform(); }
+  if (Engine.currentPageSVGs.length > 0) {
+    updateGridLayout();
+    Engine.cachedPrepData?.viewTransform ? updateTransform() : fitToScreen();
+  }
   return el("div", { class: "view-prep" }, [toolbar, preview, status]);
 }
