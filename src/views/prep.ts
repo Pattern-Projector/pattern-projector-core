@@ -6,12 +6,16 @@ import { getPageNumbers } from "@/lib/pdf-logic";
 import "@/views/prep.css";
 import {
   renderStitchMenu,
-  renderExportButton,
   showExportModal,
+  renderGlobalControls,
   ToolbarActions,
   ToolbarState,
 } from "@/components/toolbar-menus";
 
+/**
+ * WORKER POOL & TASK ORCHESTRATION
+ * Reuses MuPDF workers to eliminate boot time while maintaining render isolation.
+ */
 const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, 4);
 const workerPool: { w: Worker; busy: boolean }[] = [];
 
@@ -97,10 +101,16 @@ let lastPinchDist = 0;
 let lastPinchMidX = 0;
 let lastPinchMidY = 0;
 let activePrepTab: "stitch" | "layers" | "lines" = "stitch";
+
 let onWorkerMessage: ((data: any) => void) | null = null;
 
+/**
+ * MAIN WORKER HANDLER
+ * Updates the persistent cache for the current session.
+ */
 worker.onmessage = (event) => {
   console.log(`[Prep] Main worker message: ${event.data.type}`);
+
   if (cachedPrepData && event.data.type === "LAYERS") {
     cachedPrepData.layers = event.data.layers;
     cachedPrepData.pageCount = event.data.pageCount;
@@ -108,6 +118,7 @@ worker.onmessage = (event) => {
   } else if (cachedPrepData && event.data.type === "STYLES") {
     cachedPrepData.lineStyles = event.data.styles;
   }
+
   if (onWorkerMessage) onWorkerMessage(event.data);
 };
 
@@ -126,6 +137,10 @@ export function preRenderPDF(file: File) {
   const reader = new FileReader();
   reader.onload = () => {
     cachedPrepData!.pdfBuffer = reader.result as ArrayBuffer;
+    // Also update the local currentPdfBuffer if we are currently in the prep view
+    if (state.currentFileName === file.name) {
+      currentPdfBuffer = cachedPrepData!.pdfBuffer;
+    }
     worker.postMessage({
       type: "GET_LAYERS",
       pdfBuffer: reader.result,
@@ -153,21 +168,25 @@ export function renderPrepView() {
 
   const refreshView = () => state.triggerNotify();
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
-  const layerList = el("div", { class: "layer-list" });
-  const lineStyleList = el("div", { class: "layer-list" });
-  const pageGrid = el("div", { class: "page-grid" });
-  const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
+
+  // Apply the shared menu class to lists so they behave as siblings to Global Controls
+  const layerList = el("div", { class: "layer-list toolbar-menu-content" }),
+    lineStyleList = el("div", { class: "layer-list toolbar-menu-content" });
+
+  const pageGrid = el("div", { class: "page-grid" }),
+    zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
   let lineStyles: any[] | null = null;
 
+  /** UI UPDATE FUNCTIONS **/
   const updateTransform = () => {
     zoomWrapper.style.transform = `translate(${panX}px, ${panY}px) scale(${zoomScale})`;
   };
 
   const fitToScreen = () => {
     const rect = preview.getBoundingClientRect();
-    const gridW = pageGrid.scrollWidth;
-    const gridH = pageGrid.scrollHeight;
+    const gridW = pageGrid.scrollWidth,
+      gridH = pageGrid.scrollHeight;
     if (gridW <= 0 || gridH <= 0) {
       requestAnimationFrame(fitToScreen);
       return;
@@ -178,14 +197,14 @@ export function renderPrepView() {
       (rect.height - padding) / gridH,
     );
     zoomScale = Math.max(scale, 0.05);
-    panX = Math.max(padding / 2, (rect.width - gridW * zoomScale) / 2);
-    panY = Math.max(padding / 2, (rect.height - gridH * zoomScale) / 2);
+    panX = (rect.width - gridW * zoomScale) / 2;
+    panY = (rect.height - gridH * zoomScale) / 2;
     updateTransform();
   };
 
   const updateGridLayout = () => {
-    const pageWidth = cachedPrepData?.dimensions?.width || 595;
-    const pageHeight = cachedPrepData?.dimensions?.height || 842;
+    const pageWidth = cachedPrepData?.dimensions?.width || 595,
+      pageHeight = cachedPrepData?.dimensions?.height || 842;
     const trackWidth =
       pageWidth > 0
         ? `${pageWidth - settings.currentHorizontalMargin}pt`
@@ -215,15 +234,6 @@ export function renderPrepView() {
         return p;
       }),
     );
-  };
-
-  const applyZoom = (newScale: number, originX: number, originY: number) => {
-    const clampedScale = Math.max(0.1, Math.min(20, newScale));
-    const scaleRatio = clampedScale / zoomScale;
-    panX = originX - scaleRatio * (originX - panX);
-    panY = originY - scaleRatio * (originY - panY);
-    zoomScale = clampedScale;
-    updateTransform();
   };
 
   const updateLayerList = () => {
@@ -292,96 +302,29 @@ export function renderPrepView() {
             triggerRender();
           },
         },
-        [
-          el("div", { class: "line-sample" }),
-          !isPath ? el("span", { class: "style-label" }, [s.fontFamily]) : "",
-        ],
+        [el("div", { class: "line-sample" })],
       );
-      const sample = chip.querySelector(".line-sample") as HTMLElement;
-      if (sample)
-        sample.innerHTML = isPath
+      const sampleDiv = chip.querySelector(".line-sample") as HTMLElement;
+      if (sampleDiv) {
+        sampleDiv.innerHTML = isPath
           ? `<svg width="30" height="20" viewBox="0 0 30 20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="2" stroke-dasharray="${s.dash}" /></svg>`
           : `<div style="color: ${s.fill}; font-weight: bold;">Abc</div>`;
+        if (s.type === "text") sampleDiv.style.color = s.fill;
+      }
       chip.dataset.styleId = s.id;
       lineStyleList.appendChild(chip);
     });
   };
 
-  async function handleWorkerData(data: any) {
-    const handlerStartTime = performance.now();
-    const {
-      type,
-      layers,
-      pageCount,
-      svgs,
-      svg,
-      renderIndividual,
-      dimensions,
-      styles,
-    } = data;
-    if (renderIndividual === false && currentPageSVGs.length > 1) return;
-
-    if (type === "LAYERS") {
-      if (cachedPrepData)
-        Object.assign(cachedPrepData, { layers, pageCount, dimensions });
-      status.textContent = `PDF: ${pageCount} pages, ${layers.length} layers.`;
-      const indices = getPageNumbers(settings.currentPageRange, pageCount);
-      const sampleIndices = indices.filter((i) => i !== -1).slice(0, 5);
-      if (
-        currentPdfBuffer &&
-        sampleIndices.length > 0 &&
-        !cachedPrepData?.lineStyles
-      ) {
-        worker.postMessage({
-          type: "GET_STYLES",
-          pdfBuffer: currentPdfBuffer,
-          pageIndices: sampleIndices,
-        });
-      }
-      updateLayerList();
-      triggerRender();
-    } else if (type === "STYLES") {
-      const consolidated = new Map<string, any>();
-      styles.forEach((s: any) => {
-        const key = s.id || Math.random().toString(36);
-        if (!consolidated.has(key))
-          consolidated.set(key, { ...s, variants: new Set(s.variants || []) });
-        else if (s.variants)
-          s.variants.forEach((v: string) =>
-            consolidated.get(key).variants.add(v),
-          );
-      });
-      lineStyles = Array.from(consolidated.values()).map((s) => ({
-        ...s,
-        id: `${s.id}:::${Array.from(s.variants).join(";")}`,
-      }));
-      if (cachedPrepData) cachedPrepData.lineStyles = lineStyles;
-      updateLineStyleList();
-    } else if (type === "RESULT") {
-      const isFirstRender = currentPageSVGs.length === 0;
-      currentPageSVGs = svgs || (svg ? [svg] : []);
-      if (cachedPrepData) cachedPrepData.svgs = currentPageSVGs;
-      status.textContent = "Render complete.";
-      updateGridLayout();
-      isFirstRender ? fitToScreen() : updateTransform();
-    } else if (type === "EXPORT_RESULT") {
-      const blob = new Blob([data.data], {
-        type: data.format === "pdf" ? "application/pdf" : "image/svg+xml",
-      });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${data.fileName || "pattern"}.${data.format}`;
-      a.click();
-      URL.revokeObjectURL(url);
-      status.textContent = "Export complete.";
-    } else if (type === "ERROR") {
-      status.textContent = `Error: ${data.message}`;
-    }
-    console.log(
-      `[Prep] handleWorkerData ${type} complete in ${(performance.now() - handlerStartTime).toFixed(2)}ms`,
-    );
-  }
+  /** RENDERING LOGIC **/
+  const applyZoom = (newScale: number, originX: number, originY: number) => {
+    const clampedScale = Math.max(0.1, Math.min(20, newScale));
+    const scaleRatio = clampedScale / zoomScale;
+    panX = originX - scaleRatio * (originX - panX);
+    panY = originY - scaleRatio * (originY - panY);
+    zoomScale = clampedScale;
+    updateTransform();
+  };
 
   const triggerRender = async () => {
     if (renderTimeout) clearTimeout(renderTimeout);
@@ -391,7 +334,6 @@ export function renderPrepView() {
       );
       if (!currentPdfBuffer || !cachedPrepData) return;
       status.textContent = t("Core.loading");
-
       const enabledLayers = Array.from(
         layerList.querySelectorAll(".layer-chip.active"),
       ).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"));
@@ -465,7 +407,11 @@ export function renderPrepView() {
     stitch: boolean,
     fileName: string,
   ) => {
-    if (!currentPdfBuffer) return;
+    if (!currentPdfBuffer) {
+      console.error("[Prep] Cannot export: currentPdfBuffer is null");
+      alert("Pattern data is not ready. Please wait a moment and try again.");
+      return;
+    }
     status.textContent = t("Core.loading");
     const enabledLayers = Array.from(
       layerList.querySelectorAll(".layer-chip.active"),
@@ -494,6 +440,81 @@ export function renderPrepView() {
     );
   };
 
+  async function handleWorkerData(data: any) {
+    const handlerStartTime = performance.now();
+    const {
+      type,
+      layers,
+      pageCount,
+      svgs,
+      svg,
+      renderIndividual,
+      dimensions,
+      styles,
+    } = data;
+    if (renderIndividual === false && currentPageSVGs.length > 1) return;
+    if (type === "LAYERS") {
+      if (cachedPrepData)
+        Object.assign(cachedPrepData, { layers, pageCount, dimensions });
+      status.textContent = `PDF: ${pageCount} pages, ${layers.length} layers.`;
+      const indices = getPageNumbers(settings.currentPageRange, pageCount);
+      const sampleIndices = indices.filter((i) => i !== -1).slice(0, 5);
+      if (
+        currentPdfBuffer &&
+        sampleIndices.length > 0 &&
+        !cachedPrepData?.lineStyles
+      ) {
+        worker.postMessage({
+          type: "GET_STYLES",
+          pdfBuffer: currentPdfBuffer,
+          pageIndices: sampleIndices,
+        });
+      }
+      updateLayerList();
+      triggerRender();
+    } else if (type === "STYLES") {
+      const consolidated = new Map<string, any>();
+      styles.forEach((s: any) => {
+        const key = s.id || Math.random().toString(36);
+        if (!consolidated.has(key))
+          consolidated.set(key, { ...s, variants: new Set(s.variants || []) });
+        else if (s.variants)
+          s.variants.forEach((v: string) =>
+            consolidated.get(key).variants.add(v),
+          );
+      });
+      lineStyles = Array.from(consolidated.values()).map((s) => ({
+        ...s,
+        id: `${s.id}:::${Array.from(s.variants).join(";")}`,
+      }));
+      if (cachedPrepData) cachedPrepData.lineStyles = lineStyles;
+      updateLineStyleList();
+    } else if (type === "RESULT") {
+      const isFirstRender = currentPageSVGs.length === 0;
+      currentPageSVGs = svgs || (svg ? [svg] : []);
+      if (cachedPrepData) cachedPrepData.svgs = currentPageSVGs;
+      status.textContent = "Render complete.";
+      updateGridLayout();
+      isFirstRender ? fitToScreen() : updateTransform();
+    } else if (type === "EXPORT_RESULT") {
+      const blob = new Blob([data.data], {
+        type: data.format === "pdf" ? "application/pdf" : "image/svg+xml",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${data.fileName || "pattern"}.${data.format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+      status.textContent = "Export complete.";
+    } else if (type === "ERROR") {
+      status.textContent = `Error: ${data.message}`;
+    }
+    console.log(
+      `[Prep] handleWorkerData ${type} complete in ${(performance.now() - handlerStartTime).toFixed(2)}ms`,
+    );
+  }
+
   const actions: ToolbarActions = {
     triggerRender: () => triggerRender(),
     updateGridLayout: () => updateGridLayout(),
@@ -502,6 +523,7 @@ export function renderPrepView() {
     refreshView: () => refreshView(),
   };
 
+  /** EVENTS **/
   preview.addEventListener("wheel", (e) => {
     e.preventDefault();
     const rect = preview.getBoundingClientRect();
@@ -511,6 +533,7 @@ export function renderPrepView() {
       e.clientY - rect.top,
     );
   });
+
   preview.addEventListener("pointerdown", (e) => {
     preview.setPointerCapture(e.pointerId);
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -526,6 +549,7 @@ export function renderPrepView() {
       lastPinchMidY = (a.y + b.y) / 2 - rect.top;
     }
   });
+
   preview.addEventListener("pointermove", (e) => {
     if (!activePointers.has(e.pointerId)) return;
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -549,6 +573,7 @@ export function renderPrepView() {
       lastPinchMidY = midY;
     }
   });
+
   const release = (e: PointerEvent) => {
     activePointers.delete(e.pointerId);
     if (activePointers.size === 1) {
@@ -613,9 +638,9 @@ export function renderPrepView() {
       activePrepTab === "stitch"
         ? renderStitchMenu(settings, actions)
         : activePrepTab === "layers"
-          ? el("div", { class: "toolbar-menu-content" }, [layerList])
-          : el("div", { class: "toolbar-menu-content" }, [lineStyleList]),
-      renderExportButton(() => showExportModal(settings, actions)),
+          ? layerList
+          : lineStyleList,
+      renderGlobalControls(settings, actions),
     ]),
   ]);
 
@@ -625,6 +650,7 @@ export function renderPrepView() {
     status,
   ]);
 
+  /** INITIALIZATION **/
   if (
     cachedPrepData?.fileName === state.currentFileName &&
     cachedPrepData.pdfBuffer
@@ -641,15 +667,14 @@ export function renderPrepView() {
       lineStyles = cachedPrepData.lineStyles;
       updateLineStyleList();
     } else if (cachedPrepData.layers) {
+      const indices = getPageNumbers(
+        settings.currentPageRange,
+        cachedPrepData.pageCount,
+      );
       worker.postMessage({
         type: "GET_STYLES",
         pdfBuffer: currentPdfBuffer,
-        pageIndices: getPageNumbers(
-          settings.currentPageRange,
-          cachedPrepData.pageCount,
-        )
-          .filter((i) => i !== -1)
-          .slice(0, 5),
+        pageIndices: indices.filter((i) => i !== -1).slice(0, 5),
       });
     }
   } else if (state.fileData) {
@@ -673,9 +698,11 @@ export function renderPrepView() {
     };
     reader.readAsArrayBuffer(fileToProcess);
   }
+
   if (currentPageSVGs.length > 0) {
     updateGridLayout();
     updateTransform();
   }
+
   return viewPrep;
 }

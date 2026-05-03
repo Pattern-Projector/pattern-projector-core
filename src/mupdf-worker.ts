@@ -370,14 +370,9 @@ self.onmessage = async (event) => {
             disabledStyleIds,
             gridDimensions, // Pass pre-calculated dimensions if available
           } = event.data;
-          // For EXPORT, we open a fresh doc to avoid interfering with main doc state
-          const tempDoc = mupdf.Document.openDocument(
-            currentPdfBuffer!,
-            currentMimeType!,
-          );
+          const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
           try {
-            // Use tempDoc for export
-            const pageCount = tempDoc.countPages();
+            const pageCount = doc.countPages();
             const pagesToRender = getPageNumbers(pageRange || "", pageCount);
 
             const pageWidth = gridDimensions?.width || 0;
@@ -399,7 +394,7 @@ self.onmessage = async (event) => {
 
             if (format === "pdf") {
               // Apply layer visibility before rendering
-              const docAny = tempDoc as any;
+              const docAny = doc as any;
               if (typeof docAny.countLayers === "function") {
                 const n = docAny.countLayers();
                 for (let i = 0; i < n; i++) {
@@ -459,12 +454,16 @@ self.onmessage = async (event) => {
                           docPage.destroy();
                         }
                       }
+                      console.log(
+                        `[Worker:EXPORT:PDF] Page run batch in ${(performance.now() - pageRunBatchTime).toFixed(2)}ms`,
+                      );
                     } finally {
                       writer.endPage();
                       if (device) (device as any).destroy();
                     }
                   } else {
                     // Multi-page PDF Export (Unstitched)
+                    const pageRunBatchTime = performance.now();
                     for (const pageIdx of pagesToRender) {
                       if (pageIdx === -1) continue;
                       const docPage = mupdf.Document.openDocument(
@@ -491,12 +490,12 @@ self.onmessage = async (event) => {
                           if (device) (device as any).destroy();
                         }
                       } finally {
-                        console.log(
-                          `[Worker:EXPORT:PDF] Page run batch in ${(performance.now() - pageRunBatchTime).toFixed(2)}ms`,
-                        );
                         docPage.destroy();
                       }
                     }
+                    console.log(
+                      `[Worker:EXPORT:PDF] Page run batch in ${(performance.now() - pageRunBatchTime).toFixed(2)}ms`,
+                    );
                   }
                 } finally {
                   // writer.close() is MANDATORY before writer.destroy() to avoid leaks

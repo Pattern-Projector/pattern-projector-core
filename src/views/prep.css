@@ -51,17 +51,47 @@
 .toolbar-section {
   padding: 0.75rem;
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
+  align-items: flex-end;
+  flex-wrap: nowrap; /* Allows main sections to wrap */
   gap: 1rem;
 }
 
 .toolbar-menu-content {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: wrap; /* Always allow internal items to wrap */
   gap: 1rem;
-  flex: 1;
-  align-items: center;
+  align-items: flex-end;
+  flex: 1; /* Allow it to grow and shrink */
+  min-width: 0;
+}
+
+/* Specific styling for Layers and Lines tabs */
+.toolbar-menu-content-column {
+  flex-direction: column; /* Stack items vertically */
+  flex-wrap: nowrap; /* Prevent horizontal wrapping of items within the column */
+  align-items: flex-start; /* Align items to the start of the column */
+  gap: 0.5rem; /* Adjust gap for column layout */
+}
+
+.global-controls-group {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+  justify-content: flex-end; /* Push content to the right */
+  flex-shrink: 0; /* Crucial: Prevents the global controls group from shrinking */
+  margin-left: auto; /* Pushes this group to the far right */
+  min-width: 0;
+}
+
+/* Hack: When screen is 550px wide, change global controls to column */
+@media (max-width: 550px) {
+  .global-controls-group {
+    flex-direction: column;
+    align-items: stretch; /* Stretch buttons to fill width */
+    margin-left: 0; /* Remove auto margin when stacked */
+  }
 }
 
 .export-group {
@@ -136,17 +166,32 @@
 
 .layer-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: wrap; /* Default to horizontal wrapping for chips */
   gap: 0.5rem;
   width: 100%;
 }
 
+/* Specific styling for the Layers tab to stack chips vertically */
+.layer-list.toolbar-menu-content-column {
+  flex-direction: column;
+  align-items: flex-start;
+  flex-wrap: nowrap; /* Prevent horizontal wrapping of items within the column */
+}
+
+@media (max-width: 650px) {
+  .global-controls-group {
+    flex-direction: column;
+    align-items: stretch;
+    margin-left: 0;
+  }
+}
+
 .layer-chip {
-  padding: 0.4rem 0.9rem;
+  padding: 0.4rem;
   border-radius: 8px;
   border: 1px solid var(--card-border);
   background: var(--card-bg);
-  color: var(--text-muted);
+  color: var(--text-main);
   font-size: 0.8rem;
   white-space: nowrap;
   cursor: pointer;
@@ -162,19 +207,17 @@
   transform: translate(-2px, -2px);
   box-shadow: 2px 2px 0 var(--primary-contrast);
   border-color: var(--primary-contrast);
-  color: var(--text-main);
 }
 
 .layer-chip.active {
   background: var(--primary-contrast) !important;
-  color: #ffffff;
   border-color: var(--primary-contrast);
   font-weight: 700;
 }
 
 [data-theme="dark"] .layer-chip.active,
 [data-theme="green"] .layer-chip.active {
-  color: #000000;
+  /* Allow line sample to dictate color */
 }
 
 .layer-chip.toggle-all {
