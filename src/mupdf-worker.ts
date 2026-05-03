@@ -159,9 +159,8 @@ self.onmessage = async (event) => {
     mupdf = await import("mupdf");
   }
 
-  const { type, pdfBuffer, mimeType: providedMimeType } = event.data;
-  const mimeType =
-    normalizeFormat(providedMimeType) || getMuPDFFormat(pdfBuffer);
+  const { type, pdfBuffer: buffer, mimeType: providedMimeType } = event.data;
+  const format = normalizeFormat(providedMimeType) || getMuPDFFormat(buffer);
   const startTime = performance.now();
   console.log(`[Worker] Received task: ${type} at ${startTime.toFixed(2)}ms`);
 
@@ -169,7 +168,7 @@ self.onmessage = async (event) => {
     switch (type) {
       case "GET_THUMBNAIL": {
         const docOpenTime = performance.now();
-        const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
+        const doc = mupdf.Document.openDocument(buffer, format);
         try {
           console.log(
             `[Worker:GET_THUMBNAIL] Document opened in ${(performance.now() - docOpenTime).toFixed(2)}ms`,
@@ -235,7 +234,7 @@ self.onmessage = async (event) => {
       case "GET_LAYERS": {
         console.log("[Worker] Processing GET_LAYERS");
         const docOpenTime = performance.now();
-        const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
+        const doc = mupdf.Document.openDocument(buffer, format);
         try {
           console.log(
             `[Worker:GET_LAYERS] Document opened in ${(performance.now() - docOpenTime).toFixed(2)}ms`,
@@ -274,7 +273,7 @@ self.onmessage = async (event) => {
         console.log("[Worker] Processing GET_DIMENSIONS");
         const { pageIndex } = event.data;
         const docOpenTime = performance.now();
-        const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
+        const doc = mupdf.Document.openDocument(buffer, format);
         try {
           console.log(
             `[Worker:GET_DIMENSIONS] Document opened in ${(performance.now() - docOpenTime).toFixed(2)}ms`,
@@ -305,7 +304,7 @@ self.onmessage = async (event) => {
           console.log("[Worker] Processing GET_STYLES");
           const { pageIndices } = event.data;
           const docOpenTime = performance.now();
-          const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
+          const doc = mupdf.Document.openDocument(buffer, format);
           try {
             console.log(
               `[Worker:GET_STYLES] Document opened in ${(performance.now() - docOpenTime).toFixed(2)}ms`,
@@ -358,7 +357,6 @@ self.onmessage = async (event) => {
       case "EXPORT":
         {
           const {
-            enabledLayers,
             cols, // This is currentLineCount from UI
             marginPt,
             pageRange,
@@ -370,7 +368,8 @@ self.onmessage = async (event) => {
             disabledStyleIds,
             gridDimensions, // Pass pre-calculated dimensions if available
           } = event.data;
-          const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
+          const enabledLayers = event.data.enabledLayers;
+          const doc = mupdf.Document.openDocument(buffer, format);
           try {
             const pageCount = doc.countPages();
             const pagesToRender = getPageNumbers(pageRange || "", pageCount);
@@ -436,8 +435,8 @@ self.onmessage = async (event) => {
                         }
                         // Open fresh doc for each page in export to ensure isolation
                         const docPage = mupdf.Document.openDocument(
-                          pdfBuffer,
-                          mimeType,
+                          buffer,
+                          format,
                         );
                         try {
                           const page = docPage.loadPage(pageIdx);
@@ -454,21 +453,18 @@ self.onmessage = async (event) => {
                           docPage.destroy();
                         }
                       }
-                      console.log(
-                        `[Worker:EXPORT:PDF] Page run batch in ${(performance.now() - pageRunBatchTime).toFixed(2)}ms`,
-                      );
                     } finally {
                       writer.endPage();
                       if (device) (device as any).destroy();
                     }
                   } else {
                     // Multi-page PDF Export (Unstitched)
-                    const pageRunBatchTime = performance.now();
                     for (const pageIdx of pagesToRender) {
                       if (pageIdx === -1) continue;
+                      const pageRunBatchStartTime = performance.now();
                       const docPage = mupdf.Document.openDocument(
-                        pdfBuffer,
-                        mimeType,
+                        buffer,
+                        format,
                       );
                       try {
                         const page = docPage.loadPage(pageIdx);
@@ -490,12 +486,12 @@ self.onmessage = async (event) => {
                           if (device) (device as any).destroy();
                         }
                       } finally {
+                        console.log(
+                          `[Worker:EXPORT:PDF] Page run batch in ${(performance.now() - pageRunBatchStartTime).toFixed(2)}ms`,
+                        );
                         docPage.destroy();
                       }
                     }
-                    console.log(
-                      `[Worker:EXPORT:PDF] Page run batch in ${(performance.now() - pageRunBatchTime).toFixed(2)}ms`,
-                    );
                   }
                 } finally {
                   // writer.close() is MANDATORY before writer.destroy() to avoid leaks
@@ -534,8 +530,8 @@ self.onmessage = async (event) => {
                 }
                 const docPage = mupdf.Document.openDocument(
                   // Fresh doc for each page
-                  pdfBuffer,
-                  mimeType,
+                  buffer,
+                  format,
                 );
                 try {
                   const renderTime = performance.now();
@@ -580,10 +576,7 @@ self.onmessage = async (event) => {
 
       case "RENDER":
         {
-          const startTime = performance.now(); // Use startTime from outer scope
           const {
-            pdfBuffer,
-            mimeType,
             enabledLayers,
             disabledStyleIds,
             cols,
@@ -594,7 +587,7 @@ self.onmessage = async (event) => {
             pageCount: providedPageCount,
           } = event.data;
 
-          const doc = mupdf.Document.openDocument(pdfBuffer, mimeType);
+          const doc = mupdf.Document.openDocument(buffer, format);
           try {
             const pageCount = providedPageCount || doc.countPages();
             const pagesToRender = getPageNumbers(pageRange || "", pageCount);
