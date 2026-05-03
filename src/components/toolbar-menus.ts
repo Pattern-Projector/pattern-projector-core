@@ -25,6 +25,8 @@ export interface ToolbarState {
   currentPageRange: string;
   showAdvancedStitch: boolean;
   exportFormat: "pdf" | "svg";
+  pageWidth: number; // Add page dimensions to state
+  pageHeight: number;
 }
 
 export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
@@ -50,7 +52,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           ? t("StitchMenu.columnCount")
           : t("StitchMenu.rowCount"),
       ]),
-      renderStepper(s.currentLineCount, 1, (val) => {
+      renderStepper(s.currentLineCount, 1, null, (val) => {
         s.currentLineCount = val;
         actions.updateGridLayout(false);
       }),
@@ -58,7 +60,8 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
     // Overlap
     el("div", { class: "control-group" }, [
       el("label", {}, ["Overlap"]),
-      renderStepper(s.currentHorizontalMargin, 0, (val) => {
+      renderStepper(s.currentHorizontalMargin, 0, s.pageWidth - 1, (val) => {
+        // Max overlap is pageWidth - 1
         s.currentHorizontalMargin = val;
         s.currentVerticalMargin = val;
         actions.updateGridLayout(false);

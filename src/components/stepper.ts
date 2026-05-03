@@ -6,6 +6,7 @@ import { el } from "@/lib/dom";
 export function renderStepper(
   value: number,
   min: number | null,
+  max: number | null, // Added max parameter
   oninput: (val: number) => void,
 ) {
   const input = el("input", {
@@ -14,9 +15,11 @@ export function renderStepper(
     class: "stepper-input",
   }) as HTMLInputElement;
   if (min !== null) input.min = min.toString();
+  if (max !== null) input.max = max.toString(); // Set max attribute
 
   const update = (val: number) => {
     if (min !== null && val < min) val = min;
+    if (max !== null && val > max) val = max; // Clamp to max
     input.value = val.toString();
     oninput(val);
   };

@@ -85,6 +85,8 @@ let settings: ToolbarState = {
   currentPageRange: "1-",
   exportFormat: "svg",
   showAdvancedStitch: false,
+  pageWidth: 595, // Default A4
+  pageHeight: 842, // Default A4
 };
 
 let currentPdfBuffer: ArrayBuffer | null = null;
@@ -115,6 +117,8 @@ worker.onmessage = (event) => {
     cachedPrepData.layers = event.data.layers;
     cachedPrepData.pageCount = event.data.pageCount;
     cachedPrepData.dimensions = event.data.dimensions;
+    settings.pageWidth = event.data.dimensions.width;
+    settings.pageHeight = event.data.dimensions.height;
   } else if (cachedPrepData && event.data.type === "STYLES") {
     cachedPrepData.lineStyles = event.data.styles;
   }
@@ -203,8 +207,8 @@ export function renderPrepView() {
   };
 
   const updateGridLayout = (refreshContent = true) => {
-    const pageWidth = cachedPrepData?.dimensions?.width || 595,
-      pageHeight = cachedPrepData?.dimensions?.height || 842;
+    const pageWidth = settings.pageWidth,
+      pageHeight = settings.pageHeight;
     const trackWidth =
       pageWidth > 0
         ? `${pageWidth - settings.currentHorizontalMargin}pt`
