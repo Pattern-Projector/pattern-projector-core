@@ -27,6 +27,7 @@ export interface ToolbarState {
   exportFormat: "pdf" | "svg";
   pageWidth: number; // Add page dimensions to state
   pageHeight: number;
+  pageCount: number; // Add pageCount to state
 }
 
 export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
@@ -42,6 +43,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         oninput: (e: any) => {
           s.currentPageRange = e.target.value;
           actions.triggerRender();
+          actions.refreshView(); // Re-render to update the input field
         },
       }),
     ]),
@@ -52,7 +54,8 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           ? t("StitchMenu.columnCount")
           : t("StitchMenu.rowCount"),
       ]),
-      renderStepper(s.currentLineCount, 1, null, (val) => {
+      renderStepper(s.currentLineCount, 1, s.pageCount, (val) => {
+        // Max columns/rows should be pageCount
         s.currentLineCount = val;
         actions.updateGridLayout(false);
       }),

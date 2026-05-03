@@ -75,6 +75,7 @@ let cachedPrepData: {
   dimensions: { width: number; height: number } | null;
   svgs: string[] | null;
 } | null = null;
+let isFetchingStyles = false;
 
 let settings: ToolbarState = {
   currentLineCount: 1,
@@ -87,6 +88,7 @@ let settings: ToolbarState = {
   showAdvancedStitch: false,
   pageWidth: 595, // Default A4
   pageHeight: 842, // Default A4
+  pageCount: 1, // Default to 1 page
 };
 
 let currentPdfBuffer: ArrayBuffer | null = null;
@@ -117,10 +119,17 @@ worker.onmessage = (event) => {
     cachedPrepData.layers = event.data.layers;
     cachedPrepData.pageCount = event.data.pageCount;
     cachedPrepData.dimensions = event.data.dimensions;
+    // Update settings with the actual page count and dimensions
+    console.log(
+      `[Prep Worker Message] Received pageCount: ${event.data.pageCount}, dimensions:`,
+      event.data.dimensions,
+    );
     settings.pageWidth = event.data.dimensions.width;
     settings.pageHeight = event.data.dimensions.height;
+    settings.pageCount = event.data.pageCount; // Update pageCount in settings
   } else if (cachedPrepData && event.data.type === "STYLES") {
     cachedPrepData.lineStyles = event.data.styles;
+    isFetchingStyles = false; // Reset flag after styles are fetched
   }
 
   if (onWorkerMessage) onWorkerMessage(event.data);
@@ -129,6 +138,14 @@ worker.onmessage = (event) => {
 export function preRenderPDF(file: File) {
   console.log("[Prep] preRenderPDF starting");
   if (cachedPrepData?.fileName === file.name) return;
+
+  // Reset settings for new pattern
+  settings.currentPageRange = "1-";
+  settings.currentLineCount = 1;
+  settings.pageWidth = 595; // Reset to default
+  settings.pageHeight = 842; // Reset to default
+  settings.pageCount = 1;
+
   cachedPrepData = {
     fileName: file.name,
     pdfBuffer: null,
@@ -137,6 +154,7 @@ export function preRenderPDF(file: File) {
     lineStyles: null,
     pageCount: 0,
     svgs: null,
+    // Ensure initial settings are reflected in cachedPrepData
   };
   const reader = new FileReader();
   reader.onload = () => {
@@ -149,6 +167,7 @@ export function preRenderPDF(file: File) {
       type: "GET_LAYERS",
       pdfBuffer: reader.result,
       mimeType: file.type,
+      // No pageRange needed here, as it's for initial metadata fetching
     });
   };
   reader.readAsArrayBuffer(file);
@@ -167,6 +186,7 @@ export function renderPrepView() {
     pageCache.clear();
     lastRenderKey = "";
     currentPageSVGs = [];
+    // Reset settings to defaults when a new file is loaded
     lastFileName = state.currentFileName;
   }
 
@@ -469,23 +489,22 @@ export function renderPrepView() {
     if (type === "LAYERS") {
       if (cachedPrepData)
         Object.assign(cachedPrepData, { layers, pageCount, dimensions });
+      // Initialize default page range to include full count
+      if (settings.currentPageRange === "1-") {
+        settings.currentPageRange = `1-${pageCount}`;
+      }
+      // Update settings with the actual page count and dimensions
+      settings.pageCount = pageCount;
+      settings.pageWidth = dimensions.width;
+      settings.pageHeight = dimensions.height;
       status.textContent = `PDF: ${pageCount} pages, ${layers.length} layers.`;
       const indices = getPageNumbers(settings.currentPageRange, pageCount);
       const sampleIndices = indices.filter((i) => i !== -1).slice(0, 5);
-      if (
-        currentPdfBuffer &&
-        sampleIndices.length > 0 &&
-        !cachedPrepData?.lineStyles
-      ) {
-        worker.postMessage({
-          type: "GET_STYLES",
-          pdfBuffer: currentPdfBuffer,
-          pageIndices: sampleIndices,
-        });
-      }
       updateLayerList();
       triggerRender();
+      refreshView(); // This will now correctly re-render the toolbar with updated settings
     } else if (type === "STYLES") {
+      isFetchingStyles = false;
       const consolidated = new Map<string, any>();
       styles.forEach((s: any) => {
         const key = s.id || Math.random().toString(36);
@@ -671,15 +690,33 @@ export function renderPrepView() {
     console.log("[Prep] Initializing from cache");
     currentPdfBuffer = cachedPrepData.pdfBuffer;
     if (cachedPrepData.layers) {
+      // Synchronize settings with cached metadata
+      console.log(
+        `[Prep Init Cache] Cached pageCount: ${cachedPrepData.pageCount}, current settings.currentPageRange: ${settings.currentPageRange}`,
+      );
+      if (settings.currentPageRange === "1-") {
+        settings.currentPageRange = `1-${cachedPrepData.pageCount}`;
+        console.log(
+          `[Prep Init Cache] Updated settings.currentPageRange to: ${settings.currentPageRange}`,
+        );
+      }
+      settings.pageCount = cachedPrepData.pageCount;
+      if (cachedPrepData.dimensions) {
+        settings.pageWidth = cachedPrepData.dimensions.width;
+        settings.pageHeight = cachedPrepData.dimensions.height;
+      }
+
       status.textContent = `PDF: ${cachedPrepData.pageCount} pages, ${cachedPrepData.layers.length} layers.`;
+      // No need to call updateLayerList() here, as refreshView() will handle it
       updateLayerList();
       if (!cachedPrepData.svgs) triggerRender();
     }
     if (cachedPrepData.svgs) currentPageSVGs = cachedPrepData.svgs;
     if (cachedPrepData.lineStyles) {
       lineStyles = cachedPrepData.lineStyles;
-      updateLineStyleList();
-    } else if (cachedPrepData.layers) {
+      updateLineStyleList(); // This will re-render the line style chips
+    } else if (cachedPrepData.layers && !isFetchingStyles) {
+      isFetchingStyles = true;
       const indices = getPageNumbers(
         settings.currentPageRange,
         cachedPrepData.pageCount,
@@ -689,6 +726,7 @@ export function renderPrepView() {
         pdfBuffer: currentPdfBuffer,
         pageIndices: indices.filter((i) => i !== -1).slice(0, 5),
       });
+      refreshView(); // Re-render to show "Loading styles..." or similar if needed
     }
   } else if (state.fileData) {
     const fileToProcess =
@@ -707,14 +745,15 @@ export function renderPrepView() {
         pdfBuffer: currentPdfBuffer,
         mimeType: fileToProcess.type,
         pageRange: settings.currentPageRange,
+        // No need to set pageRange here, as it's handled by settings.currentPageRange
       });
     };
     reader.readAsArrayBuffer(fileToProcess);
   }
 
   if (currentPageSVGs.length > 0) {
-    updateGridLayout();
-    updateTransform();
+    updateGridLayout(true);
+    fitToScreen(); // Ensure pattern is visible and scaled to screen on load
   }
 
   return viewPrep;
