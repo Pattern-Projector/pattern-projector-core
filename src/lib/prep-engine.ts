@@ -5,6 +5,13 @@ import { ToolbarState } from "@/components/prep-toolbar";
 
 const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, 4);
 const workerPool: { w: Worker; busy: boolean }[] = [];
+const taskQueue: {
+  pdfBuffer: ArrayBuffer;
+  mimeType: string;
+  message: any;
+  resolve: (val: any) => void;
+  reject: (err: any) => void;
+}[] = [];
 
 function getWorkerFromPool() {
   const available = workerPool.find((slot) => !slot.busy);
@@ -18,16 +25,31 @@ function getWorkerFromPool() {
   return null;
 }
 
+function processQueue() {
+  if (taskQueue.length === 0) return;
+  const slot = getWorkerFromPool();
+  if (!slot) return;
+
+  const { pdfBuffer, mimeType, message, resolve, reject } = taskQueue.shift()!;
+  slot.w.onmessage = (e) => {
+    slot.busy = false;
+    resolve(e.data);
+    processQueue();
+  };
+  slot.w.onerror = (e) => {
+    slot.busy = false;
+    reject(e);
+    processQueue();
+  };
+
+  const buf = pdfBuffer.slice(0);
+  slot.w.postMessage({ ...message, pdfBuffer: buf, mimeType }, [buf]);
+}
+
 export async function runTask(pdfBuffer: ArrayBuffer, mimeType: string, message: any): Promise<any> {
   return new Promise((resolve, reject) => {
-    const poll = setInterval(() => {
-      const slot = getWorkerFromPool();
-      if (!slot) return;
-      clearInterval(poll);
-      slot.w.onmessage = (e) => { slot.busy = false; resolve(e.data); };
-      slot.w.onerror = (e) => { slot.busy = false; reject(e); };
-      slot.w.postMessage({ ...message, pdfBuffer, mimeType }, [pdfBuffer.slice(0)]);
-    }, 10);
+    taskQueue.push({ pdfBuffer, mimeType, message, resolve, reject });
+    processQueue();
   });
 }
 
@@ -67,15 +89,19 @@ let externalHandler: ((data: any) => void) | null = null;
 
 mainWorker.onmessage = (event) => {
   const { type, layers, pageCount, dimensions, styles } = event.data;
-  if (cachedPrepData && type === "LAYERS") {
-    Object.assign(cachedPrepData, { layers, pageCount, dimensions });
-    settings.pageWidth = dimensions.width;
-    settings.pageHeight = dimensions.height;
-    settings.pageCount = pageCount;
-    if (settings.currentPageRange === "1-") settings.currentPageRange = `1-${pageCount}`;
-  } else if (cachedPrepData && type === "STYLES") {
-    cachedPrepData.lineStyles = styles;
-    isFetchingStyles = false;
+  if (cachedPrepData) {
+    if (type === "METADATA") {
+      Object.assign(cachedPrepData, { pageCount, dimensions });
+      settings.pageWidth = dimensions?.width ?? settings.pageWidth;
+      settings.pageHeight = dimensions?.height ?? settings.pageHeight;
+      settings.pageCount = pageCount;
+      if (settings.currentPageRange === "1-") settings.currentPageRange = `1-${pageCount}`;
+    } else if (type === "LAYERS") {
+      cachedPrepData.layers = layers;
+    } else if (type === "STYLES") {
+      cachedPrepData.lineStyles = styles;
+      isFetchingStyles = false;
+    }
   }
   if (externalHandler) externalHandler(event.data);
 };
@@ -98,7 +124,7 @@ export function preRenderPDF(file: File) {
     const buf = reader.result as ArrayBuffer;
     cachedPrepData!.pdfBuffer = buf;
     if (state.currentFileName === file.name) currentPdfBuffer = buf;
-    mainWorker.postMessage({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: file.type });
+    mainWorker.postMessage({ type: "GET_METADATA", pdfBuffer: buf, mimeType: file.type });
   };
   reader.readAsArrayBuffer(file);
 }
@@ -110,6 +136,15 @@ export function fetchStyles(refresh: () => void) {
   mainWorker.postMessage({
     type: "GET_STYLES", pdfBuffer: currentPdfBuffer,
     pageIndices: indices.filter((i) => i !== -1).slice(0, 5),
+  });
+  refresh();
+}
+
+export function fetchLayers(refresh: () => void) {
+  if (cachedPrepData?.layers || !currentPdfBuffer || !cachedPrepData) return;
+  mainWorker.postMessage({
+    type: "GET_LAYERS",
+    pdfBuffer: currentPdfBuffer,
   });
   refresh();
 }

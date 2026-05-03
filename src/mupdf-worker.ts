@@ -161,64 +161,35 @@ self.onmessage = async (event) => {
 
   const { type, pdfBuffer: buffer, mimeType: providedMimeType } = event.data;
   const format = normalizeFormat(providedMimeType) || getMuPDFFormat(buffer);
-  const startTime = performance.now();
-  console.log(`[Worker] Received task: ${type} at ${startTime.toFixed(2)}ms`);
+  const taskStartTime = performance.now();
 
   try {
     switch (type) {
       case "GET_THUMBNAIL": {
-        const docOpenTime = performance.now();
         const doc = mupdf.Document.openDocument(buffer, format);
         try {
-          console.log(
-            `[Worker:GET_THUMBNAIL] Document opened in ${(performance.now() - docOpenTime).toFixed(2)}ms`,
-          );
-          const pageLoadTime = performance.now();
           const page = doc.loadPage(0);
           try {
-            console.log(
-              `[Worker:GET_THUMBNAIL] Page 0 loaded in ${(performance.now() - pageLoadTime).toFixed(2)}ms`,
-            );
             const bounds = page.getBounds();
             const pageWidth = bounds[2] - bounds[0];
             const pageHeight = bounds[3] - bounds[1];
             const buf = new mupdf.Buffer();
             try {
-              const writerCreateTime = performance.now();
               const writer = new mupdf.DocumentWriter(buf, "svg", "");
               try {
-                console.log(
-                  `[Worker:GET_THUMBNAIL] Writer created in ${(performance.now() - writerCreateTime).toFixed(2)}ms`,
-                );
-                const deviceBeginTime = performance.now();
                 const device = writer.beginPage([0, 0, pageWidth, pageHeight]);
                 try {
-                  console.log(
-                    `[Worker:GET_THUMBNAIL] Device begun in ${(performance.now() - deviceBeginTime).toFixed(2)}ms`,
-                  );
-                  const pageRunTime = performance.now();
                   page.run(device, [1, 0, 0, 1, -bounds[0], -bounds[1]]);
                 } finally {
-                  console.log(
-                    `[Worker:GET_THUMBNAIL] Page run in ${(performance.now() - pageRunTime).toFixed(2)}ms`,
-                  );
                   writer.endPage();
                   if (device) (device as any).destroy();
                 }
-                const writerCloseTime = performance.now();
                 writer.close();
               } finally {
-                console.log(
-                  `[Worker:GET_THUMBNAIL] Writer closed in ${(performance.now() - writerCloseTime).toFixed(2)}ms`,
-                );
                 (writer as any).destroy();
               }
-              const svgConvertTime = performance.now();
               const svg = buf.asString();
               ctx.postMessage({ type: "THUMBNAIL", svg });
-              console.log(
-                `[Worker:GET_THUMBNAIL] SVG converted and posted in ${(performance.now() - svgConvertTime).toFixed(2)}ms`,
-              );
             } finally {
               buf.destroy();
             }
@@ -231,28 +202,14 @@ self.onmessage = async (event) => {
         break;
       }
 
-      case "GET_LAYERS": {
-        console.log("[Worker] Processing GET_LAYERS");
-        const docOpenTime = performance.now();
+      case "GET_METADATA": {
         const doc = mupdf.Document.openDocument(buffer, format);
         try {
-          console.log(
-            `[Worker:GET_LAYERS] Document opened in ${(performance.now() - docOpenTime).toFixed(2)}ms`,
-          );
-          const layersGetTime = performance.now();
-          const layers = getLayers(doc);
           const pageCount = doc.countPages();
-          console.log(
-            `[Worker:GET_LAYERS] Layers and page count retrieved in ${(performance.now() - layersGetTime).toFixed(2)}ms`,
-          );
-          let dimensions = { width: 595, height: 842 }; // Default A4
+          let dimensions = { width: 595, height: 842 };
           if (pageCount > 0) {
-            const pageLoadTime = performance.now();
             const page = doc.loadPage(0);
             try {
-              console.log(
-                `[Worker:GET_LAYERS] Page 0 loaded in ${(performance.now() - pageLoadTime).toFixed(2)}ms`,
-              );
               const b = page.getBounds();
               dimensions = {
                 width: Math.abs(b[2] - b[0]),
@@ -262,7 +219,22 @@ self.onmessage = async (event) => {
               page.destroy();
             }
           }
-          ctx.postMessage({ type: "LAYERS", layers, pageCount, dimensions });
+          ctx.postMessage({
+            type: "METADATA",
+            pageCount,
+            dimensions,
+          });
+        } finally {
+          doc.destroy();
+        }
+        break;
+      }
+
+      case "GET_LAYERS": {
+        const doc = mupdf.Document.openDocument(buffer, format);
+        try {
+          const layers = getLayers(doc);
+          ctx.postMessage({ type: "LAYERS", layers });
         } finally {
           doc.destroy();
         }
@@ -270,20 +242,11 @@ self.onmessage = async (event) => {
       }
 
       case "GET_DIMENSIONS": {
-        console.log("[Worker] Processing GET_DIMENSIONS");
         const { pageIndex } = event.data;
-        const docOpenTime = performance.now();
         const doc = mupdf.Document.openDocument(buffer, format);
         try {
-          console.log(
-            `[Worker:GET_DIMENSIONS] Document opened in ${(performance.now() - docOpenTime).toFixed(2)}ms`,
-          );
-          const pageLoadTime = performance.now();
           const page = doc.loadPage(pageIndex);
           try {
-            console.log(
-              `[Worker:GET_DIMENSIONS] Page ${pageIndex} loaded in ${(performance.now() - pageLoadTime).toFixed(2)}ms`,
-            );
             const b = page.getBounds();
             ctx.postMessage({
               type: "DIMENSIONS",
@@ -301,23 +264,14 @@ self.onmessage = async (event) => {
 
       case "GET_STYLES":
         {
-          console.log("[Worker] Processing GET_STYLES");
           const { pageIndices } = event.data;
-          const docOpenTime = performance.now();
           const doc = mupdf.Document.openDocument(buffer, format);
           try {
-            console.log(
-              `[Worker:GET_STYLES] Document opened in ${(performance.now() - docOpenTime).toFixed(2)}ms`,
-            );
             const allExtractedStyles: any[] = [];
             for (const idx of pageIndices) {
               if (idx === -1) continue;
-              const pageLoadTime = performance.now();
               const page = doc.loadPage(idx);
               try {
-                console.log(
-                  `[Worker:GET_STYLES] Page ${idx} loaded in ${(performance.now() - pageLoadTime).toFixed(2)}ms`,
-                );
                 const bounds = page.getBounds();
                 const w = Math.abs(bounds[2] - bounds[0]);
                 const h = Math.abs(bounds[3] - bounds[1]);
@@ -343,6 +297,8 @@ self.onmessage = async (event) => {
                 } finally {
                   buf.destroy();
                 }
+              } catch (e) {
+                console.error(`[Worker:GET_STYLES] Error processing page ${idx}:`, e);
               } finally {
                 page.destroy();
               }
@@ -461,7 +417,6 @@ self.onmessage = async (event) => {
                     // Multi-page PDF Export (Unstitched)
                     for (const pageIdx of pagesToRender) {
                       if (pageIdx === -1) continue;
-                      const pageRunBatchStartTime = performance.now();
                       const docPage = mupdf.Document.openDocument(
                         buffer,
                         format,
@@ -486,9 +441,6 @@ self.onmessage = async (event) => {
                           if (device) (device as any).destroy();
                         }
                       } finally {
-                        console.log(
-                          `[Worker:EXPORT:PDF] Page run batch in ${(performance.now() - pageRunBatchStartTime).toFixed(2)}ms`,
-                        );
                         docPage.destroy();
                       }
                     }
@@ -520,7 +472,6 @@ self.onmessage = async (event) => {
             } else {
               // SVG Export
               const svgs: string[] = [];
-              const svgRenderBatchTime = performance.now();
               for (const i of pagesToRender) {
                 if (i === -1) {
                   svgs.push(
@@ -534,23 +485,15 @@ self.onmessage = async (event) => {
                   format,
                 );
                 try {
-                  const renderTime = performance.now();
                   let svg = renderWithLayers(docPage, enabledLayers, i, mupdf);
                   if (disabledStyleIds?.length) {
                     svg = filterSvgByStyles(svg, disabledStyleIds);
                   }
                   svgs.push(svg);
-                  console.log(
-                    `[Worker:EXPORT:SVG] Page ${i} rendered in ${(performance.now() - renderTime).toFixed(2)}ms`,
-                  );
                 } finally {
                   docPage.destroy();
                 }
               }
-              console.log(
-                `[Worker:EXPORT:SVG] All pages rendered in ${(performance.now() - svgRenderBatchTime).toFixed(2)}ms`,
-              );
-
               const stitched = stitchSVGs(
                 svgs,
                 stitch
@@ -621,25 +564,19 @@ self.onmessage = async (event) => {
                 continue;
               }
 
-              const pageRenderStart = performance.now();
               try {
                 let svg = renderWithLayers(doc, enabledLayers, i, mupdf);
                 if (disabledStyleIds?.length) {
                   svg = filterSvgByStyles(svg, disabledStyleIds);
                 }
                 svgs.push(svg);
-                console.log(
-                  `[Worker:RENDER] Page ${i} rendered in ${(performance.now() - pageRenderStart).toFixed(2)}ms`,
-                );
               } finally {
                 // Reusing doc per task is safe as worker is pooled/cleared
               }
             }
-
             if (renderIndividual) {
               ctx.postMessage({ type: "RESULT", svgs, renderIndividual: true });
             } else {
-              const stitchTime = performance.now();
               const stitched = stitchSVGs(
                 svgs,
                 cols,
@@ -652,24 +589,18 @@ self.onmessage = async (event) => {
                 svg: stitched,
                 renderIndividual: false,
               });
-              console.log(
-                `[Worker:RENDER] SVGs stitched in ${(performance.now() - stitchTime).toFixed(2)}ms`,
-              );
             }
-            console.log(
-              `[Worker:RENDER] Task complete in ${(performance.now() - startTime).toFixed(2)}ms`,
-            );
           } finally {
             doc.destroy();
           }
         }
         break;
     }
-    console.log(
-      `[Worker] Task ${type} complete in ${(performance.now() - startTime).toFixed(2)}ms`,
-    );
+    if (type !== "RENDER") {
+      console.log(`[Worker] Task ${type} complete in ${(performance.now() - taskStartTime).toFixed(2)}ms`);
+    }
   } catch (err) {
-    console.error(`[Worker] Error in task ${type}:`, err);
+    console.error(`[Worker] Error in task ${type || "unknown"}:`, err);
     ctx.postMessage({ type: "ERROR", message: (err as Error).message });
   }
 };

@@ -23,7 +23,7 @@ export function getLayers(doc: any): Layer[] {
 
 export function renderWithLayers(
   doc: any,
-  enabledLayerIndices: number[],
+  enabledLayerIndices: number[] | null,
   pageIndex: number,
   mupdf: any,
 ): string {
@@ -34,7 +34,7 @@ export function renderWithLayers(
     const pageHeight = bounds[3] - bounds[1];
 
     const layerCount = doc.countLayers?.();
-    if (layerCount && layerCount > 0) {
+    if (enabledLayerIndices !== null && layerCount && layerCount > 0) {
       for (let i = 0; i < layerCount; i++) {
         doc.setLayerVisible?.(i, enabledLayerIndices.includes(i));
       }
