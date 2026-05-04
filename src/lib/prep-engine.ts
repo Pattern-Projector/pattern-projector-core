@@ -2,6 +2,7 @@ import { state } from "@/state";
 import MupdfWorker from "@/mupdf-worker.ts?worker";
 import { getPageNumbers } from "@/lib/pdf-logic";
 import { ToolbarState } from "@/components/prep-toolbar";
+import { getAllRecentFiles, getFileById, updateFileMetadata } from "@/lib/storage";
 
 const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, 4);
 const workerPool: { w: Worker; busy: boolean }[] = [];
@@ -89,7 +90,7 @@ const mainWorker = new MupdfWorker();
 let externalHandler: ((data: any) => void) | null = null;
 
 mainWorker.onmessage = (event) => {
-  const { type, layers, pageCount, dimensions, styles } = event.data;
+  const { type, layers, pageCount, dimensions, styles: incomingStyles } = event.data;
   if (cachedPrepData) {
     if (type === "METADATA") {
       Object.assign(cachedPrepData, { pageCount, dimensions });
@@ -98,10 +99,33 @@ mainWorker.onmessage = (event) => {
       settings.pageCount = pageCount;
       if (settings.currentPageRange === "1-") settings.currentPageRange = `1-${pageCount}`;
     } else if (type === "LAYERS") {
-      cachedPrepData.layers = layers;
+      // Merge visibility if layers were hydrated from IDB
+      if (cachedPrepData.layers && layers) {
+        cachedPrepData.layers = layers.map((l: any) => {
+          const existing = (cachedPrepData!.layers as any[]).find(ex => ex.id === l.id);
+          return existing ? { ...l, visible: existing.visible } : l;
+        });
+      } else {
+        cachedPrepData.layers = layers;
+        debouncedPersist();
+      }
     } else if (type === "STYLES") {
-      cachedPrepData.lineStyles = styles;
+      // Merge visibility and variants
+      const existingStyles = cachedPrepData.lineStyles || [];
+      const merged = (incomingStyles || []).map((s: any) => {
+        const baseId = s.id;
+        const existing = existingStyles.find((ex: any) => ex.id.startsWith(baseId + ":::"));
+        return {
+          ...s,
+          visible: existing ? existing.visible : true,
+          // Ensure variants are serializable (Arrays, not Sets)
+          variants: Array.isArray(s.variants) ? s.variants : Array.from(s.variants || []),
+          id: `${baseId}:::${Array.from(s.variants || []).join(";")}`
+        };
+      });
+      cachedPrepData.lineStyles = merged;
       isFetchingStyles = false;
+      debouncedPersist();
     }
   }
   if (externalHandler) externalHandler(event.data);
@@ -109,6 +133,33 @@ mainWorker.onmessage = (event) => {
 
 export function initEngine(onMessage: (data: any) => void) {
   externalHandler = onMessage;
+}
+
+export async function persistState() {
+  if (!state.currentFileName || !cachedPrepData) return;
+  
+  // Deep clone and ensure everything is serializable (no Sets)
+  const metadata = {
+    settings: JSON.parse(JSON.stringify(settings)),
+    layers: cachedPrepData.layers ? cachedPrepData.layers.map(l => ({ ...l })) : undefined,
+    lineStyles: cachedPrepData.lineStyles ? cachedPrepData.lineStyles.map(s => ({
+      ...s,
+      variants: Array.isArray(s.variants) ? s.variants : Array.from(s.variants || [])
+    })) : undefined,
+  };
+
+  console.log("[Engine] Persisting state to IDB", metadata);
+  await updateFileMetadata(state.currentFileName, {
+    settings: metadata.settings,
+    layers: metadata.layers,
+    lineStyles: metadata.lineStyles,
+  });
+}
+
+let saveTimeout: number | null = null;
+export function debouncedPersist() {
+  if (saveTimeout) clearTimeout(saveTimeout);
+  saveTimeout = window.setTimeout(() => persistState(), 1000);
 }
 
 export function preRenderPDF(file: File) {
@@ -121,18 +172,44 @@ export function preRenderPDF(file: File) {
     dimensions: null, lineStyles: null, pageCount: 0, svgs: null,
     viewTransform: null,
   };
+
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     const buf = reader.result as ArrayBuffer;
     cachedPrepData!.pdfBuffer = buf;
     if (state.currentFileName === file.name) currentPdfBuffer = buf;
+    
+    // Hydrate metadata from DB
+    const recents = await getAllRecentFiles();
+    const match = recents.find(f => f.name === file.name);
+    if (match) {
+      const fullFile = await getFileById(match.id);
+      console.log("[Engine] Hydrating from IDB metadata:", fullFile?.metadata);
+      if (fullFile?.metadata) {
+        if (fullFile.metadata.settings) {
+          Object.assign(settings, fullFile.metadata.settings);
+        }
+        if (fullFile.metadata.layers) cachedPrepData!.layers = fullFile.metadata.layers;
+        if (fullFile.metadata.lineStyles) {
+           cachedPrepData!.lineStyles = fullFile.metadata.lineStyles.map((s: any) => ({
+             ...s, variants: new Set(s.variants) // Convert back to Set for UI logic
+           }));
+           isFetchingStyles = false; // Don't re-fetch if we have them
+        }
+      }
+    }
+
     mainWorker.postMessage({ type: "GET_METADATA", pdfBuffer: buf, mimeType: file.type });
   };
   reader.readAsArrayBuffer(file);
 }
 
 export function fetchStyles(refresh: () => void) {
-  if (isFetchingStyles || cachedPrepData?.lineStyles || !currentPdfBuffer || !cachedPrepData) return;
+  if (isFetchingStyles || !currentPdfBuffer || !cachedPrepData) return;
+  if (cachedPrepData.lineStyles && cachedPrepData.lineStyles.length > 0) {
+    if (externalHandler) externalHandler({ type: "STYLES", styles: cachedPrepData.lineStyles });
+    return;
+  }
   isFetchingStyles = true;
   const indices = getPageNumbers(settings.currentPageRange, cachedPrepData.pageCount);
   mainWorker.postMessage({

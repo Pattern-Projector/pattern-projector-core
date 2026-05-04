@@ -87,10 +87,18 @@ export function renderPrepView() {
     const layers = Engine.cachedPrepData?.layers || [];
     layerList.innerHTML = "";
     if (layers.length === 0) return;
-    const allHidden = layers.every((l: any) => !l.visible);
-    layerList.appendChild(el("button", { class: "layer-chip toggle-all", onclick: () => { layers.forEach((l: any) => (l.visible = !allHidden)); updateLayerList(); triggerRender(); } }, [allHidden ? t("LayerMenu.showAll") : t("LayerMenu.hideAll")]));
+    const anyVisible = layers.some((l: any) => l.visible !== false);
+    layerList.appendChild(el("button", { 
+      class: "layer-chip toggle-all", 
+      onclick: () => { 
+        const target = !anyVisible;
+        layers.forEach((l: any) => (l.visible = target)); 
+        updateLayerList(); triggerRender(); Engine.debouncedPersist();
+      } 
+    }, [anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll")]));
+    
     layers.forEach((l: any) => {
-      const chip = el("button", { class: `layer-chip ${l.visible ? "active" : ""}`, onclick: () => { l.visible = !l.visible; updateLayerList(); triggerRender(); } }, [l.name]);
+      const chip = el("button", { class: `layer-chip ${l.visible ? "active" : ""}`, onclick: () => { l.visible = !l.visible; updateLayerList(); triggerRender(); Engine.debouncedPersist(); } }, [l.name]);
       chip.dataset.layerId = l.id.toString();
       layerList.appendChild(chip);
     });
@@ -100,10 +108,18 @@ export function renderPrepView() {
     lineStyleList.innerHTML = "";
     const styles = Engine.cachedPrepData?.lineStyles || [];
     if (styles.length === 0) return;
-    const allHidden = styles.every((s: any) => !s.visible);
-    lineStyleList.appendChild(el("button", { class: "layer-chip toggle-all", onclick: () => { styles.forEach((s: any) => (s.visible = !allHidden)); updateLineStyleList(); triggerRender(); } }, [allHidden ? t("LayerMenu.showAll") : t("LayerMenu.hideAll")]));
+    const anyVisible = styles.some((s: any) => s.visible !== false);
+    lineStyleList.appendChild(el("button", { 
+      class: "layer-chip toggle-all", 
+      onclick: () => { 
+        const target = !anyVisible;
+        styles.forEach((s: any) => (s.visible = target)); 
+        updateLineStyleList(); triggerRender(); Engine.debouncedPersist();
+      } 
+    }, [anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll")]));
+    
     styles.forEach((s: any) => {
-      const chip = el("button", { class: `layer-chip element-style-chip ${s.visible ? "active" : ""}`, onclick: () => { s.visible = !s.visible; updateLineStyleList(); triggerRender(); } }, [el("div", { class: "line-sample" })]);
+      const chip = el("button", { class: `layer-chip element-style-chip ${s.visible ? "active" : ""}`, onclick: () => { s.visible = !s.visible; updateLineStyleList(); triggerRender(); Engine.debouncedPersist(); } }, [el("div", { class: "line-sample" })]);
       const sampleDiv = chip.querySelector(".line-sample") as HTMLElement;
       if (sampleDiv) {
         sampleDiv.innerHTML = s.type === "path" ? `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="2" stroke-dasharray="${s.dash}" /></svg>` : `<div style="color: ${s.fill}; font-weight: bold;">Abc</div>`;
@@ -170,14 +186,9 @@ export function renderPrepView() {
       status.textContent = `Layers loaded: ${layers.length}`;
       updateLayerList(); triggerRender();
     } else if (type === "STYLES") {
-      const consolidated = new Map<string, any>();
-      styles.forEach((s: any) => {
-        const key = s.id;
-        if (!consolidated.has(key)) consolidated.set(key, { ...s, variants: new Set(s.variants || []) });
-        else if (s.variants) s.variants.forEach((v: string) => consolidated.get(key).variants.add(v));
-      });
-      Engine.cachedPrepData!.lineStyles = Array.from(consolidated.values()).map((s) => ({ ...s, id: `${s.id}:::${Array.from(s.variants).join(";")}` }));
+      // The Engine now handles the merging of hydrated visibility state
       updateLineStyleList();
+      Engine.debouncedPersist(); // Save styles to IDB as soon as they are extracted
     } else if (type === "RESULT") {
       const isFirst = !Engine.cachedPrepData?.viewTransform;
       Engine.updateCurrentSVGs(svgs || [svg]);
@@ -192,8 +203,10 @@ export function renderPrepView() {
   }
 
   const actions: ToolbarActions = {
-    triggerRender: () => triggerRender(), updateGridLayout: (refresh) => updateGridLayout(refresh),
-    fitToScreen: () => fitToScreen(), refreshView: () => refreshView(),
+    triggerRender: () => { triggerRender(); Engine.debouncedPersist(); }, 
+    updateGridLayout: (refresh) => { updateGridLayout(refresh); Engine.debouncedPersist(); },
+    fitToScreen: () => fitToScreen(), 
+    refreshView: () => { refreshView(); Engine.debouncedPersist(); },
     triggerExport: (format, stitch, fileName) => {
       const layerChips = layerList.querySelectorAll(".layer-chip");
       const enabledLayers = layerChips.length > 0 

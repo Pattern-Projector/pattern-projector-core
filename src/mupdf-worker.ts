@@ -137,7 +137,8 @@ function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
       css += `${selector} { display: none !important; }\n`;
     });
   });
-  return svg.replace(/<svg([^>]*)>/, `<svg$1><style>${css}</style>`);
+  // Ensure xmlns is present for the re-parser and inject CSS
+  return svg.replace(/<svg([^>]*)>/, `<svg xmlns="http://www.w3.org/2000/svg"$1><style>${css}</style>`);
 }
 
 function normalizeFormat(mime: string): string | undefined {
@@ -324,16 +325,27 @@ self.onmessage = async (event) => {
             disabledStyleIds,
             gridDimensions, // Pass pre-calculated dimensions if available
           } = event.data;
+          const encoder = new TextEncoder();
           const enabledLayers = event.data.enabledLayers;
           const doc = mupdf.Document.openDocument(buffer, srcFormat);
+          
           try {
             const pageCount = doc.countPages();
             const pagesToRender = getPageNumbers(pageRange || "", pageCount);
 
-            const pageWidth = gridDimensions?.width || 0;
-            const pageHeight = gridDimensions?.height || 0;
+            // Fallback to first page dimensions if gridDimensions are missing
+            let pageWidth = gridDimensions?.width || 0;
+            let pageHeight = gridDimensions?.height || 0;
+            if (pageWidth === 0 || pageHeight === 0) {
+              const firstPage = doc.loadPage(pagesToRender[0] === -1 ? 0 : pagesToRender[0]);
+              const b = firstPage.getBounds();
+              pageWidth = Math.abs(b[2] - b[0]);
+              pageHeight = Math.abs(b[3] - b[1]);
+              firstPage.destroy();
+            }
 
-            // Calculate grid dimensions based on layout direction
+            console.log(`[Worker] Starting ${exportFormat} export. Canvas: ${pageWidth}x${pageHeight}, Stitch: ${stitch}`);
+
             const numCols =
               lineDirection === "row"
                 ? Math.ceil(pagesToRender.length / cols)
@@ -348,6 +360,7 @@ self.onmessage = async (event) => {
             const totalHeight = numRows * pageHeight - (numRows - 1) * marginPt;
 
             if (exportFormat === "pdf") {
+              console.log(`[Worker] Generating PDF... Canvas: ${totalWidth}x${totalHeight}`);
               // Apply layer visibility before rendering
               const docAny = doc as any;
               if (typeof docAny.countLayers === "function") {
@@ -384,29 +397,47 @@ self.onmessage = async (event) => {
 
                         const xOffset = col * (pageWidth - marginPt);
                         let yOffset = row * (pageHeight - marginPt);
-
                         if (verticalAlignment === "bottom") {
                           yOffset =
                             (numRows - 1 - row) * (pageHeight - marginPt);
                         }
-                        // Open fresh doc for each page in export to ensure isolation
-                        const docPage = mupdf.Document.openDocument(
-                          buffer,
-                          srcFormat,
-                        );
+
+                        // PDF coordinates are bottom-left origin. 
+                        // Convert top-down yOffset to bottom-up pdfY.
+                        const pdfY = totalHeight - yOffset - pageHeight;
+                        
+                        // Reuse main doc instead of fresh openDocument for stability
                         try {
-                          const page = docPage.loadPage(pageIdx);
-                          const pBounds = page.getBounds();
-                          page.run(device, [
-                            1,
-                            0,
-                            0,
-                            1,
-                            xOffset - pBounds[0],
-                            yOffset - pBounds[1],
-                          ]);
-                        } finally {
-                          docPage.destroy();
+                          console.log(`[Worker] PDF Export: Processing page ${pageIdx + 1}/${pagesToRender.length} at grid [${col},${row}]`);
+                          const hasDisabledStyles = disabledStyleIds && disabledStyleIds.length > 0;
+                          
+                          if (hasDisabledStyles) {
+                            // Only use SVG round-trip if we need style filtering
+                            let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf);
+                            svg = filterSvgByStyles(svg, disabledStyleIds);
+                            const svgBuffer = encoder.encode(svg);
+                            console.log(`[Worker] Filtered SVG size: ${svgBuffer.length} bytes`);
+                            
+                            const tempDoc = mupdf.Document.openDocument(svgBuffer, "svg");
+                            try {
+                              const tempPage = tempDoc.loadPage(0);
+                              try {
+                                const tBounds = tempPage.getBounds();
+                                // Shift SVG content to target grid position
+                                tempPage.run(device, [1, 0, 0, 1, xOffset - tBounds[0], pdfY - tBounds[1]]);
+                              } finally { tempPage.destroy(); }
+                            } finally { tempDoc.destroy(); }
+                          } else {
+                            // Direct render path for speed and quality
+                            const page = doc.loadPage(pageIdx);
+                            try {
+                              const pBounds = page.getBounds();
+                              page.run(device, [1, 0, 0, 1, xOffset - pBounds[0], pdfY - pBounds[1]]);
+                            } finally { page.destroy(); }
+                          }
+                        } catch (pageErr) {
+                          console.error(`[Worker] Error processing page ${pageIdx + 1}:`, pageErr);
+                          // Continue to next page rather than crashing the whole export
                         }
                       }
                     } finally {
@@ -417,35 +448,50 @@ self.onmessage = async (event) => {
                     // Multi-page PDF Export (Unstitched)
                     for (const pageIdx of pagesToRender) {
                       if (pageIdx === -1) continue;
-                      const docPage = mupdf.Document.openDocument(
-                        buffer,
-                        srcFormat,
-                      );
                       try {
-                        const page = docPage.loadPage(pageIdx);
-                        const pBounds = page.getBounds();
-                        const pW = Math.abs(pBounds[2] - pBounds[0]);
-                        const pH = Math.abs(pBounds[3] - pBounds[1]);
-                        const device = writer.beginPage([0, 0, pW, pH]);
-                        try {
-                          page.run(device, [
-                            1,
-                            0,
-                            0,
-                            1,
-                            -pBounds[0],
-                            -pBounds[1],
-                          ]);
-                        } finally {
-                          writer.endPage();
-                          if (device) (device as any).destroy();
+                        let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf);
+                        console.log(`[Worker] PDF Export: Processing individual page ${pageIdx + 1}`);
+                        if (disabledStyleIds && disabledStyleIds.length > 0) {
+                          svg = filterSvgByStyles(svg, disabledStyleIds);
                         }
-                      } finally {
-                        docPage.destroy();
+                        const svgBuffer = encoder.encode(svg);
+                        const tempDoc = mupdf.Document.openDocument(svgBuffer, "svg");
+                        try {
+                          const tempPage = tempDoc.loadPage(0);
+                          try {
+                            const tBounds = tempPage.getBounds();
+                            const tW = Math.abs(tBounds[2] - tBounds[0]);
+                            const tH = Math.abs(tBounds[3] - tBounds[1]);
+                            
+                            // Single page export: origin is just standard 0,0
+                            const device = writer.beginPage([0, 0, tW, tH]);
+                            try {
+                              const pBounds = tempPage.getBounds();
+                              tempPage.run(device, [
+                                1,
+                                0,
+                                0,
+                                1,
+                                -pBounds[0],
+                                -pBounds[1],
+                              ]);
+                            } finally {
+                              writer.endPage();
+                              if (device) (device as any).destroy();
+                            }
+                          } finally {
+                            tempPage.destroy();
+                          }
+                        } finally {
+                          tempDoc.destroy();
+                        }
+                      } catch (pageErr) {
+                        console.error(`[Worker] Error processing page ${pageIdx + 1}:`, pageErr);
                       }
                     }
                   }
                 } finally {
+                  console.log(`[Worker] Finalizing PDF writer...`);
                   // writer.close() is MANDATORY before writer.destroy() to avoid leaks
                   try {
                     writer.close();
@@ -461,6 +507,7 @@ self.onmessage = async (event) => {
                   {
                     type: "EXPORT_RESULT",
                     data: outData,
+                    pageCount: pagesToRender.length,
                     format: "pdf",
                     fileName,
                   },

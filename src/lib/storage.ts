@@ -5,6 +5,11 @@ export interface RecentFile {
   lastOpened: number;
   data: Blob;
   thumbnail?: string;
+  metadata?: {
+    settings?: any;
+    layers?: any[];
+    lineStyles?: any[];
+  };
 }
 
 const DB_NAME = "PatternProjectorDB";
@@ -44,6 +49,7 @@ export async function saveFileToIDB(
     lastOpened: Date.now(),
     data: file, // Store the blob directly
     thumbnail: thumbnail || existing?.thumbnail,
+    metadata: existing?.metadata,
   };
 
   const saved = await new Promise<RecentFile>((resolve, reject) => {
@@ -63,6 +69,32 @@ export async function saveFileToIDB(
   }
 
   return saved;
+}
+
+export async function updateFileMetadata(fileName: string, metadata: RecentFile["metadata"]): Promise<void> {
+  const db = await getDB();
+  const transaction = db.transaction(STORE_NAME, "readwrite");
+  const store = transaction.objectStore(STORE_NAME);
+  console.log(`[Storage] Updating metadata for: ${fileName}`, metadata);
+  
+  return new Promise((resolve) => {
+    const request = store.openCursor();
+    request.onsuccess = (event) => {
+      const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
+      if (cursor) {
+        if (cursor.value.name.trim() === fileName.trim()) {
+          const updated = { ...cursor.value, metadata: { ...cursor.value.metadata, ...metadata } };
+          const updateReq = cursor.update(updated);
+          updateReq.onsuccess = () => { console.log("[Storage] Save successful"); resolve(); };
+          updateReq.onerror = () => { console.error("[Storage] Update failed", updateReq.error); resolve(); };
+        } else {
+          cursor.continue();
+        }
+      } else {
+        resolve();
+      }
+    };
+  });
 }
 
 export async function deleteFileFromIDB(id: string): Promise<void> {
