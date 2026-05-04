@@ -38,13 +38,17 @@ export function renderPrepView() {
   const fitToScreen = () => {
     const rect = preview.getBoundingClientRect();
     const gridW = pageGrid.scrollWidth, gridH = pageGrid.scrollHeight;
-    if (gridW <= 0 || gridH <= 0 || rect.width <= 0) {
+    if (gridW <= 0 || gridH <= 0 || rect.width <= 0 || rect.height <= 0) {
       requestAnimationFrame(fitToScreen);
       return;
     }
     const padding = 40;
-    const scale = Math.min((rect.width - padding) / gridW, (rect.height - padding) / gridH);
-    zoomScale = Math.max(scale, 0.05);
+    let scale = Math.min((rect.width - padding) / gridW, (rect.height - padding) / gridH);
+    
+    // Ensure the pattern is at least 1/3 of the screen width even if it's very tall
+    const minWidthScale = (rect.width * 0.33) / gridW;
+    zoomScale = Math.max(scale, minWidthScale, 0.05);
+
     panX = (rect.width - gridW * zoomScale) / 2; panY = (rect.height - gridH * zoomScale) / 2;
     updateTransform();
   };
@@ -122,7 +126,6 @@ export function renderPrepView() {
       if (!Engine.currentPdfBuffer || !Engine.cachedPrepData) return;
       status.textContent = t("Core.loading");
       
-      Engine.cachedPrepData.svgs = []; // Mark as rendering/cleared
       const layerChips = layerList.querySelectorAll(".layer-chip");
       const enabledLayers = layerChips.length > 0 
         ? Array.from(layerList.querySelectorAll(".layer-chip.active")).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"))
@@ -131,12 +134,13 @@ export function renderPrepView() {
       Engine.updateCacheKey(JSON.stringify({ enabledLayers, disabledStyleIds }));
 
       const pagesToRender = getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount);
+      const { pageWidth, pageHeight } = settings;
       const results = new Array(pagesToRender.length).fill("");
       let completedCount = 0;
       pagesToRender.forEach((idx, resultIdx) => {
         if (idx === -1) { results[resultIdx] = `<svg></svg>`; completedCount++; }
         else if (Engine.pageCache.has(idx)) { results[resultIdx] = Engine.pageCache.get(idx)!; completedCount++; }
-        else { results[resultIdx] = `<svg><rect width="100%" height="100%" fill="#eee"/><text x="50%" y="50%">Loading...</text></svg>`; }
+        else { results[resultIdx] = `<svg viewBox="0 0 ${pageWidth} ${pageHeight}"><rect width="100%" height="100%" fill="white"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" fill="#999" font-family="sans-serif">Loading...</text></svg>`; }
       });
       handleWorkerData({ type: "RESULT", svgs: [...results] });
       if (completedCount === pagesToRender.length) return;
@@ -190,7 +194,14 @@ export function renderPrepView() {
   const actions: ToolbarActions = {
     triggerRender: () => triggerRender(), updateGridLayout: (refresh) => updateGridLayout(refresh),
     fitToScreen: () => fitToScreen(), refreshView: () => refreshView(),
-    triggerExport: () => Engine.triggerExport([], []),
+    triggerExport: (format, stitch, fileName) => {
+      const layerChips = layerList.querySelectorAll(".layer-chip");
+      const enabledLayers = layerChips.length > 0 
+        ? Array.from(layerList.querySelectorAll(".layer-chip.active")).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"))
+        : null;
+      const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
+      Engine.triggerExport(enabledLayers, disabledStyleIds, format, stitch, fileName);
+    },
   };
 
   preview.addEventListener("wheel", (e) => { e.preventDefault(); const rect = preview.getBoundingClientRect(); applyZoom(zoomScale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - rect.left, e.clientY - rect.top); });

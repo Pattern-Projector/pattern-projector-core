@@ -160,13 +160,13 @@ self.onmessage = async (event) => {
   }
 
   const { type, pdfBuffer: buffer, mimeType: providedMimeType } = event.data;
-  const format = normalizeFormat(providedMimeType) || getMuPDFFormat(buffer);
+  const srcFormat = normalizeFormat(providedMimeType) || getMuPDFFormat(buffer);
   const taskStartTime = performance.now();
 
   try {
     switch (type) {
       case "GET_THUMBNAIL": {
-        const doc = mupdf.Document.openDocument(buffer, format);
+        const doc = mupdf.Document.openDocument(buffer, srcFormat);
         try {
           const page = doc.loadPage(0);
           try {
@@ -203,7 +203,7 @@ self.onmessage = async (event) => {
       }
 
       case "GET_METADATA": {
-        const doc = mupdf.Document.openDocument(buffer, format);
+        const doc = mupdf.Document.openDocument(buffer, srcFormat);
         try {
           const pageCount = doc.countPages();
           let dimensions = { width: 595, height: 842 };
@@ -231,7 +231,7 @@ self.onmessage = async (event) => {
       }
 
       case "GET_LAYERS": {
-        const doc = mupdf.Document.openDocument(buffer, format);
+        const doc = mupdf.Document.openDocument(buffer, srcFormat);
         try {
           const layers = getLayers(doc);
           ctx.postMessage({ type: "LAYERS", layers });
@@ -243,7 +243,7 @@ self.onmessage = async (event) => {
 
       case "GET_DIMENSIONS": {
         const { pageIndex } = event.data;
-        const doc = mupdf.Document.openDocument(buffer, format);
+        const doc = mupdf.Document.openDocument(buffer, srcFormat);
         try {
           const page = doc.loadPage(pageIndex);
           try {
@@ -265,7 +265,7 @@ self.onmessage = async (event) => {
       case "GET_STYLES":
         {
           const { pageIndices } = event.data;
-          const doc = mupdf.Document.openDocument(buffer, format);
+          const doc = mupdf.Document.openDocument(buffer, srcFormat);
           try {
             const allExtractedStyles: any[] = [];
             for (const idx of pageIndices) {
@@ -316,7 +316,7 @@ self.onmessage = async (event) => {
             cols, // This is currentLineCount from UI
             marginPt,
             pageRange,
-            format,
+            format: exportFormat,
             lineDirection,
             verticalAlignment,
             stitch,
@@ -325,7 +325,7 @@ self.onmessage = async (event) => {
             gridDimensions, // Pass pre-calculated dimensions if available
           } = event.data;
           const enabledLayers = event.data.enabledLayers;
-          const doc = mupdf.Document.openDocument(buffer, format);
+          const doc = mupdf.Document.openDocument(buffer, srcFormat);
           try {
             const pageCount = doc.countPages();
             const pagesToRender = getPageNumbers(pageRange || "", pageCount);
@@ -347,7 +347,7 @@ self.onmessage = async (event) => {
             const totalWidth = numCols * pageWidth - (numCols - 1) * marginPt;
             const totalHeight = numRows * pageHeight - (numRows - 1) * marginPt;
 
-            if (format === "pdf") {
+            if (exportFormat === "pdf") {
               // Apply layer visibility before rendering
               const docAny = doc as any;
               if (typeof docAny.countLayers === "function") {
@@ -392,7 +392,7 @@ self.onmessage = async (event) => {
                         // Open fresh doc for each page in export to ensure isolation
                         const docPage = mupdf.Document.openDocument(
                           buffer,
-                          format,
+                          srcFormat,
                         );
                         try {
                           const page = docPage.loadPage(pageIdx);
@@ -419,7 +419,7 @@ self.onmessage = async (event) => {
                       if (pageIdx === -1) continue;
                       const docPage = mupdf.Document.openDocument(
                         buffer,
-                        format,
+                        srcFormat,
                       );
                       try {
                         const page = docPage.loadPage(pageIdx);
@@ -482,7 +482,7 @@ self.onmessage = async (event) => {
                 const docPage = mupdf.Document.openDocument(
                   // Fresh doc for each page
                   buffer,
-                  format,
+                  srcFormat,
                 );
                 try {
                   let svg = renderWithLayers(docPage, enabledLayers, i, mupdf);
@@ -530,7 +530,7 @@ self.onmessage = async (event) => {
             pageCount: providedPageCount,
           } = event.data;
 
-          const doc = mupdf.Document.openDocument(buffer, format);
+          const doc = mupdf.Document.openDocument(buffer, srcFormat);
           try {
             const pageCount = providedPageCount || doc.countPages();
             const pagesToRender = getPageNumbers(pageRange || "", pageCount);

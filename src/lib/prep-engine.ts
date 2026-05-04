@@ -151,15 +151,21 @@ export function fetchLayers(refresh: () => void) {
   refresh();
 }
 
-export function triggerExport(enabledLayers: number[], disabledStyleIds: string[]) {
+export function triggerExport(
+  enabledLayers: number[] | null,
+  disabledStyleIds: string[],
+  format?: "pdf" | "svg",
+  stitch: boolean = true,
+  fileName?: string
+) {
   if (!currentPdfBuffer) return;
   const bufferCopy = currentPdfBuffer.slice(0);
   mainWorker.postMessage({
-    type: "EXPORT", pdfBuffer: bufferCopy, format: settings.exportFormat,
+    type: "EXPORT", pdfBuffer: bufferCopy, format: format || settings.exportFormat,
     enabledLayers, disabledStyleIds, cols: settings.currentLineCount,
     marginPt: settings.currentHorizontalMargin, pageRange: settings.currentPageRange,
     lineDirection: settings.currentLineDirection, verticalAlignment: settings.currentVerticalAlignment,
-    stitch: true, fileName: state.currentFileName.replace(/\.[^/.]+$/, ""),
+    stitch, fileName: fileName || state.currentFileName.replace(/\.[^/.]+$/, ""),
     gridDimensions: cachedPrepData?.dimensions,
   }, [bufferCopy]);
 }
