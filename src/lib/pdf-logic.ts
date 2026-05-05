@@ -49,8 +49,12 @@ export function renderWithLayers(
           // Shift content by its internal offset so it renders at (0,0)
           page.run(device, [1, 0, 0, 1, -bounds[0], -bounds[1]]);
         } finally {
-          writer.endPage();
-          if (device) (device as any).destroy();
+          try {
+            writer.endPage();
+            if (device) (device as any).destroy();
+          } catch (e) {
+            console.error("Error finalizing SVG page:", e);
+          }
         }
         writer.close();
       } finally {
