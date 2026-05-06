@@ -255,8 +255,8 @@ self.onmessage = async (event) => {
               const page = doc.loadPage(i);
               try {
                 const b = page.getBounds();
-                dimensions.width = Math.max(dimensions.width, Math.max(1, Math.abs(b[2] - b[0])));
-                dimensions.height = Math.max(dimensions.height, Math.max(1, Math.abs(b[3] - b[1])));
+                dimensions.width = Math.max(dimensions.width, Math.abs(b[2] - b[0]));
+                dimensions.height = Math.max(dimensions.height, Math.abs(b[3] - b[1]));
               } finally {
                 page.destroy();
               }
@@ -321,21 +321,17 @@ self.onmessage = async (event) => {
                 const w = Math.abs(bounds[2] - bounds[0]);
                 const h = Math.abs(bounds[3] - bounds[1]);
                 const buf = new mupdf.Buffer();
-                let writer: any; // Declare writer here so it's accessible in finally
+                let writer: any = null; // Initialize writer to null
                 try {
                   writer = new mupdf.DocumentWriter(buf, "svg", "text=text");
+                  const device = writer.beginPage([0, 0, w, h]);
                   try {
-                    const device = writer.beginPage([0, 0, w, h]);
-                    try {
-                      page.run(device, [1, 0, 0, 1, -bounds[0], -bounds[1]]);
-                    } finally {
-                      writer.endPage();
-                      if (device) (device as any).destroy();
-                    }
-                    writer.close();
+                    page.run(device, [1, 0, 0, 1, -bounds[0], -bounds[1]]);
                   } finally {
-                    if (writer) (writer as any).destroy(); // Ensure writer is defined before destroying
+                    writer.endPage();
+                    if (device) (device as any).destroy();
                   }
+                  writer.close(); // Correctly placed within the try block that manages 'writer'
                   allExtractedStyles.push(
                     ...extractElementStyles(buf.asString()),
                   );
@@ -613,17 +609,21 @@ self.onmessage = async (event) => {
             let pageHeightPt = gridDimensions?.height || 0;
 
             if (pageWidthPt === 0 || pageHeightPt === 0) {
+              let calculatedWidth = 0;
+              let calculatedHeight = 0;
               for (const i of pagesToRender) {
                 if (i === -1) continue;
                 const p = doc.loadPage(i);
                 try {
                   const b = p.getBounds();
-                  pageWidthPt = Math.max(pageWidthPt, Math.abs(b[2] - b[0]));
-                  pageHeightPt = Math.max(pageHeightPt, Math.abs(b[3] - b[1]));
+                  calculatedWidth = Math.max(calculatedWidth, Math.abs(b[2] - b[0]));
+                  calculatedHeight = Math.max(calculatedHeight, Math.abs(b[3] - b[1]));
                 } finally {
                   p.destroy();
                 }
               }
+              pageWidthPt = Math.max(1, calculatedWidth);
+              pageHeightPt = Math.max(1, calculatedHeight);
             }
 
             const svgs: string[] = [];

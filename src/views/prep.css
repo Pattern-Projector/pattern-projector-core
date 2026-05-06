@@ -303,6 +303,80 @@
   mix-blend-mode: darken;
   min-width: 0;
   min-height: 0;
+  position: relative;
+}
+
+.page-svg-wrapper {
+  width: 100%;
+  height: 100%;
+  pointer-events: auto;
+}
+
+.page-more-btn {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 44px; /* Increased to standard mobile touch target size */
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--primary-contrast);
+  background: var(--bg-header);
+  color: var(--primary-contrast);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.2s;
+  z-index: 10; /* Ensure it's above SVG content */
+  pointer-events: auto;
+}
+
+.page-item:hover .page-more-btn {
+  opacity: 1;
+}
+
+.page-context-menu {
+  position: fixed;
+  background: var(--bg-header);
+  border: 1px solid var(--border-main);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  padding: 4px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+}
+
+.page-context-menu .menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 0.85rem;
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.page-context-menu .menu-item:hover {
+  background: var(--bg-hover);
+}
+
+.page-context-menu .menu-item.danger {
+  color: #ef4444;
+}
+
+.menu-divider {
+  height: 1px;
+  background: var(--border-main);
+  margin: 4px 0;
 }
 
 .page-item svg {
@@ -392,4 +466,3 @@
     outline-offset: 2px;
     box-shadow: 0 0 0 2px var(--primary-contrast); /* Fallback for older browsers */
   }
-}
