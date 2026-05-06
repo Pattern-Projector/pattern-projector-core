@@ -227,6 +227,7 @@ export function renderPrepView() {
     const { pageWidth, pageHeight, currentHorizontalMargin, currentVerticalMargin } = settings;
     const trackWidth = `${pageWidth - currentHorizontalMargin}pt`, trackHeight = `${pageHeight - currentVerticalMargin}pt`;
     pageGrid.style.gridAutoFlow = settings.currentLineDirection === "column" ? "row" : "column";
+    pageGrid.classList.toggle("active-tab-stitch", activePrepTab === "stitch");
     if (settings.currentLineDirection === "column") {
       pageGrid.style.gridTemplateColumns = `repeat(${settings.currentLineCount}, ${trackWidth})`;
       pageGrid.style.gridAutoRows = trackHeight;
@@ -245,7 +246,7 @@ export function renderPrepView() {
       const newPageItem = el("div", { class: "page-item" });
       const svgWrapper = el("div", { class: "page-svg-wrapper" });
       const moreBtn = el("button", { class: "page-more-btn" }, [
-        el("span", { class: "material-symbols-rounded" }, ["more_vert"])
+        el("span", { class: "material-symbols-rounded" }, ["menu"])
       ]);
 
       const pageIdx = i;

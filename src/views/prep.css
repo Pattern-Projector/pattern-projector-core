@@ -319,22 +319,36 @@
   transform: translate(-50%, -50%);
   width: 44px; /* Increased to standard mobile touch target size */
   height: 44px;
-  border-radius: 50%;
-  border: 2px solid var(--primary-contrast);
+  border-radius: 8px; /* Rounded rectangle to match chips */
+  border: 1px solid var(--primary-contrast);
   background: var(--bg-header);
   color: var(--primary-contrast);
-  display: flex;
+  display: none;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.2s;
+  transition: 
+    opacity 0.2s ease,
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
   z-index: 10; /* Ensure it's above SVG content */
   pointer-events: auto;
 }
 
+.active-tab-stitch .page-more-btn {
+  display: flex;
+}
+
 .page-item:hover .page-more-btn {
   opacity: 1;
+}
+
+.page-more-btn:hover {
+  background: var(--bg-app);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  /* The scale part is handled by JS, but we add the slight shift here */
+  border-color: var(--primary-contrast);
 }
 
 .page-context-menu {
@@ -462,7 +476,12 @@
 
   /* Highlight for style chips */
   .element-style-chip.hover-highlight {
-    outline: 2px solid var(--primary-contrast);
+    outline: 2px solid #ffeb3b;
     outline-offset: 2px;
-    box-shadow: 0 0 0 2px var(--primary-contrast); /* Fallback for older browsers */
+    box-shadow: 0 0 0 2px #ffeb3b; /* Fallback for older browsers */
+  }
+
+  [data-theme="green"] .element-style-chip.hover-highlight {
+    outline-color: #aaffaa;
+    box-shadow: 0 0 0 2px #aaffaa;
   }
