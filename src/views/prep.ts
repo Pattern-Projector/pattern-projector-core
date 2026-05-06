@@ -20,6 +20,7 @@ export function renderPrepView() {
   let zoomScale = transform.zoom, panX = transform.x, panY = transform.y;
   let lastPinchDist = 0, lastPinchMidX = 0, lastPinchMidY = 0;
   let renderTimeout: number | null = null, isPanning = false, panStart = { x: 0, y: 0 };
+  let overlapDragStart = { x: 0, y: 0, h: 0, v: 0, o: 0 };
 
   if (Engine.cachedPrepData?.fileName !== state.currentFileName) Engine.resetSession(state.currentFileName);
 
@@ -304,10 +305,71 @@ export function renderPrepView() {
     },
   };
 
+  const updateCursor = () => {
+    if (settings.isDraggingOverlap) {
+      preview.style.cursor = "move";
+    } else {
+      preview.style.cursor = isPanning ? "grabbing" : "grab";
+    }
+  };
+  updateCursor();
+
   preview.addEventListener("wheel", (e) => { e.preventDefault(); const rect = preview.getBoundingClientRect(); applyZoom(zoomScale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - rect.left, e.clientY - rect.top); });
-  preview.addEventListener("pointerdown", (e) => { preview.setPointerCapture(e.pointerId); activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (activePointers.size === 1) { isPanning = true; panStart = { x: e.clientX - panX, y: e.clientY - panY }; } else if (activePointers.size === 2) { isPanning = false; const [a, b] = [...activePointers.values()]; const rect = preview.getBoundingClientRect(); lastPinchDist = Math.hypot(b.x - a.x, b.y - a.y); lastPinchMidX = (a.x + b.x) / 2 - rect.left; lastPinchMidY = (a.y + b.y) / 2 - rect.top; } });
-  preview.addEventListener("pointermove", (e) => { if (!activePointers.has(e.pointerId)) return; activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (activePointers.size === 1 && isPanning) { panX = e.clientX - panStart.x; panY = e.clientY - panStart.y; updateTransform(); } else if (activePointers.size === 2) { const [a, b] = [...activePointers.values()]; const rect = preview.getBoundingClientRect(); const dist = Math.hypot(b.x - a.x, b.y - a.y); const midX = (a.x + b.x) / 2 - rect.left; const midY = (a.y + b.y) / 2 - rect.top; if (lastPinchDist > 0) applyZoom(zoomScale * (dist / lastPinchDist), midX, midY); panX += midX - lastPinchMidX; panY += midY - lastPinchMidY; updateTransform(); lastPinchDist = dist; lastPinchMidX = midX; lastPinchMidY = midY; } });
-  const release = (e: PointerEvent) => { activePointers.delete(e.pointerId); if (activePointers.size === 1) { const [rem] = activePointers.values(); panStart = { x: rem.x - panX, y: rem.y - panY }; isPanning = true; } };
+  preview.addEventListener("pointerdown", (e) => { 
+    preview.setPointerCapture(e.pointerId); 
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); 
+    if (settings.isDraggingOverlap && activePointers.size === 1) {
+      overlapDragStart = { x: e.clientX, y: e.clientY, h: settings.currentHorizontalMargin, v: settings.currentVerticalMargin, o: settings.currentOverlap };
+      isPanning = false;
+    } else if (activePointers.size === 1) { 
+      isPanning = true; panStart = { x: e.clientX - panX, y: e.clientY - panY }; 
+    } else if (activePointers.size === 2) { 
+      isPanning = false; const [a, b] = [...activePointers.values()]; const rect = preview.getBoundingClientRect(); lastPinchDist = Math.hypot(b.x - a.x, b.y - a.y); lastPinchMidX = (a.x + b.x) / 2 - rect.left; lastPinchMidY = (a.y + b.y) / 2 - rect.top; 
+    }
+    updateCursor();
+  });
+  preview.addEventListener("pointermove", (e) => { 
+    if (!activePointers.has(e.pointerId)) return; 
+    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); 
+    if (settings.isDraggingOverlap && activePointers.size === 1) {
+      const dx = (overlapDragStart.x - e.clientX) / zoomScale;
+      const dy = (overlapDragStart.y - e.clientY) / zoomScale;
+      
+      // Use the dominant drag axis to determine the uniform delta
+      const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
+      const newVal = Math.max(0, overlapDragStart.o + delta);
+
+      settings.currentHorizontalMargin = newVal;
+      settings.currentVerticalMargin = newVal;
+      settings.currentOverlap = newVal;
+
+      actions.updateGridLayout(false);
+
+      // Update toolbar inputs directly for immediate feedback without re-rendering the whole toolbar
+      const hInput = document.querySelector(".h-margin-group .stepper-input") as HTMLInputElement;
+      const vInput = document.querySelector(".v-margin-group .stepper-input") as HTMLInputElement;
+      const oInput = document.querySelector(".overlap-group .stepper-input") as HTMLInputElement;
+      
+      const rounded = Math.round(newVal).toString();
+      if (hInput) hInput.value = rounded;
+      if (vInput) vInput.value = rounded;
+      if (oInput) oInput.value = rounded;
+    } else if (activePointers.size === 1 && isPanning) { 
+      panX = e.clientX - panStart.x; panY = e.clientY - panStart.y; updateTransform(); 
+    } else if (activePointers.size === 2) { 
+      const [a, b] = [...activePointers.values()]; const rect = preview.getBoundingClientRect(); const dist = Math.hypot(b.x - a.x, b.y - a.y); const midX = (a.x + b.x) / 2 - rect.left; const midY = (a.y + b.y) / 2 - rect.top; if (lastPinchDist > 0) applyZoom(zoomScale * (dist / lastPinchDist), midX, midY); panX += midX - lastPinchMidX; panY += midY - lastPinchMidY; updateTransform(); lastPinchDist = dist; lastPinchMidX = midX; lastPinchMidY = midY; 
+    } 
+  });
+  const release = (e: PointerEvent) => { 
+    activePointers.delete(e.pointerId); 
+    if (activePointers.size === 1) { 
+      const [rem] = activePointers.values(); 
+      panStart = { x: rem.x - panX, y: rem.y - panY }; 
+      isPanning = !settings.isDraggingOverlap; 
+    } 
+    updateCursor(); 
+    if (settings.isDraggingOverlap) actions.refreshView();
+  };
   preview.addEventListener("pointerup", release); preview.addEventListener("pointercancel", release);
 
   Engine.initEngine(handleWorkerData);

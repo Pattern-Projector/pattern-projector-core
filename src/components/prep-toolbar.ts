@@ -23,6 +23,7 @@ export interface ToolbarState {
   currentHorizontalMargin: number;
   currentVerticalMargin: number;
   currentOverlap: number;
+  isDraggingOverlap: boolean;
   currentPageRange: string;
   showAdvancedStitch: boolean;
   exportFormat: "pdf" | "svg";
@@ -61,15 +62,29 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       }),
     ]),
     // Overlap
-    el("div", { class: "control-group" }, [
-      el("label", {}, ["Overlap"]),
-      renderStepper(s.currentOverlap, 0, Math.min(s.pageWidth - 1, s.pageHeight - 1), (val) => {
-        // Changing the main overlap syncs both margins to this value
-        s.currentOverlap = val;
-        s.currentHorizontalMargin = val;
-        s.currentVerticalMargin = val;
-        actions.updateGridLayout(false);
-      }),
+    el("div", { style: "display: flex; align-items: flex-end; gap: 0.5rem;" }, [
+      el("div", { class: "control-group overlap-group" }, [
+        el("label", {}, ["Overlap"]),
+        renderStepper(s.currentOverlap, 0, Math.min(s.pageWidth - 1, s.pageHeight - 1), (val) => {
+          s.currentOverlap = val;
+          s.currentHorizontalMargin = val;
+          s.currentVerticalMargin = val;
+          actions.updateGridLayout(false);
+        }),
+      ]),
+      el("button", {
+        class: `btn-ghost ${s.isDraggingOverlap ? "active" : ""}`,
+        style: "height: 38px; width: 38px; display: grid; place-content: center;",
+        title: "Drag pages in preview to adjust overlap",
+        onclick: () => {
+          s.isDraggingOverlap = !s.isDraggingOverlap;
+          actions.refreshView();
+        },
+      }, [
+        el("span", { class: "material-symbols-rounded" }, 
+          [s.isDraggingOverlap ? "pan_tool_alt" : "open_with"]
+        )
+      ]),
     ]),
     // Advanced Toggle
     el("div", { class: "control-group" }, [
@@ -120,7 +135,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             ),
           ]),
           // Horizontal Overlap
-          el("div", { class: "control-group" }, [
+          el("div", { class: "control-group h-margin-group" }, [
             el("label", {}, [t("StitchMenu.horizontal")]),
             renderStepper(s.currentHorizontalMargin, 0, s.pageWidth - 1, (val) => {
               s.currentHorizontalMargin = val;
@@ -128,7 +143,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             }),
           ]),
           // Vertical Overlap
-          el("div", { class: "control-group" }, [
+          el("div", { class: "control-group v-margin-group" }, [
             el("label", {}, [t("StitchMenu.vertical")]),
             renderStepper(s.currentVerticalMargin, 0, s.pageHeight - 1, (val) => {
               s.currentVerticalMargin = val;
