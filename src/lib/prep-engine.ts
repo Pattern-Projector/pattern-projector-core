@@ -131,8 +131,26 @@ mainWorker.onmessage = (event) => {
   if (externalHandler) externalHandler(event.data);
 };
 
+/**
+ * Background prefetch of large PDF libraries to ensure they are available offline
+ * via the Service Worker cache without blocking initial pattern rendering.
+ */
+function prefetchPdfLibs() {
+  const load = () => {
+    // Triggering these imports will cause the Service Worker to fetch and cache the chunks
+    import("jspdf").catch(() => {});
+    import("svg2pdf.js").catch(() => {});
+  };
+  if ("requestIdleCallback" in window) {
+    (window as any).requestIdleCallback(load);
+  } else {
+    setTimeout(load, 3000);
+  }
+}
+
 export function initEngine(onMessage: (data: any) => void) {
   externalHandler = onMessage;
+  prefetchPdfLibs();
 }
 
 export async function persistState() {
