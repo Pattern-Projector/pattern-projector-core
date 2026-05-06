@@ -30,8 +30,8 @@ export function renderWithLayers(
   const page = doc.loadPage(pageIndex);
   try {
     const bounds = page.getBounds();
-    const pageWidth = bounds[2] - bounds[0];
-    const pageHeight = bounds[3] - bounds[1];
+    const pageWidth = Math.max(1, bounds[2] - bounds[0]); // Ensure minimum 1pt
+    const pageHeight = Math.max(1, bounds[3] - bounds[1]); // Ensure minimum 1pt
 
     const layerCount = doc.countLayers?.();
     if (enabledLayerIndices !== null && layerCount && layerCount > 0) {
@@ -94,7 +94,11 @@ export function stitchSVGs(
     const xTranslate = col * (pageWidthPt - marginPt);
     const yTranslate = row * (pageHeightPt - marginPt);
     const inner = stripSVGTags(svg);
-    const clipId = `clip-${i}`;
+
+    // Ensure unique IDs to prevent browser cache/masking issues when stitching
+    const safeId = Math.random().toString(36).slice(2, 7);
+    const clipId = `clip-${i}-${safeId}`;
+    const maskId = `mask-${i}-${safeId}`;
 
     defs.push(
       `<clipPath id="${clipId}"><rect x="0" y="0" width="${pageWidthPt}" height="${pageHeightPt}"/></clipPath>`,

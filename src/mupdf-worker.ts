@@ -246,19 +246,24 @@ self.onmessage = async (event) => {
         const doc = mupdf.Document.openDocument(buffer, srcFormat);
         try {
           const pageCount = doc.countPages();
-          let dimensions = { width: 595, height: 842 };
+          const dimensions = { width: 0, height: 0 };
+
+          // Scan the first 10 pages to find the maximum bounds
+          // This prevents gaps when a pattern has varied page sizes (e.g., intro pages)
           if (pageCount > 0) {
-            const page = doc.loadPage(0);
-            try {
-              const b = page.getBounds();
-              dimensions = {
-                width: Math.abs(b[2] - b[0]),
-                height: Math.abs(b[3] - b[1]),
-              };
-            } finally {
-              page.destroy();
+            for (let i = 0; i < Math.min(pageCount, 10); i++) {
+              const page = doc.loadPage(i);
+              try {
+                const b = page.getBounds();
+                dimensions.width = Math.max(dimensions.width, Math.max(1, Math.abs(b[2] - b[0])));
+                dimensions.height = Math.max(dimensions.height, Math.max(1, Math.abs(b[3] - b[1])));
+              } finally {
+                page.destroy();
+              }
             }
           }
+          if (dimensions.width === 0) { dimensions.width = 595; dimensions.height = 842; }
+
           ctx.postMessage({
             type: "METADATA",
             pageCount,
@@ -620,9 +625,6 @@ self.onmessage = async (event) => {
                 }
               }
             }
-
-            pageWidthPt = Math.round(pageWidthPt);
-            pageHeightPt = Math.round(pageHeightPt);
 
             const svgs: string[] = [];
             for (const i of pagesToRender) {
