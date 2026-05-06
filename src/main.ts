@@ -57,11 +57,12 @@ async function bootstrap() {
 
   const headerContainer = document.createElement("div");
   headerContainer.id = "header-container";
-  appRoot.appendChild(headerContainer);
 
   const viewContainer = document.createElement("div");
   viewContainer.id = "view-container";
-  appRoot.appendChild(viewContainer);
+
+  // Atomic update of app structure to prevent duplication if bootstrap runs multiple times
+  appRoot.replaceChildren(headerContainer, viewContainer);
 
   const route = async () => {
     let viewNode: Node | string;
@@ -82,7 +83,6 @@ async function bootstrap() {
         viewNode = "<h1>Calibration & Projection</h1>";
         break;
       default:
-        state.view = "load";
         viewNode = await renderLoadView();
         showFooter = true;
     }
@@ -90,15 +90,22 @@ async function bootstrap() {
     // replaceChildren is an atomic way to update content and prevent layout flickering.
     headerContainer.replaceChildren(renderHeader());
 
+    const nodes: (Node | string)[] = [];
+    
     if (typeof viewNode === "string") {
-      viewContainer.innerHTML = viewNode;
+      const temp = document.createElement("div");
+      temp.innerHTML = viewNode;
+      nodes.push(...Array.from(temp.childNodes));
     } else {
-      viewContainer.replaceChildren(viewNode);
+      nodes.push(viewNode);
     }
 
     if (showFooter) {
-      viewContainer.appendChild(renderFooter());
+      nodes.push(renderFooter());
     }
+    
+    // Clearing and updating in one step prevents footers or views from stacking if route() overlaps
+    viewContainer.replaceChildren(...nodes);
   };
 
   window.addEventListener("popstate", (event) => {
