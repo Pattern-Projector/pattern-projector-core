@@ -125,6 +125,36 @@ function extractElementStyles(svg: string): any[] {
   return consolidated;
 }
 
+/** Injects data-style-group-id attributes into SVG elements for interactive highlighting. */
+function injectStyleIds(svg: string): string {
+  return svg.replace(/<(path|text)\s+([^>]*?)>/g, (match, type, attrs) => {
+    let key = "";
+    if (type === "path") {
+      const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
+      if (!stroke || stroke === "none") return match;
+      const width = attrs.match(/stroke-width="([^"]+)"/)?.[1] || "1";
+      const dash = attrs.match(/stroke-dasharray="([^"]+)"/)?.[1] || "none";
+      const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
+      const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
+      const roundedWidth = Math.round(parseFloat(width) * 100) / 100;
+      key = `path|${stroke}|${roundedWidth}|${dash}|${opacity}|${strokeOpacity}`;
+    } else if (type === "text") {
+      const fill = attrs.match(/fill="([^"]+)"/)?.[1];
+      const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
+      const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
+      const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
+      const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
+      const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
+      key = `text|${fill || "currentColor"}|${cleanFont}|${fontSize}|${opacity}`;
+    }
+
+    if (key && !attrs.includes("data-style-group-id=")) {
+      return `<${type} data-style-group-id="${key}" ${attrs}>`;
+    }
+    return match;
+  });
+}
+
 /** Filters SVG content by hiding specific line styles via CSS */
 function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
   const validIds = (disabledStyleIds || []).filter((id) => id.includes(":::"));
@@ -501,6 +531,7 @@ self.onmessage = async (event) => {
                   if (disabledStyleIds?.length) {
                     svg = filterSvgByStyles(svg, disabledStyleIds);
                   }
+                  svg = injectStyleIds(svg);
                   svgs.push(svg);
                 } finally {
                   docPage.destroy();
@@ -607,6 +638,7 @@ self.onmessage = async (event) => {
                 if (disabledStyleIds?.length) {
                   svg = filterSvgByStyles(svg, disabledStyleIds);
                 }
+                svg = injectStyleIds(svg);
                 svgs.push(svg);
               } finally {
                 // Reusing doc per task is safe as worker is pooled/cleared

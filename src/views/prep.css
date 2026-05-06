@@ -363,4 +363,33 @@
 [data-theme="dark"] .checkbox-label input:checked::after,
 [data-theme="green"] .checkbox-label input:checked::after {
   color: #000000;
+  }
+
+  /* Highlighting for SVG lines */
+  .highlighted-line {
+    stroke: var(--highlight-color, #ffeb3b) !important; /* Yellow for light/dark, adjust for green theme */
+    fill: var(--highlight-color, #ffeb3b) !important;
+    stroke-width: 3px !important;
+    opacity: 1 !important;
+    filter: drop-shadow(0 0 2px var(--highlight-color, #ffeb3b)); /* Add a glow effect */
+    transition:
+      stroke 0.1s ease-out,
+      fill 0.1s ease-out,
+      stroke-width 0.1s ease-out,
+      filter 0.1s ease-out;
+  }
+
+  /* Adjust highlight color for green theme */
+  [data-theme="green"] .highlighted-line {
+    stroke: #aaffaa !important; /* Lighter green */
+    fill: #aaffaa !important;
+    filter: drop-shadow(0 0 2px #aaffaa);
+  }
+
+  /* Highlight for style chips */
+  .element-style-chip.hover-highlight {
+    outline: 2px solid var(--primary-contrast);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 2px var(--primary-contrast); /* Fallback for older browsers */
+  }
 }

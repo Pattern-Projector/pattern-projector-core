@@ -11,6 +11,8 @@ import {
 let activePrepTab: "stitch" | "layers" | "lines" = "stitch";
 
 export function renderPrepView() {
+  let highlightedStyleGroupId: string | null = null; // State for currently highlighted style group
+
   const { settings, cachedPrepData, currentPageSVGs } = Engine;
   const transform = cachedPrepData?.viewTransform || { zoom: 1, x: 0, y: 0 };
 
@@ -53,6 +55,33 @@ export function renderPrepView() {
     updateTransform();
   };
 
+  /** Applies or removes the highlight class based on highlightedStyleGroupId state. */
+  const applyHighlightToSVGs = () => {
+    const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
+    allSvgElements.forEach(svgEl => {
+      const elementsToHighlight = svgEl.querySelectorAll("path, text");
+      elementsToHighlight.forEach(el => {
+        const elementStyleGroupId = el.getAttribute("data-style-group-id");
+        if (highlightedStyleGroupId && elementStyleGroupId === highlightedStyleGroupId) {
+          el.classList.add("highlighted-line");
+        } else {
+          el.classList.remove("highlighted-line");
+        }
+      });
+    });
+
+    // Also highlight the corresponding chip
+    const allChips = lineStyleList.querySelectorAll(".element-style-chip");
+    allChips.forEach(chip => {
+      const chipStyleGroupId = chip.getAttribute("data-style-group-id");
+      if (highlightedStyleGroupId && chipStyleGroupId === highlightedStyleGroupId) {
+        chip.classList.add("hover-highlight");
+      } else {
+        chip.classList.remove("hover-highlight");
+      }
+    });
+  };
+
   const updateGridLayout = (refreshContent = true) => {
     const { pageWidth, pageHeight, currentHorizontalMargin, currentVerticalMargin } = settings;
     const trackWidth = `${pageWidth - currentHorizontalMargin}pt`, trackHeight = `${pageHeight - currentVerticalMargin}pt`;
@@ -76,6 +105,30 @@ export function renderPrepView() {
         const p = child as HTMLElement;
         const svg = Engine.currentPageSVGs[i];
         if (p.innerHTML !== svg) p.innerHTML = svg;
+
+        // Add event listeners to the newly rendered SVG elements for highlighting
+        const svgEl = p.querySelector("svg");
+        if (svgEl) {
+          // Use event delegation on the SVG itself for path/text elements
+          svgEl.addEventListener("mouseover", (e) => {
+            const target = e.target as HTMLElement;
+            const styleGroupId = target.closest("[data-style-group-id]")?.getAttribute("data-style-group-id");
+            if (styleGroupId) {
+              highlightedStyleGroupId = styleGroupId;
+              applyHighlightToSVGs();
+            }
+          });
+          svgEl.addEventListener("mouseout", (e) => {
+            const target = e.target as HTMLElement;
+            // Only clear highlight if mouse is moving out of a styled element
+            // and not into another styled element within the same SVG
+            const relatedTarget = e.relatedTarget as HTMLElement;
+            if (target.closest("[data-style-group-id]") && (!relatedTarget || !relatedTarget.closest("[data-style-group-id]"))) {
+               highlightedStyleGroupId = null;
+               applyHighlightToSVGs();
+            }
+          });
+        }
         p.style.width = `${pageWidth}pt`;
         p.style.height = `${pageHeight}pt`;
         p.style.transform = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
@@ -83,6 +136,7 @@ export function renderPrepView() {
     }
   };
 
+  // ... (existing updateLayerList function)
   const updateLayerList = () => {
     const layers = Engine.cachedPrepData?.layers || [];
     layerList.innerHTML = "";
@@ -108,16 +162,24 @@ export function renderPrepView() {
     lineStyleList.innerHTML = "";
     const styles = Engine.cachedPrepData?.lineStyles || [];
     if (styles.length === 0) return;
+
     const anyVisible = styles.some((s: any) => s.visible !== false);
     lineStyleList.appendChild(el("button", { 
       class: "layer-chip toggle-all", 
       onclick: () => { 
+        // Clear any active highlight when toggling all
+        highlightedStyleGroupId = null;
+        applyHighlightToSVGs();
+
         const target = !anyVisible;
         styles.forEach((s: any) => (s.visible = target)); 
         updateLineStyleList(); triggerRender(); Engine.debouncedPersist();
       } 
     }, [anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll")]));
     
+    // Sort styles for consistent display
+    styles.sort((a: any, b: any) => a.id.localeCompare(b.id));
+
     styles.forEach((s: any) => {
       const chip = el("button", { class: `layer-chip element-style-chip ${s.visible ? "active" : ""}`, onclick: () => { s.visible = !s.visible; updateLineStyleList(); triggerRender(); Engine.debouncedPersist(); } }, [el("div", { class: "line-sample" })]);
       const sampleDiv = chip.querySelector(".line-sample") as HTMLElement;
@@ -125,6 +187,19 @@ export function renderPrepView() {
         sampleDiv.innerHTML = s.type === "path" ? `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="2" stroke-dasharray="${s.dash}" /></svg>` : `<div style="color: ${s.fill}; font-weight: bold;">Abc</div>`;
         if (s.type === "text") sampleDiv.style.color = s.fill;
       }
+
+      // Extract the base key for data-style-group-id
+      const styleGroupId = s.id.split(":::")[0];
+      chip.setAttribute("data-style-group-id", styleGroupId);
+
+      chip.addEventListener("mouseover", () => {
+        highlightedStyleGroupId = styleGroupId;
+        applyHighlightToSVGs();
+      });
+      chip.addEventListener("mouseout", () => {
+        highlightedStyleGroupId = null;
+        applyHighlightToSVGs();
+      });
       chip.dataset.styleId = s.id;
       lineStyleList.appendChild(chip);
     });
@@ -193,6 +268,7 @@ export function renderPrepView() {
       const isFirst = !Engine.cachedPrepData?.viewTransform;
       Engine.updateCurrentSVGs(svgs || [svg]);
       if (Engine.cachedPrepData) Engine.cachedPrepData.svgs = [...Engine.currentPageSVGs];
+      applyHighlightToSVGs(); // Re-apply highlights after SVG content updates
       updateGridLayout(true); isFirst ? fitToScreen() : updateTransform();
     } else if (type === "EXPORT_RESULT") {
       let exportData = data.data;
