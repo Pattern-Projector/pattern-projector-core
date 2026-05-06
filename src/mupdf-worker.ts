@@ -35,14 +35,13 @@ function getMuPDFFormat(buffer: ArrayBuffer): string {
 function extractElementStyles(svg: string): any[] {
   const extractStartTime = performance.now();
   const styleGroups = new Map<string, any>();
-  const elementRegex = /<(path|text)\s+([^>]*?)>/g;
+  const elementRegex = /<path\s+([^>]*?)>/g;
   let match;
 
   while ((match = elementRegex.exec(svg)) !== null) {
-    const [, type, attrs] = match;
+    const [, attrs] = match;
 
-    if (type === "path") {
-      const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
+    const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
       if (!stroke || stroke === "none") continue;
 
       const width = attrs.match(/stroke-width="([^"]+)"/)?.[1] || "1";
@@ -51,7 +50,9 @@ function extractElementStyles(svg: string): any[] {
       const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
 
       const roundedWidth = Math.round(parseFloat(width) * 100) / 100;
-      const key = `path|${stroke}|${roundedWidth}|${dash}|${opacity}|${strokeOpacity}`;
+      const roundedOpacity = Math.round(parseFloat(opacity) * 100) / 100;
+      const roundedStrokeOpacity = Math.round(parseFloat(strokeOpacity) * 100) / 100;
+      const key = `path|${stroke}|${roundedWidth}|${dash}|${roundedOpacity}|${roundedStrokeOpacity}`;
 
       if (!styleGroups.has(key)) {
         styleGroups.set(key, {
@@ -77,79 +78,32 @@ function extractElementStyles(svg: string): any[] {
       if (strokeOpacity !== "1")
         selector += `[stroke-opacity="${strokeOpacity}"]`;
       styleGroups.get(key).variants.add(selector);
-    } else if (type === "text") {
-      const fill = attrs.match(/fill="([^"]+)"/)?.[1];
-      const fontFamily =
-        attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
-      const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
-      const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
-      const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
-      const cleanFont = fontFamily.includes("+")
-        ? fontFamily.split("+")[1]
-        : fontFamily;
-
-      // Include default fill to prevent collision
-      const key = `text|${fill || "currentColor"}|${cleanFont}|${fontSize}|${opacity}`;
-
-      if (!styleGroups.has(key)) {
-        styleGroups.set(key, {
-          id: key,
-          type: "text",
-          fill: fill || "currentColor",
-          fontFamily: cleanFont,
-          fontSize,
-          opacity,
-          visible: true,
-          variants: new Set<string>(),
-        });
-      }
-
-      // Build exact CSS selector for this specific text variant
-      let selector = "text";
-      selector += fill ? `[fill="${fill}"]` : ":not([fill])"; // Match explicit fill or absence
-      selector += `[font-family="${fontFamily}"][font-size="${rawSize}"]`;
-      if (opacity !== "1") selector += `[opacity="${opacity}"]`; // Only add if not default
-      styleGroups.get(key).variants.add(selector);
-    }
   }
-  const consolidated = Array.from(styleGroups.values()).map((group) => {
-    // Ensure variants are an array for transfer
+  return Array.from(styleGroups.values()).map((group) => {
     return {
       ...group,
-      variants: Array.from(group.variants),
+      variants: Array.from(group.variants).sort(),
     };
   });
-  console.log(
-    `[Worker:extractElementStyles] Processed SVG (${(svg.length / 1024).toFixed(1)}KB) in ${(performance.now() - extractStartTime).toFixed(2)}ms`,
-  );
-  return consolidated;
 }
 
 /** Injects data-style-group-id attributes into SVG elements for interactive highlighting. */
 function injectStyleIds(svg: string): string {
-  return svg.replace(/<(path|text)\s+([^>]*?)>/g, (match, type, attrs) => {
+  return svg.replace(/<path\s+([^>]*?)>/g, (match, attrs) => {
     let key = "";
-    if (type === "path") {
-      const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
+    const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
       if (!stroke || stroke === "none") return match;
       const width = attrs.match(/stroke-width="([^"]+)"/)?.[1] || "1";
       const dash = attrs.match(/stroke-dasharray="([^"]+)"/)?.[1] || "none";
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
       const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
       const roundedWidth = Math.round(parseFloat(width) * 100) / 100;
-      key = `path|${stroke}|${roundedWidth}|${dash}|${opacity}|${strokeOpacity}`;
-    } else if (type === "text") {
-      const fill = attrs.match(/fill="([^"]+)"/)?.[1];
-      const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
-      const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
-      const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
-      const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
-      const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
-      key = `text|${fill || "currentColor"}|${cleanFont}|${fontSize}|${opacity}`;
-    }
+      const roundedOpacity = Math.round(parseFloat(opacity) * 100) / 100;
+      const roundedStrokeOpacity = Math.round(parseFloat(strokeOpacity) * 100) / 100;
+      key = `path|${stroke}|${roundedWidth}|${dash}|${roundedOpacity}|${roundedStrokeOpacity}`;
 
     if (key && !attrs.includes("data-style-group-id=")) {
-      return `<${type} data-style-group-id="${key}" ${attrs}>`;
+      return `<path data-style-group-id="${key}" ${attrs}>`;
     }
     return match;
   });
@@ -312,7 +266,7 @@ self.onmessage = async (event) => {
           const { pageIndices } = event.data;
           const doc = mupdf.Document.openDocument(buffer, srcFormat);
           try {
-            const allExtractedStyles: any[] = [];
+            const stylesMap = new Map<string, any>();
             for (const idx of pageIndices) {
               if (idx === -1) continue;
               const page = doc.loadPage(idx);
@@ -332,9 +286,15 @@ self.onmessage = async (event) => {
                     if (device) (device as any).destroy();
                   }
                   writer.close(); // Correctly placed within the try block that manages 'writer'
-                  allExtractedStyles.push(
-                    ...extractElementStyles(buf.asString()),
-                  );
+                  extractElementStyles(buf.asString()).forEach((s) => {
+                    if (stylesMap.has(s.id)) {
+                      const existing = stylesMap.get(s.id);
+                      const mergedVariants = new Set([...existing.variants, ...s.variants]);
+                      existing.variants = Array.from(mergedVariants).sort();
+                    } else {
+                      stylesMap.set(s.id, s);
+                    }
+                  });
                 } finally {
                   buf.destroy();
                 }
@@ -344,7 +304,7 @@ self.onmessage = async (event) => {
                 page.destroy();
               }
             }
-            ctx.postMessage({ type: "STYLES", styles: allExtractedStyles });
+            ctx.postMessage({ type: "STYLES", styles: Array.from(stylesMap.values()) });
           } finally {
             doc.destroy();
           }

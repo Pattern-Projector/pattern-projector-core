@@ -112,20 +112,29 @@ mainWorker.onmessage = (event) => {
         debouncedPersist();
       }
     } else if (type === "STYLES") {
-      // Merge visibility and variants
-      const existingStyles = cachedPrepData.lineStyles || [];
-      const merged = (incomingStyles || []).map((s: any) => {
-        const baseId = s.id;
-        const existing = existingStyles.find((ex: any) => ex.id.startsWith(baseId + ":::"));
-        return {
+      // Consolidate incoming styles and merge with existing visibility state
+      const existing = cachedPrepData.lineStyles || [];
+      const styleMap = new Map<string, any>();
+
+      (incomingStyles || []).forEach((s: any) => {
+        const baseId = s.id.includes(":::") ? s.id.split(":::")[0] : s.id;
+        const variantArray = Array.isArray(s.variants) ? s.variants : Array.from(s.variants || []);
+        const sortedVariants = [...new Set(variantArray)].sort();
+        const finalId = `${baseId}:::${sortedVariants.join(";")}`;
+
+        // Preserving visibility preference if it exists
+        const match = existing.find((ex: any) => ex.id === finalId) || 
+                      existing.find((ex: any) => ex.id.startsWith(baseId + ":::"));
+
+        styleMap.set(finalId, {
           ...s,
-          visible: existing ? existing.visible : true,
-          // Ensure variants are serializable (Arrays, not Sets)
-          variants: Array.isArray(s.variants) ? s.variants : Array.from(s.variants || []),
-          id: `${baseId}:::${Array.from(s.variants || []).join(";")}`
-        };
+          id: finalId,
+          variants: sortedVariants,
+          visible: match ? match.visible : (s.visible ?? true)
+        });
       });
-      cachedPrepData.lineStyles = merged;
+
+      cachedPrepData.lineStyles = Array.from(styleMap.values());
       isFetchingStyles = false;
       debouncedPersist();
     }
@@ -215,9 +224,20 @@ export function preRenderPDF(file: File) {
         }
         if (fullFile.metadata.layers) cachedPrepData!.layers = fullFile.metadata.layers;
         if (fullFile.metadata.lineStyles) {
-           cachedPrepData!.lineStyles = fullFile.metadata.lineStyles.map((s: any) => ({
-             ...s, variants: new Set(s.variants) // Convert back to Set for UI logic
-           }));
+           // Robustly deduplicate hydrated styles from storage to clean up legacy data
+           const styleMap = new Map<string, any>();
+           (fullFile.metadata.lineStyles || []).forEach((s: any) => {
+             if (s.type !== "path") return; // Filter out legacy text styles
+             const baseId = s.id.includes(":::") ? s.id.split(":::")[0] : s.id;
+             const variants = Array.isArray(s.variants) ? s.variants : Array.from(s.variants || []);
+             const sortedVariants = [...new Set(variants)].sort();
+             const finalId = `${baseId}:::${sortedVariants.join(";")}`;
+             
+             if (!styleMap.has(finalId)) {
+               styleMap.set(finalId, { ...s, id: finalId, variants: sortedVariants, visible: s.visible ?? true });
+             }
+           });
+           cachedPrepData!.lineStyles = Array.from(styleMap.values());
            isFetchingStyles = false; // Don't re-fetch if we have them
         }
       }

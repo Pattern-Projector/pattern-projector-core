@@ -274,9 +274,13 @@ export function renderPrepView() {
       // Update SVG content only if it has changed and refreshContent is true
       if (refreshContent && p.dataset.svgHash !== svg) {
         p.dataset.svgHash = svg;
-        svgWrapper.replaceChildren(
-          new DOMParser().parseFromString(svg, "image/svg+xml").documentElement
-        );
+        // Using innerHTML here is safer for the diverse SVG output from MuPDF
+        svgWrapper.innerHTML = svg;
+        const svgEl = svgWrapper.querySelector("svg");
+        if (svgEl) {
+          svgEl.style.width = "100%";
+          svgEl.style.height = "100%";
+        }
       }
 
       p.style.width = `${pageWidth}pt`;
@@ -333,11 +337,18 @@ export function renderPrepView() {
     styles.sort((a: any, b: any) => a.id.localeCompare(b.id));
 
     styles.forEach((s: any) => {
-      const chip = el("button", { class: `layer-chip element-style-chip ${s.visible ? "active" : ""}`, onclick: () => { s.visible = !s.visible; updateLineStyleList(); triggerRender(); Engine.debouncedPersist(); } }, [el("div", { class: "line-sample" })]);
+      const chip = el("button", { 
+        class: `layer-chip element-style-chip ${s.visible ? "active" : ""}`, 
+        onclick: () => { 
+          s.visible = !s.visible; 
+          updateLineStyleList(); 
+          triggerRender(); 
+          Engine.debouncedPersist(); 
+        } 
+      }, [el("div", { class: "line-sample" })]);
       const sampleDiv = chip.querySelector(".line-sample") as HTMLElement;
       if (sampleDiv) {
-        sampleDiv.innerHTML = s.type === "path" ? `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="2" stroke-dasharray="${s.dash}" /></svg>` : `<div style="color: ${s.fill}; font-weight: bold;">Abc</div>`;
-        if (s.type === "text") sampleDiv.style.color = s.fill;
+        sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="2" stroke-dasharray="${s.dash}" /></svg>`;
       }
 
       // Extract the base key for data-style-group-id
