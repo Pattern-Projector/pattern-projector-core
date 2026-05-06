@@ -78,6 +78,7 @@ export const settings: ToolbarState = {
   currentVerticalAlignment: "top",
   currentHorizontalMargin: 0,
   currentVerticalMargin: 0,
+  currentOverlap: 0,
   currentPageRange: "1-",
   exportFormat: "svg",
   showAdvancedStitch: false,
@@ -206,6 +207,10 @@ export function preRenderPDF(file: File) {
       if (fullFile?.metadata) {
         if (fullFile.metadata.settings) {
           Object.assign(settings, fullFile.metadata.settings);
+          // Ensure new sync state is initialized for old saved files
+          if (settings.currentOverlap === undefined) {
+            settings.currentOverlap = settings.currentHorizontalMargin;
+          }
         }
         if (fullFile.metadata.layers) cachedPrepData!.layers = fullFile.metadata.layers;
         if (fullFile.metadata.lineStyles) {

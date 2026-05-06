@@ -22,6 +22,7 @@ export interface ToolbarState {
   currentVerticalAlignment: "top" | "bottom";
   currentHorizontalMargin: number;
   currentVerticalMargin: number;
+  currentOverlap: number;
   currentPageRange: string;
   showAdvancedStitch: boolean;
   exportFormat: "pdf" | "svg";
@@ -43,7 +44,6 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         oninput: (e: any) => {
           s.currentPageRange = e.target.value;
           actions.triggerRender();
-          actions.refreshView(); // Re-render to update the input field
         },
       }),
     ]),
@@ -63,8 +63,9 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
     // Overlap
     el("div", { class: "control-group" }, [
       el("label", {}, ["Overlap"]),
-      renderStepper(s.currentHorizontalMargin, 0, s.pageWidth - 1, (val) => {
-        // Max overlap is pageWidth - 1
+      renderStepper(s.currentOverlap, 0, Math.min(s.pageWidth - 1, s.pageHeight - 1), (val) => {
+        // Changing the main overlap syncs both margins to this value
+        s.currentOverlap = val;
         s.currentHorizontalMargin = val;
         s.currentVerticalMargin = val;
         actions.updateGridLayout(false);
@@ -117,6 +118,22 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
                 actions.refreshView();
               },
             ),
+          ]),
+          // Horizontal Overlap
+          el("div", { class: "control-group" }, [
+            el("label", {}, [t("StitchMenu.horizontal")]),
+            renderStepper(s.currentHorizontalMargin, 0, s.pageWidth - 1, (val) => {
+              s.currentHorizontalMargin = val;
+              actions.updateGridLayout(false);
+            }),
+          ]),
+          // Vertical Overlap
+          el("div", { class: "control-group" }, [
+            el("label", {}, [t("StitchMenu.vertical")]),
+            renderStepper(s.currentVerticalMargin, 0, s.pageHeight - 1, (val) => {
+              s.currentVerticalMargin = val;
+              actions.updateGridLayout(false);
+            }),
           ]),
         ])
       : "",
