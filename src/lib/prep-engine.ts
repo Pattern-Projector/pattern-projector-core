@@ -228,6 +228,49 @@ export function fetchLayers(refresh: () => void) {
   refresh();
 }
 
+/**
+ * Converts SVG strings to a high-quality PDF using jsPDF and svg2pdf.js.
+ * This ensures that CSS styles (like hidden lines) are correctly respected.
+ */
+export async function convertSvgsToPdf(
+  svgs: string | string[], 
+  width: number, 
+  height: number, 
+  fileName: string
+): Promise<Uint8Array> {
+  const [{ jsPDF }, { svg2pdf }] = await Promise.all([
+    import("jspdf"),
+    import("svg2pdf.js"),
+  ]);
+
+  const svgArray = Array.isArray(svgs) ? svgs : [svgs];
+  const doc = new jsPDF({
+    orientation: width > height ? "l" : "p",
+    unit: "pt",
+    format: [width, height],
+    compress: true
+  });
+
+  const parser = new DOMParser();
+
+  for (let i = 0; i < svgArray.length; i++) {
+    if (i > 0) doc.addPage([width, height], width > height ? "l" : "p");
+    
+    const svgDoc = parser.parseFromString(svgArray[i], "image/svg+xml");
+    const element = svgDoc.documentElement;
+    
+    await svg2pdf(element, doc, {
+      x: 0,
+      y: 0,
+      width: width,
+      height: height
+    });
+  }
+
+  const pdfData = doc.output("arraybuffer");
+  return new Uint8Array(pdfData);
+}
+
 export function triggerExport(
   enabledLayers: number[] | null,
   disabledStyleIds: string[],

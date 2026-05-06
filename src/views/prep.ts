@@ -195,10 +195,21 @@ export function renderPrepView() {
       if (Engine.cachedPrepData) Engine.cachedPrepData.svgs = [...Engine.currentPageSVGs];
       updateGridLayout(true); isFirst ? fitToScreen() : updateTransform();
     } else if (type === "EXPORT_RESULT") {
-      const blob = new Blob([data.data], { type: data.format === "pdf" ? "application/pdf" : "image/svg+xml" });
+      let exportData = data.data;
+      if (data.isSvgIntermediate) {
+        status.textContent = "Finalizing PDF...";
+        exportData = await Engine.convertSvgsToPdf(
+          data.svgs || data.svg, 
+          data.dimensions.width, 
+          data.dimensions.height, 
+          data.fileName
+        );
+      }
+      const blob = new Blob([exportData], { type: data.format === "pdf" ? "application/pdf" : "image/svg+xml" });
       const url = URL.createObjectURL(blob), a = document.createElement("a");
       a.href = url; a.download = `${data.fileName || "pattern"}.${data.format}`;
       a.click(); URL.revokeObjectURL(url);
+      status.textContent = "";
     }
   }
 

@@ -337,7 +337,8 @@ self.onmessage = async (event) => {
           const encoder = new TextEncoder();
           const enabledLayers = event.data.enabledLayers;
           const doc = mupdf.Document.openDocument(buffer, srcFormat);
-          
+          const isFilteredPdf = exportFormat === "pdf" && disabledStyleIds?.length > 0;
+
           try {
             const pageCount = doc.countPages();
             const pagesToRender = (getPageNumbers(pageRange || "", pageCount) || []).filter(p => p !== undefined);
@@ -362,7 +363,7 @@ self.onmessage = async (event) => {
               const totalWidth = numCols * pageWidth - (numCols - 1) * marginPt;
               const totalHeight = numRows * pageHeight - (numRows - 1) * marginPt;
 
-              if (exportFormat === "pdf") {
+              if (exportFormat === "pdf" && !isFilteredPdf) {
                 const buf = new mupdf.Buffer();
                 let writer: any;
                 try {
@@ -481,7 +482,7 @@ self.onmessage = async (event) => {
                   buf.destroy();
                 }
               } else {
-              // SVG Export
+              // SVG or Filtered PDF Export
               const svgs: string[] = [];
               for (const i of pagesToRender) {
                 if (i === -1) {
@@ -505,6 +506,20 @@ self.onmessage = async (event) => {
                   docPage.destroy();
                 }
               }
+
+              if (isFilteredPdf && !stitch) {
+                // For multi-page filtered PDF, return individual SVGs
+                ctx.postMessage({ 
+                  type: "EXPORT_RESULT", 
+                  svgs, 
+                  format: "pdf", 
+                  isSvgIntermediate: true, 
+                  fileName,
+                  dimensions: { width: pageWidth, height: pageHeight }
+                });
+                return;
+              }
+
               const stitched = stitchSVGs(
                 svgs,
                 stitch
@@ -516,11 +531,23 @@ self.onmessage = async (event) => {
                 pageHeight,
                 stitch ? marginPt : 0,
               );
-              const data = new TextEncoder().encode(stitched);
-              ctx.postMessage(
-                { type: "EXPORT_RESULT", data, format: "svg", fileName },
-                [data.buffer],
-              );
+
+              if (isFilteredPdf) {
+                ctx.postMessage({ 
+                  type: "EXPORT_RESULT", 
+                  svg: stitched, 
+                  format: "pdf", 
+                  isSvgIntermediate: true, 
+                  fileName,
+                  dimensions: { width: totalWidth, height: totalHeight }
+                });
+              } else {
+                const data = new TextEncoder().encode(stitched);
+                ctx.postMessage(
+                  { type: "EXPORT_RESULT", data, format: "svg", fileName },
+                  [data.buffer],
+                );
+              }
             }
           } finally {
             doc.destroy();
