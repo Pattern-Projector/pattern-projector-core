@@ -90,18 +90,27 @@
 .layer-chip {
   padding: 0.4rem;
   border-radius: 8px;
-  border: 1px solid var(--card-border);
-  background: var(--card-bg);
-  color: var(--text-main);
+  border: 1px solid var(--primary-contrast);
+  background: var(--bg-header);
+  color: var(--primary-contrast);
   font-size: 0.8rem;
   white-space: nowrap;
   cursor: pointer;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
+  opacity: 0.6;
+}
+
+.layer-chip:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  opacity: 1;
 }
 
 .layer-chip.active {
+  opacity: 1;
   background: var(--primary-contrast) !important;
   border-color: var(--primary-contrast);
+  color: var(--btn-text);
   font-weight: 700;
 }
 

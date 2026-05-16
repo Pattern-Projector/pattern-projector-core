@@ -175,6 +175,7 @@ export function renderPrepView() {
     if (activePrepTab !== "lines") {
       highlightedStyleGroupId = null; // Clear any active highlight
     }
+    if (highlightedStyleGroupId) console.log(`[Prep] Highlighting ID: ${highlightedStyleGroupId}`);
     allSvgElements.forEach(svgEl => {
       const elementsToHighlight = svgEl.querySelectorAll("path, text");
       elementsToHighlight.forEach(el => {
@@ -298,16 +299,21 @@ export function renderPrepView() {
     if (layers.length === 0) return;
     const anyVisible = layers.some((l: any) => l.visible !== false);
     layerList.appendChild(el("button", { 
-      class: "layer-chip toggle-all", 
+      class: "dropdown-trigger",
+      style: "margin-bottom: 0.5rem;",
       onclick: () => { 
         const target = !anyVisible;
         layers.forEach((l: any) => (l.visible = target)); 
-        updateLayerList(); triggerRender(); Engine.debouncedPersist();
+        updateLayerList(); actions.triggerRender();
       } 
     }, [anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll")]));
     
     layers.forEach((l: any) => {
-      const chip = el("button", { class: `layer-chip ${l.visible ? "active" : ""}`, onclick: () => { l.visible = !l.visible; updateLayerList(); triggerRender(); Engine.debouncedPersist(); } }, [l.name]);
+      const chip = el("button", { 
+        class: `layer-chip ${l.visible ? "active" : ""}`, 
+        onclick: () => { l.visible = !l.visible; updateLayerList(); actions.triggerRender(); } 
+      }, [l.name]);
+      
       chip.dataset.layerId = l.id.toString();
       layerList.appendChild(chip);
     });
@@ -320,7 +326,8 @@ export function renderPrepView() {
 
     const anyVisible = styles.some((s: any) => s.visible !== false);
     lineStyleList.appendChild(el("button", { 
-      class: "layer-chip toggle-all", 
+      class: "dropdown-trigger",
+      style: "margin-bottom: 0.5rem;",
       onclick: () => { 
         // Clear any active highlight when toggling all
         highlightedStyleGroupId = null;
@@ -328,7 +335,7 @@ export function renderPrepView() {
 
         const target = !anyVisible;
         styles.forEach((s: any) => (s.visible = target)); 
-        updateLineStyleList(); triggerRender(); Engine.debouncedPersist();
+        updateLineStyleList(); actions.triggerRender();
       } 
     }, [anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll")]));
     
@@ -338,16 +345,16 @@ export function renderPrepView() {
     styles.forEach((s: any) => {
       const chip = el("button", { 
         class: `layer-chip element-style-chip ${s.visible ? "active" : ""}`, 
-        onclick: () => { 
+        onclick: (e: MouseEvent) => { 
+          e.stopPropagation();
           s.visible = !s.visible; 
           updateLineStyleList(); 
-          triggerRender(); 
-          Engine.debouncedPersist(); 
+          actions.triggerRender(); // Correctly bust cache and persist state
         } 
       }, [el("div", { class: "line-sample" })]);
       const sampleDiv = chip.querySelector(".line-sample") as HTMLElement;
       if (sampleDiv) {
-        sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="2" stroke-dasharray="${s.dash}" /></svg>`;
+        sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="${s.width || 2}" stroke-dasharray="${s.dash}" /></svg>`;
       }
 
       // Extract the base key for data-style-group-id

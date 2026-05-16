@@ -61,13 +61,33 @@ function inlineStyles(svg: string): string {
   });
 }
 
+/** Standardizes strings used in style keys to prevent mismatches from varied PDF outputs. */
+function normalizeKeyPart(type: "color" | "float" | "dash", val: string): string {
+  if (!val) return type === "color" ? "none" : type === "float" ? "1" : "none";
+  const trimmed = val.trim().toLowerCase();
+  if (type === "color") {
+    if (trimmed.startsWith("#") && trimmed.length === 4) {
+      return "#" + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3];
+    }
+    return trimmed;
+  }
+  if (type === "float") {
+    const n = parseFloat(trimmed);
+    return isNaN(n) ? "0" : (Math.round(n * 100) / 100).toString();
+  }
+  return trimmed.replace(/,/g, " ").split(/\s+/).filter(Boolean).join(",");
+}
+
 /** Renames all IDs and their references within an SVG string to prevent collisions when stitching. */
 function makeIdsUnique(svg: string, pageIndex: number): string {
   const prefix = `p${pageIndex}_`;
-  // Replace id definitions
-  let result = svg.replace(/\bid="([^"]+)"/g, (_, id) => `id="${prefix}${id}"`);
+  // Replace id definitions. 
+  // We use [\\s<] to ensure we only match the "id" attribute and not something like "data-style-group-id"
+  let result = svg.replace(/([\s<])id="([^"]+)"/g, (_, head, id) => `${head}id="${prefix}${id}"`);
+  
   // Replace internal references in href, xlink:href
   result = result.replace(/\b(href|xlink:href)="#([^"]+)"/g, (_, attr, id) => `${attr}="#${prefix}${id}"`);
+  
   // Replace internal references in style attributes or other url(#...) usages
   result = result.replace(/url\(#([^)]+)\)/g, (_, id) => `url(#${prefix}${id})`);
   return result;
@@ -93,8 +113,7 @@ function extractElementStyles(svg: string): any[] {
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
       const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
 
-      const roundedWidth = Math.round(parseFloat(width) * 100) / 100;
-      const key = `path|${stroke}|${roundedWidth}|${dash}|${opacity}|${strokeOpacity}`;
+      const key = `path|${normalizeKeyPart("color", stroke)}|${normalizeKeyPart("float", width)}|${normalizeKeyPart("dash", dash)}|${normalizeKeyPart("float", opacity)}|${normalizeKeyPart("float", strokeOpacity)}`;
 
       if (!styleGroups.has(key)) {
         styleGroups.set(key, {
@@ -125,10 +144,9 @@ function extractElementStyles(svg: string): any[] {
       const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
       const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
-      const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
       const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
 
-      const key = `text|${fill || "currentColor"}|${cleanFont}|${fontSize}|${opacity}`;
+      const key = `text|${normalizeKeyPart("color", fill || "currentColor")}|${cleanFont}|${normalizeKeyPart("float", rawSize)}|${normalizeKeyPart("float", opacity)}`;
 
       if (!styleGroups.has(key)) {
         styleGroups.set(key, {
@@ -169,16 +187,14 @@ function injectStyleIds(svg: string): string {
       const dash = attrs.match(/stroke-dasharray="([^"]+)"/)?.[1] || "none";
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
       const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
-      const roundedWidth = Math.round(parseFloat(width) * 100) / 100;
-      key = `path|${stroke}|${roundedWidth}|${dash}|${opacity}|${strokeOpacity}`;
+      key = `path|${normalizeKeyPart("color", stroke)}|${normalizeKeyPart("float", width)}|${normalizeKeyPart("dash", dash)}|${normalizeKeyPart("float", opacity)}|${normalizeKeyPart("float", strokeOpacity)}`;
     } else if (type === "text") {
       const fill = attrs.match(/fill="([^"]+)"/)?.[1];
       const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
       const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
       const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
-      const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
-      key = `text|${fill || "currentColor"}|${cleanFont}|${fontSize}|${opacity}`;
+      key = `text|${normalizeKeyPart("color", fill || "currentColor")}|${cleanFont}|${normalizeKeyPart("float", rawSize)}|${normalizeKeyPart("float", opacity)}`;
     }
 
     if (key && !attrs.includes("data-style-group-id=")) {
@@ -192,16 +208,20 @@ function injectStyleIds(svg: string): string {
 function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
   if (!disabledStyleIds?.length) return svg;
 
-  let css = "";
-  disabledStyleIds.forEach((id) => {
-    const styleGroupId = id.includes(":::") ? id.split(":::")[0] : id;
-    css += `[data-style-group-id="${styleGroupId}"] { display: none !important; }\n`;
-  });
+  // Filter and deduplicate group IDs to hide
+  const uniqueGroupIds = Array.from(new Set(
+    disabledStyleIds
+      .filter(id => id)
+      .map((id) => (id.includes(":::") ? id.split(":::")[0] : id))
+  ));
+
+  const css = uniqueGroupIds
+    .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"] { display: none !important; }`)
+    .join("\n");
 
   return svg.replace(/<svg([^>]*)>/, (match, attrs) => {
-    const styleBlock = `<style>${css}</style>`;
     const xmlns = attrs.includes("xmlns=") ? "" : ' xmlns="http://www.w3.org/2000/svg"';
-    return `<svg${xmlns}${attrs}>${styleBlock}`;
+    return `<svg${xmlns}${attrs}><style>${css}</style>`;
   });
 }
 
@@ -677,21 +697,23 @@ self.onmessage = async (event) => {
           }
 
           const svgs: string[] = [];
-          for (const i of pagesToRender) {
-            if (i === -1) {
+          for (const pageIdx of pagesToRender) {
+            if (pageIdx === -1) {
               svgs.push(
                 `<svg width="${pageWidthPt}" height="${pageHeightPt}" xmlns="http://www.w3.org/2000/svg"></svg>`,
               );
               continue;
             }
 
-            console.log(`[Worker:RENDER] Rendering page ${i + 1}/${pagesToRender.length}`);
+            console.log(`[Worker:RENDER] Rendering page ${pageIdx + 1}`);
             const doc = mupdf.Document.openDocument(buffer, srcFormat);
             try {
-              let svg = renderWithLayers(doc, enabledLayers, i, mupdf);
+              // Use the actual page index (pageIdx) rather than the loop counter (i)
+              let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf);
               svg = inlineStyles(svg);
               svg = injectStyleIds(svg);
-              svg = makeIdsUnique(svg, i);
+              // Ensure IDs are unique to this specific page index
+              svg = makeIdsUnique(svg, pageIdx);
               if (disabledStyleIds?.length) {
                 svg = filterSvgByStyles(svg, disabledStyleIds);
               }
