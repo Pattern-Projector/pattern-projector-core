@@ -130,7 +130,7 @@ function makeIdsUnique(svg: string, pageIndex: number): string {
  */
 function extractElementStyles(svg: string): any[] {
   const styleGroups = new Map<string, any>();
-  const elementRegex = /<(path|text)\s+([^>]*?)>/g;
+  const elementRegex = /<(path|text|image)\s+([^>]*?)>/g;
   let match;
 
   while ((match = elementRegex.exec(svg)) !== null) {
@@ -212,6 +212,16 @@ function extractElementStyles(svg: string): any[] {
       selector += `[font-family="${fontFamily}"][font-size="${rawSize}"]`;
       if (opacity !== "1") selector += `[opacity="${opacity}"]`;
       styleGroups.get(key).variants.add(selector);
+    } else if (type === "image") {
+      const key = "images";
+      if (!styleGroups.has(key)) {
+        styleGroups.set(key, {
+          id: key,
+          type: "image",
+          visible: true,
+          variants: new Set(["image"]),
+        });
+      }
     }
   }
   return Array.from(styleGroups.values()).map((group) => {
@@ -224,7 +234,7 @@ function extractElementStyles(svg: string): any[] {
 
 /** Injects data-style-group-id attributes into SVG elements for interactive highlighting. */
 function injectStyleIds(svg: string): string {
-  return svg.replace(/<(path|text)\s+([^>]*?)>/g, (match, type, attrs) => {
+  return svg.replace(/<(path|text|image)\s+([^>]*?)>/g, (match, type, attrs) => {
     let key = "";
     if (type === "path") {
       const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
@@ -253,6 +263,8 @@ function injectStyleIds(svg: string): string {
         "float",
         opacity
       )}`;
+    } else if (type === "image") {
+      key = "images";
     }
 
     if (key && !attrs.includes("data-style-group-id=")) {
@@ -274,7 +286,7 @@ function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
   ));
 
   const css = uniqueGroupIds
-    .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"] { display: none !important; }`)
+    .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"], image[data-style-group-id="${gid}"] { display: none !important; }`)
     .join("\n");
 
   return svg.replace(/<svg([^>]*)>/, (match, attrs) => {

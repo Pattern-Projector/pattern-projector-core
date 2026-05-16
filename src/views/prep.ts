@@ -338,8 +338,12 @@ export function renderPrepView() {
       } 
     }, [anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll")]));
     
-    // Sort styles for consistent display
-    styles.sort((a: any, b: any) => a.id.localeCompare(b.id));
+    // Sort styles: images first, then by ID
+    styles.sort((a: any, b: any) => {
+      if (a.type === "image") return -1;
+      if (b.type === "image") return 1;
+      return a.id.localeCompare(b.id);
+    });
 
     styles.forEach((s: any) => {
       const chip = el("button", { 
@@ -353,7 +357,20 @@ export function renderPrepView() {
       }, [el("div", { class: "line-sample" })]);
       const sampleDiv = chip.querySelector(".line-sample") as HTMLElement;
       if (sampleDiv) {
-        sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="${s.width || 2}" stroke-dasharray="${s.dash}" /></svg>`;
+        if (s.type === "path") {
+          sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="${s.width || 2}" stroke-dasharray="${s.dash}" /></svg>`;
+        } else if (s.type === "text") {
+          const fontSize = s.fontSize || 12;
+          let displaySize = "0.7rem"; // Small
+          if (fontSize > 24) displaySize = "1.2rem"; // Large
+          else if (fontSize > 14) displaySize = "0.9rem"; // Medium
+          
+          const color = s.fill === 'currentColor' ? 'black' : s.fill;
+          sampleDiv.innerHTML = `<span style="font-size: ${displaySize}; font-weight: 800; color: ${color};">ABC</span>`;
+        } else if (s.type === "image") {
+          sampleDiv.innerHTML = `<span class="material-symbols-rounded" style="font-size: 1.2rem; color: #475569;">image</span>`;
+          chip.appendChild(el("span", {}, ["Images"]));
+        }
       }
 
       // Extract the base key for data-style-group-id
