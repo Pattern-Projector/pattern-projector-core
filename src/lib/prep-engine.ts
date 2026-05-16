@@ -293,7 +293,6 @@ export async function persistState() {
     })) : undefined,
   };
 
-  console.log("[Engine] Persisting state to IDB", metadata);
   await updateFileMetadata(state.currentFileName, {
     settings: metadata.settings,
     layers: metadata.layers,
@@ -329,7 +328,6 @@ export function preRenderPDF(file: File) {
     const match = recents.find(f => f.name === file.name);
     if (match) {
       const fullFile = await getFileById(match.id);
-      console.log("[Engine] Hydrating from IDB metadata:", fullFile?.metadata);
       if (fullFile?.metadata) {
         if (fullFile.metadata.settings) {
           Object.assign(settings, fullFile.metadata.settings);
@@ -346,15 +344,19 @@ export function preRenderPDF(file: File) {
         if (fullFile.metadata.lineStyles) {
            // Robustly deduplicate hydrated styles from storage to clean up legacy data
            const styleMap = new Map<string, any>();
-           (fullFile.metadata.lineStyles || []).forEach((s: any) => {
-             if (s.type !== "path") return; // Filter out legacy text styles
-             const baseId = s.id.includes(":::") ? s.id.split(":::")[0] : s.id;
-             const variants = Array.isArray(s.variants) ? s.variants : Array.from(s.variants || []);
+           (fullFile.metadata.lineStyles || []).forEach((item: any) => {
+             if (item.type !== "path" && item.type !== "text") return;
+             
+             // Migrate legacy pipe separators (|) to double underscores (__)
+             const migratedId = item.id.replace(/\|/g, "__");
+             
+             const baseId = migratedId.includes(":::") ? migratedId.split(":::")[0] : migratedId;
+             const variants = Array.isArray(item.variants) ? item.variants : Array.from(item.variants || []);
              const sortedVariants = [...new Set(variants)].sort();
              const finalId = `${baseId}:::${sortedVariants.join(";")}`;
              
              if (!styleMap.has(finalId)) {
-               styleMap.set(finalId, { ...s, id: finalId, variants: sortedVariants, visible: s.visible ?? true });
+               styleMap.set(finalId, { ...item, id: finalId, variants: sortedVariants, visible: item.visible ?? true });
              }
            });
            cachedPrepData!.lineStyles = Array.from(styleMap.values());
@@ -374,11 +376,18 @@ export function fetchStyles(refresh: () => void) {
     if (externalHandler) externalHandler({ type: "STYLES", styles: cachedPrepData.lineStyles });
     return;
   }
+
   isFetchingStyles = true;
   const indices = getPageNumbers(settings.currentPageRange, cachedPrepData.pageCount);
+  const pages = indices.filter((i) => i !== -1);
+  
+  // Sample up to 20 pages across the range to ensure we find styles from later pieces
+  const step = Math.max(1, Math.floor(pages.length / 20));
+  const sampled = pages.filter((_, i) => i % step === 0).slice(0, 20);
+
   mainWorker?.postMessage({
     type: "GET_STYLES", pdfBuffer: currentPdfBuffer,
-    pageIndices: indices.filter((i) => i !== -1).slice(0, 5),
+    pageIndices: sampled,
   });
   refresh();
 }

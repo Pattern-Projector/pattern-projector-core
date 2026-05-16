@@ -175,7 +175,6 @@ export function renderPrepView() {
     if (activePrepTab !== "lines") {
       highlightedStyleGroupId = null; // Clear any active highlight
     }
-    if (highlightedStyleGroupId) console.log(`[Prep] Highlighting ID: ${highlightedStyleGroupId}`);
     allSvgElements.forEach(svgEl => {
       const elementsToHighlight = svgEl.querySelectorAll("path, text");
       elementsToHighlight.forEach(el => {
@@ -299,7 +298,7 @@ export function renderPrepView() {
     if (layers.length === 0) return;
     const anyVisible = layers.some((l: any) => l.visible !== false);
     layerList.appendChild(el("button", { 
-      class: "dropdown-trigger",
+      class: "layer-chip",
       style: "margin-bottom: 0.5rem;",
       onclick: () => { 
         const target = !anyVisible;
@@ -326,7 +325,7 @@ export function renderPrepView() {
 
     const anyVisible = styles.some((s: any) => s.visible !== false);
     lineStyleList.appendChild(el("button", { 
-      class: "dropdown-trigger",
+      class: "layer-chip",
       style: "margin-bottom: 0.5rem;",
       onclick: () => { 
         // Clear any active highlight when toggling all
@@ -380,6 +379,11 @@ export function renderPrepView() {
     updateTransform();
   };
 
+  /** 
+   * Throttles rendering to prevent excessive worker tasks during layout adjustments.
+   * It checks the cache for existing pages and requests only new or modified 
+   * content from the worker pool.
+   */
   const triggerRender = async () => {
     if (renderTimeout) clearTimeout(renderTimeout);
     renderTimeout = window.setTimeout(async () => {

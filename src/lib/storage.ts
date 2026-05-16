@@ -75,7 +75,6 @@ export async function updateFileMetadata(fileName: string, metadata: RecentFile[
   const db = await getDB();
   const transaction = db.transaction(STORE_NAME, "readwrite");
   const store = transaction.objectStore(STORE_NAME);
-  console.log(`[Storage] Updating metadata for: ${fileName}`, metadata);
   
   return new Promise((resolve) => {
     const request = store.openCursor();
@@ -85,7 +84,7 @@ export async function updateFileMetadata(fileName: string, metadata: RecentFile[
         if (cursor.value.name.trim() === fileName.trim()) {
           const updated = { ...cursor.value, metadata: { ...cursor.value.metadata, ...metadata } };
           const updateReq = cursor.update(updated);
-          updateReq.onsuccess = () => { console.log("[Storage] Save successful"); resolve(); };
+          updateReq.onsuccess = () => resolve();
           updateReq.onerror = () => { console.error("[Storage] Update failed", updateReq.error); resolve(); };
         } else {
           cursor.continue();

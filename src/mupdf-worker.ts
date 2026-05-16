@@ -30,7 +30,11 @@ function getMuPDFFormat(buffer: ArrayBuffer): string {
   return "pdf";
 }
 
-/** Converts class-based styles from MuPDF into inline attributes to prevent collisions during stitching. */
+/** 
+ * Converts class-based styles from MuPDF into inline attributes.
+ * This is necessary because MuPDF uses generic class names (like .s0) 
+ * which collide when multiple SVGs are stitched into the same preview.
+ */
 function inlineStyles(svg: string): string {
   const styleMatch = svg.match(/<style[^>]*>([\s\S]*?)<\/style>/);
   if (!styleMatch) return svg;
@@ -61,11 +65,24 @@ function inlineStyles(svg: string): string {
   });
 }
 
-/** Standardizes strings used in style keys to prevent mismatches from varied PDF outputs. */
+/** 
+ * Standardizes strings used in style keys to prevent mismatches from varied PDF outputs.
+ * (e.g., standardizing #000 to #000000 or 1.0 to 1).
+ */
 function normalizeKeyPart(type: "color" | "float" | "dash", val: string): string {
   if (!val) return type === "color" ? "none" : type === "float" ? "1" : "none";
   const trimmed = val.trim().toLowerCase();
   if (type === "color") {
+    // Convert RGB to Hex for consistent grouping
+    if (trimmed.startsWith("rgb")) {
+      const m = trimmed.match(/\d+/g);
+      if (m && m.length >= 3) {
+        const r = parseInt(m[0]).toString(16).padStart(2, "0");
+        const g = parseInt(m[1]).toString(16).padStart(2, "0");
+        const b = parseInt(m[2]).toString(16).padStart(2, "0");
+        return `#${r}${g}${b}`;
+      }
+    }
     if (trimmed.startsWith("#") && trimmed.length === 4) {
       return "#" + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3];
     }
@@ -75,15 +92,30 @@ function normalizeKeyPart(type: "color" | "float" | "dash", val: string): string
     const n = parseFloat(trimmed);
     return isNaN(n) ? "0" : (Math.round(n * 100) / 100).toString();
   }
-  // Use spaces instead of commas to avoid breaking CSS selector parsers in export libraries
-  return trimmed.replace(/,/g, " ").split(/\s+/).filter(Boolean).join(" ");
+  if (type === "dash") {
+    // Standardize dash array separators and normalize the numbers within them
+    return trimmed
+      .replace(/,/g, " ")
+      .split(/\s+/)
+      .filter(Boolean)
+      .map((v) => (Math.round(parseFloat(v) * 100) / 100).toString())
+      .join(" ");
+  }
+  return trimmed;
 }
 
-/** Renames all IDs and their references within an SVG string to prevent collisions when stitching. */
+/** 
+ * Renames all IDs and their references within an SVG string to prevent collisions.
+ * MuPDF generates identical IDs (font_0, mask0) for every page; if they aren't 
+ * uniquely prefixed, subsequent pages in the stitched view will reference 
+ * definitions from the first page.
+ */
 function makeIdsUnique(svg: string, pageIndex: number): string {
   const prefix = `p${pageIndex}_`;
-  // Replace id="..." but NOT data-style-group-id="..." by ensuring 'id' is not preceded by 'group-'
-  let result = svg.replace(/(?<!group-)id="([^"]+)"/g, `id="${prefix}$1"`);
+  
+  // Replace id="..." but NOT data-style-group-id="..."
+  // We look for 'id="' preceded by a space or start of tag, ensuring it's the primary 'id' attribute.
+  let result = svg.replace(/([\s<])id="([^"]+)"/g, `$1id="${prefix}$2"`);
   
   // Replace internal references in href, xlink:href
   result = result.replace(/\b(href|xlink:href)="#([^"]+)"/g, (_, attr, id) => `${attr}="#${prefix}${id}"`);
@@ -113,7 +145,14 @@ function extractElementStyles(svg: string): any[] {
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
       const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
 
-      const key = `path|${normalizeKeyPart("color", stroke)}|${normalizeKeyPart("float", width)}|${normalizeKeyPart("dash", dash)}|${normalizeKeyPart("float", opacity)}|${normalizeKeyPart("float", strokeOpacity)}`;
+      // Use __ as a separator to avoid CSS namespace/pipe issues in selectors
+      const key = `path__${normalizeKeyPart("color", stroke)}__${normalizeKeyPart(
+        "float",
+        width
+      )}__${normalizeKeyPart("dash", dash)}__${normalizeKeyPart(
+        "float",
+        opacity
+      )}__${normalizeKeyPart("float", strokeOpacity)}`;
 
       if (!styleGroups.has(key)) {
         styleGroups.set(key, {
@@ -145,8 +184,15 @@ function extractElementStyles(svg: string): any[] {
       const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
       const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
+      const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
 
-      const key = `text|${normalizeKeyPart("color", fill || "currentColor")}|${cleanFont}|${normalizeKeyPart("float", rawSize)}|${normalizeKeyPart("float", opacity)}`;
+      const key = `text__${normalizeKeyPart(
+        "color",
+        fill || "currentColor"
+      )}__${cleanFont}__${normalizeKeyPart("float", rawSize)}__${normalizeKeyPart(
+        "float",
+        opacity
+      )}`;
 
       if (!styleGroups.has(key)) {
         styleGroups.set(key, {
@@ -187,14 +233,26 @@ function injectStyleIds(svg: string): string {
       const dash = attrs.match(/stroke-dasharray="([^"]+)"/)?.[1] || "none";
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
       const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
-      key = `path|${normalizeKeyPart("color", stroke)}|${normalizeKeyPart("float", width)}|${normalizeKeyPart("dash", dash)}|${normalizeKeyPart("float", opacity)}|${normalizeKeyPart("float", strokeOpacity)}`;
+      key = `path__${normalizeKeyPart("color", stroke)}__${normalizeKeyPart(
+        "float",
+        width
+      )}__${normalizeKeyPart("dash", dash)}__${normalizeKeyPart(
+        "float",
+        opacity
+      )}__${normalizeKeyPart("float", strokeOpacity)}`;
     } else if (type === "text") {
       const fill = attrs.match(/fill="([^"]+)"/)?.[1];
       const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
       const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
       const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
-      key = `text|${normalizeKeyPart("color", fill || "currentColor")}|${cleanFont}|${normalizeKeyPart("float", rawSize)}|${normalizeKeyPart("float", opacity)}`;
+      key = `text__${normalizeKeyPart(
+        "color",
+        fill || "currentColor"
+      )}__${cleanFont}__${normalizeKeyPart("float", rawSize)}__${normalizeKeyPart(
+        "float",
+        opacity
+      )}`;
     }
 
     if (key && !attrs.includes("data-style-group-id=")) {
@@ -208,7 +266,7 @@ function injectStyleIds(svg: string): string {
 function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
   if (!disabledStyleIds?.length) return svg;
 
-  // Filter and deduplicate group IDs to hide
+  // Deduplicate and filter group IDs
   const uniqueGroupIds = Array.from(new Set(
     disabledStyleIds
       .filter(id => id)
@@ -216,7 +274,7 @@ function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
   ));
 
   const css = uniqueGroupIds
-    .map((gid) => `[data-style-group-id="${gid}"] { display: none; }`)
+    .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"] { display: none !important; }`)
     .join("\n");
 
   return svg.replace(/<svg([^>]*)>/, (match, attrs) => {
@@ -247,8 +305,6 @@ self.onmessage = async (event) => {
 
   const { type, pdfBuffer: buffer, mimeType: providedMimeType } = event.data;
   const srcFormat = normalizeFormat(providedMimeType) || getMuPDFFormat(buffer);
-  const taskStartTime = performance.now();
-  console.log(`[Worker] Received task: ${type} for ${srcFormat}`);
 
   try {
     switch (type) {
@@ -301,7 +357,6 @@ self.onmessage = async (event) => {
         if (pageCount > 0) {
           for (let i = 0; i < Math.min(pageCount, 100); i++) {
             const doc = mupdf.Document.openDocument(buffer, srcFormat);
-            if (i % 10 === 0) console.log(`[Worker:METADATA] Scanning page ${i + 1}/${Math.min(pageCount, 100)}...`);
             try {
               const page = doc.loadPage(i);
               try {
@@ -447,8 +502,6 @@ self.onmessage = async (event) => {
               firstPage.destroy();
             }
 
-            console.log(`[Worker] Starting ${exportFormat} export. Canvas: ${pageWidth}x${pageHeight}, Stitch: ${stitch}`);
-
               const numCols = lineDirection === "row" ? Math.ceil(pagesToRender.length / cols) : cols;
               const numRows = lineDirection === "row" ? cols : Math.ceil(pagesToRender.length / cols);
               const totalWidth = numCols * pageWidth - (numCols - 1) * marginPt;
@@ -458,7 +511,6 @@ self.onmessage = async (event) => {
                 const buf = new mupdf.Buffer();
                 let writer: any;
                 try {
-                  console.log(`[Worker] Initializing PDF writer for stitched export...`);
                   writer = new mupdf.DocumentWriter(buf, "pdf", "");
                   if (stitch) {
                     const device = writer.beginPage([0, 0, totalWidth, totalHeight]);
@@ -706,7 +758,6 @@ self.onmessage = async (event) => {
               continue;
             }
 
-            console.log(`[Worker:RENDER] Rendering page ${pageIdx + 1}`);
             const doc = mupdf.Document.openDocument(buffer, srcFormat);
             try {
               // Use the actual page index (pageIdx) rather than the loop counter (i)
@@ -741,9 +792,6 @@ self.onmessage = async (event) => {
           }
         }
         break;
-    }
-    if (type !== "RENDER") {
-      console.log(`[Worker] Task ${type} complete in ${(performance.now() - taskStartTime).toFixed(2)}ms`);
     }
   } catch (err) {
     console.error(`[Worker] Error in task ${type || "unknown"}:`, err);
