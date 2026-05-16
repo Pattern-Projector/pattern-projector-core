@@ -349,7 +349,7 @@ export function renderPrepView() {
           e.stopPropagation();
           s.visible = !s.visible; 
           updateLineStyleList(); 
-          actions.triggerRender(); // Correctly bust cache and persist state
+          actions.triggerRender(); 
         } 
       }, [el("div", { class: "line-sample" })]);
       const sampleDiv = chip.querySelector(".line-sample") as HTMLElement;

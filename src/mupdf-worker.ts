@@ -75,15 +75,15 @@ function normalizeKeyPart(type: "color" | "float" | "dash", val: string): string
     const n = parseFloat(trimmed);
     return isNaN(n) ? "0" : (Math.round(n * 100) / 100).toString();
   }
-  return trimmed.replace(/,/g, " ").split(/\s+/).filter(Boolean).join(",");
+  // Use spaces instead of commas to avoid breaking CSS selector parsers in export libraries
+  return trimmed.replace(/,/g, " ").split(/\s+/).filter(Boolean).join(" ");
 }
 
 /** Renames all IDs and their references within an SVG string to prevent collisions when stitching. */
 function makeIdsUnique(svg: string, pageIndex: number): string {
   const prefix = `p${pageIndex}_`;
-  // Replace id definitions. 
-  // We use [\\s<] to ensure we only match the "id" attribute and not something like "data-style-group-id"
-  let result = svg.replace(/([\s<])id="([^"]+)"/g, (_, head, id) => `${head}id="${prefix}${id}"`);
+  // Replace id="..." but NOT data-style-group-id="..." by ensuring 'id' is not preceded by 'group-'
+  let result = svg.replace(/(?<!group-)id="([^"]+)"/g, `id="${prefix}$1"`);
   
   // Replace internal references in href, xlink:href
   result = result.replace(/\b(href|xlink:href)="#([^"]+)"/g, (_, attr, id) => `${attr}="#${prefix}${id}"`);
@@ -216,12 +216,13 @@ function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
   ));
 
   const css = uniqueGroupIds
-    .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"] { display: none !important; }`)
+    .map((gid) => `[data-style-group-id="${gid}"] { display: none; }`)
     .join("\n");
 
   return svg.replace(/<svg([^>]*)>/, (match, attrs) => {
     const xmlns = attrs.includes("xmlns=") ? "" : ' xmlns="http://www.w3.org/2000/svg"';
-    return `<svg${xmlns}${attrs}><style>${css}</style>`;
+    const xlink = attrs.includes("xmlns:xlink=") ? "" : ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+    return `<svg${xmlns}${xlink}${attrs}><style>${css}</style>`;
   });
 }
 

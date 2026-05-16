@@ -100,7 +100,7 @@ export function stitchSVGs(
     defs.push(`<clipPath id="${clipId}"><rect x="0" y="0" width="${pageWidthPt}" height="${pageHeightPt}"/></clipPath>`);
     pieces.push(`<g transform="translate(${xTranslate}, ${yTranslate})"><g clip-path="url(#${clipId})">${inner}</g></g>`);
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}pt" height="${totalH}pt" viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${totalW}pt" height="${totalH}pt" viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;
 }
 
 /** Parses range strings like "1-3,0,5" into 0-based indices. -1 represents a blank page. */
@@ -423,12 +423,19 @@ export async function convertSvgsToPdf(
     const svgDoc = parser.parseFromString(svgArray[i], "image/svg+xml");
     const element = svgDoc.documentElement;
     
-    await svg2pdf(element, doc, {
-      x: 0,
-      y: 0,
-      width: width,
-      height: height
-    });
+    try {
+      await svg2pdf(element, doc, {
+        x: 0,
+        y: 0,
+        width: width,
+        height: height
+      });
+    } catch (err) {
+      console.error(`[Engine] PDF conversion failed on page ${i + 1}. Content summary:`, svgArray[i].substring(0, 500));
+      console.error("[Engine] Full SVG content logged below for debugging.");
+      console.log(svgArray[i]);
+      throw err;
+    }
   }
 
   const pdfData = doc.output("arraybuffer");
