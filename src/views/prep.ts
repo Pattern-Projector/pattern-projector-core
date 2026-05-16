@@ -7,7 +7,7 @@ import {
   renderStitchMenu, renderGlobalControls, ToolbarActions
 } from "@/components/prep-toolbar";
 
-let activePrepTab: "stitch" | "layers" | "lines" = "stitch";
+let activePrepTab: "stitch" | "layers" | "styles" = "stitch";
 
 export function renderPrepView() {
   let highlightedStyleGroupId: string | null = null; // State for currently highlighted style group
@@ -169,8 +169,8 @@ export function renderPrepView() {
   /** Applies or removes the highlight class based on highlightedStyleGroupId state. */
   const applyHighlightToSVGs = () => {
     const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
-    // Only apply highlights if the "Lines" tab is active
-    if (activePrepTab !== "lines") {
+    // Only apply highlights if the "Styles" tab is active
+    if (activePrepTab !== "styles") {
       highlightedStyleGroupId = null; // Clear any active highlight
     }
     allSvgElements.forEach(svgEl => {
@@ -243,7 +243,7 @@ export function renderPrepView() {
       const newPageItem = el("div", { class: "page-item" });
       const svgWrapper = el("div", { class: "page-svg-wrapper" });
       const moreBtn = el("button", { class: "page-more-btn" }, [
-        el("span", { class: "material-symbols-rounded" }, ["menu"])
+        el("span", { class: "material-symbols-rounded" }, ["description"])
       ]);
 
       const pageIdx = i;
@@ -293,11 +293,16 @@ export function renderPrepView() {
   const updateLayerList = () => {
     const layers = Engine.cachedPrepData?.layers || [];
     layerList.innerHTML = "";
-    if (layers.length === 0) return;
+    if (layers.length === 0) {
+      layerList.appendChild(el("div", { 
+        style: "padding: 0.5rem; color: var(--text-muted); font-style: italic; font-size: 0.85rem;" 
+      }, [t("LayerMenu.noLayers")]));
+      return;
+    }
     const anyVisible = layers.some((l: any) => l.visible !== false);
     layerList.appendChild(el("button", { 
-      class: "layer-chip",
-      style: "margin-bottom: 0.5rem;",
+      class: "layer-chip toggle-all",
+      style: "margin-bottom: 0.5rem; opacity: 1;",
       onclick: () => { 
         const target = !anyVisible;
         layers.forEach((l: any) => (l.visible = target)); 
@@ -323,8 +328,8 @@ export function renderPrepView() {
 
     const anyVisible = styles.some((s: any) => s.visible !== false);
     lineStyleList.appendChild(el("button", { 
-      class: "layer-chip",
-      style: "margin-bottom: 0.5rem;",
+      class: "layer-chip toggle-all",
+      style: "margin-bottom: 0.5rem; opacity: 1;",
       onclick: () => { 
         // Clear any active highlight when toggling all
         highlightedStyleGroupId = null;
@@ -514,7 +519,13 @@ export function renderPrepView() {
     preview.setPointerCapture(e.pointerId); 
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); 
     if (settings.isDraggingOverlap && activePointers.size === 1) {
-      overlapDragStart = { x: e.clientX, y: e.clientY, h: settings.currentHorizontalMargin, v: settings.currentVerticalMargin, o: settings.currentOverlap };
+      overlapDragStart = { 
+        x: e.clientX, 
+        y: e.clientY, 
+        h: Math.round(settings.currentHorizontalMargin), 
+        v: Math.round(settings.currentVerticalMargin), 
+        o: Math.round(settings.currentOverlap) 
+      };
       isPanning = false;
     } else if (activePointers.size === 1) { 
       isPanning = true; panStart = { x: e.clientX - panX, y: e.clientY - panY }; 
@@ -532,7 +543,7 @@ export function renderPrepView() {
       
       // Use the dominant drag axis to determine the uniform delta
       const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-      const newVal = Math.max(0, overlapDragStart.o + delta);
+      const newVal = Math.max(0, Math.round(overlapDragStart.o + delta));
 
       settings.currentHorizontalMargin = newVal;
       settings.currentVerticalMargin = newVal;
@@ -545,10 +556,9 @@ export function renderPrepView() {
       const vInput = document.querySelector(".v-margin-group .stepper-input") as HTMLInputElement;
       const oInput = document.querySelector(".overlap-group .stepper-input") as HTMLInputElement;
       
-      const rounded = Math.round(newVal).toString();
-      if (hInput) hInput.value = rounded;
-      if (vInput) vInput.value = rounded;
-      if (oInput) oInput.value = rounded;
+      if (hInput) hInput.value = newVal.toString();
+      if (vInput) vInput.value = newVal.toString();
+      if (oInput) oInput.value = newVal.toString();
     } else if (activePointers.size === 1 && isPanning) { 
       panX = e.clientX - panStart.x; panY = e.clientY - panStart.y; updateTransform(); 
     } else if (activePointers.size === 2) { 
@@ -603,7 +613,7 @@ export function renderPrepView() {
   const tabControls = el("div", { class: "prep-tabs" }, [
     el("button", { class: `tab-btn ${activePrepTab === "stitch" ? "active" : ""}`, onclick: () => { activePrepTab = "stitch"; highlightedStyleGroupId = null; refreshView(); } }, [el("span", { class: "material-symbols-rounded" }, ["grid_on"]), t("Core.viewStitch")]),
     el("button", { class: `tab-btn ${activePrepTab === "layers" ? "active" : ""}`, onclick: () => { activePrepTab = "layers"; Engine.fetchLayers(refreshView); highlightedStyleGroupId = null; refreshView(); } }, [el("span", { class: "material-symbols-rounded" }, ["layers"]), t("LayerMenu.title")]),
-    el("button", { class: `tab-btn ${activePrepTab === "lines" ? "active" : ""}`, onclick: () => { activePrepTab = "lines"; Engine.fetchStyles(refreshView); refreshView(); } }, [el("span", { class: "material-symbols-rounded" }, ["line_style"]), "Lines"]),
+    el("button", { class: `tab-btn ${activePrepTab === "styles" ? "active" : ""}`, onclick: () => { activePrepTab = "styles"; Engine.fetchStyles(refreshView); refreshView(); } }, [el("span", { class: "material-symbols-rounded" }, ["line_style"]), "Styles"]),
   ]);
 
   const toolbar = el("div", { class: "prep-toolbar" }, [

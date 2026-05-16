@@ -354,7 +354,7 @@
     "hideAll": "Hide all",
     "layersOn": "Show layer menu",
     "layersOff": "Hide layer menu",
-    "noLayers": "No layers in pattern"
+    "noLayers": "No layers in this PDF"
   },
   "MovementPad": {
     "up": "Up",

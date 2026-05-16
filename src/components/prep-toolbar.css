@@ -124,6 +124,11 @@
   opacity: 1;
 }
 
+.layer-chip.toggle-all {
+  opacity: 1;
+  font-weight: 700;
+}
+
 .layer-chip.active {
   opacity: 1;
   background: var(--primary-contrast) !important;

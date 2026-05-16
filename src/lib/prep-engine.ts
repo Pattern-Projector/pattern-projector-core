@@ -343,6 +343,12 @@ export function preRenderPDF(file: File) {
       if (fullFile?.metadata) {
         if (fullFile.metadata.settings) {
           Object.assign(settings, fullFile.metadata.settings);
+          
+          // Sanitize numeric settings to ensure they are integers
+          settings.currentHorizontalMargin = Math.round(settings.currentHorizontalMargin || 0);
+          settings.currentVerticalMargin = Math.round(settings.currentVerticalMargin || 0);
+          settings.currentOverlap = Math.round(settings.currentOverlap || 0);
+
           if (settings.pageCount) cachedPrepData!.pageCount = settings.pageCount;
           if (settings.pageWidth && settings.pageHeight) {
             cachedPrepData!.dimensions = { width: settings.pageWidth, height: settings.pageHeight };

@@ -151,11 +151,11 @@
 
   /* Highlighting for SVG lines */
   .highlighted-line {
-    stroke: var(--highlight-color, #ffeb3b) !important; /* Yellow for light/dark, adjust for green theme */
-    fill: var(--highlight-color, #ffeb3b) !important;
+    stroke: var(--highlight-color, #38bdf8) !important;
+    fill: var(--highlight-color, #38bdf8) !important;
     stroke-width: 3px !important;
     opacity: 1 !important;
-    filter: drop-shadow(0 0 2px var(--highlight-color, #ffeb3b)); /* Add a glow effect */
+    filter: drop-shadow(0 0 2px var(--highlight-color, #38bdf8));
     transition:
       stroke 0.1s ease-out,
       fill 0.1s ease-out,
@@ -165,19 +165,19 @@
 
   /* Adjust highlight color for green theme */
   [data-theme="green"] .highlighted-line {
-    stroke: #aaffaa !important; /* Lighter green */
-    fill: #aaffaa !important;
-    filter: drop-shadow(0 0 2px #aaffaa);
+    stroke: #7dd3fc !important;
+    fill: #7dd3fc !important;
+    filter: drop-shadow(0 0 2px #7dd3fc);
   }
 
   /* Highlight for style chips */
   .element-style-chip.hover-highlight {
-    outline: 2px solid #ffeb3b;
+    outline: 2px solid #38bdf8;
     outline-offset: 2px;
-    box-shadow: 0 0 0 2px #ffeb3b; /* Fallback for older browsers */
+    box-shadow: 0 0 0 2px #38bdf8;
   }
 
   [data-theme="green"] .element-style-chip.hover-highlight {
-    outline-color: #aaffaa;
-    box-shadow: 0 0 0 2px #aaffaa;
+    outline-color: #7dd3fc;
+    box-shadow: 0 0 0 2px #7dd3fc;
   }
