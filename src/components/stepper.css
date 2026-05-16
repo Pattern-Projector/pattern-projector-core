@@ -11,8 +11,8 @@
 
 .stepper:hover,
 .stepper:focus-within {
-  transform: translate(-2px, -2px);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
+  transform: translate(-4px, -4px);
+  box-shadow: 4px 4px 0 var(--primary-contrast);
 }
 
 .stepper button {
@@ -35,7 +35,7 @@
 .stepper-input {
   border: none;
   background: none;
-  color: var(--primary-contrast);
+  color: var(--text-main);
   width: 45px;
   text-align: center;
   font-weight: 600;

@@ -29,19 +29,63 @@ function getMuPDFFormat(buffer: ArrayBuffer): string {
 
   return "pdf";
 }
+
+/** Converts class-based styles from MuPDF into inline attributes to prevent collisions during stitching. */
+function inlineStyles(svg: string): string {
+  const styleMatch = svg.match(/<style[^>]*>([\s\S]*?)<\/style>/);
+  if (!styleMatch) return svg;
+
+  const styleMap = new Map<string, string>();
+  const css = styleMatch[1];
+  const ruleRegex = /\.([a-z0-9_-]+)\s*\{([^}]+)\}/gi;
+  let match;
+  while ((match = ruleRegex.exec(css)) !== null) {
+    styleMap.set(match[1], match[2].trim());
+  }
+
+  return svg.replace(/class="([^"]+)"/g, (fullMatch, className) => {
+    const classes = className.split(/\s+/);
+    const inlined = classes.map(cls => {
+      const styles = styleMap.get(cls);
+      if (!styles) return "";
+      return styles.split(";").map(s => {
+        const parts = s.split(":");
+        if (parts.length < 2) return "";
+        const key = parts[0].trim();
+        const val = parts.slice(1).join(":").trim();
+        return `${key}="${val}"`;
+      }).join(" ");
+    }).filter(Boolean).join(" ");
+
+    return inlined ? inlined : fullMatch;
+  });
+}
+
+/** Renames all IDs and their references within an SVG string to prevent collisions when stitching. */
+function makeIdsUnique(svg: string, pageIndex: number): string {
+  const prefix = `p${pageIndex}_`;
+  // Replace id definitions
+  let result = svg.replace(/\bid="([^"]+)"/g, (_, id) => `id="${prefix}${id}"`);
+  // Replace internal references in href, xlink:href
+  result = result.replace(/\b(href|xlink:href)="#([^"]+)"/g, (_, attr, id) => `${attr}="#${prefix}${id}"`);
+  // Replace internal references in style attributes or other url(#...) usages
+  result = result.replace(/url\(#([^)]+)\)/g, (_, id) => `url(#${prefix}${id})`);
+  return result;
+}
+
 /** Extracts unique line and text styles using a more efficient single-pass attribute extractor.
  * Returns style groups with their variant selectors as a Set.
  */
 function extractElementStyles(svg: string): any[] {
-  const extractStartTime = performance.now();
   const styleGroups = new Map<string, any>();
-  const elementRegex = /<path\s+([^>]*?)>/g;
+  const elementRegex = /<(path|text)\s+([^>]*?)>/g;
   let match;
 
   while ((match = elementRegex.exec(svg)) !== null) {
-    const [, attrs] = match;
+    const [, type, attrs] = match;
 
-    const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
+    if (type === "path") {
+      const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
       if (!stroke || stroke === "none") continue;
 
       const width = attrs.match(/stroke-width="([^"]+)"/)?.[1] || "1";
@@ -50,9 +94,7 @@ function extractElementStyles(svg: string): any[] {
       const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
 
       const roundedWidth = Math.round(parseFloat(width) * 100) / 100;
-      const roundedOpacity = Math.round(parseFloat(opacity) * 100) / 100;
-      const roundedStrokeOpacity = Math.round(parseFloat(strokeOpacity) * 100) / 100;
-      const key = `path|${stroke}|${roundedWidth}|${dash}|${roundedOpacity}|${roundedStrokeOpacity}`;
+      const key = `path|${stroke}|${roundedWidth}|${dash}|${opacity}|${strokeOpacity}`;
 
       if (!styleGroups.has(key)) {
         styleGroups.set(key, {
@@ -78,6 +120,35 @@ function extractElementStyles(svg: string): any[] {
       if (strokeOpacity !== "1")
         selector += `[stroke-opacity="${strokeOpacity}"]`;
       styleGroups.get(key).variants.add(selector);
+    } else if (type === "text") {
+      const fill = attrs.match(/fill="([^"]+)"/)?.[1];
+      const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
+      const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
+      const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
+      const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
+      const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
+
+      const key = `text|${fill || "currentColor"}|${cleanFont}|${fontSize}|${opacity}`;
+
+      if (!styleGroups.has(key)) {
+        styleGroups.set(key, {
+          id: key,
+          type: "text",
+          fill: fill || "currentColor",
+          fontFamily: cleanFont,
+          fontSize,
+          opacity,
+          visible: true,
+          variants: new Set<string>(),
+        });
+      }
+
+      let selector = "text";
+      selector += fill ? `[fill="${fill}"]` : ":not([fill])";
+      selector += `[font-family="${fontFamily}"][font-size="${rawSize}"]`;
+      if (opacity !== "1") selector += `[opacity="${opacity}"]`;
+      styleGroups.get(key).variants.add(selector);
+    }
   }
   return Array.from(styleGroups.values()).map((group) => {
     return {
@@ -89,21 +160,29 @@ function extractElementStyles(svg: string): any[] {
 
 /** Injects data-style-group-id attributes into SVG elements for interactive highlighting. */
 function injectStyleIds(svg: string): string {
-  return svg.replace(/<path\s+([^>]*?)>/g, (match, attrs) => {
+  return svg.replace(/<(path|text)\s+([^>]*?)>/g, (match, type, attrs) => {
     let key = "";
-    const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
+    if (type === "path") {
+      const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
       if (!stroke || stroke === "none") return match;
       const width = attrs.match(/stroke-width="([^"]+)"/)?.[1] || "1";
       const dash = attrs.match(/stroke-dasharray="([^"]+)"/)?.[1] || "none";
       const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
       const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
       const roundedWidth = Math.round(parseFloat(width) * 100) / 100;
-      const roundedOpacity = Math.round(parseFloat(opacity) * 100) / 100;
-      const roundedStrokeOpacity = Math.round(parseFloat(strokeOpacity) * 100) / 100;
-      key = `path|${stroke}|${roundedWidth}|${dash}|${roundedOpacity}|${roundedStrokeOpacity}`;
+      key = `path|${stroke}|${roundedWidth}|${dash}|${opacity}|${strokeOpacity}`;
+    } else if (type === "text") {
+      const fill = attrs.match(/fill="([^"]+)"/)?.[1];
+      const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
+      const cleanFont = fontFamily.includes("+") ? fontFamily.split("+")[1] : fontFamily;
+      const rawSize = attrs.match(/font-size="([^"]+)"/)?.[1] || "12";
+      const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
+      const fontSize = Math.round(parseFloat(rawSize) * 10) / 10;
+      key = `text|${fill || "currentColor"}|${cleanFont}|${fontSize}|${opacity}`;
+    }
 
     if (key && !attrs.includes("data-style-group-id=")) {
-      return `<path data-style-group-id="${key}" ${attrs}>`;
+      return `<${type} data-style-group-id="${key}" ${attrs}>`;
     }
     return match;
   });
@@ -111,24 +190,16 @@ function injectStyleIds(svg: string): string {
 
 /** Filters SVG content by hiding specific line styles via CSS */
 function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
-  const validIds = (disabledStyleIds || []).filter((id) => id.includes(":::"));
-  if (!validIds.length) return svg;
+  if (!disabledStyleIds?.length) return svg;
 
   let css = "";
-  if (validIds.length > 0) { // Only generate CSS if there are styles to hide
-    validIds.forEach((id) => {
-      const selectorData = id.substring(id.indexOf(":::") + 3);
-      selectorData.split(";").forEach((selector) => {
-        // Use simpler CSS more compatible with MuPDF's basic SVG parser.
-        // Match background by setting stroke/fill to white as requested.
-        css += `${selector} { visibility: hidden; stroke: #ffffff; fill: #ffffff; }\n`;
-      });
-    });
-  }
+  disabledStyleIds.forEach((id) => {
+    const styleGroupId = id.includes(":::") ? id.split(":::")[0] : id;
+    css += `[data-style-group-id="${styleGroupId}"] { display: none !important; }\n`;
+  });
 
   return svg.replace(/<svg([^>]*)>/, (match, attrs) => {
-    // Inject style block at the beginning of the SVG content
-    const styleBlock = `<style type="text/css">${css}</style>`;
+    const styleBlock = `<style>${css}</style>`;
     const xmlns = attrs.includes("xmlns=") ? "" : ' xmlns="http://www.w3.org/2000/svg"';
     return `<svg${xmlns}${attrs}>${styleBlock}`;
   });
@@ -156,6 +227,7 @@ self.onmessage = async (event) => {
   const { type, pdfBuffer: buffer, mimeType: providedMimeType } = event.data;
   const srcFormat = normalizeFormat(providedMimeType) || getMuPDFFormat(buffer);
   const taskStartTime = performance.now();
+  console.log(`[Worker] Received task: ${type} for ${srcFormat}`);
 
   try {
     switch (type) {
@@ -182,7 +254,8 @@ self.onmessage = async (event) => {
               } finally {
                 (writer as any).destroy();
               }
-              const svg = buf.asString();
+              let svg = buf.asString();
+              svg = inlineStyles(svg);
               ctx.postMessage({ type: "THUMBNAIL", svg });
             } finally {
               buf.destroy();
@@ -197,15 +270,18 @@ self.onmessage = async (event) => {
       }
 
       case "GET_METADATA": {
-        const doc = mupdf.Document.openDocument(buffer, srcFormat);
-        try {
-          const pageCount = doc.countPages();
-          const dimensions = { width: 0, height: 0 };
+        const metaDoc = mupdf.Document.openDocument(buffer, srcFormat);
+        const pageCount = metaDoc.countPages();
+        metaDoc.destroy();
 
-          // Scan the first 10 pages to find the maximum bounds
-          // This prevents gaps when a pattern has varied page sizes (e.g., intro pages)
-          if (pageCount > 0) {
-            for (let i = 0; i < Math.min(pageCount, 10); i++) {
+        const dimensions = { width: 0, height: 0 };
+
+        // Scan pages to find maximum bounds with fresh doc instances to prevent context exhaustion
+        if (pageCount > 0) {
+          for (let i = 0; i < Math.min(pageCount, 100); i++) {
+            const doc = mupdf.Document.openDocument(buffer, srcFormat);
+            if (i % 10 === 0) console.log(`[Worker:METADATA] Scanning page ${i + 1}/${Math.min(pageCount, 100)}...`);
+            try {
               const page = doc.loadPage(i);
               try {
                 const b = page.getBounds();
@@ -214,18 +290,19 @@ self.onmessage = async (event) => {
               } finally {
                 page.destroy();
               }
+            } finally {
+              doc.destroy();
             }
           }
-          if (dimensions.width === 0) { dimensions.width = 595; dimensions.height = 842; }
-
-          ctx.postMessage({
-            type: "METADATA",
-            pageCount,
-            dimensions,
-          });
-        } finally {
-          doc.destroy();
         }
+
+        if (dimensions.width === 0) { dimensions.width = 595; dimensions.height = 842; }
+
+        ctx.postMessage({
+          type: "METADATA",
+          pageCount,
+          dimensions,
+        });
         break;
       }
 
@@ -264,11 +341,11 @@ self.onmessage = async (event) => {
       case "GET_STYLES":
         {
           const { pageIndices } = event.data;
-          const doc = mupdf.Document.openDocument(buffer, srcFormat);
-          try {
-            const stylesMap = new Map<string, any>();
-            for (const idx of pageIndices) {
-              if (idx === -1) continue;
+          const stylesMap = new Map<string, any>();
+          for (const idx of pageIndices) {
+            if (idx === -1) continue;
+            const doc = mupdf.Document.openDocument(buffer, srcFormat);
+            try {
               const page = doc.loadPage(idx);
               try {
                 const bounds = page.getBounds();
@@ -286,7 +363,9 @@ self.onmessage = async (event) => {
                     if (device) (device as any).destroy();
                   }
                   writer.close(); // Correctly placed within the try block that manages 'writer'
-                  extractElementStyles(buf.asString()).forEach((s) => {
+                  let svg = buf.asString();
+                  svg = inlineStyles(svg);
+                  extractElementStyles(svg).forEach((s) => {
                     if (stylesMap.has(s.id)) {
                       const existing = stylesMap.get(s.id);
                       const mergedVariants = new Set([...existing.variants, ...s.variants]);
@@ -303,11 +382,11 @@ self.onmessage = async (event) => {
               } finally {
                 page.destroy();
               }
+            } finally {
+              doc.destroy();
             }
-            ctx.postMessage({ type: "STYLES", styles: Array.from(stylesMap.values()) });
-          } finally {
-            doc.destroy();
           }
+          ctx.postMessage({ type: "STYLES", styles: Array.from(stylesMap.values()) });
         }
         break;
 
@@ -327,11 +406,11 @@ self.onmessage = async (event) => {
           } = event.data;
           const encoder = new TextEncoder();
           const enabledLayers = event.data.enabledLayers;
-          const doc = mupdf.Document.openDocument(buffer, srcFormat);
+          const metadataDoc = mupdf.Document.openDocument(buffer, srcFormat);
           const isFilteredPdf = exportFormat === "pdf" && disabledStyleIds?.length > 0;
 
           try {
-            const pageCount = doc.countPages();
+            const pageCount = metadataDoc.countPages();
             const pagesToRender = (getPageNumbers(pageRange || "", pageCount) || []).filter(p => p !== undefined);
             
             if (pagesToRender.length === 0) throw new Error("No pages found in specified range");
@@ -340,7 +419,7 @@ self.onmessage = async (event) => {
             let pageWidth = gridDimensions?.width || 0;
             let pageHeight = gridDimensions?.height || 0;
             if (pageWidth === 0 || pageHeight === 0) {
-              const firstPage = doc.loadPage(pagesToRender[0] === -1 ? 0 : pagesToRender[0]);
+              const firstPage = metadataDoc.loadPage(pagesToRender[0] === -1 ? 0 : pagesToRender[0]);
               const b = firstPage.getBounds();
               pageWidth = Math.abs(b[2] - b[0]);
               pageHeight = Math.abs(b[3] - b[1]);
@@ -375,6 +454,7 @@ self.onmessage = async (event) => {
                           yOffset = (numRows - 1 - row) * (pageHeight - marginPt);
                         }
 
+                        const doc = mupdf.Document.openDocument(buffer, srcFormat);
                         const hasDisabledStyles = disabledStyleIds && disabledStyleIds.length > 0;
                         let sourcePage: any = null;
                         let tempDoc: any = null;
@@ -383,6 +463,7 @@ self.onmessage = async (event) => {
                         if (hasDisabledStyles) {
                           try {
                             let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf);
+                            svg = inlineStyles(svg);
                             svg = filterSvgByStyles(svg, disabledStyleIds);
                             tempDoc = mupdf.Document.openDocument(encoder.encode(svg), "svg");
                             sourcePage = tempDoc.loadPage(0);
@@ -408,6 +489,7 @@ self.onmessage = async (event) => {
                         } finally {
                           sourcePage.destroy();
                           if (tempDoc) tempDoc.destroy();
+                          doc.destroy();
                         }
                       }
                     } finally {
@@ -419,6 +501,7 @@ self.onmessage = async (event) => {
                     for (const pageIdx of pagesToRender) {
                       if (pageIdx === -1) continue;
                       const hasDisabledStyles = disabledStyleIds && disabledStyleIds.length > 0;
+                      const doc = mupdf.Document.openDocument(buffer, srcFormat);
                       let sourcePage: any;
                       let tempDoc: any;
                       let matrix: number[];
@@ -426,6 +509,7 @@ self.onmessage = async (event) => {
 
                       if (hasDisabledStyles) {
                         let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf);
+                        svg = inlineStyles(svg);
                         svg = filterSvgByStyles(svg, disabledStyleIds);
                         tempDoc = mupdf.Document.openDocument(encoder.encode(svg), "svg");
                         sourcePage = tempDoc.loadPage(0);
@@ -449,6 +533,7 @@ self.onmessage = async (event) => {
                         if (device) (device as any).destroy();
                         sourcePage.destroy();
                         if (tempDoc) tempDoc.destroy();
+                        doc.destroy();
                       }
                     }
                   }
@@ -470,7 +555,6 @@ self.onmessage = async (event) => {
                   );
                 } finally {
                   if (writer) (writer as any).destroy();
-                  buf.destroy();
                 }
               } else {
               // SVG or Filtered PDF Export
@@ -482,20 +566,22 @@ self.onmessage = async (event) => {
                   );
                   continue;
                 }
-                const docPage = mupdf.Document.openDocument(
+                const pageDoc = mupdf.Document.openDocument(
                   // Fresh doc for each page
                   buffer,
                   srcFormat,
                 );
                 try {
-                  let svg = renderWithLayers(docPage, enabledLayers, i, mupdf);
+                  let svg = renderWithLayers(pageDoc, enabledLayers, i, mupdf);
+                  svg = inlineStyles(svg);
+                  svg = injectStyleIds(svg);
+                  svg = makeIdsUnique(svg, i);
                   if (disabledStyleIds?.length) {
                     svg = filterSvgByStyles(svg, disabledStyleIds);
                   }
-                  svg = injectStyleIds(svg);
                   svgs.push(svg);
                 } finally {
-                  docPage.destroy();
+                  pageDoc.destroy();
                 }
               }
 
@@ -542,7 +628,7 @@ self.onmessage = async (event) => {
               }
             }
           } finally {
-            doc.destroy();
+            metadataDoc.destroy();
           }
         }
         break;
@@ -560,20 +646,21 @@ self.onmessage = async (event) => {
             pageCount: providedPageCount,
           } = event.data;
 
-          const doc = mupdf.Document.openDocument(buffer, srcFormat);
-          try {
-            const pageCount = providedPageCount || doc.countPages();
-            const pagesToRender = getPageNumbers(pageRange || "", pageCount);
+          const metadataDoc = mupdf.Document.openDocument(buffer, srcFormat);
+          let pagesToRender: number[] = [];
+          let pageWidthPt = gridDimensions?.width || 0;
+          let pageHeightPt = gridDimensions?.height || 0;
 
-            let pageWidthPt = gridDimensions?.width || 0;
-            let pageHeightPt = gridDimensions?.height || 0;
+          try {
+            const pageCount = providedPageCount || metadataDoc.countPages();
+            pagesToRender = getPageNumbers(pageRange || "", pageCount);
 
             if (pageWidthPt === 0 || pageHeightPt === 0) {
               let calculatedWidth = 0;
               let calculatedHeight = 0;
               for (const i of pagesToRender) {
                 if (i === -1) continue;
-                const p = doc.loadPage(i);
+                const p = metadataDoc.loadPage(i);
                 try {
                   const b = p.getBounds();
                   calculatedWidth = Math.max(calculatedWidth, Math.abs(b[2] - b[0]));
@@ -585,45 +672,49 @@ self.onmessage = async (event) => {
               pageWidthPt = Math.max(1, calculatedWidth);
               pageHeightPt = Math.max(1, calculatedHeight);
             }
-
-            const svgs: string[] = [];
-            for (const i of pagesToRender) {
-              if (i === -1) {
-                svgs.push(
-                  `<svg width="${pageWidthPt}" height="${pageHeightPt}" xmlns="http://www.w3.org/2000/svg"></svg>`,
-                );
-                continue;
-              }
-
-              try {
-                let svg = renderWithLayers(doc, enabledLayers, i, mupdf);
-                if (disabledStyleIds?.length) {
-                  svg = filterSvgByStyles(svg, disabledStyleIds);
-                }
-                svg = injectStyleIds(svg);
-                svgs.push(svg);
-              } finally {
-                // Reusing doc per task is safe as worker is pooled/cleared
-              }
-            }
-            if (renderIndividual) {
-              ctx.postMessage({ type: "RESULT", svgs, renderIndividual: true });
-            } else {
-              const stitched = stitchSVGs(
-                svgs,
-                cols,
-                pageWidthPt,
-                pageHeightPt,
-                marginPt,
-              );
-              ctx.postMessage({
-                type: "RESULT",
-                svg: stitched,
-                renderIndividual: false,
-              });
-            }
           } finally {
-            doc.destroy();
+            metadataDoc.destroy();
+          }
+
+          const svgs: string[] = [];
+          for (const i of pagesToRender) {
+            if (i === -1) {
+              svgs.push(
+                `<svg width="${pageWidthPt}" height="${pageHeightPt}" xmlns="http://www.w3.org/2000/svg"></svg>`,
+              );
+              continue;
+            }
+
+            console.log(`[Worker:RENDER] Rendering page ${i + 1}/${pagesToRender.length}`);
+            const doc = mupdf.Document.openDocument(buffer, srcFormat);
+            try {
+              let svg = renderWithLayers(doc, enabledLayers, i, mupdf);
+              svg = inlineStyles(svg);
+              svg = injectStyleIds(svg);
+              svg = makeIdsUnique(svg, i);
+              if (disabledStyleIds?.length) {
+                svg = filterSvgByStyles(svg, disabledStyleIds);
+              }
+              svgs.push(svg);
+            } finally {
+              doc.destroy();
+            }
+          }
+          if (renderIndividual) {
+            ctx.postMessage({ type: "RESULT", svgs, renderIndividual: true });
+          } else {
+            const stitched = stitchSVGs(
+              svgs,
+              cols,
+              pageWidthPt,
+              pageHeightPt,
+              marginPt,
+            );
+            ctx.postMessage({
+              type: "RESULT",
+              svg: stitched,
+              renderIndividual: false,
+            });
           }
         }
         break;

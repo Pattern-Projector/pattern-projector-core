@@ -83,7 +83,8 @@
   flex-flow: row wrap;
   gap: 1rem;
   align-items: flex-end;
-  width: 100%;
+  flex: 1 0 100%;
+  padding-top: 0.5rem;
 }
 
 .layer-chip {

@@ -439,7 +439,7 @@ export function renderPrepView() {
       Engine.updateCurrentSVGs(svgs || [svg]);
       if (Engine.cachedPrepData) Engine.cachedPrepData.svgs = [...Engine.currentPageSVGs];
       applyHighlightToSVGs(); // Re-apply highlights after SVG content updates
-      updateGridLayout(true); isFirst ? fitToScreen() : updateTransform();
+      updateGridLayout(true); (isFirst || (panX === 0 && panY === 0)) ? fitToScreen() : updateTransform();
     } else if (type === "EXPORT_RESULT") {
       let exportData = data.data;
       if (data.isSvgIntermediate) {
