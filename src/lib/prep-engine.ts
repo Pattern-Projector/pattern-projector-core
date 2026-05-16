@@ -225,6 +225,7 @@ function prefetchPdfLibs() {
     // Triggering these imports will cause the Service Worker to fetch and cache the chunks
     import("jspdf").catch(() => {});
     import("svg2pdf.js").catch(() => {});
+    import("paper").catch(() => {});
   };
   if ("requestIdleCallback" in window) {
     (window as any).requestIdleCallback(load);
