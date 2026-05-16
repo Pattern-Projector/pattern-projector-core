@@ -1,0 +1,148 @@
+.prep-toolbar {
+  width: 100%;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-main);
+  flex-shrink: 0;
+  z-index: 100;
+}
+
+.prep-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--border-main);
+  background: var(--bg-hover);
+}
+
+.tab-btn {
+  flex: 1;
+  padding: 0.75rem;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-weight: 600;
+  font-size: 0.8rem;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.tab-btn.active {
+  color: var(--primary-contrast);
+  background: var(--bg-header);
+  box-shadow: inset 0 -2px 0 var(--primary-contrast);
+}
+
+.toolbar-section {
+  padding: 0.75rem;
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.toolbar-menu-content {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: flex-end;
+  flex: 1;
+  min-width: 0;
+}
+
+.global-controls-group {
+  display: flex;
+  align-items: flex-end;
+  gap: 1rem;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+
+.control-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.control-group label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.technical-input {
+  height: 38px; /* Ensure height matches standard */
+  font-family: monospace;
+  width: 140px;
+}
+
+.advanced-controls {
+  display: flex;
+  flex-flow: row wrap;
+  gap: 1rem;
+  align-items: flex-end;
+  width: 100%;
+}
+
+.layer-chip {
+  padding: 0.4rem;
+  border-radius: 8px;
+  border: 1px solid var(--card-border);
+  background: var(--card-bg);
+  color: var(--text-main);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.layer-chip.active {
+  background: var(--primary-contrast) !important;
+  border-color: var(--primary-contrast);
+  font-weight: 700;
+}
+
+.element-style-chip {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-left: 0.5rem;
+}
+
+.line-sample {
+  background: #ffffff;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  width: 40px;
+  overflow: hidden;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.checkbox-label input {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--primary-contrast);
+  border-radius: 6px;
+  background: var(--bg-header);
+  cursor: pointer;
+  display: grid;
+  place-content: center;
+}
+
+.checkbox-label input:checked {
+  background: var(--primary-contrast);
+}

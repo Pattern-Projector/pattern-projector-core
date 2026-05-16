@@ -2,7 +2,6 @@ import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import * as Engine from "@/lib/prep-engine";
-import { getPageNumbers } from "@/lib/pdf-logic";
 import "@/views/prep.css";
 import {
   renderStitchMenu, renderGlobalControls, ToolbarActions
@@ -13,8 +12,8 @@ let activePrepTab: "stitch" | "layers" | "lines" = "stitch";
 export function renderPrepView() {
   let highlightedStyleGroupId: string | null = null; // State for currently highlighted style group
 
-  const { settings, cachedPrepData, currentPageSVGs } = Engine;
-  const transform = cachedPrepData?.viewTransform || { zoom: 1, x: 0, y: 0 };
+  const { settings } = Engine;
+  const transform = Engine.cachedPrepData?.viewTransform || { zoom: 1, x: 0, y: 0 };
 
   const activePointers = new Map<number, { x: number; y: number }>();
   let zoomScale = transform.zoom, panX = transform.x, panY = transform.y;
@@ -22,7 +21,7 @@ export function renderPrepView() {
   let renderTimeout: number | null = null, isPanning = false, panStart = { x: 0, y: 0 };
   let overlapDragStart = { x: 0, y: 0, h: 0, v: 0, o: 0 };
 
-  if (Engine.cachedPrepData?.fileName !== state.currentFileName) Engine.resetSession(state.currentFileName);
+  if (Engine.cachedPrepData?.fileName !== state.currentFileName) Engine.resetSession(state.currentFileName || "");
 
   const refreshView = () => state.triggerNotify();
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
@@ -390,7 +389,7 @@ export function renderPrepView() {
       const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
       Engine.updateCacheKey(JSON.stringify({ enabledLayers, disabledStyleIds }));
 
-      const pagesToRender = getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount);
+      const pagesToRender = Engine.getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount);
       const { pageWidth, pageHeight } = settings;
       const results = new Array(pagesToRender.length).fill("");
       let completedCount = 0;
@@ -418,11 +417,16 @@ export function renderPrepView() {
 
   async function handleWorkerData(data: any) {
     const { type, layers, pageCount, svgs, svg, renderIndividual, styles } = data;
-    if (renderIndividual === false && currentPageSVGs.length > 1) return;
+    if (renderIndividual === false && Engine.currentPageSVGs.length > 1) return;
     if (type === "METADATA") {
       status.textContent = `PDF: ${pageCount} pages loaded.`;
+      if (Engine.cachedPrepData) {
+        Engine.cachedPrepData.pageCount = pageCount;
+        Engine.cachedPrepData.dimensions = data.dimensions;
+      }
+      settings.pageWidth = data.dimensions.width;
+      settings.pageHeight = data.dimensions.height;
       triggerRender();
-      refreshView();
     } else if (type === "LAYERS") {
       status.textContent = `Layers loaded: ${layers.length}`;
       updateLayerList(); triggerRender();
@@ -431,7 +435,7 @@ export function renderPrepView() {
       updateLineStyleList();
       Engine.debouncedPersist(); // Save styles to IDB as soon as they are extracted
     } else if (type === "RESULT") {
-      const isFirst = !Engine.cachedPrepData?.viewTransform;
+      const isFirst = !Engine.cachedPrepData?.viewTransform || (panX === 0 && panY === 0 && zoomScale === 1);
       Engine.updateCurrentSVGs(svgs || [svg]);
       if (Engine.cachedPrepData) Engine.cachedPrepData.svgs = [...Engine.currentPageSVGs];
       applyHighlightToSVGs(); // Re-apply highlights after SVG content updates
@@ -537,16 +541,37 @@ export function renderPrepView() {
   };
   preview.addEventListener("pointerup", release); preview.addEventListener("pointercancel", release);
 
+  // Initialize worker listener once
   Engine.initEngine(handleWorkerData);
 
-  if (Engine.cachedPrepData?.fileName === state.currentFileName && Engine.cachedPrepData.pdfBuffer) {
-    Engine.setPdfBuffer(Engine.cachedPrepData.pdfBuffer); updateLayerList(); updateLineStyleList();
-    if (!Engine.cachedPrepData.svgs) triggerRender();
-  } else if (state.fileData) {
+  const startWorkerTasks = (buf: ArrayBuffer) => {
+    const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
+    Engine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
+    Engine.postToWorker({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: mime });
+  };
+
+  if (state.fileData && !Engine.currentPdfBuffer) {
     const fileToProcess = state.fileData instanceof File ? state.fileData : new File([state.fileData], state.currentFileName, { type: state.fileData.type });
     const reader = new FileReader();
-    reader.onload = () => { Engine.setPdfBuffer(reader.result as ArrayBuffer); Engine.postToWorker({ type: "GET_LAYERS", pdfBuffer: reader.result, mimeType: fileToProcess.type }); };
+    reader.onload = () => { 
+      const buf = reader.result as ArrayBuffer;
+      Engine.setPdfBuffer(buf); 
+      if (Engine.cachedPrepData) Engine.cachedPrepData.pdfBuffer = buf;
+      startWorkerTasks(buf);
+    };
     reader.readAsArrayBuffer(fileToProcess);
+  } else if (Engine.currentPdfBuffer) {
+    updateLayerList(); 
+    updateLineStyleList();
+    
+    // If we have the buffer but no metadata/layers (e.g. background task didn't finish), retry.
+    if (!Engine.cachedPrepData?.pageCount || !Engine.cachedPrepData?.layers) {
+      startWorkerTasks(Engine.currentPdfBuffer);
+    }
+
+    if (Engine.currentPageSVGs.length === 0 && Engine.cachedPrepData?.pageCount) {
+      triggerRender();
+    }
   }
 
   const tabControls = el("div", { class: "prep-tabs" }, [

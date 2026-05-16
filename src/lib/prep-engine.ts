@@ -1,8 +1,129 @@
 import { state } from "@/state";
 import MupdfWorker from "@/mupdf-worker.ts?worker";
-import { getPageNumbers } from "@/lib/pdf-logic";
 import { ToolbarState } from "@/components/prep-toolbar";
 import { getAllRecentFiles, getFileById, updateFileMetadata } from "@/lib/storage";
+
+export interface Layer {
+  id: number;
+  name: string;
+  visible: boolean;
+}
+
+export function getLayers(doc: any): Layer[] {
+  try {
+    const layerCount = doc.countLayers?.();
+    if (!layerCount || layerCount <= 0) return [];
+    const layers: Layer[] = [];
+    for (let i = 0; i < layerCount; i++) {
+      const name = doc.getLayerName?.(i) || `Layer ${i + 1}`;
+      const visible = doc.isLayerVisible?.(i) ?? true;
+      layers.push({ id: i, name, visible });
+    }
+    return layers;
+  } catch (err) {
+    console.error("Failed to extract layers:", err);
+    return [];
+  }
+}
+
+export function renderWithLayers(
+  doc: any,
+  enabledLayerIndices: number[] | null,
+  pageIndex: number,
+  mupdf: any,
+): string {
+  const page = doc.loadPage(pageIndex);
+  try {
+    const bounds = page.getBounds();
+    const pageWidth = Math.max(1, bounds[2] - bounds[0]);
+    const pageHeight = Math.max(1, bounds[3] - bounds[1]);
+
+    const layerCount = doc.countLayers?.();
+    if (enabledLayerIndices !== null && layerCount && layerCount > 0) {
+      for (let i = 0; i < layerCount; i++) {
+        doc.setLayerVisible?.(i, enabledLayerIndices.includes(i));
+      }
+    }
+
+    const buf = new mupdf.Buffer();
+    try {
+      const writer = new mupdf.DocumentWriter(buf, "svg", "");
+      try {
+        const device = writer.beginPage([0, 0, pageWidth, pageHeight]);
+        try {
+          page.run(device, [1, 0, 0, 1, -bounds[0], -bounds[1]]);
+        } finally {
+          try {
+            writer.endPage();
+            if (device) (device as any).destroy();
+          } catch (e) {
+            console.error("Error finalizing SVG page:", e);
+          }
+        }
+        writer.close();
+      } finally {
+        (writer as any).destroy();
+      }
+      return buf.asString();
+    } finally {
+      buf.destroy();
+    }
+  } finally {
+    page.destroy();
+  }
+}
+
+export function stripSVGTags(svg: string): string {
+  return svg.replace(/<\/?svg[^>]*>/g, "");
+}
+
+export function stitchSVGs(
+  svgs: string[],
+  cols: number,
+  pageWidthPt: number,
+  pageHeightPt: number,
+  marginPt: number,
+): string {
+  const rows = Math.ceil(svgs.length / cols);
+  const totalW = cols * pageWidthPt - (cols - 1) * marginPt;
+  const totalH = rows * pageHeightPt - (rows - 1) * marginPt;
+  const defs: string[] = [];
+  const pieces: string[] = [];
+
+  for (let i = 0; i < svgs.length; i++) {
+    const svg = svgs[i];
+    const col = i % cols, row = Math.floor(i / cols);
+    const xTranslate = col * (pageWidthPt - marginPt), yTranslate = row * (pageHeightPt - marginPt);
+    const inner = stripSVGTags(svg);
+    const safeId = Math.random().toString(36).slice(2, 7), clipId = `clip-${i}-${safeId}`;
+
+    defs.push(`<clipPath id="${clipId}"><rect x="0" y="0" width="${pageWidthPt}" height="${pageHeightPt}"/></clipPath>`);
+    pieces.push(`<g transform="translate(${xTranslate}, ${yTranslate})"><g clip-path="url(#${clipId})">${inner}</g></g>`);
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${totalW}pt" height="${totalH}pt" viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;
+}
+
+/** Parses range strings like "1-3,0,5" into 0-based indices. -1 represents a blank page. */
+export function getPageNumbers(range: string, total: number): number[] {
+  if (!range || range.trim() === "" || range === "1-") return Array.from({ length: total }, (_, i) => i);
+  const result: number[] = [];
+  const parts = range.split(",");
+  for (const part of parts) {
+    if (part.includes("-")) {
+      const [startStr, endStr] = part.split("-");
+      const start = parseInt(startStr) || 1, end = endStr === "" ? total : parseInt(endStr) || total;
+      for (let i = start; i <= end; i++) {
+        if (i > 0 && i <= total) result.push(i - 1);
+        else if (i === 0) result.push(-1);
+      }
+    } else {
+      const val = parseInt(part);
+      if (val === 0) result.push(-1);
+      else if (val > 0 && val <= total) result.push(val - 1);
+    }
+  }
+  return result;
+}
 
 const MAX_WORKERS = Math.min(navigator.hardwareConcurrency || 3, 4);
 const workerPool: { w: Worker; busy: boolean }[] = [];
@@ -88,59 +209,8 @@ export const settings: ToolbarState = {
   pageCount: 1,
 };
 
-const mainWorker = new MupdfWorker();
+let mainWorker: Worker | null = null;
 let externalHandler: ((data: any) => void) | null = null;
-
-mainWorker.onmessage = (event) => {
-  const { type, layers, pageCount, dimensions, styles: incomingStyles } = event.data;
-  if (cachedPrepData) {
-    if (type === "METADATA") {
-      Object.assign(cachedPrepData, { pageCount, dimensions });
-      settings.pageWidth = dimensions?.width ?? settings.pageWidth;
-      settings.pageHeight = dimensions?.height ?? settings.pageHeight;
-      settings.pageCount = pageCount;
-      if (settings.currentPageRange === "1-") settings.currentPageRange = `1-${pageCount}`;
-    } else if (type === "LAYERS") {
-      // Merge visibility if layers were hydrated from IDB
-      if (cachedPrepData.layers && layers) {
-        cachedPrepData.layers = layers.map((l: any) => {
-          const existing = (cachedPrepData!.layers as any[]).find(ex => ex.id === l.id);
-          return existing ? { ...l, visible: existing.visible } : l;
-        });
-      } else {
-        cachedPrepData.layers = layers;
-        debouncedPersist();
-      }
-    } else if (type === "STYLES") {
-      // Consolidate incoming styles and merge with existing visibility state
-      const existing = cachedPrepData.lineStyles || [];
-      const styleMap = new Map<string, any>();
-
-      (incomingStyles || []).forEach((s: any) => {
-        const baseId = s.id.includes(":::") ? s.id.split(":::")[0] : s.id;
-        const variantArray = Array.isArray(s.variants) ? s.variants : Array.from(s.variants || []);
-        const sortedVariants = [...new Set(variantArray)].sort();
-        const finalId = `${baseId}:::${sortedVariants.join(";")}`;
-
-        // Preserving visibility preference if it exists
-        const match = existing.find((ex: any) => ex.id === finalId) || 
-                      existing.find((ex: any) => ex.id.startsWith(baseId + ":::"));
-
-        styleMap.set(finalId, {
-          ...s,
-          id: finalId,
-          variants: sortedVariants,
-          visible: match ? match.visible : (s.visible ?? true)
-        });
-      });
-
-      cachedPrepData.lineStyles = Array.from(styleMap.values());
-      isFetchingStyles = false;
-      debouncedPersist();
-    }
-  }
-  if (externalHandler) externalHandler(event.data);
-};
 
 /**
  * Background prefetch of large PDF libraries to ensure they are available offline
@@ -160,6 +230,52 @@ function prefetchPdfLibs() {
 }
 
 export function initEngine(onMessage: (data: any) => void) {
+  if (!mainWorker && typeof window !== "undefined") {
+    mainWorker = new MupdfWorker();
+    mainWorker.onmessage = (event) => {
+      const { type, layers, pageCount, dimensions, styles: incomingStyles } = event.data;
+      if (cachedPrepData) {
+        if (type === "METADATA") {
+          Object.assign(cachedPrepData, { pageCount, dimensions });
+          settings.pageWidth = dimensions?.width ?? settings.pageWidth;
+          settings.pageHeight = dimensions?.height ?? settings.pageHeight;
+          settings.pageCount = pageCount;
+          if (settings.currentPageRange === "1-") settings.currentPageRange = `1-${pageCount}`;
+        } else if (type === "LAYERS") {
+          if (cachedPrepData.layers && layers) {
+            cachedPrepData.layers = layers.map((l: any) => {
+              const existing = (cachedPrepData!.layers as any[]).find(ex => ex.id === l.id);
+              return existing ? { ...l, visible: existing.visible } : l;
+            });
+          } else {
+            cachedPrepData.layers = layers;
+            debouncedPersist();
+          }
+        } else if (type === "STYLES") {
+          const existing = cachedPrepData.lineStyles || [];
+          const styleMap = new Map<string, any>();
+          (incomingStyles || []).forEach((s: any) => {
+            const baseId = s.id.includes(":::") ? s.id.split(":::")[0] : s.id;
+            const variantArray = Array.isArray(s.variants) ? s.variants : Array.from(s.variants || []);
+            const sortedVariants = [...new Set(variantArray)].sort();
+            const finalId = `${baseId}:::${sortedVariants.join(";")}`;
+            const match = existing.find((ex: any) => ex.id === finalId) || 
+                          existing.find((ex: any) => ex.id.startsWith(baseId + ":::"));
+            styleMap.set(finalId, {
+              ...s,
+              id: finalId,
+              variants: sortedVariants,
+              visible: match ? match.visible : (s.visible ?? true)
+            });
+          });
+          cachedPrepData.lineStyles = Array.from(styleMap.values());
+          isFetchingStyles = false;
+          debouncedPersist();
+        }
+      }
+      if (externalHandler) externalHandler(event.data);
+    };
+  }
   externalHandler = onMessage;
   prefetchPdfLibs();
 }
@@ -217,6 +333,10 @@ export function preRenderPDF(file: File) {
       if (fullFile?.metadata) {
         if (fullFile.metadata.settings) {
           Object.assign(settings, fullFile.metadata.settings);
+          if (settings.pageCount) cachedPrepData!.pageCount = settings.pageCount;
+          if (settings.pageWidth && settings.pageHeight) {
+            cachedPrepData!.dimensions = { width: settings.pageWidth, height: settings.pageHeight };
+          }
           // Ensure new sync state is initialized for old saved files
           if (settings.currentOverlap === undefined) {
             settings.currentOverlap = settings.currentHorizontalMargin;
@@ -243,7 +363,7 @@ export function preRenderPDF(file: File) {
       }
     }
 
-    mainWorker.postMessage({ type: "GET_METADATA", pdfBuffer: buf, mimeType: file.type });
+    mainWorker?.postMessage({ type: "GET_METADATA", pdfBuffer: buf, mimeType: file.type });
   };
   reader.readAsArrayBuffer(file);
 }
@@ -256,7 +376,7 @@ export function fetchStyles(refresh: () => void) {
   }
   isFetchingStyles = true;
   const indices = getPageNumbers(settings.currentPageRange, cachedPrepData.pageCount);
-  mainWorker.postMessage({
+  mainWorker?.postMessage({
     type: "GET_STYLES", pdfBuffer: currentPdfBuffer,
     pageIndices: indices.filter((i) => i !== -1).slice(0, 5),
   });
@@ -265,7 +385,7 @@ export function fetchStyles(refresh: () => void) {
 
 export function fetchLayers(refresh: () => void) {
   if (cachedPrepData?.layers || !currentPdfBuffer || !cachedPrepData) return;
-  mainWorker.postMessage({
+  mainWorker?.postMessage({
     type: "GET_LAYERS",
     pdfBuffer: currentPdfBuffer,
   });
@@ -324,7 +444,7 @@ export function triggerExport(
 ) {
   if (!currentPdfBuffer) return;
   const bufferCopy = currentPdfBuffer.slice(0);
-  mainWorker.postMessage({
+  mainWorker?.postMessage({
     type: "EXPORT", pdfBuffer: bufferCopy, format: format || settings.exportFormat,
     enabledLayers, disabledStyleIds, cols: settings.currentLineCount,
     marginPt: settings.currentHorizontalMargin, pageRange: settings.currentPageRange,
@@ -347,4 +467,4 @@ export function updateCurrentSVGs(svgs: string[]) {
 
 export function updateCacheKey(key: string) { if (key !== lastRenderKey) { pageCache.clear(); lastRenderKey = key; } }
 export function setPdfBuffer(buf: ArrayBuffer) { currentPdfBuffer = buf; }
-export function postToWorker(msg: any) { mainWorker.postMessage(msg); }
+export function postToWorker(msg: any) { mainWorker?.postMessage(msg); }

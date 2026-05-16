@@ -3,6 +3,8 @@ import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
+import "@/components/prep-toolbar.css";
+import "@/components/stepper.css";
 
 export interface ToolbarActions {
   triggerRender: () => void;

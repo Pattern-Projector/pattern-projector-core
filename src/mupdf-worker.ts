@@ -5,7 +5,7 @@ import {
   renderWithLayers,
   stitchSVGs,
   getPageNumbers,
-} from "@/lib/pdf-logic";
+} from "@/lib/prep-engine";
 
 /**
  * Detects the document format from the buffer signature.
