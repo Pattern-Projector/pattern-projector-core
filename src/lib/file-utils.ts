@@ -1,7 +1,7 @@
 import { state } from "@/state";
 import { saveFileToIDB } from "@/lib/storage";
 import MupdfWorker from "@/mupdf-worker.ts?worker";
-import { preRenderPDF } from "@/lib/prep-engine";
+import { preRenderPDF, resetSession } from "@/lib/prep-engine";
 
 export async function getPDFThumbnail(file: File): Promise<string> {
   return new Promise((resolve) => {
@@ -69,6 +69,9 @@ export async function handleFileSelection(
 ) {
   state.isLoading = true;
   reRenderCallback();
+
+  // Reset the engine's session data for the previous file
+  resetSession(file.name);
 
   // 1. Save to IDB immediately (without waiting for thumbnail)
   const savedFile = await saveFileToIDB(file);

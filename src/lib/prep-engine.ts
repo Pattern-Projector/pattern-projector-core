@@ -193,6 +193,7 @@ export const pageCache = new Map<number, string>();
 export let lastRenderKey = "";
 export const currentPageSVGs: string[] = [];
 
+// Initial default settings for the toolbar
 export const settings: ToolbarState = {
   currentLineCount: 1,
   currentLineDirection: "column",
@@ -207,7 +208,10 @@ export const settings: ToolbarState = {
   pageWidth: 595,
   pageHeight: 842,
   pageCount: 1,
-};
+}; 
+// Store initial settings to reset to
+const initialSettings = { ...settings };
+
 
 let mainWorker: Worker | null = null;
 let externalHandler: ((data: any) => void) | null = null;
@@ -306,11 +310,18 @@ export function debouncedPersist() {
   saveTimeout = window.setTimeout(() => persistState(), 1000);
 }
 
+/**
+ * Initializes cachedPrepData and currentPdfBuffer for a new PDF file.
+ * Hydrates settings and line styles from IndexedDB if available.
+ */
 export function preRenderPDF(file: File) {
-  if (cachedPrepData?.fileName === file.name) return;
-  settings.currentPageRange = "1-";
-  settings.currentLineCount = 1;
-  settings.pageCount = 1;
+  // Always reset session when a new PDF is being pre-rendered
+  resetSession(file.name);
+
+  // If the file is already loaded and cached, no need to re-process
+  if (cachedPrepData?.fileName === file.name && cachedPrepData.pdfBuffer) return;
+
+  // Initialize cachedPrepData for the new file
   cachedPrepData = {
     fileName: file.name, pdfBuffer: null, layers: null,
     dimensions: null, lineStyles: null, pageCount: 0, svgs: null,
@@ -320,7 +331,7 @@ export function preRenderPDF(file: File) {
   const reader = new FileReader();
   reader.onload = async () => {
     const buf = reader.result as ArrayBuffer;
-    cachedPrepData!.pdfBuffer = buf;
+    cachedPrepData!.pdfBuffer = buf; // Store buffer in cache
     if (state.currentFileName === file.name) currentPdfBuffer = buf;
     
     // Hydrate metadata from DB
@@ -370,11 +381,22 @@ export function preRenderPDF(file: File) {
   reader.readAsArrayBuffer(file);
 }
 
+/**
+ * Resets all session-specific data in the Engine.
+ * Called when a new file is loaded or when navigating away from a pattern.
+ */
 export function fetchStyles(refresh: () => void) {
   if (isFetchingStyles || !currentPdfBuffer || !cachedPrepData) return;
   if (cachedPrepData.lineStyles && cachedPrepData.lineStyles.length > 0) {
     if (externalHandler) externalHandler({ type: "STYLES", styles: cachedPrepData.lineStyles });
     return;
+  }
+  
+  // If lineStyles are explicitly null, it means they haven't been fetched yet.
+  // If they are an empty array, it means there are no styles.
+  // Only fetch if they are null.
+  if (cachedPrepData.lineStyles === null) {
+    isFetchingStyles = true;
   }
 
   isFetchingStyles = true;
@@ -470,10 +492,18 @@ export function triggerExport(
   }, [bufferCopy]);
 }
 
+/**
+ * Clears all current pattern data and resets settings to default.
+ * @param newFileName The name of the new file being loaded, or empty if clearing completely.
+ */
 export function resetSession(fileName: string) {
   pageCache.clear();
   lastRenderKey = "";
   currentPageSVGs.length = 0;
+  cachedPrepData = null; // Clear cached data for the old pattern
+  currentPdfBuffer = null; // Clear the PDF buffer
+  Object.assign(settings, initialSettings); // Reset settings to initial defaults
+  settings.currentPageRange = "1-"; // Ensure default page range
 }
 
 export function updateCurrentSVGs(svgs: string[]) {

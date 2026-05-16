@@ -21,8 +21,6 @@ export function renderPrepView() {
   let renderTimeout: number | null = null, isPanning = false, panStart = { x: 0, y: 0 };
   let overlapDragStart = { x: 0, y: 0, h: 0, v: 0, o: 0 };
 
-  if (Engine.cachedPrepData?.fileName !== state.currentFileName) Engine.resetSession(state.currentFileName || "");
-
   const refreshView = () => state.triggerNotify();
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
   const layerList = el("div", { class: "layer-list toolbar-menu-content" }),

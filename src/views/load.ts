@@ -58,15 +58,7 @@ function renderCard(file: any | "open") {
     file.mimeType.startsWith("image/") &&
     !file.mimeType.includes("svg");
 
-  if (isFetching) {
-    cardThumb.append(
-      el("div", { class: "thumbnail-loader" }, [
-        el("span", { class: "material-symbols-rounded spinning" }, [
-          "progress_activity",
-        ]),
-      ]),
-    );
-  } else if (file.thumbnail && isImg) {
+  if (file.thumbnail && isImg && !isFetching) {
     const img = document.createElement("img");
     img.src = file.thumbnail;
     img.alt = file.name;
@@ -129,6 +121,14 @@ function renderCard(file: any | "open") {
       ])
     : "";
 
+  const loadingOverlay = isFetching 
+    ? el("div", { 
+        style: "position: absolute; inset: 0; display: grid; place-content: center; background: var(--bg-header); opacity: 0.7; z-index: 100; border-radius: inherit; animation: pulse 1.5s infinite ease-in-out;"
+      }, [
+        el("span", { class: "material-symbols-rounded spinning", style: "font-size: 4rem; color: var(--primary-contrast);" }, ["progress_activity"])
+      ])
+    : "";
+
   return el(
     "div",
     {
@@ -165,6 +165,7 @@ function renderCard(file: any | "open") {
       },
     },
     [
+      loadingOverlay,
       el("div", { class: "name-area" }, [
         el("span", { class: "name" }, [file.name]),
         deleteBtn,
@@ -246,7 +247,11 @@ export function renderLoadView() {
     // Show a loading spot for new patterns being imported
     const isNewFileLoading = state.isLoading && !state.currentFileName;
     if (isNewFileLoading) {
-      nodes.push(el("div", { class: "recent-card skeleton" }));
+      nodes.push(el("div", { class: "recent-card skeleton", style: "display: grid; place-items: center;" }, [
+        el("span", { class: "material-symbols-rounded spinning", style: "font-size: 4rem; color: var(--primary-contrast);" }, [
+          "progress_activity"
+        ])
+      ]));
     }
 
     // Fill the rest with existing patterns, ensuring we don't exceed 12 total spots

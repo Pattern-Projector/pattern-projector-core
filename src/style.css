@@ -161,19 +161,19 @@ body {
 
 .recent-card.skeleton {
   height: 320px;
-  background: var(--card-bg);
-  border: 1px solid var(--card-border);
-  animation: pulse 2s infinite ease-in-out;
+  background: var(--bg-hover);
+  border: 2px dashed var(--primary-contrast);
+  animation: pulse 1.5s infinite ease-in-out;
   pointer-events: none;
 }
 
 @keyframes pulse {
   0%,
   100% {
-    opacity: 0.4;
+    opacity: 0.5;
   }
   50% {
-    opacity: 0.7;
+    opacity: 0.9;
   }
 }
 
