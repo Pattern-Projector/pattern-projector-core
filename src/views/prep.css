@@ -172,12 +172,13 @@
 
   /* Highlight for style chips */
   .element-style-chip.hover-highlight {
-    outline: 2px solid #38bdf8;
-    outline-offset: 2px;
-    box-shadow: 0 0 0 2px #38bdf8;
+    border-color: #38bdf8 !important;
+    box-shadow: 2px 2px 0 #38bdf8 !important;
+    transform: translate(-2px, -2px);
+    opacity: 1;
   }
 
   [data-theme="green"] .element-style-chip.hover-highlight {
-    outline-color: #7dd3fc;
-    box-shadow: 0 0 0 2px #7dd3fc;
+    border-color: #7dd3fc !important;
+    box-shadow: 2px 2px 0 #7dd3fc !important;
   }
