@@ -36,10 +36,8 @@
 }
 
 .toolbar-section {
-  padding: 0.75rem;
   display: flex;
   align-items: flex-start;
-  gap: 1rem;
 }
 
 .toolbar-menu-content {
@@ -60,6 +58,7 @@
   gap: 1rem;
   justify-content: flex-end;
   margin-left: auto;
+  padding: 0.5rem;
 }
 
 @container (max-width: 700px) {

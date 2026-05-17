@@ -247,7 +247,8 @@ body {
 
 .icon-only {
   padding: 0.5rem !important;
-  min-width: 38px;
+  width: 38px;
+  flex-shrink: 0;
   justify-content: center;
 }
 

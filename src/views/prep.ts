@@ -305,7 +305,6 @@ export function renderPrepView() {
     const anyVisible = layers.some((l: any) => l.visible !== false);
     layerList.appendChild(el("button", { 
       class: "layer-chip toggle-all",
-      style: "margin-bottom: 0.5rem; opacity: 1;",
       onclick: () => { 
         const target = !anyVisible;
         layers.forEach((l: any) => (l.visible = target)); 
@@ -332,7 +331,6 @@ export function renderPrepView() {
     const anyVisible = styles.some((s: any) => s.visible !== false);
     lineStyleList.appendChild(el("button", { 
       class: "layer-chip toggle-all",
-      style: "margin-bottom: 0.5rem; opacity: 1;",
       onclick: () => { 
         // Clear any active highlight when toggling all
         highlightedStyleGroupId = null;
