@@ -242,15 +242,18 @@ export function renderPrepView() {
     for (let i = currentItemCount; i < targetItemCount; i++) {
       const newPageItem = el("div", { class: "page-item" });
       const svgWrapper = el("div", { class: "page-svg-wrapper" });
-      const moreBtn = el("button", { class: "page-more-btn" }, [
+      const pageIdx = i;
+      const moreBtn = el("button", { 
+        class: "page-more-btn",
+        onclick: (e: MouseEvent) => showPageMenu(pageIdx, e),
+        // Isolate button events from pattern-level drag/pan/release logic
+        onpointerdown: (e: PointerEvent) => e.stopPropagation(),
+        onpointerup: (e: PointerEvent) => e.stopPropagation(),
+        onpointercancel: (e: PointerEvent) => e.stopPropagation()
+      }, [
         el("span", { class: "material-symbols-rounded" }, ["description"])
       ]);
 
-      const pageIdx = i;
-      moreBtn.onclick = (e: MouseEvent) => showPageMenu(pageIdx, e);
-      // Stop propagation to prevent parent preview pan/zoom logic from capturing 
-      // the pointer and suppressing the click event.
-      moreBtn.onpointerdown = (e: PointerEvent) => e.stopPropagation();
       attachSvgListeners(svgWrapper, i); // Attach listeners once
 
       newPageItem.append(svgWrapper, moreBtn);
@@ -573,7 +576,10 @@ export function renderPrepView() {
       isPanning = !settings.isDraggingOverlap; 
     } 
     updateCursor(); 
-    if (settings.isDraggingOverlap) actions.refreshView();
+    if (settings.isDraggingOverlap) {
+      settings.isDraggingOverlap = false; // Reset mode after release
+      actions.refreshView();
+    }
   };
   preview.addEventListener("pointerup", release); preview.addEventListener("pointercancel", release);
 
