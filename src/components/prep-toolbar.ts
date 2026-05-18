@@ -42,7 +42,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       el("input", {
         type: "text",
         value: s.currentPageRange,
-        placeholder: "e.g. 1-5,0,6",
+        placeholder: "e.g. 1-5,>,6",
         class: "technical-input",
         oninput: (e: any) => {
           s.currentPageRange = e.target.value;

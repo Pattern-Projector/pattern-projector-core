@@ -339,7 +339,7 @@
     "pageRange": "Stitch Pages",
     "horizontal": "Horizontal Overlap",
     "vertical": "Vertical Overlap",
-    "zeros": "Add 0s for blank pages, e.g. 1-3,0,0,4"
+    "zeros": "Use 0 for blank pages, or > to fill the rest of the row."
   },
   "SaveMenu": {
     "save": "Export",

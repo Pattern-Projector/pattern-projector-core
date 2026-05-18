@@ -104,22 +104,32 @@ export function stitchSVGs(
 }
 
 /** Parses range strings like "1-3,0,5" into 0-based indices. -1 represents a blank page. */
-export function getPageNumbers(range: string, total: number): number[] {
-  if (!range || range.trim() === "" || range === "1-") return Array.from({ length: total }, (_, i) => i);
+export function getPageNumbers(range: string, total: number, cols: number = 1): number[] {
+  if (!range || range.trim() === "" || range === "1-") {
+    return Array.from({ length: total }, (_, i) => i);
+  }
   const result: number[] = [];
-  const parts = range.split(",");
-  for (const part of parts) {
-    if (part.includes("-")) {
-      const [startStr, endStr] = part.split("-");
-      const start = parseInt(startStr) || 1, end = endStr === "" ? total : parseInt(endStr) || total;
-      for (let i = start; i <= end; i++) {
-        if (i > 0 && i <= total) result.push(i - 1);
-        else if (i === 0) result.push(-1);
+  const commaParts = range.split(",");
+  for (const commaPart of commaParts) {
+    // Split by > while preserving it as a token to support optional commas
+    const parts = commaPart.split(/([>])/).map(p => p.trim()).filter(Boolean);
+    
+    for (const part of parts) {
+      if (part === ">") {
+        const fillCount = (cols - (result.length % cols)) % cols;
+        for (let i = 0; i < fillCount; i++) result.push(-1);
+      } else if (part.includes("-")) {
+        const [startStr, endStr] = part.split("-");
+        const start = parseInt(startStr) || 1, end = endStr === "" ? total : parseInt(endStr) || total;
+        for (let i = start; i <= end; i++) {
+          if (i > 0 && i <= total) result.push(i - 1);
+          else if (i === 0) result.push(-1);
+        }
+      } else {
+        const val = parseInt(part);
+        if (val === 0) result.push(-1);
+        else if (val > 0 && val <= total) result.push(val - 1);
       }
-    } else {
-      const val = parseInt(part);
-      if (val === 0) result.push(-1);
-      else if (val > 0 && val <= total) result.push(val - 1);
     }
   }
   return result;

@@ -29,18 +29,23 @@ export function renderPrepView() {
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
 
   /** Expands a range string (1-3,0) into a flat array of page strings (1,2,3,0) */
-  const getFlatRangeArray = (range: string, total: number): string[] => {
-    const parts = (range || `1-${total}`).split(",");
+  const getFlatRangeArray = (range: string, total: number, cols: number): string[] => {
+    const commaParts = (range || `1-${total}`).split(",");
     const result: string[] = [];
-    parts.forEach(part => {
-      const p = part.trim();
-      if (p.includes("-")) {
-        const [s, e] = p.split("-");
-        const start = parseInt(s) || 1, end = e === "" ? total : parseInt(e) || total;
-        for (let i = start; i <= end; i++) result.push(i.toString());
-      } else if (p !== "") {
-        result.push(p);
-      }
+    commaParts.forEach(commaPart => {
+      const parts = commaPart.split(/([>])/).map(p => p.trim()).filter(Boolean);
+      parts.forEach(p => {
+        if (p === ">") {
+          const fillCount = (cols - (result.length % cols)) % cols;
+          for (let i = 0; i < fillCount; i++) result.push("0");
+        } else if (p.includes("-")) {
+          const [s, e] = p.split("-");
+          const start = parseInt(s) || 1, end = e === "" ? total : parseInt(e) || total;
+          for (let i = start; i <= end; i++) result.push(i.toString());
+        } else if (p !== "") {
+          result.push(p);
+        }
+      });
     });
     return result;
   };
@@ -79,7 +84,7 @@ export function renderPrepView() {
   };
 
   const handlePageAction = (index: number, action: "delete" | "insert", offset: number = 0) => {
-    const flat = getFlatRangeArray(settings.currentPageRange, Engine.cachedPrepData?.pageCount || 1);
+    const flat = getFlatRangeArray(settings.currentPageRange, Engine.cachedPrepData?.pageCount || 1, settings.currentLineCount);
     if (action === "delete") {
       flat.splice(index, 1);
     } else {
@@ -421,7 +426,7 @@ export function renderPrepView() {
       const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
       Engine.updateCacheKey(JSON.stringify({ enabledLayers, disabledStyleIds }));
 
-      const pagesToRender = Engine.getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount);
+      const pagesToRender = Engine.getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount, settings.currentLineCount);
       const { pageWidth, pageHeight } = settings;
       const results = new Array(pagesToRender.length).fill("");
       let completedCount = 0;
