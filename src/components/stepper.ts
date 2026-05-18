@@ -52,7 +52,7 @@ export function renderStepper(
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
 
     const step = () => {
-      // Critical check: if the component was re-rendered and removed from DOM, stop the loop
+      // Check if element is still in DOM to prevent memory leaks/zombie updates
       if (!input.isConnected) return stopHold();
       update((parseInt(input.value) || 0) + delta);
     };
@@ -63,8 +63,8 @@ export function renderStepper(
     holdTimer = window.setTimeout(() => {
       holdInterval = window.setInterval(() => {
         step();
-      }, 20); // Faster repeat for large adjustments
-    }, 150); // Faster initial response
+      }, 60); // Balanced repeat speed for better control
+    }, 250); // Standard delay before repeating
   };
 
   return el("div", { class: "stepper" }, [
