@@ -1,4 +1,4 @@
-.view-project {
+.view-calibrate {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -7,7 +7,7 @@
   overflow: hidden;
 }
 
-.project-toolbar {
+.calibrate-toolbar {
   display: flex;
   gap: 1rem;
   padding: 0.75rem;
@@ -16,7 +16,7 @@
   z-index: 100;
 }
 
-.project-workspace {
+.calibrate-workspace {
   flex: 1;
   position: relative;
   overflow: hidden;
@@ -24,7 +24,7 @@
   background: var(--bg-header);
 }
 
-.project-workspace:active {
+.calibrate-workspace:active {
   cursor: grabbing;
 }
 

@@ -114,8 +114,8 @@ function renderCard(file: any | "open") {
           ),
           el(
             "button",
-            { class: "btn-ghost", onclick: () => (state.view = "project") },
-            [t("Core.startProjecting")],
+            { class: "btn-ghost", onclick: () => (state.view = "calibrate") },
+            [t("Core.startCalibrating")],
           ),
         ]),
       ])

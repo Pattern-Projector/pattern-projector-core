@@ -23,8 +23,8 @@ export function renderViewSelector() {
       title: !hasFile ? t("Core.noFileTooltip") : "",
     },
     {
-      value: "project",
-      label: t("Core.viewProject"),
+      value: "calibrate",
+      label: t("Core.viewCalibrate"),
       disabled: !hasFile && !isSVG,
       title: !hasFile && !isSVG ? t("Core.noFileTooltip") : "",
     },

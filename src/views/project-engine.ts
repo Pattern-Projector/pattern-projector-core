@@ -1,6 +1,6 @@
 import { state } from "@/state";
 
-export interface ProjectSettings {
+export interface ProjectionSettings {
   zoom: number;
   panX: number;
   panY: number;
@@ -11,7 +11,7 @@ export interface ProjectSettings {
   isCalibrating: boolean;
 }
 
-export const settings: ProjectSettings = {
+export const settings: ProjectionSettings = {
   zoom: 1,
   panX: 0,
   panY: 0,

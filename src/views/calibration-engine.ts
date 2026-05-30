@@ -23,6 +23,16 @@ export const settings: CalibrationSettings = {
   handleUnitsY: 2,
 };
 
+export function resetSettings() {
+  settings.width = 20;
+  settings.height = 16;
+  settings.points = [];
+  settings.unit = "in";
+  settings.calibrationMode = "2in";
+  settings.handleUnitsX = 2;
+  settings.handleUnitsY = 2;
+}
+
 export function convertUnits(val: number, from: "in" | "cm", to: "in" | "cm"): number {
   if (from === to) return val;
   return from === "in" ? Math.round(val * 2.54) : Math.round(val / 2.54);

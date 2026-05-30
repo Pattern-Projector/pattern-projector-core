@@ -8,17 +8,17 @@ import * as CalibrationEngine from "@/views/calibration-engine";
 import { renderStepper } from "@/components/stepper";
 import "@/views/project.css";
 
-export function renderProjectView() {
+export function renderCalibrateView() {
   const refreshView = () => state.triggerNotify();
   
   let isPanning = false;
   let startPan = { x: 0, y: 0 };
 
-  const container = el("div", { class: "view-project" });
+  const container = el("div", { class: "view-calibrate" });
   
   const patternLayer = el("div", { class: "pattern-layer" });
   const workspace = el("div", { 
-    class: "project-workspace",
+    class: "calibrate-workspace",
     onpointerdown: (e: PointerEvent) => {
       isPanning = true;
       startPan = { x: e.clientX - Engine.settings.panX, y: e.clientY - Engine.settings.panY };
@@ -61,7 +61,7 @@ export function renderProjectView() {
     patternLayer.textContent = t("PdfViewer.noData");
   }
 
-  const toolbar = el("div", { class: "project-toolbar" }, [
+  const toolbar = el("div", { class: "calibrate-toolbar" }, [
     el("button", { 
       class: "btn-ghost", 
       title: t("Header.rotate90"),
@@ -99,12 +99,12 @@ export function renderProjectView() {
     ])
   ]);
 
-  const calibrationToolbar = el("div", { class: "project-toolbar" }, [
+  const calibrationToolbar = el("div", { class: "calibrate-toolbar" }, [
     el("button", {
       class: "btn-ghost icon-only",
       title: t("Header.delete"),
       onclick: () => {
-        CalibrationEngine.settings.points = [];
+        CalibrationEngine.resetSettings();
         refreshView();
       }
     }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]),
