@@ -3,6 +3,9 @@ import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/project-engine";
 import * as PrepEngine from "@/views/prep-engine";
+import * as Calibration from "@/views/calibration";
+import * as CalibrationEngine from "@/views/calibration-engine";
+import { renderStepper } from "@/components/stepper";
 import "@/views/project.css";
 
 export function renderProjectView() {
@@ -89,8 +92,48 @@ export function renderProjectView() {
     ])
   ]);
 
-  updateTransform();
-  container.append(toolbar, workspace);
+  const calibrationToolbar = el("div", { class: "project-toolbar" }, [
+    el("button", {
+      class: "btn-ghost icon-only",
+      title: t("Header.delete"),
+      onclick: () => {
+        CalibrationEngine.settings.points = [];
+        refreshView();
+      }
+    }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]),
+    Calibration.renderCalibrationModeSelector(CalibrationEngine.settings, refreshView),
+    ...(CalibrationEngine.settings.calibrationMode === "custom_marker" ? [
+      renderStepper(CalibrationEngine.settings.handleUnitsX, 1, 100, (val) => {
+          CalibrationEngine.settings.handleUnitsX = val;
+          CalibrationEngine.settings.handleUnitsY = val;
+          if (CalibrationEngine.settings.points.length === 5) {
+            const { u, v } = CalibrationEngine.getNormalizedCoords(CalibrationEngine.settings.points[4], CalibrationEngine.settings.points);
+            CalibrationEngine.settings.width = Math.max(1, val / u);
+            CalibrationEngine.settings.height = Math.max(1, val / v);
+          }
+          refreshView();
+      }),
+      Calibration.renderUnitSelector(CalibrationEngine.settings, refreshView),
+    ] : []),
+    ...(CalibrationEngine.settings.calibrationMode === "custom_grid" ? [
+      Calibration.renderUnitSelector(CalibrationEngine.settings, refreshView),
+    ] : []),
+    el("div", { style: "flex: 1" }),
+    el("button", {
+      class: "btn-primary",
+      onclick: () => {
+        Engine.settings.isCalibrating = false;
+        refreshView();
+      },
+    }, [t("Header.project")]),
+  ]);
+
+  if (Engine.settings.isCalibrating) {
+    container.append(calibrationToolbar, Calibration.renderCalibrationView(CalibrationEngine.settings, { onUpdate: refreshView }));
+  } else {
+    updateTransform();
+    container.append(toolbar, workspace);
+  }
 
   return container;
 }

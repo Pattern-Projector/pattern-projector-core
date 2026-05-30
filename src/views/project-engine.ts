@@ -9,6 +9,7 @@ export interface ProjectSettings {
   flipV: boolean;
   invert: number; // 0: None (Black), 1: Green, 2: White
   lineWeight: number;
+  isCalibrating: boolean;
 }
 
 export const settings: ProjectSettings = {
@@ -20,6 +21,7 @@ export const settings: ProjectSettings = {
   flipV: false,
   invert: 0,
   lineWeight: 1,
+  isCalibrating: true,
 };
 
 export function resetSession() {
@@ -30,4 +32,5 @@ export function resetSession() {
   settings.flipH = false;
   settings.flipV = false;
   settings.invert = 0;
+  settings.isCalibrating = true;
 }

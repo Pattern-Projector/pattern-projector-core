@@ -1,23 +1,14 @@
 import { state } from "@/state";
+import { CalibrationSettings } from "@/views/calibration-engine";
 
 export interface Point { x: number; y: number; }
 
-export interface TraceSettings {
-  corners: Point[];
-  realWidth: number;
-  realHeight: number;
-}
-
 /** Initial state for the tracing engine */
-export const settings: TraceSettings = {
-  corners: [
-    { x: 100, y: 100 },
-    { x: 400, y: 100 },
-    { x: 400, y: 400 },
-    { x: 100, y: 400 }
-  ],
-  realWidth: 400,
-  realHeight: 400
+export const settings: CalibrationSettings = {
+  points: [],
+  width: 24,
+  height: 16,
+  unit: "in"
 };
 
 let cachedImageUrl = "";
