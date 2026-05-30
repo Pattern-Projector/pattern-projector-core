@@ -252,33 +252,23 @@ export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
 
 export function renderGlobalControls(s: ToolbarState, actions: ToolbarActions) {
   return [
-    // Recenter button with label above
-    el("div", { class: "control-group" }, [
-      el("label", {}, [t("Header.recenter")]),
-      el(
-        "button",
-        {
-          class: "btn-ghost icon-only",
-          onclick: () => actions.fitToScreen(),
-        },
-        [
-          el("span", { class: "material-symbols-rounded" }, [
-            "center_focus_strong",
-          ]),
-        ],
-      ),
-    ]),
-    // Export button with label above
-    el("div", { class: "control-group" }, [
-      el("label", {}, [t("SaveMenu.save")]),
-      el(
-        "button",
-        {
-          class: "btn-primary icon-only",
-          onclick: () => showExportModal(s, actions),
-        },
-        [el("span", { class: "material-symbols-rounded" }, ["download"])],
-      ),
-    ]),
+    el(
+      "button",
+      {
+        class: "btn-ghost icon-only",
+        title: t("Header.recenter"),
+        onclick: () => actions.fitToScreen(),
+      },
+      [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])],
+    ),
+    el(
+      "button",
+      {
+        class: "btn-primary icon-only",
+        title: t("SaveMenu.save"),
+        onclick: () => showExportModal(s, actions),
+      },
+      [el("span", { class: "material-symbols-rounded" }, ["download"])],
+    ),
   ];
 }

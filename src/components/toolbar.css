@@ -1,21 +1,35 @@
 .app-toolbar {
   width: 100%;
   background: var(--bg-header);
-  border-bottom: 1px solid var(--border-main);
   flex-shrink: 0;
   z-index: 100;
   container-type: inline-size;
 }
 
+.app-toolbar:empty {
+  display: none;
+}
+
+.toolbar-header-promotion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  width: auto;
+}
+
 .toolbar-tabs {
   display: flex;
-  border-bottom: 1px solid var(--border-main);
-  background: var(--bg-hover);
+  background: var(--bg-app); /* Matches the app background for a nested look */
+  padding: 2px;
+  border-radius: 10px;
+  border: 1px solid var(--border-main);
+  overflow: hidden;
+  height: 38px;
 }
 
 .tab-btn {
-  flex: 1;
-  padding: 0.75rem;
+  padding: 0 0.85rem;
   border: none;
   background: transparent;
   color: var(--text-muted);
@@ -24,15 +38,24 @@
   justify-content: center;
   gap: 0.5rem;
   font-weight: 600;
-  font-size: 0.8rem;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
   cursor: pointer;
-  transition: background 0.2s ease;
+  border-radius: 8px;
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  white-space: nowrap;
+}
+
+.tab-btn:hover:not(.active) {
+  color: var(--text-main);
+  background: var(--bg-hover);
 }
 
 .tab-btn.active {
   color: var(--primary-contrast);
-  background: var(--bg-header);
-  box-shadow: inset 0 -2px 0 var(--primary-contrast);
+  background: var(--card-bg);
+  box-shadow: 0 1px 3px var(--shadow-color);
 }
 
 .toolbar-section {

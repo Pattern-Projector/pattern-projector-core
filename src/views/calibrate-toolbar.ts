@@ -36,11 +36,11 @@ export function renderProjectionToolbar(s: ProjectionSettings, updateTransform: 
 
   const globalActions = [
     el("button", { 
-      class: "btn-primary", 
+      class: "btn-primary icon-only",
+      title: t("Header.recenter"),
       onclick: () => { resetSession(); updateTransform(); } 
     }, [
-      el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"]), 
-      t("Header.recenter")
+      el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"]),
     ])
   ];
 
@@ -70,6 +70,7 @@ export function renderCalibrationToolbar(cs: CalibrationSettings, ps: Projection
   const globalActions = [
     el("button", {
       class: "btn-primary",
+      title: t("Header.project"),
       onclick: () => {
         ps.isCalibrating = false;
         refreshView();

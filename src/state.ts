@@ -11,6 +11,8 @@ export class AppState {
   calibrationMatrix: number[] | null = null;
   isLoading: boolean = false;
   isThumbnailLoading: boolean = false;
+  headerToolbar: HTMLElement | null = null;
+  headerActions: HTMLElement[] | null = null;
 
   get view() {
     return this._view;
@@ -20,6 +22,8 @@ export class AppState {
   set view(newView: ViewMode) {
     if (this._view === newView) return;
     this._view = newView;
+    this.headerToolbar = null;
+    this.headerActions = null;
 
     // Record this move in the browser history
     history.pushState({ view: newView }, "", "");

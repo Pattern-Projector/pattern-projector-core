@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { state } from "@/state";
 import "@/components/toolbar.css";
 
 export interface ToolbarTab {
@@ -13,31 +14,39 @@ export interface ToolbarTab {
  * Renders a standard toolbar with a content area and optional global actions on the right.
  */
 export function renderToolbar(content: HTMLElement | HTMLElement[], globalActions?: HTMLElement | HTMLElement[]) {
-  return el("div", { class: "app-toolbar" }, [
-    el("div", { class: "toolbar-section" }, [
-      el("div", { class: "toolbar-menu-content" }, Array.isArray(content) ? content : [content]),
-      globalActions ? el("div", { class: "global-controls-group" }, Array.isArray(globalActions) ? globalActions : [globalActions]) : ""
-    ])
-  ]);
+  const contentArray = Array.isArray(content) ? content : [content];
+  const actionsArray = globalActions ? (Array.isArray(globalActions) ? globalActions : [globalActions]) : [];
+
+  // Split promotion: content stays centered, actions move right
+  state.headerToolbar = el("div", { class: "toolbar-header-promotion" }, contentArray);
+  state.headerActions = actionsArray;
+
+  return el("div", { class: "app-toolbar" });
 }
 
 /**
  * Renders a toolbar with a tab selector at the top, followed by the content and global actions.
  */
 export function renderTabbedToolbar(tabs: ToolbarTab[], content: HTMLElement | HTMLElement[], globalActions?: HTMLElement | HTMLElement[]) {
+  const tabsEl = el("div", { class: "toolbar-tabs" }, tabs.map(tab => 
+    el("button", { 
+      class: `tab-btn ${tab.active ? "active" : ""}`,
+      onclick: tab.onclick
+    }, [
+      tab.icon ? el("span", { class: "material-symbols-rounded" }, [tab.icon]) : "",
+      tab.label
+    ])
+  ));
+  
+  const actionsArray = globalActions ? (Array.isArray(globalActions) ? globalActions : [globalActions]) : [];
+
+  // Split promotion: tabs stay centered, actions move right
+  state.headerToolbar = el("div", { class: "toolbar-header-promotion" }, [tabsEl]);
+  state.headerActions = actionsArray;
+
   return el("div", { class: "app-toolbar" }, [
-    el("div", { class: "toolbar-tabs" }, tabs.map(tab => 
-      el("button", { 
-        class: `tab-btn ${tab.active ? "active" : ""}`,
-        onclick: tab.onclick
-      }, [
-        tab.icon ? el("span", { class: "material-symbols-rounded" }, [tab.icon]) : "",
-        tab.label
-      ])
-    )),
     el("div", { class: "toolbar-section" }, [
-      el("div", { class: "toolbar-menu-content" }, Array.isArray(content) ? content : [content]),
-      globalActions ? el("div", { class: "global-controls-group" }, Array.isArray(globalActions) ? globalActions : [globalActions]) : ""
+      el("div", { class: "toolbar-menu-content" }, Array.isArray(content) ? content : [content])
     ])
   ]);
 }

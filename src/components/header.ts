@@ -88,6 +88,10 @@ export function renderHeader() {
 
   const actions: HTMLElement[] = [fileInput];
 
+  if (state.headerActions) {
+    actions.push(...state.headerActions);
+  }
+
   const hasFile = state.currentFileName !== "";
   const fileName = state.currentFileName.toLowerCase();
   const isPDF = fileName.endsWith(".pdf");
@@ -185,20 +189,18 @@ export function renderHeader() {
 
   const header = el("header", { class: "app-header" }, [
     el("div", { class: "header-content" }, [
-      el(
-        "div",
-        {
-          class: "logo",
-          id: "logo-home",
-          onclick: () => {
-            invalidateLoadViewCache();
-            state.view = "load";
-            state.triggerNotify();
-          },
-        },
-        [logoIcon, renderViewSelector()],
-      ),
-      el("div", { class: "header-actions" }, actions),
+      el("div", { class: "header-left" }, [
+        el("div", { class: "logo", id: "logo-home", onclick: () => {
+          invalidateLoadViewCache();
+          state.view = "load";
+          state.triggerNotify();
+        }}, [logoIcon]),
+        renderViewSelector()
+      ]),
+      el("div", { class: "header-toolbar-container" }, [state.headerToolbar || ""]),
+      el("div", { class: "header-right" }, [
+        el("div", { class: "header-actions" }, actions)
+      ]),
     ]),
   ]);
 
