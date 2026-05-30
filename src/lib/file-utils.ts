@@ -1,7 +1,7 @@
 import { state } from "@/state";
 import { saveFileToIDB } from "@/lib/storage";
 import MupdfWorker from "@/mupdf-worker.ts?worker";
-import { preRenderPDF, resetSession } from "@/lib/prep-engine";
+import { preRenderPDF, resetSession } from "@/views/prep-engine";
 
 export async function getPDFThumbnail(file: File): Promise<string> {
   return new Promise((resolve) => {

@@ -1,6 +1,6 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { TraceSettings } from "@/lib/trace-engine";
+import { TraceSettings } from "@/views/trace-engine";
 import "@/components/trace-toolbar.css";
 
 export interface TraceActions {

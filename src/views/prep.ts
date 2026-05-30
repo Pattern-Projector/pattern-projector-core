@@ -1,7 +1,7 @@
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
-import * as Engine from "@/lib/prep-engine";
+import * as Engine from "@/views/prep-engine";
 import "@/views/prep.css";
 import {
   renderStitchMenu, renderGlobalControls, ToolbarActions

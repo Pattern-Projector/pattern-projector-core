@@ -5,7 +5,7 @@ import {
   renderWithLayers,
   stitchSVGs,
   getPageNumbers,
-} from "@/lib/prep-engine";
+} from "@/views/prep-engine";
 
 /**
  * Detects the document format from the buffer signature.

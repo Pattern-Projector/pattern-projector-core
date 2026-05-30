@@ -2,7 +2,7 @@ import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import "@/views/trace.css";
-import * as Engine from "@/lib/trace-engine";
+import * as Engine from "@/views/trace-engine";
 import { renderTraceSetupMenu, renderTraceDrawingMenu, TraceActions } from "@/components/trace-toolbar";
 import { renderStepper } from "@/components/stepper";
 
