@@ -499,7 +499,7 @@ self.onmessage = async (event) => {
 
           try {
             const pageCount = metadataDoc.countPages();
-            const pagesToRender = (getPageNumbers(pageRange || "", pageCount, cols) || []).filter(p => p !== undefined);
+            const pagesToRender = (getPageNumbers(pageRange || "", pageCount, cols) || []).filter((p) => p !== undefined);
             
             if (pagesToRender.length === 0) throw new Error("No pages found in specified range");
 

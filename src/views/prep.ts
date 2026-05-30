@@ -83,13 +83,17 @@ export function renderPrepView() {
     return result.join(",");
   };
 
-  const handlePageAction = (index: number, action: "delete" | "insert", offset: number = 0) => {
-    const flat = getFlatRangeArray(settings.currentPageRange, Engine.cachedPrepData?.pageCount || 1, settings.currentLineCount);
+  const handlePageAction = (index: number, action: "delete" | "insert" | "fillLine", offset: number = 0) => {
+    const flat = getFlatRangeArray(settings.currentPageRange, settings.pageCount, settings.currentLineCount);
     if (action === "delete") {
       flat.splice(index, 1);
     } else {
+      if (action === "fillLine") {
+        flat.splice(index + 1, 0, ">");
+      } else { // "insert" action
       const insertPos = Math.max(0, Math.min(flat.length, index + offset));
       flat.splice(insertPos, 0, "0");
+      }
     }
     settings.currentPageRange = compressRangeArray(flat);
     // Manually update the toolbar input to reflect the changes
@@ -133,6 +137,10 @@ export function renderPrepView() {
         handlePageAction(index, "insert", offset + 1);
       } }, [
         el("span", { class: "material-symbols-rounded" }, ["arrow_downward"]), "Insert Blank Down"
+      ]),
+      el("div", { class: "menu-divider" }),
+      el("button", { class: "menu-item", onclick: () => handlePageAction(index, "fillLine") }, [
+        el("span", { class: "material-symbols-rounded" }, ["last_page"]), t(`StitchMenu.fillLine.${settings.currentLineDirection}`)
       ]),
     ]);
 
