@@ -1,6 +1,6 @@
 import { state } from "@/state";
 import MupdfWorker from "@/mupdf-worker.ts?worker";
-import { ToolbarState } from "@/components/prep-toolbar";
+import { ToolbarState } from "@/views/prep-toolbar";
 import { getAllRecentFiles, getFileById, updateFileMetadata } from "@/lib/storage";
 
 export interface Layer {

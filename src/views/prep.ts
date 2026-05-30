@@ -4,8 +4,8 @@ import { el } from "@/lib/dom";
 import * as Engine from "@/views/prep-engine";
 import "@/views/prep.css";
 import {
-  renderStitchMenu, renderGlobalControls, ToolbarActions
-} from "@/components/prep-toolbar";
+  renderPrepToolbar, ToolbarActions
+} from "@/views/prep-toolbar";
 
 let activePrepTab: "stitch" | "layers" | "styles" = "stitch";
 
@@ -627,19 +627,20 @@ export function renderPrepView() {
     }
   }
 
-  const tabControls = el("div", { class: "prep-tabs" }, [
-    el("button", { class: `tab-btn ${activePrepTab === "stitch" ? "active" : ""}`, onclick: () => { activePrepTab = "stitch"; highlightedStyleGroupId = null; refreshView(); } }, [el("span", { class: "material-symbols-rounded" }, ["grid_on"]), t("Core.viewStitch")]),
-    el("button", { class: `tab-btn ${activePrepTab === "layers" ? "active" : ""}`, onclick: () => { activePrepTab = "layers"; Engine.fetchLayers(refreshView); highlightedStyleGroupId = null; refreshView(); } }, [el("span", { class: "material-symbols-rounded" }, ["layers"]), t("LayerMenu.title")]),
-    el("button", { class: `tab-btn ${activePrepTab === "styles" ? "active" : ""}`, onclick: () => { activePrepTab = "styles"; Engine.fetchStyles(refreshView); refreshView(); } }, [el("span", { class: "material-symbols-rounded" }, ["line_style"]), "Styles"]),
-  ]);
-
-  const toolbar = el("div", { class: "prep-toolbar" }, [
-    tabControls,
-    el("div", { class: "toolbar-section main-controls" }, [
-      activePrepTab === "stitch" ? renderStitchMenu(settings, actions) : activePrepTab === "layers" ? layerList : lineStyleList,
-      renderGlobalControls(settings, actions),
-    ]),
-  ]);
+  const toolbar = renderPrepToolbar(
+    settings,
+    actions,
+    activePrepTab,
+    (tab) => {
+      activePrepTab = tab as any;
+      if (tab === "layers") Engine.fetchLayers(refreshView);
+      if (tab === "styles") Engine.fetchStyles(refreshView);
+      highlightedStyleGroupId = null;
+      refreshView();
+    },
+    layerList,
+    lineStyleList
+  );
 
   if (Engine.currentPageSVGs.length > 0) {
     updateGridLayout();

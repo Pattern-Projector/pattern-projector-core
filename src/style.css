@@ -9,12 +9,7 @@
   --text-muted: #475569; /* Increased contrast from ~4:1 to ~6.3:1 */
   --border-main: #f5f3ff;
   --card-bg: #ffffff; /* Opaque white for solid layering */
-  --card-border: rgba(
-    126,
-    34,
-    206,
-    0.15
-  ); /* Purple-tinted border for better contrast */
+  --border-color: #cbd5e1; /* Generic border color variable */
   --primary-contrast: #7e22ce;
   --overlay-bg: rgba(23, 15, 30, 0.5);
   --bg-hover: rgba(126, 34, 206, 0.08);

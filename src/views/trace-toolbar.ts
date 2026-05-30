@@ -1,7 +1,7 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { TraceSettings } from "@/views/trace-engine";
-import "@/components/trace-toolbar.css";
+import { renderTabbedToolbar, ToolbarTab } from "@/components/toolbar";
 
 export interface TraceActions {
   refresh: () => void;
@@ -9,8 +9,22 @@ export interface TraceActions {
   resetCorners: () => void;
 }
 
+/**
+ * Orchestrates the rendering of the trace toolbar based on current mode.
+ */
+export function renderTraceToolbar(mode: "setup" | "trace", settings: TraceSettings, actions: TraceActions, onTabChange: (id: string) => void) {
+  const tabs: ToolbarTab[] = [
+    { id: "setup", label: "1. Image Setup", icon: "settings_overscan", active: mode === "setup", onclick: () => onTabChange("setup") },
+    { id: "trace", label: "2. Trace Pattern", icon: "draw", active: mode === "trace", onclick: () => onTabChange("trace") },
+  ];
+  const content = mode === "setup" 
+    ? renderTraceSetupMenu(settings, actions) 
+    : renderTraceDrawingMenu(actions);
+  return renderTabbedToolbar(tabs, content);
+}
+
 export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActions) {
-  return el("div", { class: "toolbar-menu-content" }, [
+  return [
     el("div", { class: "control-group" }, [
       el("label", {}, ["Perspective"]),
       el("button", { class: "btn-ghost", onclick: actions.resetCorners }, [
@@ -18,11 +32,11 @@ export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActi
         "Reset Corners"
       ])
     ]),
-  ]);
+  ];
 }
 
 export function renderTraceDrawingMenu(actions: TraceActions) {
-  return el("div", { class: "toolbar-menu-content" }, [
+  return [
     el("div", { class: "control-group" }, [
       el("label", {}, ["Tools"]),
       el("div", { style: "display: flex; gap: 0.5rem;" }, [
@@ -41,5 +55,5 @@ export function renderTraceDrawingMenu(actions: TraceActions) {
         "Save SVG"
       ])
     ])
-  ]);
+  ];
 }

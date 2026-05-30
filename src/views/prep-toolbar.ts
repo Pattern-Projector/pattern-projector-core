@@ -3,7 +3,8 @@ import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
-import "@/components/prep-toolbar.css";
+import { renderTabbedToolbar, ToolbarTab } from "@/components/toolbar";
+import "@/views/prep-toolbar.css";
 import "@/components/stepper.css";
 
 export interface ToolbarActions {
@@ -34,9 +35,25 @@ export interface ToolbarState {
   pageCount: number; // Add pageCount to state
 }
 
+/**
+ * Orchestrates the rendering of the prep toolbar.
+ */
+export function renderPrepToolbar(s: ToolbarState, actions: ToolbarActions, activeTab: string, onTabChange: (id: string) => void, layerList: HTMLElement, lineStyleList: HTMLElement) {
+  const tabs: ToolbarTab[] = [
+    { id: "stitch", label: t("Core.viewStitch"), icon: "grid_on", active: activeTab === "stitch", onclick: () => onTabChange("stitch") },
+    { id: "layers", label: t("LayerMenu.title"), icon: "layers", active: activeTab === "layers", onclick: () => onTabChange("layers") },
+    { id: "styles", label: "Styles", icon: "line_style", active: activeTab === "styles", onclick: () => onTabChange("styles") },
+  ];
+
+  const content = activeTab === "stitch" 
+    ? renderStitchMenu(s, actions) 
+    : activeTab === "layers" ? [layerList] : [lineStyleList];
+
+  return renderTabbedToolbar(tabs, content, renderGlobalControls(s, actions));
+}
+
 export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
-  return el("div", { class: "toolbar-menu-content" }, [
-    // Page Range
+  return [
     el("div", { class: "control-group" }, [
       el("label", {}, [t("StitchMenu.pageRange")]),
       el("input", {
@@ -153,8 +170,8 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             }),
           ]),
         ])
-      : "",
-  ]);
+      : el("span", {}, []),
+  ];
 }
 
 export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
@@ -234,7 +251,7 @@ export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
 }
 
 export function renderGlobalControls(s: ToolbarState, actions: ToolbarActions) {
-  return el("div", { class: "global-controls-group" }, [
+  return [
     // Recenter button with label above
     el("div", { class: "control-group" }, [
       el("label", {}, [t("Header.recenter")]),
@@ -263,5 +280,5 @@ export function renderGlobalControls(s: ToolbarState, actions: ToolbarActions) {
         [el("span", { class: "material-symbols-rounded" }, ["download"])],
       ),
     ]),
-  ]);
+  ];
 }

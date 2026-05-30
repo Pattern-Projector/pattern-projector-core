@@ -4,7 +4,7 @@ import { el } from "@/lib/dom";
 import "@/views/trace.css";
 import * as Engine from "@/views/trace-engine";
 import * as Calibration from "@/views/calibration";
-import { renderTraceSetupMenu, renderTraceDrawingMenu, TraceActions } from "@/components/trace-toolbar";
+import { renderTraceToolbar, TraceActions } from "@/views/trace-toolbar";
 import { renderStepper } from "@/components/stepper";
 
 type TraceTab = "setup" | "trace";
@@ -60,21 +60,15 @@ export async function renderTraceView() {
     if (activeTab === "trace") initPaper(canvas);
   }, 0);
 
-  const tabControls = el("div", { class: "prep-tabs" }, [
-    el("button", { class: `tab-btn ${activeTab === "setup" ? "active" : ""}`, onclick: () => { activeTab = "setup"; refreshView(); } }, [
-      el("span", { class: "material-symbols-rounded" }, ["settings_overscan"]), "1. Image Setup"
-    ]),
-    el("button", { class: `tab-btn ${activeTab === "trace" ? "active" : ""}`, onclick: () => { activeTab = "trace"; refreshView(); } }, [
-      el("span", { class: "material-symbols-rounded" }, ["draw"]), "2. Trace Pattern"
-    ]),
-  ]);
-
-  const toolbar = el("div", { class: "trace-toolbar" }, [
-    tabControls,
-    el("div", { class: "toolbar-section" }, [
-      activeTab === "setup" ? renderTraceSetupMenu(Engine.settings, actions) : renderTraceDrawingMenu(actions)
-    ])
-  ]);
+  const toolbar = renderTraceToolbar(
+    activeTab,
+    Engine.settings,
+    actions,
+    (tab) => {
+      activeTab = tab as TraceTab;
+      refreshView();
+    }
+  );
 
   return el("div", { class: "view-trace", style: "display: flex; flex-direction: column; height: 100%; overflow: hidden;" }, [
     toolbar,

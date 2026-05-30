@@ -1,9 +1,0 @@
-.trace-toolbar {
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-header);
-  border-bottom: 1px solid var(--border-color);
-  padding: 0.5rem;
-  gap: 0.5rem;
-  z-index: 10;
-}
