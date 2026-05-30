@@ -48,7 +48,6 @@ export function renderProjectView() {
       scaleX(${s.flipH ? -1 : 1}) 
       scaleY(${s.flipV ? -1 : 1})
     `;
-    workspace.className = `project-workspace invert-mode-${s.invert}`;
   };
 
   // Load pattern from Prep Engine if available
@@ -78,7 +77,15 @@ export function renderProjectView() {
     el("button", { 
       class: "btn-ghost", 
       title: t("Header.invertColor"),
-      onclick: () => { Engine.settings.invert = (Engine.settings.invert + 1) % 3; updateTransform(); } 
+      onclick: () => {
+        const themes = ["light", "dark", "green"] as const;
+        const currentTheme = (document.documentElement.dataset.theme as any) || "light";
+        const nextTheme = themes[(themes.indexOf(currentTheme) + 1) % themes.length];
+        document.documentElement.dataset.theme = nextTheme;
+        localStorage.setItem("theme", nextTheme);
+        // Global refresh to ensure all components (including header) stay in sync
+        refreshView();
+      } 
     }, [el("span", { class: "material-symbols-rounded" }, ["invert_colors"])]),
     
     el("div", { style: "flex: 1" }),

@@ -1,7 +1,7 @@
 .view-calibration {
   flex: 1;
   position: relative;
-  background: #000;
+  background: var(--bg-header);
   overflow: hidden;
 }
 
@@ -32,20 +32,4 @@
 
 .height-stepper {
   transform: translate(-50%, -50%) rotate(-90deg);
-}
-
-.project-toolbar .input-group {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  color: #fff;
-}
-
-.project-toolbar input[type="number"] {
-  width: 4rem;
-  background: #0f172a;
-  border: 1px solid #334155;
-  color: #fff;
-  padding: 0.25rem;
-  border-radius: 0.25rem;
 }

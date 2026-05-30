@@ -122,18 +122,16 @@ export function renderCalibrationView(settings: Engine.CalibrationSettings = Eng
     }
 
     const pts = settings.points;
+    const theme = document.documentElement.dataset.theme || "light";
+    const isLight = theme === "light";
+    const isGreen = theme === "green";
 
-    // Background Grid
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.05)";
-    ctx.lineWidth = 1;
-    const step = 50;
-    ctx.beginPath();
-    for (let x = 0; x <= width; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, height); }
-    for (let y = 0; y <= height; y += step) { ctx.moveTo(0, y); ctx.lineTo(width, y); }
-    ctx.stroke();
+    // Theme-based colors
+    const strokeBase = isGreen ? "0, 255, 0" : (isLight ? "0, 0, 0" : "255, 255, 255");
+    const outlineColor = isGreen ? "#00ff00" : (isLight ? "#000000" : "#ffffff");
 
     // Draw Quad Outline
-    ctx.strokeStyle = "#00ff00";
+    ctx.strokeStyle = outlineColor;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
@@ -148,51 +146,69 @@ export function renderCalibrationView(settings: Engine.CalibrationSettings = Eng
     for (let i = 1; i < cols; i++) {
       const t = i / cols;
       const isMarkerLine = settings.calibrationMode !== "custom_grid" && i === settings.handleUnitsX;
-      ctx.lineWidth = isMarkerLine ? 3 : 1;
-      ctx.strokeStyle = isMarkerLine ? "rgba(0, 255, 0, 0.8)" : "rgba(0, 255, 0, 0.3)";
       
       const topX = pts[0].x + (pts[1].x - pts[0].x) * t;
       const topY = pts[0].y + (pts[1].y - pts[0].y) * t;
+      const botX = pts[3].x + (pts[2].x - pts[3].x) * t;
+      const botY = pts[3].y + (pts[2].y - pts[3].y) * t;
 
+      // Pass 1: Thin line across full width/height for the entire grid
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = `rgba(${strokeBase}, 0.3)`;
       ctx.beginPath();
       ctx.moveTo(topX, topY);
-      if (isMarkerLine && pts.length === 5) {
-        ctx.lineTo(pts[4].x, pts[4].y);
-      } else {
-        ctx.lineTo(pts[3].x + (pts[2].x - pts[3].x) * t, pts[3].y + (pts[2].y - pts[3].y) * t);
-      }
+      ctx.lineTo(botX, botY);
       ctx.stroke();
+
+      // Pass 2: Thick marker segment from edge to 5th point (handle)
+      if (isMarkerLine && pts.length === 5) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = `rgba(${strokeBase}, 0.8)`;
+        ctx.beginPath();
+        ctx.moveTo(topX, topY);
+        ctx.lineTo(pts[4].x, pts[4].y);
+        ctx.stroke();
+      }
     }
     for (let i = 1; i < rows; i++) {
       const t = i / rows;
       const isMarkerLine = settings.calibrationMode !== "custom_grid" && i === settings.handleUnitsY;
-      ctx.lineWidth = isMarkerLine ? 3 : 1;
-      ctx.strokeStyle = isMarkerLine ? "rgba(0, 255, 0, 0.8)" : "rgba(0, 255, 0, 0.3)";
       
       const leftX = pts[0].x + (pts[3].x - pts[0].x) * t;
       const leftY = pts[0].y + (pts[3].y - pts[0].y) * t;
+      const rightX = pts[1].x + (pts[2].x - pts[1].x) * t;
+      const rightY = pts[1].y + (pts[2].y - pts[1].y) * t;
 
+      // Pass 1: Thin line across full width/height for the entire grid
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = `rgba(${strokeBase}, 0.3)`;
       ctx.beginPath();
       ctx.moveTo(leftX, leftY);
-      if (isMarkerLine && pts.length === 5) {
-        ctx.lineTo(pts[4].x, pts[4].y);
-      } else {
-        ctx.lineTo(pts[1].x + (pts[2].x - pts[1].x) * t, pts[1].y + (pts[2].y - pts[1].y) * t);
-      }
+      ctx.lineTo(rightX, rightY);
       ctx.stroke();
+
+      // Pass 2: Thick marker segment from edge to 5th point (handle)
+      if (isMarkerLine && pts.length === 5) {
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = `rgba(${strokeBase}, 0.8)`;
+        ctx.beginPath();
+        ctx.moveTo(leftX, leftY);
+        ctx.lineTo(pts[4].x, pts[4].y);
+        ctx.stroke();
+      }
     }
 
     // Text Labels
     if (settings.calibrationMode !== "custom_grid") {
-      ctx.fillStyle = "rgba(0, 255, 0, 0.9)";
-      ctx.font = "bold 14px Inter, system-ui, sans-serif";
+      ctx.fillStyle = `rgba(${strokeBase}, 0.9)`;
+      ctx.font = "bold 32px Inter, system-ui, sans-serif";
       ctx.textAlign = "center";
       const midTop = Engine.getPointInQuad(pts, 0.5, 0);
-      ctx.fillText(`${Math.round(settings.width)} ${settings.unit}`, midTop.x, midTop.y + 25);
+      ctx.fillText(`${Math.round(settings.width)} ${settings.unit}`, midTop.x, midTop.y + 45);
 
       const midLeft = Engine.getPointInQuad(pts, 0, 0.5);
       ctx.save();
-      ctx.translate(midLeft.x + 25, midLeft.y);
+      ctx.translate(midLeft.x + 45, midLeft.y);
       ctx.rotate(-Math.PI / 2);
       ctx.fillText(`${Math.round(settings.height)} ${settings.unit}`, 0, 0);
       ctx.restore();
@@ -200,7 +216,7 @@ export function renderCalibrationView(settings: Engine.CalibrationSettings = Eng
 
     // Handles
     pts.forEach((p, i) => {
-      ctx.strokeStyle = dragIdx === i ? "#fff" : i === 4 ? "#9333ea" : "#00ff00";
+      ctx.strokeStyle = dragIdx === i ? (isLight ? "#7e22ce" : "#fff") : i === 4 ? "#9333ea" : outlineColor;
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
