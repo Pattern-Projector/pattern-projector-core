@@ -67,7 +67,7 @@ export function renderCalibrationToolbar(cs: CalibrationSettings, ps: Projection
     ] : []),
   ];
 
-  const globalActions = [
+  const globalActions = ps.isCalibrating ? [
     el("button", {
       class: "btn-primary",
       title: t("Header.project"),
@@ -76,7 +76,7 @@ export function renderCalibrationToolbar(cs: CalibrationSettings, ps: Projection
         refreshView();
       },
     }, [t("Header.project")]),
-  ];
+  ] : [];
 
   return renderToolbar(content, globalActions);
 }

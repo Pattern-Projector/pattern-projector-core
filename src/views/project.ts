@@ -33,6 +33,16 @@ export function renderProjectView() {
       { x: availableWidth - marginX, y: availableHeight - marginY },
       { x: marginX, y: availableHeight - marginY },
     ];
+
+    if (CalibrationEngine.settings.calibrationMode !== "custom_grid") {
+      CalibrationEngine.settings.points.push(
+        CalibrationEngine.getPointInQuad(
+          CalibrationEngine.settings.points,
+          CalibrationEngine.settings.handleUnitsX / CalibrationEngine.settings.width,
+          CalibrationEngine.settings.handleUnitsY / CalibrationEngine.settings.height
+        )
+      );
+    }
   }
   
   let isPanning = false;
@@ -64,20 +74,63 @@ export function renderProjectView() {
   }, [patternLayer]);
 
   const updateTransform = () => {
-    const s = Engine.settings;
-    patternLayer.style.transform = `
-      translate(calc(-50% + ${s.panX}px), calc(-50% + ${s.panY}px)) 
-      rotate(${s.rotation}deg) 
-      scale(${s.zoom}) 
-      scaleX(${s.flipH ? -1 : 1}) 
-      scaleY(${s.flipV ? -1 : 1})
+    const ps = Engine.settings;
+    const cs = CalibrationEngine.settings;
+    
+    // 1. Perspective correction from calibration
+    const calMatrix = CalibrationEngine.getMatrix3d(cs.points, cs.width, cs.height);
+    
+    // 2. User interaction (Pan/Zoom/Rotate)
+    const userTransform = `
+      translate(${ps.panX}px, ${ps.panY}px)
+      scale(${ps.zoom})
+      rotate(${ps.rotation}deg)
+      scaleX(${ps.flipH ? -1 : 1})
+      scaleY(${ps.flipV ? -1 : 1})
+      scale(${1/72}) /* Convert PT to Inches */
     `;
+
+    patternLayer.style.transformOrigin = "0 0";
+    patternLayer.style.transform = `${calMatrix} ${userTransform}`;
   };
+
+  // Ensure pattern rendering starts and results are handled
+  const initPattern = async () => {
+    const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
+
+    PrepEngine.initEngine((data: any) => {
+      if (data.type === "RESULT") {
+        PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]);
+        refreshView();
+      } else if (data.type === "METADATA") {
+        PrepEngine.postToWorker({ 
+          type: "RENDER", 
+          pageRange: "1-", 
+          renderIndividual: true,
+          pdfBuffer: PrepEngine.currentPdfBuffer,
+          mimeType: mime
+        });
+      }
+    });
+
+    if (PrepEngine.currentPageSVGs.length === 0 && state.fileData && !PrepEngine.currentPdfBuffer) {
+      const buf = await state.fileData.arrayBuffer();
+      PrepEngine.setPdfBuffer(buf);
+      PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
+    } else if (PrepEngine.currentPageSVGs.length === 0 && PrepEngine.currentPdfBuffer) {
+      PrepEngine.postToWorker({ 
+        type: "RENDER", 
+        pageRange: "1-", 
+        renderIndividual: true,
+        pdfBuffer: PrepEngine.currentPdfBuffer,
+        mimeType: mime
+      });
+    }
+  };
+  initPattern();
 
   // Load pattern from Prep Engine if available
   if (PrepEngine.currentPageSVGs.length > 0) {
-    // Stitched view usually renders as a single SVG or a collection
-    // For now, we'll placeholder the rendering logic
     patternLayer.innerHTML = PrepEngine.currentPageSVGs.join("");
   } else if (state.fileData) {
     patternLayer.textContent = "Processing pattern for projection...";

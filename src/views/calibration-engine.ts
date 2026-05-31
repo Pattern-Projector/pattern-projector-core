@@ -23,6 +23,26 @@ export const settings: CalibrationSettings = {
   handleUnitsY: 2,
 };
 
+export function saveSettings() {
+  localStorage.setItem("calibration-settings", JSON.stringify(settings));
+}
+
+export function loadSettings() {
+  const saved = localStorage.getItem("calibration-settings");
+  if (saved) {
+    try {
+      const parsed = JSON.parse(saved);
+      // Ensure we don't overwrite the settings object reference
+      Object.assign(settings, parsed);
+    } catch (e) {
+      console.error("Failed to load calibration settings", e);
+    }
+  }
+}
+
+// Load settings immediately on module import
+loadSettings();
+
 export function resetSettings() {
   settings.width = 20;
   settings.height = 16;
@@ -31,6 +51,7 @@ export function resetSettings() {
   settings.calibrationMode = "2in";
   settings.handleUnitsX = 2;
   settings.handleUnitsY = 2;
+  saveSettings();
 }
 
 export function convertUnits(val: number, from: "in" | "cm", to: "in" | "cm"): number {
@@ -78,4 +99,37 @@ export function resetPoints(width: number, height: number, customSettings = sett
   if (customSettings.calibrationMode !== "custom_grid") {
     customSettings.points.push(getPointInQuad(customSettings.points, customSettings.handleUnitsX / tw, customSettings.handleUnitsY / th));
   }
+}
+
+/**
+ * Calculates a homography matrix that maps a rectangle (0,0) to (w,h) 
+ * to the four points in p. Returns a CSS matrix3d string.
+ */
+export function getMatrix3d(p: Point[], w: number, h: number): string {
+  if (p.length < 4) return "none";
+  
+  const x0 = p[0].x, y0 = p[0].y;
+  const x1 = p[1].x, y1 = p[1].y;
+  const x2 = p[2].x, y2 = p[2].y;
+  const x3 = p[3].x, y3 = p[3].y;
+
+  const dx1 = x1 - x2, dy1 = y1 - y2;
+  const dx2 = x3 - x2, dy2 = y3 - y2;
+  const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+
+  const det = dx1 * dy2 - dx2 * dy1;
+  if (Math.abs(det) < 1e-6) return "none";
+
+  const g = (sx * dy2 - dx2 * sy) / det;
+  const h_ = (dx1 * sy - sx * dy1) / det;
+
+  const a = x1 - x0 + g * x1;
+  const b = x3 - x0 + h_ * x3;
+  const c = x0;
+  const d = y1 - y0 + g * y1;
+  const e = y3 - y0 + h_ * y3;
+  const f = y0;
+
+  // CSS matrix3d is column-major: m00, m10, m20, m30, m01, m11, m21, m31...
+  return `matrix3d(${a/w}, ${d/w}, 0, ${g/w}, ${b/h}, ${e/h}, 0, ${h_/h}, 0, 0, 1, 0, ${c}, ${f}, 0, 1)`;
 }
