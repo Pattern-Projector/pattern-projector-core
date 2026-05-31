@@ -24,6 +24,7 @@ export function renderUnitSelector(settings: Engine.CalibrationSettings, onUpdat
         settings.points[4] = Engine.getPointInQuad(settings.points, settings.handleUnitsX / settings.width, settings.handleUnitsY / settings.height);
       }
       onUpdate();
+      Engine.saveSettings();
     }
   });
 }
@@ -54,6 +55,7 @@ export function renderCalibrationModeSelector(settings: Engine.CalibrationSettin
       settings.points[4] = Engine.getPointInQuad(settings.points, settings.handleUnitsX / settings.width, settings.handleUnitsY / settings.height);
     }
     onUpdate();
+    Engine.saveSettings();
   });
 }
 
@@ -69,6 +71,7 @@ export function renderCalibrationView(settings: Engine.CalibrationSettings = Eng
     }
     updateUI();
     options.onUpdate?.();
+    Engine.saveSettings();
   });
   const heightStepper = renderStepper(Math.round(settings.height), 1, 1000, (val) => {
     settings.height = val;
@@ -77,6 +80,7 @@ export function renderCalibrationView(settings: Engine.CalibrationSettings = Eng
     }
     updateUI();
     options.onUpdate?.();
+    Engine.saveSettings();
   });
 
   const wOverlay = el("div", { class: "calibration-stepper width-stepper" }, [widthStepper]);
@@ -269,6 +273,7 @@ export function renderCalibrationView(settings: Engine.CalibrationSettings = Eng
     dragIdx = -1;
     updateUI();
     options.onUpdate?.();
+    Engine.saveSettings();
   };
 
   setTimeout(() => updateUI(), 0);

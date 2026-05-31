@@ -9,6 +9,8 @@ export interface ProjectionSettings {
   flipV: boolean;
   lineWeight: number;
   isCalibrating: boolean;
+  isMagnifying: boolean;
+  isZoomedOut: boolean;
 }
 
 export const settings: ProjectionSettings = {
@@ -20,6 +22,8 @@ export const settings: ProjectionSettings = {
   flipV: false,
   lineWeight: 1,
   isCalibrating: true,
+  isMagnifying: false,
+  isZoomedOut: false,
 };
 
 export function resetSession() {
@@ -30,4 +34,6 @@ export function resetSession() {
   settings.flipH = false;
   settings.flipV = false;
   settings.isCalibrating = true;
+  settings.isMagnifying = false;
+  settings.isZoomedOut = false;
 }

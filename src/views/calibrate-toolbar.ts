@@ -6,47 +6,6 @@ import * as Calibration from "@/views/calibration";
 import { CalibrationSettings } from "@/views/calibration-engine";
 import { ProjectionSettings } from "@/views/projection-engine";
 
-export function renderProjectionToolbar(s: ProjectionSettings, updateTransform: () => void, refreshView: () => void, resetSession: () => void) {
-  const content = [
-    el("button", { 
-      class: "btn-ghost", 
-      title: t("Header.rotate90"),
-      onclick: () => { s.rotation = (s.rotation + 90) % 360; updateTransform(); } 
-    }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
-    
-    el("button", { 
-      class: "btn-ghost", 
-      title: t("Header.flipHorizontal"),
-      onclick: () => { s.flipH = !s.flipH; updateTransform(); } 
-    }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
-    
-    el("button", { 
-      class: "btn-ghost", 
-      title: t("Header.invertColor"),
-      onclick: () => {
-        const themes = ["light", "dark", "green"] as const;
-        const currentTheme = (document.documentElement.dataset.theme as any) || "light";
-        const nextTheme = themes[(themes.indexOf(currentTheme) + 1) % themes.length];
-        document.documentElement.dataset.theme = nextTheme;
-        localStorage.setItem("theme", nextTheme);
-        refreshView();
-      } 
-    }, [el("span", { class: "material-symbols-rounded" }, ["invert_colors"])]),
-  ];
-
-  const globalActions = [
-    el("button", { 
-      class: "btn-primary icon-only",
-      title: t("Header.recenter"),
-      onclick: () => { resetSession(); updateTransform(); } 
-    }, [
-      el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"]),
-    ])
-  ];
-
-  return renderToolbar(content, globalActions);
-}
-
 export function renderCalibrationToolbar(cs: CalibrationSettings, ps: ProjectionSettings, refreshView: () => void, resetSettings: () => void, onHandleUnitsChange: (val: number) => void) {
   const content = [
     el("button", {
