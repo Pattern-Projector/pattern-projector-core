@@ -4,6 +4,8 @@
   padding: 0;
   width: 100%;
   flex: 1;
+  overflow-y: auto;
+  touch-action: pan-y;
   flex-direction: column;
 }
 

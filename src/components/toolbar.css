@@ -20,42 +20,52 @@
 
 .toolbar-tabs {
   display: flex;
-  background: var(--bg-app); /* Matches the app background for a nested look */
-  padding: 2px;
-  border-radius: 10px;
-  border: 1px solid var(--border-main);
-  overflow: hidden;
-  height: 38px;
+  gap: 0.25rem;
+  background: transparent;
+  padding: 0;
+  border: none;
 }
 
 .tab-btn {
-  padding: 0 0.85rem;
+  height: 38px;
+  padding: 0 1rem;
   border: none;
   background: transparent;
   color: var(--text-muted);
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 0.5rem;
-  font-weight: 600;
-  font-size: 0.7rem;
+  gap: 0.6rem;
+  font-weight: 700;
+  font-size: 0.75rem;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   cursor: pointer;
   border-radius: 8px;
-  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+  position: relative;
+  transition: all 0.2s ease;
   white-space: nowrap;
 }
 
 .tab-btn:hover:not(.active) {
-  color: var(--text-main);
   background: var(--bg-hover);
+  color: var(--primary-contrast);
 }
 
 .tab-btn.active {
   color: var(--primary-contrast);
-  background: var(--card-bg);
-  box-shadow: 0 1px 3px var(--shadow-color);
+  background: var(--bg-hover);
+}
+
+.tab-btn.active::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 20%;
+  right: 20%;
+  height: 3px;
+  background: var(--primary-contrast);
+  border-radius: 3px 3px 0 0;
 }
 
 .toolbar-section {

@@ -1,10 +1,11 @@
 .view-calibrate {
   display: flex;
   flex-direction: column;
-  height: 100%;
+  flex: 1;
   background-color: var(--bg-header);
   color: var(--text-main);
   overflow: hidden;
+  touch-action: none;
 }
 
 .calibrate-toolbar {

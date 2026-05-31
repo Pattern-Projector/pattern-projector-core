@@ -15,6 +15,7 @@
   cursor: grab;
   z-index: 1; /* Keep below the toolbar (z-index: 100) */
   background-color: #ffffff; /* Must be white for 'darken' blend mode to look correct */
+  touch-action: none;
 }
 
 .output-preview:active {

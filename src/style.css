@@ -59,16 +59,19 @@ html[data-theme="green"] .dropdown-item:hover {
   box-sizing: border-box;
 }
 
-html,
 html {
   height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-x pan-y;
 }
 
 body {
-  min-height: 100%;
-}
-
-body {
+  height: 100%;
+  width: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: pan-x pan-y;
   margin: 0;
   font-family:
     "Inter",

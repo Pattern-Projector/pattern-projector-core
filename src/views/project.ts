@@ -9,13 +9,36 @@ import { renderStepper } from "@/components/stepper";
 import { renderProjectionToolbar, renderCalibrationToolbar } from "@/views/calibrate-toolbar";
 import "@/views/project.css";
 
-export function renderCalibrateView() {
+export function renderProjectView() {
   const refreshView = () => state.triggerNotify();
+
+  // Initialize default 18x24 grid dimensions and points to fill the screen
+  if (CalibrationEngine.settings.points.length === 0) {
+    const headerHeight = (document.querySelector(".app-header") as HTMLElement)?.offsetHeight || 60;
+    const toolbarHeight = 56;
+    const availableWidth = window.innerWidth;
+    const availableHeight = window.innerHeight - headerHeight - toolbarHeight;
+    const isLandscape = availableWidth > availableHeight;
+
+    // Set target dimensions based on orientation
+    CalibrationEngine.settings.width = isLandscape ? 24 : 18;
+    CalibrationEngine.settings.height = isLandscape ? 18 : 24;
+
+    // Initialize points to fill 90% of the available space
+    const marginX = availableWidth * 0.05;
+    const marginY = availableHeight * 0.05;
+    CalibrationEngine.settings.points = [
+      { x: marginX, y: marginY },
+      { x: availableWidth - marginX, y: marginY },
+      { x: availableWidth - marginX, y: availableHeight - marginY },
+      { x: marginX, y: availableHeight - marginY },
+    ];
+  }
   
   let isPanning = false;
   let startPan = { x: 0, y: 0 };
 
-  const container = el("div", { class: "view-calibrate" });
+  const container = el("div", { class: "view-project" });
   
   const patternLayer = el("div", { class: "pattern-layer" });
   const workspace = el("div", { 
