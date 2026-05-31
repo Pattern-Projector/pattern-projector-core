@@ -7,7 +7,8 @@ import { renderHeader } from "@/components/header";
 import { renderFooter } from "@/components/footer";
 import { handleFileSelection } from "@/lib/file-utils";
 import { getAllRecentFiles } from "@/lib/storage";
-import { renderCalibrateView } from "@/views/calibrate";
+import { renderProjectView } from "@/views/project";
+import * as Engine from "@/views/project-engine";
 
 export let deferredInstallPrompt: any = null;
 export let wasInstalled = false;
@@ -81,8 +82,8 @@ async function bootstrap() {
       case "trace":
         viewNode = await renderTraceView();
         break;
-      case "calibrate":
-        viewNode = await renderCalibrateView();
+      case "project":
+        viewNode = await renderProjectView();
         break;
       default:
         viewNode = await renderLoadView();

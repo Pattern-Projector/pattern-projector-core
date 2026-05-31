@@ -1,12 +1,9 @@
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
-import * as Engine from "@/views/projection-engine";
+import * as Engine from "@/views/project-engine";
 import * as PrepEngine from "@/views/prep-engine";
-import * as Calibration from "@/views/calibration";
-import * as CalibrationEngine from "@/views/calibration-engine";
-import { renderStepper } from "@/components/stepper";
-import { renderCalibrationToolbar } from "@/views/calibrate-toolbar";
+import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderProjectToolbar } from "@/views/project-toolbar";
 import "@/views/project.css";
 
@@ -14,7 +11,7 @@ export function renderProjectView() {
   const refreshView = () => state.triggerNotify();
 
   // Initialize default 18x24 grid dimensions and points to fill the screen
-  if (CalibrationEngine.settings.points.length === 0) {
+  if (Engine.settings.points.length === 0) {
     const headerHeight = (document.querySelector(".app-header") as HTMLElement)?.offsetHeight || 60;
     const toolbarHeight = 56;
     const availableWidth = window.innerWidth;
@@ -22,25 +19,25 @@ export function renderProjectView() {
     const isLandscape = availableWidth > availableHeight;
 
     // Set target dimensions based on orientation
-    CalibrationEngine.settings.width = isLandscape ? 24 : 18;
-    CalibrationEngine.settings.height = isLandscape ? 18 : 24;
+    Engine.settings.width = isLandscape ? 24 : 18;
+    Engine.settings.height = isLandscape ? 18 : 24;
 
     // Initialize points to fill 90% of the available space
     const marginX = availableWidth * 0.05;
     const marginY = availableHeight * 0.05;
-    CalibrationEngine.settings.points = [
+    Engine.settings.points = [
       { x: marginX, y: marginY },
       { x: availableWidth - marginX, y: marginY },
       { x: availableWidth - marginX, y: availableHeight - marginY },
       { x: marginX, y: availableHeight - marginY },
     ];
 
-    if (CalibrationEngine.settings.calibrationMode !== "custom_grid") {
-      CalibrationEngine.settings.points.push(
-        CalibrationEngine.getPointInQuad(
-          CalibrationEngine.settings.points,
-          CalibrationEngine.settings.handleUnitsX / CalibrationEngine.settings.width,
-          CalibrationEngine.settings.handleUnitsY / CalibrationEngine.settings.height
+    if (Engine.settings.calibrationMode !== "custom_grid") {
+      Engine.settings.points.push(
+        Engine.getPointInQuad(
+          Engine.settings.points,
+          Engine.settings.handleUnitsX / Engine.settings.width,
+          Engine.settings.handleUnitsY / Engine.settings.height
         )
       );
     }
@@ -62,20 +59,17 @@ export function renderProjectView() {
     onpointerdown: (e: PointerEvent) => {
       if (!e.isPrimary) return;
       isPanning = true;
-      const cs = CalibrationEngine.settings;
-      const pixelWidth = Math.hypot(cs.points[1].x - cs.points[0].x, cs.points[1].y - cs.points[0].y);
-      const ppi = pixelWidth / cs.width || 1;
+      const pixelWidth = Math.hypot(Engine.settings.points[1].x - Engine.settings.points[0].x, Engine.settings.points[1].y - Engine.settings.points[0].y);
+      const ppi = pixelWidth / Engine.settings.width || 1;
       
       startPan = { x: e.clientX - Engine.settings.panX * ppi, y: e.clientY - Engine.settings.panY * ppi };
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
     },
     onpointermove: (e: PointerEvent) => {
       if (!isPanning || !e.isPrimary) return;
-      const cs = CalibrationEngine.settings;
-
       if (isPanning) {
-        const pixelWidth = Math.hypot(cs.points[1].x - cs.points[0].x, cs.points[1].y - cs.points[0].y);
-        const ppi = pixelWidth / cs.width || 1;
+        const pixelWidth = Math.hypot(Engine.settings.points[1].x - Engine.settings.points[0].x, Engine.settings.points[1].y - Engine.settings.points[0].y);
+        const ppi = pixelWidth / Engine.settings.width || 1;
         Engine.settings.panX = (e.clientX - startPan.x) / ppi;
         Engine.settings.panY = (e.clientY - startPan.y) / ppi;
         updateTransform();
@@ -98,23 +92,22 @@ export function renderProjectView() {
   }, [patternLayer, viewportRect, magnifier]);
 
   const updateTransform = () => {
-    const ps = Engine.settings;
-    const cs = CalibrationEngine.settings;
+    const s = Engine.settings;
     
     // 1. Perspective correction from calibration
-    const calMatrix = CalibrationEngine.getMatrix3d(cs.points, cs.width, cs.height);
+    const calMatrix = Engine.getMatrix3d(s.points, s.width, s.height);
     
     // 2. User interaction (Pan/Zoom/Rotate around center)
-    // Note: We use 'px' as a unitless placeholder that the matrix treats as 1 unit (1 inch)
-    const cx = cs.width / 2;
-    const cy = cs.height / 2;
+    // Note: We use 'px' as a unitless placeholder that the matrix treats as 1 inch
+    const cx = s.width / 2;
+    const cy = s.height / 2;
     const userTransform = `
-      translate(${ps.panX}px, ${ps.panY}px)
-      scale(${ps.zoom})
+      translate(${s.panX}px, ${s.panY}px)
+      scale(${s.zoom})
       translate(${cx}px, ${cy}px)
-      rotate(${ps.rotation}deg)
-      scaleX(${ps.flipH ? -1 : 1})
-      scaleY(${ps.flipV ? -1 : 1})
+      rotate(${s.rotation}deg)
+      scaleX(${s.flipH ? -1 : 1})
+      scaleY(${s.flipV ? -1 : 1})
       translate(${-cx}px, ${-cy}px)
       scale(${1/72}) /* Convert PT to Inches */
     `;
@@ -171,53 +164,35 @@ export function renderProjectView() {
   };
   initPattern();
 
-  // Load pattern from Prep Engine if available
-  if (PrepEngine.currentPageSVGs.length > 0) {
-    const content = PrepEngine.currentPageSVGs.join("");
-    patternLayer.innerHTML = content;
-    (magnifier.firstChild as HTMLElement).innerHTML = content;
+  const patternContent = PrepEngine.currentPageSVGs.join("");
+  if (patternContent) {
+    patternLayer.innerHTML = patternContent;
+    (magnifier.firstChild as HTMLElement).innerHTML = patternContent;
   } else if (state.fileData) {
     patternLayer.textContent = "Processing pattern for projection...";
+    (magnifier.firstChild as HTMLElement).innerHTML = "";
   } else {
     patternLayer.textContent = t("PdfViewer.noData");
+    (magnifier.firstChild as HTMLElement).innerHTML = "";
   }
 
+  const toolbar = renderProjectToolbar(Engine.settings, {
+    updateTransform,
+    refreshView,
+    resetSession: Engine.resetSession,
+    fitToScreen: () => {
+      Engine.settings.zoom = 1;
+      Engine.settings.panX = 0; Engine.settings.panY = 0;
+      updateTransform();
+    }
+  });
+
+  container.append(toolbar);
   if (Engine.settings.isCalibrating) {
-    const calibrationToolbar = renderCalibrationToolbar(
-      CalibrationEngine.settings,
-      Engine.settings,
-      refreshView,
-      CalibrationEngine.resetSettings,
-      (val) => {
-        CalibrationEngine.settings.handleUnitsX = val;
-        CalibrationEngine.settings.handleUnitsY = val;
-        if (CalibrationEngine.settings.points.length === 5) {
-          const { u, v } = CalibrationEngine.getNormalizedCoords(CalibrationEngine.settings.points[4], CalibrationEngine.settings.points);
-          CalibrationEngine.settings.width = Math.max(1, val / u);
-          CalibrationEngine.settings.height = Math.max(1, val / v);
-        }
-        refreshView();
-      }
-    );
-    container.append(calibrationToolbar, Calibration.renderCalibrationView(CalibrationEngine.settings, { onUpdate: refreshView }));
+    container.append(renderCalibrateGrid(Engine.settings, { onUpdate: refreshView }));
   } else {
-    const toolbar = renderProjectToolbar(
-      Engine.settings,
-      {
-        updateTransform,
-        refreshView,
-        resetSession: Engine.resetSession,
-        fitToScreen: () => {
-          Engine.settings.zoom = 1;
-          Engine.settings.panX = 0;
-          Engine.settings.panY = 0;
-          updateTransform();
-        }
-      }
-    );
     updateTransform();
-    container.append(toolbar, workspace);
+    container.append(workspace);
   }
-
   return container;
 }

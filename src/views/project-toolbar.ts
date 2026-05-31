@@ -1,7 +1,9 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { renderToolbar } from "@/components/toolbar";
-import { ProjectionSettings } from "@/views/projection-engine";
+import { renderStepper } from "@/components/stepper";
+import * as CalibrateGrid from "@/components/calibrate-grid";
+import * as Engine from "@/views/project-engine";
 
 export interface ProjectActions {
   updateTransform: () => void;
@@ -10,44 +12,47 @@ export interface ProjectActions {
   fitToScreen: () => void;
 }
 
-export function renderProjectToolbar(s: ProjectionSettings, actions: ProjectActions) {
-  const content = [
-    // Rotate 90 degrees
+export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions) {
+  const content = s.isCalibrating ? [
+    el("button", { class: "btn-ghost icon-only", onclick: () => { actions.resetSession(); actions.refreshView(); } }, [
+      el("span", { class: "material-symbols-rounded" }, ["restart_alt"])
+    ]),
+    CalibrateGrid.renderCalibrateModeSelector(s, actions.refreshView),
+    ...(s.calibrationMode === "custom_marker" ? [
+      renderStepper(s.handleUnitsX, 1, 100, (val) => {
+        s.handleUnitsX = val; s.handleUnitsY = val;
+        if (s.points.length === 5) {
+          const { u, v } = Engine.getNormalizedCoords(s.points[4], s.points);
+          s.width = Math.max(1, val / u); s.height = Math.max(1, val / v);
+        }
+        actions.refreshView();
+      }),
+      CalibrateGrid.renderUnitSelector(s, actions.refreshView),
+    ] : []),
+    ...(s.calibrationMode === "custom_grid" ? [CalibrateGrid.renderUnitSelector(s, actions.refreshView)] : []),
+  ] : [
     el("button", { 
       class: "btn-ghost", 
-      title: t("Header.rotate90"),
       onclick: () => { s.rotation = (s.rotation + 90) % 360; actions.updateTransform(); } 
     }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
-    
-    // Flip Horizontal
     el("button", { 
       class: "btn-ghost", 
-      title: t("Header.flipHorizontal"),
       onclick: () => { s.flipH = !s.flipH; actions.updateTransform(); } 
     }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
-
-    // Flip Vertical
     el("button", { 
       class: "btn-ghost", 
-      title: t("Header.flipVertical"),
       onclick: () => { s.flipV = !s.flipV; actions.updateTransform(); } 
     }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
-    
-    // Magnify (M)
     el("button", { 
       class: `btn-ghost ${s.isMagnifying ? "active" : ""}`, 
-      title: t("Header.magnify"),
       onclick: () => { 
         s.isMagnifying = !s.isMagnifying; 
         if (s.isMagnifying) s.isZoomedOut = false;
         actions.refreshView(); 
       } 
     }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),
-
-    // Zoom Out (Z) / Fit to Screen
     el("button", { 
       class: `btn-ghost ${s.isZoomedOut ? "active" : ""}`, 
-      title: t("Header.zoomOut"),
       onclick: () => { 
         s.isZoomedOut = !s.isZoomedOut; 
         if (s.isZoomedOut) s.isMagnifying = false;
@@ -56,14 +61,13 @@ export function renderProjectToolbar(s: ProjectionSettings, actions: ProjectActi
     }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
   ];
 
-  const globalActions = [
+  const globalActions = s.isCalibrating ? [
+    el("button", { class: "btn-primary", onclick: () => { s.isCalibrating = false; actions.refreshView(); } }, [t("Header.project")])
+  ] : [
     el("button", { 
       class: "btn-primary icon-only",
-      title: t("Header.recenter"),
       onclick: () => { actions.resetSession(); actions.updateTransform(); } 
-    }, [
-      el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"]),
-    ])
+    }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])])
   ];
 
   return renderToolbar(content, globalActions);

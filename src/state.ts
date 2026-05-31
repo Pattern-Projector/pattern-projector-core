@@ -1,4 +1,4 @@
-export type ViewMode = "load" | "prep" | "trace" | "calibrate" | "info";
+export type ViewMode = "load" | "prep" | "trace" | "project" | "info";
 
 export class AppState {
   private _view: ViewMode = "load";

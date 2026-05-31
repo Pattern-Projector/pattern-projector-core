@@ -7,6 +7,7 @@ import {
 import { handleFileSelection } from "@/lib/file-utils";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
+import * as Engine from "@/views/project-engine";
 import "@/views/load.css";
 
 let cachedRecentFiles: any[] | null = null;
@@ -114,7 +115,10 @@ function renderCard(file: any | "open") {
           ),
           el(
             "button",
-            { class: "btn-ghost", onclick: () => (state.view = "calibrate") },
+            { class: "btn-ghost", onclick: () => {
+              Engine.settings.isCalibrating = true;
+              state.view = "project";
+            } },
             [t("Core.startCalibrating")],
           ),
         ]),

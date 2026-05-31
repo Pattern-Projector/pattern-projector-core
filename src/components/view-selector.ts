@@ -1,13 +1,12 @@
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { renderDropdown, DropdownOption } from "@/components/dropdown";
-import * as Engine from "@/views/projection-engine";
+import * as Engine from "@/views/project-engine";
 
 export function renderViewSelector() {
   const hasFile = state.currentFileName !== "";
   const fileName = state.currentFileName.toLowerCase();
   const isPDF = fileName.endsWith(".pdf");
-  const isSVG = fileName.endsWith(".svg");
 
   const views: DropdownOption[] = [
     { value: "load", label: t("Core.viewLoad"), disabled: false },
@@ -26,10 +25,20 @@ export function renderViewSelector() {
     {
       value: "calibrate",
       label: t("Core.viewCalibrate"),
-      disabled: !hasFile && !isSVG,
-      title: !hasFile && !isSVG ? t("Core.noFileTooltip") : "",
+      disabled: !hasFile,
+      title: !hasFile ? t("Core.noFileTooltip") : "",
     },
   ];
+
+  // "Project" (projection mode) should only be an option when already on the calibrate/project view
+  if (state.view === "project") {
+    views.push({
+      value: "project",
+      label: t("Header.project"),
+      disabled: !hasFile,
+      title: !hasFile ? t("Core.noFileTooltip") : "",
+    });
+  }
 
   // Ensure the current view is in the list, if it's special (like info)
   if (!views.find((v) => v.value === state.view)) {
@@ -40,11 +49,19 @@ export function renderViewSelector() {
     });
   }
 
-  return renderDropdown(views, state.view, (val) => {
-    if (val === "calibrate") {
-      Engine.settings.isCalibrating = true;
-    }
-    if (state.view === val) {
+  const currentVal = state.view === "project"
+    ? (Engine.settings.isCalibrating ? "calibrate" : "project")
+    : state.view;
+
+  return renderDropdown(views, currentVal, (val) => {
+    if (val === "calibrate" || val === "project") {
+      Engine.settings.isCalibrating = val === "calibrate";
+      if (state.view === "project") {
+        state.triggerNotify();
+      } else {
+        state.view = "project";
+      }
+    } else if (state.view === val) {
       state.triggerNotify();
     } else {
       state.view = val as any;

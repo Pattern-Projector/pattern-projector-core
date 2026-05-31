@@ -1,14 +1,17 @@
 import { state } from "@/state";
-import { CalibrationSettings } from "@/views/calibration-engine";
+import { CalibrateSettings } from "@/views/project-engine";
 
 export interface Point { x: number; y: number; }
 
 /** Initial state for the tracing engine */
-export const settings: CalibrationSettings = {
+export const settings: CalibrateSettings = {
   points: [],
   width: 24,
   height: 16,
-  unit: "in"
+  unit: "in",
+  calibrationMode: "2in",
+  handleUnitsX: 2,
+  handleUnitsY: 2,
 };
 
 let cachedImageUrl = "";
@@ -45,16 +48,16 @@ export function getImageUrl(): string {
 }
 
 export function resetCorners(canvasWidth: number, canvasHeight: number) {
-  const tw = settings.realWidth || 400;
-  const th = settings.realHeight || 400;
+  const tw = settings.width || 400;
+  const th = settings.height || 400;
   const scale = Math.min((canvasWidth * 0.8) / tw, (canvasHeight * 0.8) / th);
   const w = tw * scale;
   const h = th * scale;
   const ox = (canvasWidth - w) / 2, oy = (canvasHeight - h) / 2;
-  settings.corners = [
+  settings.points = [
     { x: ox, y: oy }, 
     { x: ox + w, y: oy }, 
     { x: ox + w, y: oy + h }, 
-    { x: ox, y: oy + h }
+    { x: ox, y: oy + h },
   ];
 }

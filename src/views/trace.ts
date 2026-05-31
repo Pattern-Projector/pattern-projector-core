@@ -3,7 +3,7 @@ import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import "@/views/trace.css";
 import * as Engine from "@/views/trace-engine";
-import * as Calibration from "@/views/calibration";
+import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderTraceToolbar, TraceActions } from "@/views/trace-toolbar";
 import { renderStepper } from "@/components/stepper";
 
@@ -27,7 +27,7 @@ export async function renderTraceView() {
       class: "image-setup-layer", 
       style: imageUrl ? `background-image: url("${imageUrl}"); opacity: 0.5; position: absolute; inset: 0; background-size: contain; background-repeat: no-repeat; background-position: center;` : "" 
     });
-    setupLayer = Calibration.renderCalibrationView(Engine.settings, { content: [imageLayer] });
+    setupLayer = renderCalibrateGrid(Engine.settings, { onUpdate: refreshView, content: [imageLayer] });
   }
 
   // Paper.js Initialization for the tracing tab
