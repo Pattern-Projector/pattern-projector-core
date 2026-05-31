@@ -91,7 +91,7 @@ body {
 .app-header {
   /* Ensure header and its dropdowns are above other view content */
   position: relative; /* Needed for z-index to apply */
-  z-index: 110; /* Higher than prep-toolbar's 100 */
+  z-index: 1500; /* Higher than toolbars and view content */
 }
 
 .drop-zone {
@@ -212,6 +212,7 @@ body {
   align-items: center;
   gap: 0.5rem;
   cursor: pointer;
+  position: relative;
   transition:
     transform 0.2s,
     box-shadow 0.2s,
@@ -224,6 +225,19 @@ body {
   border: none;
   background: var(--primary-contrast);
   color: var(--btn-text);
+}
+
+.app-toolbar {
+  position: relative;
+  z-index: 1100; /* Higher than workspace content */
+  overflow: visible !important;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-main);
+}
+
+/* Ensure open dropdowns lift above all view content including siblings */
+.custom-dropdown.open {
+  z-index: 1200;
 }
 
 .btn-primary:hover {
@@ -297,7 +311,7 @@ body {
   display: none;
   flex-direction: column;
   padding: 0.5rem;
-  z-index: 1002;
+  z-index: 2000; /* Ensure it floats above everything */
 }
 
 .custom-dropdown.open .dropdown-menu {

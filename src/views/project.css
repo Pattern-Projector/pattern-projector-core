@@ -23,6 +23,7 @@
   overflow: hidden;
   cursor: grab;
   background: var(--bg-header);
+  z-index: 1;
 }
 
 .calibrate-workspace:active {

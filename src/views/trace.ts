@@ -15,10 +15,7 @@ export async function renderTraceView() {
   const refreshView = () => state.triggerNotify();
   const imageUrl = Engine.getImageUrl();
 
-  const canvas = el("canvas", { 
-    class: "trace-canvas", 
-    style: "width: 100%; height: 100%; display: block;" 
-  }) as HTMLCanvasElement;
+  const canvas = el("canvas", { class: "trace-canvas" }) as HTMLCanvasElement;
 
   let setupLayer: HTMLElement | null = null;
 
@@ -27,7 +24,11 @@ export async function renderTraceView() {
       class: "image-setup-layer", 
       style: imageUrl ? `background-image: url("${imageUrl}"); opacity: 0.5; position: absolute; inset: 0; background-size: contain; background-repeat: no-repeat; background-position: center;` : "" 
     });
-    setupLayer = renderCalibrateGrid(Engine.settings, { onUpdate: refreshView, content: [imageLayer] });
+    setupLayer = renderCalibrateGrid(Engine.settings, { 
+      onUpdate: refreshView, 
+      content: [imageLayer],
+      theme: "light" // Document imagery typically requires light-mode calibration lines
+    });
   }
 
   // Paper.js Initialization for the tracing tab
@@ -44,7 +45,10 @@ export async function renderTraceView() {
 
   const actions: TraceActions = {
     refresh: refreshView,
-    resetCorners: () => { refreshView(); },
+    resetCorners: () => { 
+      Engine.settings.points = []; 
+      refreshView(); 
+    },
     exportSVG: () => {
       if (!paper.project) return;
       const svgData = paper.project.exportSVG({ asString: true }) as string;
@@ -70,13 +74,9 @@ export async function renderTraceView() {
     }
   );
 
-  return el("div", { class: "view-trace", style: "display: flex; flex-direction: column; height: 100%; overflow: hidden;" }, [
+  return el("div", { class: "view-trace" }, [
     toolbar,
-    el("div", { class: "trace-container", style: "flex: 1; min-height: 0; position: relative;" }, [
-      el("div", { class: "trace-workspace", style: "width: 100%; height: 100%; position: relative; overflow: hidden;" }, [
-        activeTab === "setup" ? setupLayer! : canvas,
-      ])
-    ]),
+    activeTab === "setup" ? setupLayer! : canvas,
     el("div", { class: "prep-status" }, [
       activeTab === "setup" ? "Drag pattern corners to match the grid" : "Trace the pattern lines"
     ])

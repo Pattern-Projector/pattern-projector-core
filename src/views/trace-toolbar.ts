@@ -1,7 +1,8 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { TraceSettings } from "@/views/trace-engine";
+import { CalibrateSettings } from "@/views/project-engine";
 import { renderTabbedToolbar, ToolbarTab } from "@/components/toolbar";
+import * as CalibrateGrid from "@/components/calibrate-grid";
 
 export interface TraceActions {
   refresh: () => void;
@@ -12,7 +13,7 @@ export interface TraceActions {
 /**
  * Orchestrates the rendering of the trace toolbar based on current mode.
  */
-export function renderTraceToolbar(mode: "setup" | "trace", settings: TraceSettings, actions: TraceActions, onTabChange: (id: string) => void) {
+export function renderTraceToolbar(mode: "setup" | "trace", settings: CalibrateSettings, actions: TraceActions, onTabChange: (id: string) => void) {
   const tabs: ToolbarTab[] = [
     { id: "setup", label: "1. Image Setup", icon: "settings_overscan", active: mode === "setup", onclick: () => onTabChange("setup") },
     { id: "trace", label: "2. Trace Pattern", icon: "draw", active: mode === "trace", onclick: () => onTabChange("trace") },
@@ -23,16 +24,8 @@ export function renderTraceToolbar(mode: "setup" | "trace", settings: TraceSetti
   return renderTabbedToolbar(tabs, content);
 }
 
-export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActions) {
-  return [
-    el("div", { class: "control-group" }, [
-      el("label", {}, ["Perspective"]),
-      el("button", { class: "btn-ghost", onclick: actions.resetCorners }, [
-        el("span", { class: "material-symbols-rounded" }, ["crop_free"]),
-        "Reset Corners"
-      ])
-    ]),
-  ];
+export function renderTraceSetupMenu(settings: CalibrateSettings, actions: TraceActions) {
+  return CalibrateGrid.renderCalibrateControls(settings, actions.refresh, actions.resetCorners, actions.refresh);
 }
 
 export function renderTraceDrawingMenu(actions: TraceActions) {

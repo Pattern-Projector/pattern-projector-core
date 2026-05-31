@@ -5,7 +5,6 @@
   min-height: 0;
   width: 100%;
   position: relative;
-  overflow: hidden;
 }
 
 .calibration-canvas {
@@ -14,10 +13,9 @@
   height: 100%;
   display: block;
   position: relative;
-  z-index: 5;
 }
 
-.calibration-stepper {
+.calibrate-stepper {
   position: absolute;
   z-index: 20;
   pointer-events: auto;

@@ -13,24 +13,9 @@ export interface ProjectActions {
 }
 
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions) {
-  const content = s.isCalibrating ? [
-    el("button", { class: "btn-ghost icon-only", onclick: () => { actions.resetSession(); actions.refreshView(); } }, [
-      el("span", { class: "material-symbols-rounded" }, ["restart_alt"])
-    ]),
-    CalibrateGrid.renderCalibrateModeSelector(s, actions.refreshView),
-    ...(s.calibrationMode === "custom_marker" ? [
-      renderStepper(s.handleUnitsX, 1, 100, (val) => {
-        s.handleUnitsX = val; s.handleUnitsY = val;
-        if (s.points.length === 5) {
-          const { u, v } = Engine.getNormalizedCoords(s.points[4], s.points);
-          s.width = Math.max(1, val / u); s.height = Math.max(1, val / v);
-        }
-        actions.refreshView();
-      }),
-      CalibrateGrid.renderUnitSelector(s, actions.refreshView),
-    ] : []),
-    ...(s.calibrationMode === "custom_grid" ? [CalibrateGrid.renderUnitSelector(s, actions.refreshView)] : []),
-  ] : [
+  const content = s.isCalibrating 
+    ? CalibrateGrid.renderCalibrateControls(s, actions.refreshView, actions.resetSession, Engine.saveSettings)
+    : [
     el("button", { 
       class: "btn-ghost", 
       onclick: () => { s.rotation = (s.rotation + 90) % 360; actions.updateTransform(); } 

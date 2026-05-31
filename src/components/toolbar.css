@@ -3,7 +3,7 @@
   background: var(--bg-header);
   flex-shrink: 0;
   z-index: 100;
-  container-type: inline-size;
+  overflow: visible;
 }
 
 .app-toolbar:empty {
@@ -80,8 +80,7 @@
   align-items: flex-start;
   flex: 1;
   min-width: 0;
-  max-height: 40vh;
-  overflow-y: auto;
+  overflow: visible;
   padding: 0.5rem;
 }
 
