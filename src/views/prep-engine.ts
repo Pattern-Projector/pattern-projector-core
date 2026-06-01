@@ -39,7 +39,7 @@ export function renderWithLayers(
     const pageHeight = Math.max(1, bounds[3] - bounds[1]);
 
     const layerCount = doc.countLayers?.();
-    if (enabledLayerIndices !== null && layerCount && layerCount > 0) {
+    if (enabledLayerIndices != null && layerCount && layerCount > 0) {
       for (let i = 0; i < layerCount; i++) {
         doc.setLayerVisible?.(i, enabledLayerIndices.includes(i));
       }

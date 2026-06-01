@@ -7,6 +7,8 @@ import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderProjectToolbar } from "@/views/project-toolbar";
 import "@/views/project.css";
 
+let renderingFile = "";
+
 export function renderProjectView() {
   const refreshView = () => state.triggerNotify();
 
@@ -154,9 +156,10 @@ export function renderProjectView() {
         const pixelWidth = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y);
         const ppi = pixelWidth / s.width || 1;
         const unitScale = s.unit === "in" ? 1 : 2.54;
-        const PDF_TO_CSS_UNITS = 96 / 72;
+        const isSVG = state.currentFileName.toLowerCase().endsWith(".svg");
+        const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
 
-        // Ensure the content size matches the intended physical size in CSS pixels (96 DPI)
+        // Normalize content size to CSS pixels (96 DPI) to match browser expectations
         const pdfW = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
         const pdfH = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
         magContent.style.width = `${pdfW * PDF_TO_CSS_UNITS}px`;
@@ -199,9 +202,10 @@ export function renderProjectView() {
     const s = Engine.settings;
     const rect = workspace.getBoundingClientRect();
     if (!rect.width || s.points.length < 4) return;
-    
-    // Hide pattern while calibrating, show it while projecting
-    workspace.style.visibility = s.isCalibrating ? "hidden" : "visible";
+
+    // Always keep workspace visible, but dim the pattern during calibration
+    workspace.style.visibility = "visible";
+    patternLayer.style.opacity = s.isCalibrating ? "0.4" : "1.0";
     
     const ppi = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y) / s.width || 1;
     const cx = s.width / 2;
@@ -236,7 +240,8 @@ export function renderProjectView() {
     const zoom = s.isZoomedOut ? 1 : s.zoom;
     
     const unitScale = s.unit === "in" ? 1 : 2.54;
-    const PDF_TO_CSS_UNITS = 96 / 72;
+    const isSVG = state.currentFileName.toLowerCase().endsWith(".svg");
+    const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
 
     const pdfW = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
     const pdfH = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
@@ -261,73 +266,135 @@ export function renderProjectView() {
     }
   };
 
+  // Robust check to see if we have actual pattern data to display
+  const hasRealContent = () => PrepEngine.currentPageSVGs.length > 0 && PrepEngine.currentPageSVGs.some(s => s.length > 50);
+
   // Ensure pattern rendering starts and results are handled
   const initPattern = async () => {
-    if (PrepEngine.currentPageSVGs.length === 0 && state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
+    console.log("[Project] initPattern: starting...", { file: state.currentFileName, rendering: renderingFile, hasContent: hasRealContent(), hasBuffer: !!PrepEngine.currentPdfBuffer });
+    const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
+
+    const getEnabledLayers = () => PrepEngine.cachedPrepData?.layers
+      ? PrepEngine.cachedPrepData.layers.filter((l: any) => l.visible !== false).map((l: any) => l.id)
+      : null;
+    const getDisabledStyles = () => PrepEngine.cachedPrepData?.lineStyles
+      ? PrepEngine.cachedPrepData.lineStyles.filter((s: any) => s.visible === false).map((s: any) => s.id)
+      : [];
+
+    // Re-initialize listener every time to ensure results from background tasks 
+    // are handled in the current view even if they were started in a previous render.
+    PrepEngine.initEngine((data: any) => {
+      console.log("[Project] Worker message received:", data.type);
+      if (data.type === "RESULT") {
+        PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]);
+        renderingFile = ""; // Clear the flag when content is ready
+        refreshView();
+      } else if (data.type === "ERROR") {
+        renderingFile = "";
+        refreshView();
+      } else if (data.type === "METADATA") {
+        // Metadata received, now request rendering
+        console.log("[Project] Metadata received, requesting RENDER task");
+        PrepEngine.postToWorker({
+          type: "RENDER", 
+          pageRange: "1-", 
+          renderIndividual: true,
+          pdfBuffer: PrepEngine.currentPdfBuffer,
+          mimeType: mime,
+          enabledLayers: getEnabledLayers(),
+          disabledStyleIds: getDisabledStyles()
+        });
+      }
+    });
+
+    // If we already have content, just render it and we're done.
+    // This check needs to happen *before* the renderingFile guard
+    // so that if content becomes available during a re-render, it shows up.
+    if (hasRealContent()) {
+      renderingFile = "";
+      return;
+    }
+
+    // If a file is already being processed, don't initiate a new request.
+    // The worker listener will handle updating the view when it's done.
+    if (renderingFile === state.currentFileName) {
+      return;
+    }
+
+    // Mark this file as currently being processed.
+    renderingFile = state.currentFileName;
+
+    // If we don't have content yet and it's an SVG, load it directly
+    if (!hasRealContent() && state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
+      console.log("[Project] initPattern: handling SVG loading path.");
+      renderingFile = state.currentFileName;
       const text = await state.fileData.text();
-      PrepEngine.updateCurrentSVGs([text]);
 
       // Try to extract dimensions from the SVG to avoid the default 1000px scale
       const parser = new DOMParser();
       const doc = parser.parseFromString(text, "image/svg+xml");
       const svgEl = doc.querySelector("svg");
-      if (svgEl && !PrepEngine.cachedPrepData) {
-        const viewBox = svgEl.viewBox.baseVal;
-        PrepEngine.preRenderPDF(state.fileData as File); // Initialize cache
-        if (PrepEngine.cachedPrepData) {
-          PrepEngine.cachedPrepData.dimensions = { width: viewBox.width || 1000, height: viewBox.height || 1000 };
-        }
+      
+      if (!PrepEngine.cachedPrepData || PrepEngine.cachedPrepData.fileName !== state.currentFileName) {
+        PrepEngine.preRenderPDF(state.fileData as File); // Initialize cache (clears existing content)
       }
 
+      if (svgEl && PrepEngine.cachedPrepData) {
+        const viewBox = svgEl.viewBox.baseVal;
+        PrepEngine.cachedPrepData.dimensions = { width: viewBox.width || 1000, height: viewBox.height || 1000 };
+      }
+
+      PrepEngine.updateCurrentSVGs([text]);
       patternLayer.innerHTML = text;
       (magnifier.firstChild as HTMLElement).innerHTML = text;
       updateTransform();
+      refreshView(); // Trigger a re-render so the "Processing" message disappears
       return;
     }
 
-    const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
-
-    PrepEngine.initEngine((data: any) => {
-      if (data.type === "RESULT") {
-        PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]);
-        const content = (data.svgs || [data.svg]).join("");
-        patternLayer.innerHTML = content;
-        magContent.innerHTML = content;
-        updateTransform();
-        state.triggerNotify();
-      } else if (data.type === "METADATA") {
+    if (!hasRealContent() && state.fileData && !PrepEngine.currentPdfBuffer) {
+      console.log("[Project] initPattern: no buffer, requesting metadata from worker.");
+      renderingFile = state.currentFileName;
+      const buf = await state.fileData.arrayBuffer();
+      PrepEngine.setPdfBuffer(buf);
+      PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
+    } else if (!hasRealContent() && PrepEngine.currentPdfBuffer) {
+      console.log("[Project] initPattern: buffer exists, checking metadata status...");
+      renderingFile = state.currentFileName;
+      // Ensure metadata is available before rendering. If we haven't processed metadata yet,
+      // start there to ensure the worker has loaded the document and we have dimensions.
+      if (!PrepEngine.cachedPrepData?.pageCount) {
+        // Request metadata if not available, this will trigger a RENDER request once metadata is received.
+        console.log("[Project] initPattern: pageCount missing, requesting metadata first.");
+        PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
+      } else {
+        // Metadata is available, directly request rendering.
+        console.log("[Project] initPattern: metadata found, requesting full RENDER.");
         PrepEngine.postToWorker({ 
           type: "RENDER", 
           pageRange: "1-", 
           renderIndividual: true,
           pdfBuffer: PrepEngine.currentPdfBuffer,
-          mimeType: mime
+          mimeType: mime,
+          enabledLayers: getEnabledLayers(),
+          disabledStyleIds: getDisabledStyles()
         });
       }
-    });
-
-    if (PrepEngine.currentPageSVGs.length === 0 && state.fileData && !PrepEngine.currentPdfBuffer) {
-      const buf = await state.fileData.arrayBuffer();
-      PrepEngine.setPdfBuffer(buf);
-      PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
-    } else if (PrepEngine.currentPageSVGs.length === 0 && PrepEngine.currentPdfBuffer) {
-      PrepEngine.postToWorker({ 
-        type: "RENDER", 
-        pageRange: "1-", 
-        renderIndividual: true,
-        pdfBuffer: PrepEngine.currentPdfBuffer,
-        mimeType: mime
-      });
     }
   };
   initPattern();
 
-  const patternContent = PrepEngine.currentPageSVGs.join("");
-  if (patternContent) {
+  if (hasRealContent()) {
+    const patternContent = PrepEngine.currentPageSVGs.join("");
     patternLayer.innerHTML = patternContent;
     magContent.innerHTML = patternContent;
   } else if (state.fileData) {
-    patternLayer.textContent = "Processing pattern for projection...";
+    patternLayer.innerHTML = `
+      <div style="width: 100vw; height: 100vh; display: grid; place-content: center; color: var(--text-muted); font-size: 1.2rem; text-align: center;">
+        <div class="material-symbols-rounded spinning" style="font-size: 3rem; margin-bottom: 1rem;">progress_activity</div>
+        ${t("Core.loading")}
+      </div>
+    `;
     magContent.innerHTML = "";
   } else {
     patternLayer.textContent = t("PdfViewer.noData");

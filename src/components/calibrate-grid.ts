@@ -152,7 +152,7 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
     // Draw Quad Outline
     ctx.strokeStyle = outlineColor;
-    ctx.globalAlpha = globalAlpha;
+    ctx.globalAlpha = options.isOverlay ? 0.4 : 1.0;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
@@ -175,7 +175,7 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
       // Pass 1: Thin line across full width/height for the entire grid
       ctx.lineWidth = 1;
-      ctx.strokeStyle = `rgba(${strokeBase}, ${options.isOverlay ? 0.2 : 0.3})`;
+      ctx.strokeStyle = `rgba(${strokeBase}, ${options.isOverlay ? 0.7 : 0.3})`;
       ctx.beginPath(); ctx.moveTo(topX, topY); ctx.lineTo(botX, botY); ctx.stroke();
 
       // Pass 2: Thick marker segment from edge to 5th point (handle)
@@ -196,7 +196,7 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
       // Pass 1: Thin line
       ctx.lineWidth = 1;
-      ctx.strokeStyle = `rgba(${strokeBase}, ${options.isOverlay ? 0.2 : 0.3})`;
+      ctx.strokeStyle = `rgba(${strokeBase}, ${options.isOverlay ? 0.7 : 0.3})`;
       ctx.beginPath(); ctx.moveTo(leftX, leftY); ctx.lineTo(rightX, rightY); ctx.stroke();
 
       // Pass 2: Thick marker
