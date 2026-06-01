@@ -49,50 +49,94 @@ export function renderProjectView() {
   const container = el("div", { class: "view-project" });
   
   const patternLayer = el("div", { class: "pattern-layer" });
-  const magnifier = el("div", { class: "magnifier" }, [
-    el("div", { class: "magnifier-content" })
-  ]);
+  const magContent = el("div", { class: "magnifier-content pattern-layer" });
+  const magnifier = el("div", { class: "magnifier" }, [magContent]);
   const viewportRect = el("div", { class: "viewport-rect" });
 
   const workspace = el("div", { 
     class: "calibrate-workspace",
     onpointerdown: (e: PointerEvent) => {
       if (!e.isPrimary) return;
+      const s = Engine.settings;
+
+      // If we are magnifying, we disable panning to avoid conflicting actions
+      if (s.isMagnifying) return;
+
       isPanning = true;
-      const pixelWidth = Math.hypot(Engine.settings.points[1].x - Engine.settings.points[0].x, Engine.settings.points[1].y - Engine.settings.points[0].y);
-      const ppi = pixelWidth / Engine.settings.width || 1;
+      const pixelWidth = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y);
+      const ppi = pixelWidth / s.width || 1;
       
-      startPan = { x: e.clientX - Engine.settings.panX * ppi, y: e.clientY - Engine.settings.panY * ppi };
+      startPan = { x: e.clientX - s.panX * ppi, y: e.clientY - s.panY * ppi };
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
     },
     onpointermove: (e: PointerEvent) => {
-      if (!isPanning || !e.isPrimary) return;
+      if (!e.isPrimary) return;
+      const s = Engine.settings;
+      const rect = workspace.getBoundingClientRect();
+
       if (isPanning) {
-        const pixelWidth = Math.hypot(Engine.settings.points[1].x - Engine.settings.points[0].x, Engine.settings.points[1].y - Engine.settings.points[0].y);
-        const ppi = pixelWidth / Engine.settings.width || 1;
-        Engine.settings.panX = (e.clientX - startPan.x) / ppi;
-        Engine.settings.panY = (e.clientY - startPan.y) / ppi;
+        const pixelWidth = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y);
+        const ppi = pixelWidth / s.width || 1;
+        s.panX = (e.clientX - startPan.x) / ppi;
+        s.panY = (e.clientY - startPan.y) / ppi;
         updateTransform();
       }
 
-      if (Engine.settings.isMagnifying && !Engine.settings.isZoomedOut) {
+      if (s.isMagnifying && !s.isZoomedOut) {
         magnifier.style.display = "block";
         magnifier.style.left = `${e.clientX - 125}px`;
         magnifier.style.top = `${e.clientY - 125}px`;
-        const magContent = magnifier.firstChild as HTMLElement;
-        magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-e.clientX}px, ${-e.clientY}px) ${patternLayer.style.transform}`;
+
+        // Calculate local cursor position relative to the workspace
+        const localX = e.clientX - rect.left;
+        const localY = e.clientY - rect.top;
+        const patternTransform = patternLayer.style.transform;
+        if (patternTransform && patternTransform !== "none") {
+          magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${patternTransform}`;
+        }
       } else {
         magnifier.style.display = "none";
       }
     },
     onpointerup: () => { isPanning = false; },
+    onpointerleave: () => {
+      magnifier.style.display = "none";
+    },
     onwheel: (e: WheelEvent) => {
       e.preventDefault();
     }
   }, [patternLayer, viewportRect, magnifier]);
 
+  const getFitScale = () => {
+    const s = Engine.settings;
+    const rect = workspace.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return 1;
+    const padding = 40;
+    return Math.min((rect.width - padding) / s.width, (rect.height - padding) / s.height);
+  };
+
   const updateTransform = () => {
     const s = Engine.settings;
+    let zoom = s.zoom;
+    let panX = s.panX;
+    let panY = s.panY;
+
+    if (s.isZoomedOut) {
+      const fitScale = getFitScale();
+      zoom = fitScale;
+      panX = 0; panY = 0;
+
+      // Update Viewport Rect
+      const rect = workspace.getBoundingClientRect();
+      const scaleInZoomOut = s.savedZoom / fitScale;
+      viewportRect.style.display = "block";
+      viewportRect.style.width = `${rect.width / scaleInZoomOut}px`;
+      viewportRect.style.height = `${rect.height / scaleInZoomOut}px`;
+      viewportRect.style.left = `${(rect.width / 2) + (s.savedPanX * fitScale / s.savedZoom) - (parseFloat(viewportRect.style.width) / 2)}px`;
+      viewportRect.style.top = `${(rect.height / 2) + (s.savedPanY * fitScale / s.savedZoom) - (parseFloat(viewportRect.style.height) / 2)}px`;
+    } else {
+      viewportRect.style.display = "none";
+    }
     
     // 1. Perspective correction from calibration
     const calMatrix = Engine.getMatrix3d(s.points, s.width, s.height);
@@ -102,8 +146,8 @@ export function renderProjectView() {
     const cx = s.width / 2;
     const cy = s.height / 2;
     const userTransform = `
-      translate(${s.panX}px, ${s.panY}px)
-      scale(${s.zoom})
+      translate(${panX}px, ${panY}px)
+      scale(${zoom})
       translate(${cx}px, ${cy}px)
       rotate(${s.rotation}deg)
       scaleX(${s.flipH ? -1 : 1})
@@ -134,7 +178,7 @@ export function renderProjectView() {
         PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]);
         const content = (data.svgs || [data.svg]).join("");
         patternLayer.innerHTML = content;
-        (magnifier.firstChild as HTMLElement).innerHTML = content;
+        magContent.innerHTML = content;
         updateTransform();
         state.triggerNotify();
       } else if (data.type === "METADATA") {
@@ -167,13 +211,13 @@ export function renderProjectView() {
   const patternContent = PrepEngine.currentPageSVGs.join("");
   if (patternContent) {
     patternLayer.innerHTML = patternContent;
-    (magnifier.firstChild as HTMLElement).innerHTML = patternContent;
+    magContent.innerHTML = patternContent;
   } else if (state.fileData) {
     patternLayer.textContent = "Processing pattern for projection...";
-    (magnifier.firstChild as HTMLElement).innerHTML = "";
+    magContent.innerHTML = "";
   } else {
     patternLayer.textContent = t("PdfViewer.noData");
-    (magnifier.firstChild as HTMLElement).innerHTML = "";
+    magContent.innerHTML = "";
   }
 
   const toolbar = renderProjectToolbar(Engine.settings, {

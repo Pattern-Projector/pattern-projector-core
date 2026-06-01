@@ -18,18 +18,22 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     : [
     el("button", { 
       class: "btn-ghost", 
+      title: t("Header.rotate90"),
       onclick: () => { s.rotation = (s.rotation + 90) % 360; actions.updateTransform(); } 
     }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
     el("button", { 
       class: "btn-ghost", 
+      title: t("Header.flipHorizontal"),
       onclick: () => { s.flipH = !s.flipH; actions.updateTransform(); } 
     }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
     el("button", { 
       class: "btn-ghost", 
+      title: t("Header.flipVertical"),
       onclick: () => { s.flipV = !s.flipV; actions.updateTransform(); } 
     }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
     el("button", { 
       class: `btn-ghost ${s.isMagnifying ? "active" : ""}`, 
+      title: t("Header.magnify"),
       onclick: () => { 
         s.isMagnifying = !s.isMagnifying; 
         if (s.isMagnifying) s.isZoomedOut = false;
@@ -38,9 +42,15 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),
     el("button", { 
       class: `btn-ghost ${s.isZoomedOut ? "active" : ""}`, 
+      title: t("Header.zoomOut"),
       onclick: () => { 
         s.isZoomedOut = !s.isZoomedOut; 
-        if (s.isZoomedOut) s.isMagnifying = false;
+        if (s.isZoomedOut) {
+          s.isMagnifying = false;
+          s.savedZoom = s.zoom;
+          s.savedPanX = s.panX;
+          s.savedPanY = s.panY;
+        }
         actions.refreshView(); 
       }
     }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),

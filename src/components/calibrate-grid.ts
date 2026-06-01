@@ -74,7 +74,7 @@ export function renderCalibrateControls(s: Engine.CalibrateSettings, onUpdate: (
 }
 
 export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUpdate: () => void, content?: Node[], theme?: "light" | "dark" | "green" }) {
-  const canvas = el("canvas", { class: "calibration-canvas" }) as HTMLCanvasElement;
+  const canvas = el("canvas", { class: "calibrate-canvas" }) as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
   let dragIdx = -1;
   let focusIdx = -1;
@@ -244,7 +244,7 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
   };
 
   const container = el("div", { 
-    class: "calibration-workspace",
+    class: "calibrate-workspace",
     tabindex: "0",
     onkeydown: (e: KeyboardEvent) => {
       if (e.key === "Tab") {

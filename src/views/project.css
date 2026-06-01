@@ -46,13 +46,14 @@
   width: 250px;
   height: 250px;
   border-radius: 50%;
-  border: 4px solid var(--primary-contrast);
+  border: 3px solid var(--primary-contrast);
   box-shadow: 0 0 20px rgba(0,0,0,0.4);
   overflow: hidden;
   pointer-events: none;
   z-index: 1000;
   display: none;
-  background: white;
+  background: var(--bg-header);
+  cursor: none;
 }
 
 .magnifier-content {
@@ -63,12 +64,12 @@
 
 .viewport-rect {
   position: absolute;
-  border: 2px solid #ef4444;
+  border: 3px solid #ef4444;
   background: rgba(239, 68, 68, 0.1);
   pointer-events: none;
   display: none;
-  z-index: 10;
-  transform-origin: center center;
+  z-index: 100;
+  box-sizing: border-box;
 }
 
 /* Inversion Modes */

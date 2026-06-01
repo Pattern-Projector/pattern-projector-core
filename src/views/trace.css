@@ -2,9 +2,7 @@
   display: flex;
   flex-direction: column;
   flex: 1;
-  background: #ffffff !important;
-  color: #0f172a !important; /* Force dark text for visibility on white */
-  overflow: visible;
+  background: #ffffff;
 }
 
 .trace-canvas {
@@ -13,7 +11,7 @@
   height: 100%;
   display: block;
   touch-action: none;
-  background: #ffffff !important;
+  background: #ffffff;
   cursor: crosshair;
   z-index: 1;
 }

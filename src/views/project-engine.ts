@@ -29,6 +29,11 @@ export interface ProjectSettings {
   isMagnifying: boolean;
   isZoomedOut: boolean;
 
+  // Saved view for zoom-out mode
+  savedZoom: number;
+  savedPanX: number;
+  savedPanY: number;
+
   // Unified Calibration State
   width: number;
   height: number;
@@ -50,6 +55,10 @@ export const settings: ProjectSettings = {
   isCalibrating: true,
   isMagnifying: false,
   isZoomedOut: false,
+
+  savedZoom: 1,
+  savedPanX: 0,
+  savedPanY: 0,
 
   // Calibration Defaults
   width: 20,
