@@ -531,3 +531,4 @@ export function updateCurrentSVGs(svgs: string[]) {
 export function updateCacheKey(key: string) { if (key !== lastRenderKey) { pageCache.clear(); lastRenderKey = key; } }
 export function setPdfBuffer(buf: ArrayBuffer) { currentPdfBuffer = buf; }
 export function postToWorker(msg: any) { mainWorker?.postMessage(msg); }
+export function setCachedPrepData(data: PrepCache | null) { cachedPrepData = data; }

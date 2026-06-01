@@ -271,7 +271,6 @@ export function renderProjectView() {
 
   // Ensure pattern rendering starts and results are handled
   const initPattern = async () => {
-    console.log("[Project] initPattern: starting...", { file: state.currentFileName, rendering: renderingFile, hasContent: hasRealContent(), hasBuffer: !!PrepEngine.currentPdfBuffer });
     const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
 
     const getEnabledLayers = () => PrepEngine.cachedPrepData?.layers
@@ -284,7 +283,6 @@ export function renderProjectView() {
     // Re-initialize listener every time to ensure results from background tasks 
     // are handled in the current view even if they were started in a previous render.
     PrepEngine.initEngine((data: any) => {
-      console.log("[Project] Worker message received:", data.type);
       if (data.type === "RESULT") {
         PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]);
         renderingFile = ""; // Clear the flag when content is ready
@@ -294,7 +292,7 @@ export function renderProjectView() {
         refreshView();
       } else if (data.type === "METADATA") {
         // Metadata received, now request rendering
-        console.log("[Project] Metadata received, requesting RENDER task");
+        refreshView(); // PPI depends on dimensions, update UI early
         PrepEngine.postToWorker({
           type: "RENDER", 
           pageRange: "1-", 
@@ -311,7 +309,7 @@ export function renderProjectView() {
     // This check needs to happen *before* the renderingFile guard
     // so that if content becomes available during a re-render, it shows up.
     if (hasRealContent()) {
-      renderingFile = "";
+      if (renderingFile === state.currentFileName) renderingFile = "";
       return;
     }
 
@@ -326,8 +324,6 @@ export function renderProjectView() {
 
     // If we don't have content yet and it's an SVG, load it directly
     if (!hasRealContent() && state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
-      console.log("[Project] initPattern: handling SVG loading path.");
-      renderingFile = state.currentFileName;
       const text = await state.fileData.text();
 
       // Try to extract dimensions from the SVG to avoid the default 1000px scale
@@ -336,7 +332,18 @@ export function renderProjectView() {
       const svgEl = doc.querySelector("svg");
       
       if (!PrepEngine.cachedPrepData || PrepEngine.cachedPrepData.fileName !== state.currentFileName) {
-        PrepEngine.preRenderPDF(state.fileData as File); // Initialize cache (clears existing content)
+        // For SVGs, we handle them directly without the worker to avoid document handler errors.
+        PrepEngine.resetSession(state.currentFileName);
+        PrepEngine.setCachedPrepData({
+          fileName: state.currentFileName,
+          pdfBuffer: null,
+          layers: null,
+          pageCount: 1,
+          lineStyles: null,
+          dimensions: { width: 1000, height: 1000 },
+          svgs: [text],
+          viewTransform: null,
+        });
       }
 
       if (svgEl && PrepEngine.cachedPrepData) {
@@ -347,29 +354,25 @@ export function renderProjectView() {
       PrepEngine.updateCurrentSVGs([text]);
       patternLayer.innerHTML = text;
       (magnifier.firstChild as HTMLElement).innerHTML = text;
+      renderingFile = ""; // Clear guard after successful sync load
       updateTransform();
       refreshView(); // Trigger a re-render so the "Processing" message disappears
       return;
     }
 
     if (!hasRealContent() && state.fileData && !PrepEngine.currentPdfBuffer) {
-      console.log("[Project] initPattern: no buffer, requesting metadata from worker.");
-      renderingFile = state.currentFileName;
       const buf = await state.fileData.arrayBuffer();
       PrepEngine.setPdfBuffer(buf);
+      PrepEngine.resetSession(state.currentFileName);
       PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
     } else if (!hasRealContent() && PrepEngine.currentPdfBuffer) {
-      console.log("[Project] initPattern: buffer exists, checking metadata status...");
-      renderingFile = state.currentFileName;
       // Ensure metadata is available before rendering. If we haven't processed metadata yet,
       // start there to ensure the worker has loaded the document and we have dimensions.
       if (!PrepEngine.cachedPrepData?.pageCount) {
         // Request metadata if not available, this will trigger a RENDER request once metadata is received.
-        console.log("[Project] initPattern: pageCount missing, requesting metadata first.");
         PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
       } else {
         // Metadata is available, directly request rendering.
-        console.log("[Project] initPattern: metadata found, requesting full RENDER.");
         PrepEngine.postToWorker({ 
           type: "RENDER", 
           pageRange: "1-", 
