@@ -53,6 +53,32 @@ export function renderProjectView() {
   const magnifier = el("div", { class: "magnifier" }, [magContent]);
   const viewportRect = el("div", { class: "viewport-rect" });
 
+  const recenter = () => {
+    const s = Engine.settings;
+    s.rotation = 0;
+    s.flipH = false;
+    s.flipV = false;
+    s.zoom = 1;
+
+    const rect = workspace.getBoundingClientRect();
+    if (!rect.width || s.points.length < 4) return;
+
+    // pCenter is the screen position of the mat center
+    const pCenter = Engine.getPointInQuad(s.points, 0.5, 0.5);
+    const pixelWidth = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y);
+    const ppi = pixelWidth / s.width || 1;
+
+    // We want the mat center (pCenter) to appear at workspace center (rect center).
+    // In our transform, panX * ppi is the translation applied after calibration.
+    // If panX=0, mat center is at pCenter.
+    // To move pCenter to rect.width/2, we need translation = rect.width/2 - pCenter.x.
+    s.panX = (rect.width / 2 - pCenter.x) / ppi;
+    s.panY = (rect.height / 2 - pCenter.y) / ppi;
+
+    updateTransform();
+    refreshView();
+  };
+
   const workspace = el("div", { 
     class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""}`,
     onpointerdown: (e: PointerEvent) => {
@@ -125,12 +151,21 @@ export function renderProjectView() {
         const calMatrix = Engine.getMatrix3d(s.points, s.width, s.height);
         const cx = s.width / 2;
         const cy = s.height / 2;
-        const ppi = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y) / s.width || 1;
+        const pixelWidth = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y);
+        const ppi = pixelWidth / s.width || 1;
+        const unitScale = s.unit === "in" ? 1 : 2.54;
+        const PDF_TO_CSS_UNITS = 96 / 72;
+
+        // Ensure the content size matches the intended physical size in CSS pixels (96 DPI)
+        const pdfW = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
+        const pdfH = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
+        magContent.style.width = `${pdfW * PDF_TO_CSS_UNITS}px`;
+        magContent.style.height = `${pdfH * PDF_TO_CSS_UNITS}px`;
         
         const patternBase = `
           translate(${cx}px, ${cy}px) rotate(${s.rotation}deg)
           scaleX(${s.flipH ? -1 : 1}) scaleY(${s.flipV ? -1 : 1})
-          translate(${-cx}px, ${-cy}px) scale(${1/72})
+          translate(${-cx}px, ${-cy}px) scale(${unitScale / 96})
         `;
 
         if (calMatrix !== "none") {
@@ -165,6 +200,9 @@ export function renderProjectView() {
     const rect = workspace.getBoundingClientRect();
     if (!rect.width || s.points.length < 4) return;
     
+    // Hide pattern while calibrating, show it while projecting
+    workspace.style.visibility = s.isCalibrating ? "hidden" : "visible";
+    
     const ppi = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y) / s.width || 1;
     const cx = s.width / 2;
     const cy = s.height / 2;
@@ -197,12 +235,20 @@ export function renderProjectView() {
     const panY = s.isZoomedOut ? 0 : s.panY;
     const zoom = s.isZoomedOut ? 1 : s.zoom;
     
+    const unitScale = s.unit === "in" ? 1 : 2.54;
+    const PDF_TO_CSS_UNITS = 96 / 72;
+
+    const pdfW = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
+    const pdfH = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
+    patternLayer.style.width = `${pdfW * PDF_TO_CSS_UNITS}px`;
+    patternLayer.style.height = `${pdfH * PDF_TO_CSS_UNITS}px`;
+
     const patternBaseTransform = `
       translate(${cx}px, ${cy}px)
       rotate(${s.rotation}deg)
       scaleX(${s.flipH ? -1 : 1}) scaleY(${s.flipV ? -1 : 1})
       translate(${-cx}px, ${-cy}px)
-      scale(${1/72}) /* Convert PT to Inches */
+      scale(${unitScale / 96}) /* Convert CSS Pixels to Mat Units */
     `;
 
     patternLayer.style.transformOrigin = "0 0";
@@ -220,6 +266,19 @@ export function renderProjectView() {
     if (PrepEngine.currentPageSVGs.length === 0 && state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
       const text = await state.fileData.text();
       PrepEngine.updateCurrentSVGs([text]);
+
+      // Try to extract dimensions from the SVG to avoid the default 1000px scale
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(text, "image/svg+xml");
+      const svgEl = doc.querySelector("svg");
+      if (svgEl && !PrepEngine.cachedPrepData) {
+        const viewBox = svgEl.viewBox.baseVal;
+        PrepEngine.preRenderPDF(state.fileData as File); // Initialize cache
+        if (PrepEngine.cachedPrepData) {
+          PrepEngine.cachedPrepData.dimensions = { width: viewBox.width || 1000, height: viewBox.height || 1000 };
+        }
+      }
+
       patternLayer.innerHTML = text;
       (magnifier.firstChild as HTMLElement).innerHTML = text;
       updateTransform();
@@ -278,6 +337,7 @@ export function renderProjectView() {
   const toolbar = renderProjectToolbar(Engine.settings, {
     updateTransform,
     refreshView,
+    recenter,
     resetSession: Engine.resetSession,
     fitToScreen: () => {
       Engine.settings.zoom = 1;
@@ -287,14 +347,15 @@ export function renderProjectView() {
   });
 
   container.append(toolbar);
-
-  if (Engine.settings.isCalibrating) {
-    container.append(renderCalibrateGrid(Engine.settings, { 
-      onUpdate: refreshView
-    }));
-  } else {
-    container.append(workspace);
-  }
+  container.append(el("div", { class: "project-main-area", style: "display: flex; flex-direction: column; flex: 1; position: relative; overflow: hidden;" }, [
+    workspace,
+    // Always render the grid, but use overlay mode when not calibrating to help compare scale
+    renderCalibrateGrid(Engine.settings, { 
+      onUpdate: refreshView,
+      isOverlay: !Engine.settings.isCalibrating,
+      theme: document.documentElement.dataset.theme as any || "light"
+    })
+  ]));
 
   // Use ResizeObserver to ensure transform is accurate once workspace has dimensions
   const ro = new ResizeObserver(() => updateTransform());

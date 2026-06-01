@@ -9,6 +9,7 @@ export interface ProjectActions {
   updateTransform: () => void;
   refreshView: () => void;
   resetSession: () => void;
+  recenter: () => void;
   fitToScreen: () => void;
 }
 
@@ -61,7 +62,8 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   ] : [
     el("button", { 
       class: "btn-primary icon-only",
-      onclick: () => { actions.resetSession(); actions.updateTransform(); } 
+      title: t("Header.recenter"),
+      onclick: () => { actions.recenter(); } 
     }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])])
   ];
 

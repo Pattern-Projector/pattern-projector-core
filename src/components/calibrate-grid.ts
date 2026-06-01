@@ -10,12 +10,7 @@ export function renderUnitSelector(s: Engine.CalibrateSettings, onUpdate: () => 
   return renderDropdown(options, s.unit, (val) => {
     const newUnit = val as "in" | "cm";
     if (newUnit !== s.unit) {
-      const oldUnit = s.unit;
-      s.width = Engine.convertUnits(s.width, oldUnit, newUnit);
-      s.height = Engine.convertUnits(s.height, oldUnit, newUnit);
       s.unit = newUnit;
-      s.handleUnitsX = Engine.convertUnits(s.handleUnitsX, oldUnit, newUnit);
-      s.handleUnitsY = Engine.convertUnits(s.handleUnitsY, oldUnit, newUnit);
       if (s.points.length === 5) {
         s.points[4] = Engine.getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
       }
@@ -73,7 +68,7 @@ export function renderCalibrateControls(s: Engine.CalibrateSettings, onUpdate: (
   ];
 }
 
-export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUpdate: () => void, content?: Node[], theme?: "light" | "dark" | "green" }) {
+export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUpdate: () => void, content?: Node[], theme?: "light" | "dark" | "green", isOverlay?: boolean }) {
   const canvas = el("canvas", { class: "calibrate-canvas" }) as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
   let dragIdx = -1;
@@ -104,7 +99,7 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
   const updateUI = () => {
     draw();
     const pts = s.points;
-    const isGrid = s.calibrationMode === "custom_grid";
+    const isGrid = s.calibrationMode === "custom_grid" && !options.isOverlay;
     wOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
     hOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
 
@@ -147,12 +142,17 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     const isLight = theme === "light";
     const isGreen = theme === "green";
 
+    // If we are just an overlay, fade the lines significantly
+    const alphaMultiplier = options.isOverlay ? 0.8 : 1.0;
+
     // Theme-based colors
     const strokeBase = isGreen ? "0, 255, 0" : (isLight ? "0, 0, 0" : "255, 255, 255");
     const outlineColor = isGreen ? "#00ff00" : (isLight ? "#000000" : "#ffffff");
+    const globalAlpha = options.isOverlay ? 0.3 : 1.0;
 
     // Draw Quad Outline
     ctx.strokeStyle = outlineColor;
+    ctx.globalAlpha = globalAlpha;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(pts[0].x, pts[0].y);
@@ -175,11 +175,11 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
       // Pass 1: Thin line across full width/height for the entire grid
       ctx.lineWidth = 1;
-      ctx.strokeStyle = `rgba(${strokeBase}, 0.3)`;
+      ctx.strokeStyle = `rgba(${strokeBase}, ${options.isOverlay ? 0.2 : 0.3})`;
       ctx.beginPath(); ctx.moveTo(topX, topY); ctx.lineTo(botX, botY); ctx.stroke();
 
       // Pass 2: Thick marker segment from edge to 5th point (handle)
-      if (isMarkerLine && pts.length === 5) {
+      if (isMarkerLine && pts.length === 5 && !options.isOverlay) {
         ctx.lineWidth = 3;
         ctx.strokeStyle = `rgba(${strokeBase}, 0.8)`;
         ctx.beginPath(); ctx.moveTo(topX, topY); ctx.lineTo(pts[4].x, pts[4].y); ctx.stroke();
@@ -196,19 +196,19 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
       // Pass 1: Thin line
       ctx.lineWidth = 1;
-      ctx.strokeStyle = `rgba(${strokeBase}, 0.3)`;
+      ctx.strokeStyle = `rgba(${strokeBase}, ${options.isOverlay ? 0.2 : 0.3})`;
       ctx.beginPath(); ctx.moveTo(leftX, leftY); ctx.lineTo(rightX, rightY); ctx.stroke();
 
       // Pass 2: Thick marker
-      if (isMarkerLine && pts.length === 5) {
+      if (isMarkerLine && pts.length === 5 && !options.isOverlay) {
         ctx.lineWidth = 3;
         ctx.strokeStyle = `rgba(${strokeBase}, 0.8)`;
         ctx.beginPath(); ctx.moveTo(leftX, leftY); ctx.lineTo(pts[4].x, pts[4].y); ctx.stroke();
       }
     }
 
-    // Text Labels
-    if (s.calibrationMode !== "custom_grid") {
+    // Text Labels (Hidden in overlay mode to avoid clutter)
+    if (s.calibrationMode !== "custom_grid" && !options.isOverlay) {
       ctx.fillStyle = `rgba(${strokeBase}, 0.9)`;
       ctx.font = "bold 48px Inter, system-ui, sans-serif";
       ctx.textAlign = "center";
@@ -241,10 +241,11 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
         ctx.fillText(`${s.handleUnitsX}${s.unit}`, p.x + radius + 10, p.y + 20);
       }
     });
+    ctx.globalAlpha = 1.0;
   };
 
   const container = el("div", { 
-    class: "calibrate-workspace",
+    class: `calibrate-workspace ${options.isOverlay ? "is-overlay" : ""}`,
     tabindex: "0",
     onkeydown: (e: KeyboardEvent) => {
       if (e.key === "Tab") {
@@ -303,6 +304,7 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
   }, 0);
 
   canvas.onpointerdown = (e) => {
+    if (options.isOverlay) return;
     const r = canvas.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     dragIdx = s.points.findIndex(p => Math.hypot(p.x - x, p.y - y) < 20);
