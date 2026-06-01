@@ -54,7 +54,7 @@ export function renderProjectView() {
   const viewportRect = el("div", { class: "viewport-rect" });
 
   const workspace = el("div", { 
-    class: "project-workspace",
+    class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""}`,
     onpointerdown: (e: PointerEvent) => {
       if (!e.isPrimary) return;
       const s = Engine.settings;
@@ -63,20 +63,27 @@ export function renderProjectView() {
       if (s.isZoomedOut) {
         const rect = workspace.getBoundingClientRect();
         const fitScale = getFitScale();
-        
-        // Calculate click relative to center of workspace
-        const clickX = e.clientX - rect.left - rect.width / 2;
-        const clickY = e.clientY - rect.top - rect.height / 2;
+        const cx = s.width / 2;
+        const cy = s.height / 2;
+        const pixelWidth = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y);
+        const ppi = pixelWidth / s.width || 1;
 
-        // Convert screen-space offset back to mat units (inches/cm)
-        // We set panX/panY such that the clicked point becomes the new center
-        s.panX = -clickX / fitScale;
-        s.panY = -clickY / fitScale;
-        
+        // Calculate click relative to mat center in mat units (inches/cm)
+        const dx = (e.clientX - rect.left - rect.width / 2) / fitScale;
+        const dy = (e.clientY - rect.top - rect.height / 2) / fitScale;
+
+        const matX = cx + dx;
+        const matY = cy + dy;
+
+        // Project that mat point into screen space (relative to workspace, no pan/zoom)
+        const q = Engine.getPointInQuad(s.points, matX / s.width, matY / s.height);
+
+        // Update pan such that the clicked point 'q' ends up at workspace center in normal view
+        s.panX = (rect.width / 2 - s.savedZoom * q.x) / ppi;
+        s.panY = (rect.height / 2 - s.savedZoom * q.y) / ppi;
         s.isZoomedOut = false;
         s.zoom = s.savedZoom;
-        
-        updateTransform();
+
         refreshView();
         return;
       }
@@ -88,6 +95,7 @@ export function renderProjectView() {
       const pixelWidth = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y);
       const ppi = pixelWidth / s.width || 1;
       
+      // Panning logic matches outermost translate(panX * ppi, panY * ppi)
       startPan = { x: e.clientX - s.panX * ppi, y: e.clientY - s.panY * ppi };
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
     },
@@ -99,8 +107,8 @@ export function renderProjectView() {
       if (isPanning) {
         const pixelWidth = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y);
         const ppi = pixelWidth / s.width || 1;
-        s.panX = (e.clientX - startPan.x) / (ppi * s.zoom);
-        s.panY = (e.clientY - startPan.y) / (ppi * s.zoom);
+        s.panX = (e.clientX - startPan.x) / ppi;
+        s.panY = (e.clientY - startPan.y) / ppi;
         updateTransform();
       }
 
@@ -117,15 +125,17 @@ export function renderProjectView() {
         const calMatrix = Engine.getMatrix3d(s.points, s.width, s.height);
         const cx = s.width / 2;
         const cy = s.height / 2;
-        const userTransform = `
-          translate(${s.panX}px, ${s.panY}px) scale(${s.zoom})
+        const ppi = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y) / s.width || 1;
+        
+        const patternBase = `
           translate(${cx}px, ${cy}px) rotate(${s.rotation}deg)
           scaleX(${s.flipH ? -1 : 1}) scaleY(${s.flipV ? -1 : 1})
           translate(${-cx}px, ${-cy}px) scale(${1/72})
         `;
 
         if (calMatrix !== "none") {
-          magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${calMatrix} ${userTransform}`;
+          // Update magnifier to use the same stable transform order
+          magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) translate(${s.panX * ppi}px, ${s.panY * ppi}px) scale(${s.zoom}) ${calMatrix} ${patternBase}`;
         }
       } else {
         magnifier.style.display = "none";
@@ -186,22 +196,23 @@ export function renderProjectView() {
     const panX = s.isZoomedOut ? 0 : s.panX;
     const panY = s.isZoomedOut ? 0 : s.panY;
     const zoom = s.isZoomedOut ? 1 : s.zoom;
-
-    const userTransform = `
-      translate(${panX}px, ${panY}px)
-      scale(${zoom})
+    
+    const patternBaseTransform = `
       translate(${cx}px, ${cy}px)
       rotate(${s.rotation}deg)
-      scaleX(${s.flipH ? -1 : 1})
-      scaleY(${s.flipV ? -1 : 1})
+      scaleX(${s.flipH ? -1 : 1}) scaleY(${s.flipV ? -1 : 1})
       translate(${-cx}px, ${-cy}px)
       scale(${1/72}) /* Convert PT to Inches */
     `;
 
     patternLayer.style.transformOrigin = "0 0";
-    patternLayer.style.transform = s.isZoomedOut 
-      ? `${uiTransform} ${userTransform}`
-      : `${validCal} ${userTransform}`;
+    if (s.isZoomedOut) {
+      patternLayer.style.transform = `${uiTransform} translate(${panX}px, ${panY}px) scale(${zoom}) ${patternBaseTransform}`;
+    } else {
+      // Apply Pan and Zoom AFTER (to the left of) the perspective matrix.
+      // This fixes the "disappearing lines" bug by keeping intermediate coordinates small for the browser.
+      patternLayer.style.transform = `translate(${panX * ppi}px, ${panY * ppi}px) scale(${zoom}) ${validCal} ${patternBaseTransform}`;
+    }
   };
 
   // Ensure pattern rendering starts and results are handled
