@@ -258,6 +258,13 @@ body {
   box-shadow: 2px 2px 0 var(--primary-contrast);
 }
 
+.btn-ghost.active {
+  background: var(--bg-hover);
+  border-color: var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  transform: translate(-2px, -2px);
+}
+
 .btn-ghost:hover {
   transform: translate(-4px, -4px);
   border-color: var(--primary-contrast);
