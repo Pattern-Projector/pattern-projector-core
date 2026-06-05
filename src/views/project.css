@@ -35,6 +35,18 @@
   cursor: grabbing;
 }
 
+.calibration-offset {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* width and height are set dynamically in JS to match mat pixels */
+  transform-origin: 0px 0px 0px;
+  pointer-events: none;
+  z-index: 1;
+  /* Hardware acceleration hints to prevent fuzziness during perspective transforms */
+  backface-visibility: hidden;
+}
+
 .pattern-layer {
   position: absolute;
   top: 0;
@@ -43,7 +55,8 @@
   user-select: none;
   pointer-events: none;
   white-space: nowrap;
-  z-index: 1;
+  will-change: transform;
+  image-rendering: crisp-edges;
 }
 
 .pattern-layer svg {

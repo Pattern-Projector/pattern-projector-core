@@ -61,8 +61,8 @@ export const settings: ProjectSettings = {
   savedPanY: 0,
 
   // Calibration Defaults
-  width: 20,
-  height: 16,
+  width: 24,
+  height: 18,
   points: [],
   unit: "in",
   calibrationMode: "2in",
@@ -113,17 +113,66 @@ export function getNormalizedCoords(p: Point, pts: Point[]): { u: number; v: num
   return { u: Math.max(0.001, u), v: Math.max(0.001, v) };
 }
 
-export function getMatrix3d(p: Point[], w: number, h: number): string {
-  if (p.length < 4) return "none";
-  const x0 = p[0].x, y0 = p[0].y, x1 = p[1].x, y1 = p[1].y, x2 = p[2].x, y2 = p[2].y, x3 = p[3].x, y3 = p[3].y;
-  const dx1 = x1 - x2, dy1 = y1 - y2, dx2 = x3 - x2, dy2 = y3 - y2;
-  const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
-  const det = dx1 * dy2 - dx2 * dy1;
-  if (Math.abs(det) < 1e-6) return "none";
-  const g = (sx * dy2 - dx2 * sy) / det, h_ = (dx1 * sy - sx * dy1) / det;
-  const a = x1 - x0 + g * x1, b = x3 - x0 + h_ * x3, c = x0;
-  const d = y1 - y0 + g * y1, e = y3 - y0 + h_ * y3, f = y0;
-  return `matrix3d(${a/w}, ${d/w}, 0, ${g/w}, ${b/h}, ${e/h}, 0, ${h_/h}, 0, 0, 1, 0, ${c}, ${f}, 0, 1)`;
+/**
+ * Calculates perspective transform mapping a rectangle (0,0,w,h) to a quad.
+ * Implementation ported from working logic in geometry.ts (Direct Linear Transform).
+ */
+export function getMatrix3d(dst: Point[], w: number, h: number): string {
+  if (dst.length < 4) return "none";
+
+  const src = [
+    { x: 0, y: 0 },
+    { x: w, y: 0 },
+    { x: w, y: h },
+    { x: 0, y: h }
+  ];
+
+  const a: number[][] = Array.from(Array(8), () => Array(9).fill(0));
+
+  for (let i = 0; i < 4; i++) {
+    const sX = src[i].x, sY = src[i].y;
+    const dX = dst[i].x, dY = dst[i].y;
+
+    a[i][0] = sX; a[i][1] = sY; a[i][2] = 1;
+    a[i][3] = 0;  a[i][4] = 0;  a[i][5] = 0;
+    a[i][6] = -sX * dX; a[i][7] = -sY * dX;
+    a[i][8] = dX;
+
+    a[i+4][0] = 0;  a[i+4][1] = 0;  a[i+4][2] = 0;
+    a[i+4][3] = sX; a[i+4][4] = sY; a[i+4][5] = 1;
+    a[i+4][6] = -sX * dY; a[i+4][7] = -sY * dY;
+    a[i+4][8] = dY;
+  }
+
+  const coeffs = solve8x8(a);
+  if (!coeffs) return "none";
+
+  return `matrix3d(${coeffs[0]}, ${coeffs[3]}, 0, ${coeffs[6]}, ${coeffs[1]}, ${coeffs[4]}, 0, ${coeffs[7]}, 0, 0, 1, 0, ${coeffs[2]}, ${coeffs[5]}, 0, 1)`;
+}
+
+export function solve8x8(matrix: number[][]): number[] | null {
+  const n = 8;
+  for (let i = 0; i < n; i++) {
+    let max = i;
+    for (let j = i + 1; j < n; j++) {
+      if (Math.abs(matrix[j][i]) > Math.abs(matrix[max][i])) max = j;
+    }
+    [matrix[i], matrix[max]] = [matrix[max], matrix[i]];
+    if (Math.abs(matrix[i][i]) < 1e-10) return null;
+
+    for (let j = i + 1; j < n; j++) {
+      const factor = matrix[j][i] / matrix[i][i];
+      for (let k = i; k <= n; k++) matrix[j][k] -= factor * matrix[i][k];
+    }
+  }
+
+  const x = new Array(n).fill(0);
+  for (let i = n - 1; i >= 0; i--) {
+    let sum = 0;
+    for (let j = i + 1; j < n; j++) sum += matrix[i][j] * x[j];
+    x[i] = (matrix[i][n] - sum) / matrix[i][i];
+  }
+  return x;
 }
 
 export function resetPoints(width: number, height: number, customSettings = settings) {
