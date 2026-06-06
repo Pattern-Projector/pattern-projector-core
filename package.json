@@ -38,6 +38,7 @@
   },
   "dependencies": {
     "jspdf": "^4.2.1",
+    "ml-matrix": "^6.12.2",
     "mupdf": "^1.27.0",
     "paper": "^0.12.18",
     "svg2pdf.js": "^2.7.0"

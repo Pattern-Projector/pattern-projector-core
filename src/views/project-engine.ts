@@ -1,4 +1,5 @@
 import { state } from "@/state";
+import { Matrix, solve } from "ml-matrix";
 
 export interface Point {
   x: number;
@@ -113,12 +114,29 @@ export function getNormalizedCoords(p: Point, pts: Point[]): { u: number; v: num
   return { u: Math.max(0.001, u), v: Math.max(0.001, v) };
 }
 
+export function transformPoint(p: Point, mm: Matrix): Point {
+  const m = mm.to1DArray();
+  let w = p.x * m[6] + p.y * m[7] + m[8];
+  w = 1 / w;
+  const ox = (p.x * m[0] + p.y * m[1] + m[2]) * w;
+  const oy = (p.x * m[3] + p.y * m[4] + m[5]) * w;
+  return { x: ox, y: oy };
+}
+
+/**
+ * Transforms a line consisting of two points using the provided perspective matrix.
+ * Implementation ported from geometry.ts.
+ */
+export function transformSimpleLine(line: [Point, Point], m: Matrix): [Point, Point] {
+  return [transformPoint(line[0], m), transformPoint(line[1], m)];
+}
+
 /**
  * Calculates perspective transform mapping a rectangle (0,0,w,h) to a quad.
  * Implementation ported from working logic in geometry.ts (Direct Linear Transform).
  */
-export function getMatrix3d(dst: Point[], w: number, h: number): string {
-  if (dst.length < 4) return "none";
+export function getPerspectiveMatrix(dst: Point[], w: number, h: number): Matrix {
+  if (dst.length < 4) return Matrix.identity(3);
 
   const src = [
     { x: 0, y: 0 },
@@ -127,52 +145,88 @@ export function getMatrix3d(dst: Point[], w: number, h: number): string {
     { x: 0, y: h }
   ];
 
-  const a: number[][] = Array.from(Array(8), () => Array(9).fill(0));
+  const a: number[][] = Array.from(Array(8), () => Array(8).fill(0));
+  const b: number[] = new Array(8);
 
   for (let i = 0; i < 4; i++) {
     const sX = src[i].x, sY = src[i].y;
     const dX = dst[i].x, dY = dst[i].y;
 
+    // System of equations mapping src points to dst points
     a[i][0] = sX; a[i][1] = sY; a[i][2] = 1;
     a[i][3] = 0;  a[i][4] = 0;  a[i][5] = 0;
     a[i][6] = -sX * dX; a[i][7] = -sY * dX;
-    a[i][8] = dX;
+    b[i] = dX;
 
     a[i+4][0] = 0;  a[i+4][1] = 0;  a[i+4][2] = 0;
     a[i+4][3] = sX; a[i+4][4] = sY; a[i+4][5] = 1;
     a[i+4][6] = -sX * dY; a[i+4][7] = -sY * dY;
-    a[i+4][8] = dY;
+    b[i+4] = dY;
   }
 
-  const coeffs = solve8x8(a);
-  if (!coeffs) return "none";
+  const A = new Matrix(a);
+  const B = Matrix.columnVector(b);
+  // Solve using SVD (useSVD = true) for maximum numerical stability
+  const x = solve(A, B, true);
+  const coeffs = x.getColumn(0);
+  coeffs.push(1); // c22 is implicitly 1
 
-  return `matrix3d(${coeffs[0]}, ${coeffs[3]}, 0, ${coeffs[6]}, ${coeffs[1]}, ${coeffs[4]}, 0, ${coeffs[7]}, 0, 0, 1, 0, ${coeffs[2]}, ${coeffs[5]}, 0, 1)`;
+  return Matrix.from1DArray(3, 3, coeffs);
 }
 
-export function solve8x8(matrix: number[][]): number[] | null {
-  const n = 8;
-  for (let i = 0; i < n; i++) {
-    let max = i;
-    for (let j = i + 1; j < n; j++) {
-      if (Math.abs(matrix[j][i]) > Math.abs(matrix[max][i])) max = j;
-    }
-    [matrix[i], matrix[max]] = [matrix[max], matrix[i]];
-    if (Math.abs(matrix[i][i]) < 1e-10) return null;
+export function toMatrix3dString(m: Matrix): string {
+  const m00 = m.get(0, 0), m01 = m.get(0, 1), m02 = m.get(0, 2);
+  const m10 = m.get(1, 0), m11 = m.get(1, 1), m12 = m.get(1, 2);
+  const m20 = m.get(2, 0), m21 = m.get(2, 1), m22 = m.get(2, 2);
+  
+  // CSS matrix3d is column-major 4x4 mapping for 2D plane:
+  // [ m00 m01 0 m02 ]
+  // [ m10 m11 0 m12 ]
+  // [  0   0  1  0  ]
+  // [ m20 m21 0 m22 ]
+  return `matrix3d(${m00}, ${m10}, 0, ${m20}, ${m01}, ${m11}, 0, ${m21}, 0, 0, 1, 0, ${m02}, ${m12}, 0, ${m22})`;
+}
 
-    for (let j = i + 1; j < n; j++) {
-      const factor = matrix[j][i] / matrix[i][i];
-      for (let k = i; k <= n; k++) matrix[j][k] -= factor * matrix[i][k];
-    }
-  }
+const matTranslate = (x: number, y: number) => new Matrix([[1, 0, x], [0, 1, y], [0, 0, 1]]);
+const matScale = (x: number, y: number) => new Matrix([[x, 0, 0], [0, y, 0], [0, 0, 1]]);
+const matRotate = (deg: number) => {
+  const rad = deg * Math.PI / 180;
+  const c = Math.cos(rad), s = Math.sin(rad);
+  return new Matrix([[c, -s, 0], [s, c, 0], [0, 0, 1]]);
+};
 
-  const x = new Array(n).fill(0);
-  for (let i = n - 1; i >= 0; i--) {
-    let sum = 0;
-    for (let j = i + 1; j < n; j++) sum += matrix[i][j] * x[j];
-    x[i] = (matrix[i][n] - sum) / matrix[i][i];
-  }
-  return x;
+/**
+ * Bakes calibration and user transforms into a single matrix3d string.
+ */
+export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number): string {
+  const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
+  const mcx = s.width / 2, mcy = s.height / 2;
+
+  // Matrix maps Units (inches/cm) -> Screen Pixels
+  const calMatrix = getPerspectiveMatrix(s.points, s.width, s.height);
+  
+  // Pattern is rendered at 96 DPI (browser standard for pt). Convert px to units:
+  const pxToUnits = unitFactor / matDPI;
+  const pdfW_units = pdfW * pdfToCss * pxToUnits;
+  const pdfH_units = pdfH * pdfToCss * pxToUnits;
+
+  // Build User Matrix in Unit Space
+  const T_pan = matTranslate(s.panX, s.panY);
+  const T_mat_center = matTranslate(mcx, mcy);
+  const S_to_units = matScale(pxToUnits, pxToUnits);
+  const S_zoom = matScale(s.zoom, s.zoom);
+  const R = matRotate(s.rotation);
+  const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
+  const T_center_pdf = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
+
+  const userMatrix = T_pan.mmul(T_mat_center).mmul(S_zoom).mmul(R).mmul(F).mmul(S_to_units).mmul(T_center_pdf);
+  
+  // Final Projector Matrix = Calibration * User
+  return toMatrix3dString(calMatrix.mmul(userMatrix));
+}
+
+export function getMatrix3d(dst: Point[], w: number, h: number): string {
+  return toMatrix3dString(getPerspectiveMatrix(dst, w, h));
 }
 
 export function resetPoints(width: number, height: number, customSettings = settings) {

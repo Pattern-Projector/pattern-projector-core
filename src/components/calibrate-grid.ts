@@ -68,7 +68,7 @@ export function renderCalibrateControls(s: Engine.CalibrateSettings, onUpdate: (
   ];
 }
 
-export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUpdate: () => void, content?: Node[], theme?: "light" | "dark" | "green", isOverlay?: boolean }) {
+export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUpdate: () => void, content?: Node[], theme?: "light" | "dark" | "green", isOverlay?: boolean, hideGrid?: boolean }) {
   const canvas = el("canvas", { class: "calibrate-canvas" }) as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
   let dragIdx = -1;
@@ -160,6 +160,11 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     ctx.closePath();
     ctx.stroke();
 
+    if (options.hideGrid) {
+      drawHandles(outlineColor, strokeBase);
+      return;
+    }
+
     // Draw internal grid lines
     const rows = Math.round(s.height);
     const cols = Math.round(s.width);
@@ -223,8 +228,12 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
       ctx.restore();
     }
 
-    // Handles
-    pts.forEach((p, i) => {
+    drawHandles(outlineColor, strokeBase);
+    ctx.globalAlpha = 1.0;
+  };
+
+  const drawHandles = (outlineColor: string, strokeBase: string) => {
+    s.points.forEach((p, i) => {
       const isFocused = i === focusIdx || i === dragIdx;
       const isMarker = i === 4;
       const radius = isFocused ? 24 : 10;
@@ -241,7 +250,6 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
         ctx.fillText(`${s.handleUnitsX}${s.unit}`, p.x + radius + 10, p.y + 20);
       }
     });
-    ctx.globalAlpha = 1.0;
   };
 
   const container = el("div", { 

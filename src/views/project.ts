@@ -12,18 +12,12 @@ let renderingFile = "";
 export function renderProjectView() {
   const refreshView = () => state.triggerNotify();
 
-  // Initialize default mat area
-  if (Engine.settings.points.length === 0) {
-    const availableWidth = window.innerWidth;
-    const availableHeight = window.innerHeight - 116;
-    Engine.resetPoints(availableWidth, availableHeight);
-  }
-  
   let isPanning = false;
   let startPan = { x: 0, y: 0 };
 
   const container = el("div", { class: "view-project" });
   
+  const gridLines = el("div", { class: "grid-lines-layer", style: "position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none;" });
   const calWrapper = el("div", { class: "calibration-offset", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
   const patternLayer = el("div", { class: "pattern-layer", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
   const magContent = el("div", { class: "magnifier-content pattern-layer", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
@@ -86,30 +80,16 @@ export function renderProjectView() {
       if (s.isMagnifying && !s.isZoomedOut) {
         magnifier.style.display = "block";
         magnifier.style.left = `${e.clientX - 125}px`; magnifier.style.top = `${e.clientY - 125}px`;
-        const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
-        const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
+
         const isSVG = (state.currentFileName || "").toLowerCase().endsWith(".svg");
         const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
-        const pdfW = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
-        const pdfH = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
-        const matW_px = s.width * (matDPI / unitFactor), matH_px = s.height * (matDPI / unitFactor);
-        const mcx_px = matW_px / 2, mcy_px = matH_px / 2;
+        const { totalW, totalH } = getStitchedDimensions();
+        const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
 
-        const calMatrix = Engine.getMatrix3d(s.points, matW_px, matH_px);
-        magContent.style.width = `${pdfW}px`;
-        magContent.style.height = `${pdfH}px`;
-
-        const userTransform = [
-          `translate(${s.panX * (matDPI / unitFactor)}px, ${s.panY * (matDPI / unitFactor)}px)`,
-          `translate(${mcx_px}px, ${mcy_px}px)`,
-          `scale(${s.zoom})`,
-          `rotate(${s.rotation}deg)`,
-          `scaleX(${s.flipH ? -1 : 1}) scaleY(${s.flipV ? -1 : 1})`,
-          `scale(${PDF_TO_CSS_UNITS})`,
-          `translate(${-pdfW / 2}px, ${-pdfH / 2}px)`
-        ].join(" ");
-
-        if (calMatrix !== "none") magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${calMatrix} ${userTransform}`;
+        const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS);
+        if (finalMatrix !== "none") {
+          magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+        }
       } else { magnifier.style.display = "none"; }
     },
     onpointerup: () => { isPanning = false; },
@@ -125,52 +105,65 @@ export function renderProjectView() {
     return Math.max(0.01, scale);
   };
 
+  const getStitchedDimensions = () => {
+    const isSVG = (state.currentFileName || "").toLowerCase().endsWith(".svg");
+    const cols = PrepEngine.settings.currentLineCount;
+    const totalPages = PrepEngine.currentPageSVGs.length;
+    const rows = Math.ceil(totalPages / cols);
+    const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
+    const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
+    const margin = PrepEngine.settings.currentHorizontalMargin;
+
+    return {
+      totalW: cols * pageWidth - (cols - 1) * margin,
+      totalH: rows * pageHeight - (rows - 1) * margin,
+      isSVG
+    };
+  };
+
   const updateTransform = () => {
     const s = Engine.settings;
     const rect = workspace.getBoundingClientRect();
     if (!rect.width || s.points.length < 4) return;
 
     patternLayer.style.opacity = s.isCalibrating ? "0.4" : "1.0";
-    const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
-    const isSVG = (state.currentFileName || "").toLowerCase().endsWith(".svg");
+    const { totalW, totalH, isSVG } = getStitchedDimensions();
     const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
-    const pdfW = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
-    const pdfH = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
-    const matW_px = s.width * (matDPI / unitFactor), matH_px = s.height * (matDPI / unitFactor);
-    const mcx_px = matW_px / 2, mcy_px = matH_px / 2;
+    
+    const calMatrix3x3 = Engine.getPerspectiveMatrix(s.points, s.width, s.height);
+    const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS);
 
-    const calMatrix = Engine.getMatrix3d(s.points, matW_px, matH_px);
-    calWrapper.style.width = `${matW_px}px`;
-    calWrapper.style.height = `${matH_px}px`;
+    // Perspective Grid Rendering (logic from drawing.ts)
+    const majorLine = 5;
+    const outset = 0;
+    let paths = "";
+    
+    for (let i = 1; i < s.width; i++) {
+      const isMajor = i % majorLine === 0;
+      const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: -outset }, { x: i, y: s.height + outset }], calMatrix3x3);
+      paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" />`;
+    }
+    for (let i = 1; i < s.height; i++) {
+      const y = s.height - i;
+      const isMajor = i % majorLine === 0;
+      const [p1, p2] = Engine.transformSimpleLine([{ x: -outset, y: y }, { x: s.width + outset, y: y }], calMatrix3x3);
+      paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" />`;
+    }
+    
+    gridLines.innerHTML = `<svg width="100%" height="100%" style="color: var(--primary); opacity: 0.4; overflow: visible; display: block; vertical-align: top;">${paths}</svg>`;
+    gridLines.style.display = "block";
 
-    patternLayer.style.width = `${pdfW}px`;
-    patternLayer.style.height = `${pdfH}px`;
-
-    const userTransform = [
-      `translate(${s.panX * (matDPI / unitFactor)}px, ${s.panY * (matDPI / unitFactor)}px)`,
-      `translate(${mcx_px}px, ${mcy_px}px)`,
-      `scale(${s.zoom})`,
-      `rotate(${s.rotation}deg)`,
-      `scaleX(${s.flipH ? -1 : 1}) scaleY(${s.flipV ? -1 : 1})`,
-      `scale(${PDF_TO_CSS_UNITS})`,
-      `translate(${-pdfW / 2}px, ${-pdfH / 2}px)`
-    ].join(" ");
 
     if (s.isZoomedOut) {
       const fitScale = getFitScale();
-      const ppi = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y) / s.width || 1;
-      const uiTransform = `translate(${rect.width / 2}px, ${rect.height / 2}px) scale(${fitScale}) translate(${-mcx_px}px, ${-mcy_px}px)`;
-      calWrapper.style.transform = `${uiTransform} ${calMatrix}`;
-      viewportRect.style.display = "block";
-      const ow = (rect.width * fitScale) / (ppi * s.savedZoom), oh = (rect.height * fitScale) / (ppi * s.savedZoom);
-      viewportRect.style.width = `${ow}px`; viewportRect.style.height = `${oh}px`;
-      viewportRect.style.left = `${rect.width / 2 - (s.savedPanX * (fitScale / s.savedZoom)) - ow / 2}px`;
-      viewportRect.style.top = `${rect.height / 2 - (s.savedPanY * (fitScale / s.savedZoom)) - oh / 2}px`;
+      calWrapper.style.transform = `translate(${rect.width / 2}px, ${rect.height / 2}px) scale(${fitScale})`;
+      patternLayer.style.transform = finalMatrix;
+      viewportRect.style.display = "none";
     } else {
-      calWrapper.style.transform = calMatrix;
+      calWrapper.style.transform = "none";
+      patternLayer.style.transform = finalMatrix;
       viewportRect.style.display = "none";
     }
-    patternLayer.style.transform = userTransform;
   };
 
   const hasRealContent = () => PrepEngine.currentPageSVGs.length > 0 && PrepEngine.currentPageSVGs.some(s => s.length > 50);
@@ -210,21 +203,51 @@ export function renderProjectView() {
   initPattern();
 
   if (hasRealContent()) {
-    const patternContent = PrepEngine.currentPageSVGs.join("");
-    patternLayer.innerHTML = patternContent; magContent.innerHTML = patternContent;
+    const pdfW = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
+    const pdfH = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
+    const cols = PrepEngine.settings.currentLineCount;
+    const margin = PrepEngine.settings.currentHorizontalMargin;
+    
+    // Use the engine's stitcher to get a single SVG element with pt dimensions
+    const stitched = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, cols, pdfW, pdfH, margin);
+    patternLayer.innerHTML = stitched; 
+    magContent.innerHTML = stitched;
   } else if (state.fileData) {
     patternLayer.innerHTML = `<div style="width:100vw;height:100vh;display:grid;place-content:center;color:var(--text-muted);font-size:1.2rem;text-align:center;"><div class="material-symbols-rounded spinning" style="font-size:3rem;margin-bottom:1rem;">progress_activity</div>${t("Core.loading")}</div>`;
     magContent.innerHTML = "";
   } else { patternLayer.textContent = t("PdfViewer.noData"); magContent.innerHTML = ""; }
 
   const toolbar = renderProjectToolbar(Engine.settings, { updateTransform, refreshView, recenter, resetSession: Engine.resetSession, fitToScreen: () => { Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(); } });
-  container.append(toolbar);
-  container.append(el("div", { class: "project-main-area", style: "display:flex;flex-direction:column;flex:1;position:relative;overflow:hidden;" }, [
+  toolbar.classList.add("calibrate-toolbar");
+
+  const gridOverlay = el("div", { 
+    class: "project-grid-overlay",
+    style: Engine.settings.isCalibrating ? "pointer-events: auto" : "pointer-events: none"
+  }, [
+    renderCalibrateGrid(Engine.settings, { onUpdate: refreshView, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: true })
+  ]);
+
+  container.append(el("div", { class: "project-main-area" }, [
     workspace,
-    renderCalibrateGrid(Engine.settings, { onUpdate: refreshView, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light" })
+    gridOverlay,
+    gridLines
   ]));
+  container.append(toolbar);
 
   const ro = new ResizeObserver(() => updateTransform());
-  setTimeout(() => { if (workspace.isConnected) { updateTransform(); ro.observe(workspace); } }, 0);
+  setTimeout(() => { 
+    if (workspace.isConnected) { 
+      ro.observe(workspace);
+
+      // Manually set points for debugging comparison with old Pattern Projector as requested
+      const debugPoints = [{"x":336.6,"y":297.7},{"x":750.4,"y":163.2},{"x":750.4,"y":652.8},{"x":187.6,"y":652.8}];
+
+      if (JSON.stringify(Engine.settings.points) !== JSON.stringify(debugPoints)) {
+        Engine.settings.points = debugPoints;
+        refreshView();
+      }
+      updateTransform(); 
+    } 
+  }, 0);
   return container;
 }
