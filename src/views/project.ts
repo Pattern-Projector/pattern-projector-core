@@ -133,26 +133,26 @@ export function renderProjectView() {
     const calMatrix3x3 = Engine.getPerspectiveMatrix(s.points, s.width, s.height);
     const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS);
 
-    // Perspective Grid Rendering (logic from drawing.ts)
-    const majorLine = 5;
-    const outset = 0;
-    let paths = "";
-    
-    for (let i = 1; i < s.width; i++) {
-      const isMajor = i % majorLine === 0;
-      const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: -outset }, { x: i, y: s.height + outset }], calMatrix3x3);
-      paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" />`;
+    if (s.isCalibrating || s.showGrid) {
+      const majorLine = 5;
+      const outset = 0;
+      let paths = "";
+      for (let i = 1; i < s.width; i++) {
+        const isMajor = i % majorLine === 0;
+        const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: -outset }, { x: i, y: s.height + outset }], calMatrix3x3);
+        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" />`;
+      }
+      for (let i = 1; i < s.height; i++) {
+        const y = s.height - i;
+        const isMajor = i % majorLine === 0;
+        const [p1, p2] = Engine.transformSimpleLine([{ x: -outset, y: y }, { x: s.width + outset, y: y }], calMatrix3x3);
+        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" />`;
+      }
+      gridLines.innerHTML = `<svg width="100%" height="100%" style="color: var(--primary); opacity: 0.4; overflow: visible; display: block; vertical-align: top;">${paths}</svg>`;
+      gridLines.style.display = "block";
+    } else {
+      gridLines.style.display = "none";
     }
-    for (let i = 1; i < s.height; i++) {
-      const y = s.height - i;
-      const isMajor = i % majorLine === 0;
-      const [p1, p2] = Engine.transformSimpleLine([{ x: -outset, y: y }, { x: s.width + outset, y: y }], calMatrix3x3);
-      paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" />`;
-    }
-    
-    gridLines.innerHTML = `<svg width="100%" height="100%" style="color: var(--primary); opacity: 0.4; overflow: visible; display: block; vertical-align: top;">${paths}</svg>`;
-    gridLines.style.display = "block";
-
 
     if (s.isZoomedOut) {
       const fitScale = getFitScale();

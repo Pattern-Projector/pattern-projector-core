@@ -7,8 +7,9 @@ import {
   getLanguageName,
 } from "@/lib/i18n";
 import { el } from "@/lib/dom";
+import * as Engine from "@/views/project-engine";
 
-type SidebarSection = "main" | "language" | "settings" | "support" | "about";
+type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays";
 let currentSidebarSection: SidebarSection = "main";
 
 export function toggleSidebar() {
@@ -34,6 +35,10 @@ export function toggleSidebar() {
         return [
           menuItem("language", "language", () => {
             currentSidebarSection = "language";
+            updateSidebar();
+          }),
+          menuItem("grid_on", "overlays", () => {
+            currentSidebarSection = "overlays";
             updateSidebar();
           }),
           menuItem("description", "docs", () =>
@@ -88,6 +93,25 @@ export function toggleSidebar() {
             ].filter(Boolean) as (Node | string)[],
           );
         });
+      case "overlays":
+        return [
+          el("button", { 
+            class: `menu-item ${Engine.settings.showGrid ? "active" : ""}`,
+            onclick: () => {
+              Engine.settings.showGrid = !Engine.settings.showGrid;
+              Engine.saveSettings();
+              state.triggerNotify();
+              updateSidebar();
+            }
+          }, [
+            el("span", { class: "material-symbols-rounded" }, ["grid_on"]),
+            t("Header.overlayOptionGrid"),
+            el("span", { 
+              class: "material-symbols-rounded", 
+              style: "margin-left: auto;" 
+            }, [Engine.settings.showGrid ? "toggle_on" : "toggle_off"]),
+          ])
+        ];
       default:
         return [
           el("div", { style: "padding: 1.5rem; color: #64748b;" }, [
