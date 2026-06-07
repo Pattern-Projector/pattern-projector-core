@@ -71,17 +71,16 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         actions.refreshView(); 
       }
     }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
+    el("button", { 
+      class: "btn-ghost", 
+      title: t("Header.recenter"),
+      onclick: () => actions.recenter() 
+    }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])]),
   ];
 
   const globalActions = s.isCalibrating ? [
     el("button", { class: "btn-primary", onclick: () => { s.isCalibrating = false; actions.refreshView(); } }, [t("Header.project")])
-  ] : [
-    el("button", { 
-      class: "btn-primary icon-only",
-      title: t("Header.recenter"),
-      onclick: () => { actions.recenter(); } 
-    }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])])
-  ];
+  ] : [];
 
   return renderToolbar(content, globalActions);
 }

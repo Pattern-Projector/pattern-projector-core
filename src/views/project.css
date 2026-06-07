@@ -57,6 +57,11 @@ html, body {
   cursor: zoom-in !important;
 }
 
+.view-project .project-workspace.magnifying,
+.view-project .project-workspace.magnifying * {
+  cursor: zoom-out !important;
+}
+
 .project-workspace:active {
   cursor: grabbing;
 }

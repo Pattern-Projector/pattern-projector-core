@@ -37,7 +37,7 @@ export function renderProjectView() {
   };
 
   const workspace = el("div", { 
-    class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""}`,
+    class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""} ${Engine.settings.isMagnifying ? "magnifying" : ""}`,
     onpointerdown: (e: PointerEvent) => {
       if (!e.isPrimary) return;
       const s = Engine.settings;
@@ -121,6 +121,8 @@ export function renderProjectView() {
       } else { magnifier.style.display = "none"; }
     },
     onpointerup: () => { isPanning = false; },
+    onpointercancel: () => { isPanning = false; },
+    onlostpointercapture: () => { isPanning = false; },
     onwheel: (e: WheelEvent) => { e.preventDefault(); }
   }, [calWrapper, viewportRect, magnifier]);
 
