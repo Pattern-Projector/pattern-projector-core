@@ -153,7 +153,6 @@ export function renderProjectView() {
     
     if (s.isZoomedOut) {
       gridLines.style.display = "none";
-      viewportRect.style.display = "none";
       calWrapper.style.transform = "none";
       
       const patternW_px = totalW * PDF_TO_CSS_UNITS;
@@ -163,6 +162,35 @@ export function renderProjectView() {
       
       // Apply a simple fit-to-screen transform with no perspective warp
       patternLayer.style.transform = `translate(${rect.width / 2}px, ${rect.height / 2 + 40}px) scale(${fitScale}) translate(${-patternW_px / 2}px, ${-patternH_px / 2}px)`;
+
+      // Calculate the Mat Boundary (viewport) relative to the flat pattern map
+      const unitFactor = s.unit === "in" ? 1 : 2.54;
+      const pxToUnits = unitFactor / 96;
+      
+      // 1. Dimensions of the mat in the map's screen pixels
+      const matW_screen = (s.width / pxToUnits) * fitScale / s.zoom;
+      const matH_screen = (s.height / pxToUnits) * fitScale / s.zoom;
+
+      // 2. Mat center displacement from pattern center in unit space.
+      // We reverse the projection engine's transformation order (Pan -> Zoom -> Rotate -> Flip)
+      // to find where the mat landing relative to the pattern origin.
+      const rad = (-s.rotation * Math.PI) / 180;
+      const cos = Math.cos(rad), sin = Math.sin(rad);
+      const ux = -s.panX / s.zoom, uy = -s.panY / s.zoom;
+      let rx = ux * cos - uy * sin;
+      let ry = ux * sin + uy * cos;
+      if (s.flipH) rx = -rx;
+      if (s.flipV) ry = -ry;
+
+      viewportRect.style.display = "block";
+      viewportRect.style.width = `${matW_screen}px`;
+      viewportRect.style.height = `${matH_screen}px`;
+      viewportRect.style.left = "0"; viewportRect.style.top = "0";
+      // 3. Map the unit displacement to screen pixels and apply the mat orientation
+      const cx = rect.width / 2 + (rx / pxToUnits) * fitScale;
+      const cy = rect.height / 2 + 40 + (ry / pxToUnits) * fitScale;
+      viewportRect.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%) rotate(${-s.rotation}deg) scaleX(${s.flipH ? -1 : 1}) scaleY(${s.flipV ? -1 : 1})`;
+
       return;
     }
 
