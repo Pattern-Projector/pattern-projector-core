@@ -18,6 +18,10 @@ html, body {
   z-index: 1;
 }
 
+.view-project:focus {
+  outline: none;
+}
+
 .calibrate-toolbar {
   position: absolute;
   top: 0;

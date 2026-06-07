@@ -18,6 +18,66 @@ export function renderProjectView() {
 
   const container = el("div", { class: "view-project" });
   
+  const rotate = () => {
+    const s = Engine.settings;
+    const oldPanX = s.panX;
+    s.panX = -s.panY;
+    s.panY = oldPanX;
+    s.rotation = (s.rotation + 90) % 360;
+    updateTransform();
+  };
+
+  const flipH = () => {
+    const s = Engine.settings;
+    if (s.rotation % 180 === 90) s.flipV = !s.flipV;
+    else s.flipH = !s.flipH;
+    s.panX = -s.panX;
+    updateTransform();
+  };
+
+  const flipV = () => {
+    const s = Engine.settings;
+    if (s.rotation % 180 === 90) s.flipH = !s.flipH;
+    else s.flipV = !s.flipV;
+    s.panY = -s.panY;
+    updateTransform();
+  };
+
+  const toggleMagnify = () => {
+    const s = Engine.settings;
+    s.isMagnifying = !s.isMagnifying;
+    if (s.isMagnifying) s.isZoomedOut = false;
+    refreshView();
+  };
+
+  const toggleZoomOut = () => {
+    const s = Engine.settings;
+    s.isZoomedOut = !s.isZoomedOut;
+    if (s.isZoomedOut) {
+      s.isMagnifying = false;
+      s.savedZoom = s.zoom;
+      s.savedPanX = s.panX;
+      s.savedPanY = s.panY;
+    }
+    refreshView();
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (Engine.settings.isCalibrating) return;
+    
+    const key = e.key.toLowerCase();
+    if (key === "r") rotate();
+    if (key === "h") flipH();
+    if (key === "v") flipV();
+    if (key === "c") recenter();
+    if (key === "m") toggleMagnify();
+    if (key === "z") toggleZoomOut();
+  };
+
+  container.tabIndex = 0;
+  container.onkeydown = onKeyDown;
+
   const gridLines = el("div", { class: "grid-lines-layer", style: "position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none;" });
   const calWrapper = el("div", { class: "calibration-offset", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
   const patternLayer = el("div", { class: "pattern-layer", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
@@ -338,7 +398,18 @@ export function renderProjectView() {
     magContent.innerHTML = "";
   } else { patternLayer.textContent = t("PdfViewer.noData"); magContent.innerHTML = ""; }
 
-  const toolbar = renderProjectToolbar(Engine.settings, { updateTransform, refreshView, recenter, resetSession: Engine.resetSession, fitToScreen: () => { Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(); } });
+  const toolbar = renderProjectToolbar(Engine.settings, { 
+    updateTransform, 
+    refreshView, 
+    recenter, 
+    rotate,
+    flipH,
+    flipV,
+    toggleMagnify,
+    toggleZoomOut,
+    resetSession: Engine.resetSession, 
+    fitToScreen: () => { Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(); } 
+  });
   toolbar.classList.add("calibrate-toolbar");
 
   const gridOverlay = el("div", { 
@@ -358,6 +429,7 @@ export function renderProjectView() {
   const ro = new ResizeObserver(() => updateTransform());
   setTimeout(async () => { 
     if (workspace.isConnected) { 
+      container.focus();
       const hadPoints = Engine.settings.points.length > 0;
       await Engine.loadSettings();
       ro.observe(workspace);

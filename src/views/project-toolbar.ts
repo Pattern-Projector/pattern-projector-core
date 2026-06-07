@@ -11,6 +11,11 @@ export interface ProjectActions {
   resetSession: () => void;
   recenter: () => void;
   fitToScreen: () => void;
+  rotate: () => void;
+  flipH: () => void;
+  flipV: () => void;
+  toggleMagnify: () => void;
+  toggleZoomOut: () => void;
 }
 
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions) {
@@ -20,56 +25,27 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     el("button", { 
       class: "btn-ghost", 
       title: t("Header.rotate90"),
-      onclick: () => { 
-        const oldPanX = s.panX;
-        s.panX = -s.panY;
-        s.panY = oldPanX;
-        s.rotation = (s.rotation + 90) % 360; 
-        actions.updateTransform(); 
-      } 
+      onclick: () => actions.rotate()
     }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
     el("button", { 
       class: "btn-ghost", 
       title: t("Header.flipHorizontal"),
-      onclick: () => { 
-        if (s.rotation % 180 === 90) s.flipV = !s.flipV;
-        else s.flipH = !s.flipH;
-        s.panX = -s.panX;
-        actions.updateTransform(); 
-      } 
+      onclick: () => actions.flipH()
     }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
     el("button", { 
       class: "btn-ghost", 
       title: t("Header.flipVertical"),
-      onclick: () => { 
-        if (s.rotation % 180 === 90) s.flipH = !s.flipH;
-        else s.flipV = !s.flipV;
-        s.panY = -s.panY;
-        actions.updateTransform(); 
-      } 
+      onclick: () => actions.flipV()
     }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
     el("button", { 
       class: `btn-ghost ${s.isMagnifying ? "active" : ""}`, 
       title: t("Header.magnify"),
-      onclick: () => { 
-        s.isMagnifying = !s.isMagnifying; 
-        if (s.isMagnifying) s.isZoomedOut = false;
-        actions.refreshView(); 
-      } 
+      onclick: () => actions.toggleMagnify()
     }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),
     el("button", { 
       class: `btn-ghost ${s.isZoomedOut ? "active" : ""}`, 
       title: t("Header.zoomOut"),
-      onclick: () => { 
-        s.isZoomedOut = !s.isZoomedOut; 
-        if (s.isZoomedOut) {
-          s.isMagnifying = false;
-          s.savedZoom = s.zoom;
-          s.savedPanX = s.panX;
-          s.savedPanY = s.panY;
-        }
-        actions.refreshView(); 
-      }
+      onclick: () => actions.toggleZoomOut()
     }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
     el("button", { 
       class: "btn-ghost", 
