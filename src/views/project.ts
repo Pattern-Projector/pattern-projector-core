@@ -49,6 +49,39 @@ export function renderProjectView() {
       }
 
       if (s.isZoomedOut) {
+        const { totalW, totalH, isSVG } = getStitchedDimensions();
+        const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
+        const rect = workspace.getBoundingClientRect();
+        
+        const patternW_px = totalW * PDF_TO_CSS_UNITS;
+        const patternH_px = totalH * PDF_TO_CSS_UNITS;
+        const fitScale = Math.min((rect.width - 60) / patternW_px, (rect.height - 160) / patternH_px);
+        
+        // 1. Calculate displacement from pattern center in 96 DPI pattern pixels
+        const px = (e.clientX - rect.left - rect.width / 2) / fitScale;
+        const py = (e.clientY - rect.top - (rect.height / 2 + 40)) / fitScale;
+        
+        // 2. Convert pixel displacement to mat units (inches/cm)
+        const unitFactor = s.unit === "in" ? 1 : 2.54;
+        const pxToUnits = unitFactor / 96;
+        
+        // 3. Create the transformation matrix used to map pattern local coordinates to mat-relative coordinates.
+        // We follow the same Affine order as getProjectorMatrix: Zoom * Rotate * Flip * Units
+        const rad = (s.rotation * Math.PI) / 180;
+        const cos = Math.cos(rad), sin = Math.sin(rad);
+
+        const mZoom: Engine.Matrix3x3 = [s.savedZoom, 0, 0, 0, s.savedZoom, 0, 0, 0, 1];
+        const mRotate: Engine.Matrix3x3 = [cos, -sin, 0, sin, cos, 0, 0, 0, 1];
+        const mFlip: Engine.Matrix3x3 = [s.flipH ? -1 : 1, 0, 0, 0, s.flipV ? -1 : 1, 0, 0, 0, 1];
+        const mUnits: Engine.Matrix3x3 = [pxToUnits, 0, 0, 0, pxToUnits, 0, 0, 0, 1];
+
+        const transform = Engine.mmul(mZoom, Engine.mmul(mRotate, Engine.mmul(mFlip, mUnits)));
+        const displacement = Engine.transformPoint({ x: px, y: py }, transform);
+
+        // 4. Set the pan to the negative displacement to shift the clicked point into the mat center
+        s.panX = -displacement.x;
+        s.panY = -displacement.y;
+        s.zoom = s.savedZoom;
         s.isZoomedOut = false;
         refreshView();
         return;
@@ -152,14 +185,14 @@ export function renderProjectView() {
         const isMajor = i % majorLine === 0;
         const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: -outset }, { x: i, y: matH + outset }], gridMatrix);
         const sw = isMajor ? 2 : 1;
-        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${sw}" />`;
+        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${sw}" shape-rendering="crispEdges" />`;
       }
       for (let i = 1; i < matH; i++) {
         const y = matH - i;
         const isMajor = i % majorLine === 0;
         const [p1, p2] = Engine.transformSimpleLine([{ x: -outset, y: y }, { x: matW + outset, y: y }], gridMatrix);
         const sw = isMajor ? 2 : 1;
-        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${sw}" />`;
+        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${sw}" shape-rendering="crispEdges" />`;
       }
 
       if (s.calibrationMode !== "custom_grid" && s.points.length === 5) {

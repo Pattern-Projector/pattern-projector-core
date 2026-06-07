@@ -254,7 +254,7 @@ export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: numbe
   const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
   const T_center_pdf = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
 
-  const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(S_to_units, T_center_pdf))))));
+  const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(T_center_pdf, S_to_units))))));
   
   return toMatrix3dString(mmul(calMatrix, userMatrix));
 }
