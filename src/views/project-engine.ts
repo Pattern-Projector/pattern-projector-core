@@ -221,10 +221,10 @@ export function transformSimpleLine(line: [Point, Point], m: Matrix3x3): [Point,
   return [transformPoint(line[0], m), transformPoint(line[1], m)];
 }
 
-export function getPerspectiveMatrix(dst: Point[], w: number, h: number): Matrix3x3 {
+export function getPerspectiveMatrix(dst: Point[], w: number, h: number, reverse = false): Matrix3x3 {
   if (dst.length < 4) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
   const src = [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
-  return getPerspectiveTransform(src, dst);
+  return reverse ? getPerspectiveTransform(dst, src) : getPerspectiveTransform(src, dst);
 }
 
 export function toMatrix3dString(m: Matrix3x3): string {

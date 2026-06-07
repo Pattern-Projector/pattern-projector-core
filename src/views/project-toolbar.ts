@@ -20,17 +20,33 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     el("button", { 
       class: "btn-ghost", 
       title: t("Header.rotate90"),
-      onclick: () => { s.rotation = (s.rotation + 90) % 360; actions.updateTransform(); } 
+      onclick: () => { 
+        const oldPanX = s.panX;
+        s.panX = -s.panY;
+        s.panY = oldPanX;
+        s.rotation = (s.rotation + 90) % 360; 
+        actions.updateTransform(); 
+      } 
     }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
     el("button", { 
       class: "btn-ghost", 
       title: t("Header.flipHorizontal"),
-      onclick: () => { s.flipH = !s.flipH; actions.updateTransform(); } 
+      onclick: () => { 
+        if (s.rotation % 180 === 90) s.flipV = !s.flipV;
+        else s.flipH = !s.flipH;
+        s.panX = -s.panX;
+        actions.updateTransform(); 
+      } 
     }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
     el("button", { 
       class: "btn-ghost", 
       title: t("Header.flipVertical"),
-      onclick: () => { s.flipV = !s.flipV; actions.updateTransform(); } 
+      onclick: () => { 
+        if (s.rotation % 180 === 90) s.flipH = !s.flipH;
+        else s.flipV = !s.flipV;
+        s.panY = -s.panY;
+        actions.updateTransform(); 
+      } 
     }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
     el("button", { 
       class: `btn-ghost ${s.isMagnifying ? "active" : ""}`, 

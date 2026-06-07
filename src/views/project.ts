@@ -14,6 +14,7 @@ export function renderProjectView() {
 
   let isPanning = false;
   let startPan = { x: 0, y: 0 };
+  let invCal: Engine.Matrix3x3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
   const container = el("div", { class: "view-project" });
   
@@ -61,8 +62,9 @@ export function renderProjectView() {
 
       if (s.isMagnifying) return;
       isPanning = true;
-      const ppi = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y) / s.width || 1;
-      startPan = { x: e.clientX - s.panX * ppi, y: e.clientY - s.panY * ppi };
+      invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+      const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, invCal);
+      startPan = { x: pt.x - s.panX, y: pt.y - s.panY };
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
     },
     onpointermove: (e: PointerEvent) => {
@@ -71,9 +73,9 @@ export function renderProjectView() {
       const rect = workspace.getBoundingClientRect();
 
       if (isPanning) {
-        const ppi = Math.hypot(s.points[1].x - s.points[0].x, s.points[1].y - s.points[0].y) / s.width || 1;
-        s.panX = (e.clientX - startPan.x) / ppi;
-        s.panY = (e.clientY - startPan.y) / ppi;
+        const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, invCal);
+        s.panX = pt.x - startPan.x;
+        s.panY = pt.y - startPan.y;
         updateTransform();
       }
 
