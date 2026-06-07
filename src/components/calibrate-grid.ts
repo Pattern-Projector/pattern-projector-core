@@ -168,11 +168,10 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     // Draw internal grid lines
     const rows = Math.round(s.height);
     const cols = Math.round(s.width);
+    const calMatrix3x3 = Engine.getPerspectiveMatrix(pts, s.width, s.height);
 
     for (let i = 1; i < cols; i++) {
       const t = i / cols;
-      const isMarkerLine = s.calibrationMode !== "custom_grid" && i === Math.round(s.handleUnitsX);
-      
       const topX = pts[0].x + (pts[1].x - pts[0].x) * t;
       const topY = pts[0].y + (pts[1].y - pts[0].y) * t;
       const botX = pts[3].x + (pts[2].x - pts[3].x) * t;
@@ -180,20 +179,11 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
       // Pass 1: Thin line across full width/height for the entire grid
       ctx.lineWidth = 1;
-      ctx.strokeStyle = `rgba(${strokeBase}, ${options.isOverlay ? 0.7 : 0.3})`;
+      ctx.strokeStyle = `rgba(${strokeBase}, 1.0)`;
       ctx.beginPath(); ctx.moveTo(topX, topY); ctx.lineTo(botX, botY); ctx.stroke();
-
-      // Pass 2: Thick marker segment from edge to 5th point (handle)
-      if (isMarkerLine && pts.length === 5 && !options.isOverlay) {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = `rgba(${strokeBase}, 0.8)`;
-        ctx.beginPath(); ctx.moveTo(topX, topY); ctx.lineTo(pts[4].x, pts[4].y); ctx.stroke();
-      }
     }
     for (let i = 1; i < rows; i++) {
       const t = i / rows;
-      const isMarkerLine = s.calibrationMode !== "custom_grid" && i === Math.round(s.handleUnitsY);
-      
       const leftX = pts[0].x + (pts[3].x - pts[0].x) * t;
       const leftY = pts[0].y + (pts[3].y - pts[0].y) * t;
       const rightX = pts[1].x + (pts[2].x - pts[1].x) * t;
@@ -201,15 +191,19 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
       // Pass 1: Thin line
       ctx.lineWidth = 1;
-      ctx.strokeStyle = `rgba(${strokeBase}, ${options.isOverlay ? 0.7 : 0.3})`;
+      ctx.strokeStyle = `rgba(${strokeBase}, 1.0)`;
       ctx.beginPath(); ctx.moveTo(leftX, leftY); ctx.lineTo(rightX, rightY); ctx.stroke();
+    }
 
-      // Pass 2: Thick marker
-      if (isMarkerLine && pts.length === 5 && !options.isOverlay) {
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = `rgba(${strokeBase}, 0.8)`;
-        ctx.beginPath(); ctx.moveTo(leftX, leftY); ctx.lineTo(pts[4].x, pts[4].y); ctx.stroke();
-      }
+    // Draw thick marker perpendiculars (Top and Left edges to marker point)
+    if (s.calibrationMode !== "custom_grid" && pts.length === 5 && !options.isOverlay) {
+      const isMarkerActive = Engine.settings.activePointIndex === 4;
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = isMarkerActive ? PURPLE_MARKER : `rgba(${strokeBase}, 1.0)`;
+      ctx.lineJoin = "miter";
+      const pTop = Engine.getPointInQuad(pts, s.handleUnitsX / s.width, 0);
+      const pLeft = Engine.getPointInQuad(pts, 0, s.handleUnitsY / s.height);
+      ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pts[4].x, pts[4].y); ctx.lineTo(pLeft.x, pLeft.y); ctx.stroke();
     }
 
     // Text Labels (Hidden in overlay mode to avoid clutter)
@@ -231,6 +225,8 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     drawHandles(outlineColor, strokeBase);
     ctx.globalAlpha = 1.0;
   };
+
+  const PURPLE_MARKER = "#9333ea";
 
   const drawHandles = (outlineColor: string, strokeBase: string) => {
     s.points.forEach((p, i) => {
@@ -265,7 +261,9 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
         } else {
           focusIdx = (focusIdx >= count - 1 || focusIdx === -1) ? 0 : focusIdx + 1;
         }
+        Engine.settings.activePointIndex = focusIdx;
         updateUI();
+        options.onUpdate?.();
       }
       if (focusIdx !== -1 && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
@@ -318,6 +316,7 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     dragIdx = s.points.findIndex(p => Math.hypot(p.x - x, p.y - y) < 20);
     if (dragIdx !== -1) {
       focusIdx = dragIdx;
+      Engine.settings.activePointIndex = dragIdx;
       canvas.setPointerCapture(e.pointerId);
       updateUI();
     }
@@ -342,10 +341,12 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
       s.points[4] = Engine.getPointInQuad(s.points, s.handleUnitsX / targetWidth, s.handleUnitsY / targetHeight);
     }
     updateUI();
+    options.onUpdate?.();
   };
 
   canvas.onpointerup = () => { 
     dragIdx = -1; 
+    Engine.settings.activePointIndex = focusIdx;
     updateUI();
     Engine.saveSettings(); 
   };

@@ -25,6 +25,7 @@ export interface ProjectSettings extends CalibrateSettings {
   lineWeight: number;
   isCalibrating: boolean;
   isMagnifying: boolean;
+  activePointIndex: number | null;
   showGrid: boolean;
   isZoomedOut: boolean;
 
@@ -57,6 +58,7 @@ export const settings: ProjectSettings = {
   lineWeight: 1,
   isCalibrating: true,
   isMagnifying: false,
+  activePointIndex: null,
   showGrid: true,
   isZoomedOut: false,
 
@@ -68,8 +70,51 @@ export const settings: ProjectSettings = {
 /**
  * Persists the current projection and calibration settings to localStorage.
  */
-export function saveSettings() {
+export async function saveSettings() {
   localStorage.setItem("project-settings", JSON.stringify(settings));
+  try {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const req = indexedDB.open("pattern-projector");
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains("config")) req.result.createObjectStore("config");
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const tx = db.transaction("config", "readwrite");
+    tx.objectStore("config").put(JSON.parse(JSON.stringify(settings)), "projector-settings");
+  } catch (e) {
+    console.error("Failed to save settings to IndexedDB", e);
+  }
+}
+
+let settingsLoaded = false;
+export async function loadSettings() {
+  if (settingsLoaded) return;
+  const local = localStorage.getItem("project-settings");
+  if (local) {
+    try { Object.assign(settings, JSON.parse(local)); } catch (e) {}
+  }
+
+  return new Promise<void>((resolve) => {
+    const req = indexedDB.open("pattern-projector");
+    req.onupgradeneeded = () => {
+      if (!req.result.objectStoreNames.contains("config")) req.result.createObjectStore("config");
+    };
+    req.onsuccess = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains("config")) { resolve(); return; }
+      const tx = db.transaction("config", "readonly");
+      const getReq = tx.objectStore("config").get("projector-settings");
+      getReq.onsuccess = () => {
+        if (getReq.result) Object.assign(settings, getReq.result);
+        settingsLoaded = true;
+        resolve();
+      };
+      getReq.onerror = () => resolve();
+    };
+    req.onerror = () => resolve();
+  });
 }
 
 /**
@@ -82,33 +127,42 @@ export function resetSession() {
   settings.zoom = 1;
   settings.panX = 0;
   settings.panY = 0;
+  settings.points = [];
   saveSettings();
 }
 
-/**
- * Interpolates a point within a quad using normalized (u, v) coordinates.
- */
 export function getPointInQuad(pts: Point[], u: number, v: number): Point {
   if (pts.length < 4) return { x: 0, y: 0 };
-  const topX = pts[0].x + (pts[1].x - pts[0].x) * u;
-  const topY = pts[0].y + (pts[1].y - pts[0].y) * u;
-  const botX = pts[3].x + (pts[2].x - pts[3].x) * u;
-  const botY = pts[3].y + (pts[2].y - pts[3].y) * u;
-  return {
-    x: topX + (botX - topX) * v,
-    y: topY + (botY - topY) * v,
-  };
+  const src = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+  const mat = getPerspectiveTransform(src, pts);
+  return transformPoint({ x: u, y: v }, mat);
+}
+
+export function getNormalizedCoords(p: Point, pts: Point[]) {
+  if (pts.length < 4) return { u: 0.5, v: 0.5 };
+  const src = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+  const invMat = getPerspectiveTransform(pts, src);
+  const unitP = transformPoint(p, invMat);
+  return { u: Math.max(0.001, unitP.x), v: Math.max(0.001, unitP.y) };
 }
 
 /**
- * Calculates normalized (u, v) coordinates for a point relative to a quad.
+ * Calculates a perspective transform from four pairs of corresponding points.
  */
-export function getNormalizedCoords(p: Point, pts: Point[]) {
-  if (pts.length < 4) return { u: 0.5, v: 0.5 };
-  // Simple bilinear approximation for UI feedback
-  const u = (p.x - pts[0].x) / (pts[1].x - pts[0].x) || 0.5;
-  const v = (p.y - pts[0].y) / (pts[3].y - pts[0].y) || 0.5;
-  return { u: Math.max(0.001, u), v: Math.max(0.001, v) };
+export function getPerspectiveTransform(src: Point[], dst: Point[]): Matrix3x3 {
+  const a: number[][] = Array.from(Array(8), () => new Array(8).fill(0));
+  const b: number[] = new Array(8);
+  for (let i = 0; i < 4; i++) {
+    const sX = src[i].x, sY = src[i].y, dX = dst[i].x, dY = dst[i].y;
+    a[i][0] = sX; a[i][1] = sY; a[i][2] = 1;
+    a[i][6] = -sX * dX; a[i][7] = -sY * dX;
+    b[i] = dX;
+    a[i + 4][3] = sX; a[i + 4][4] = sY; a[i + 4][5] = 1;
+    a[i + 4][6] = -sX * dY; a[i + 4][7] = -sY * dY;
+    b[i + 4] = dY;
+  }
+  const res = solve8x8(a, b);
+  return res ? [...res, 1] : [1, 0, 0, 0, 1, 0, 0, 0, 1];
 }
 
 /** Solves Ax = b for an 8x8 system using Gaussian elimination with partial pivoting. */
@@ -169,25 +223,8 @@ export function transformSimpleLine(line: [Point, Point], m: Matrix3x3): [Point,
 
 export function getPerspectiveMatrix(dst: Point[], w: number, h: number): Matrix3x3 {
   if (dst.length < 4) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  const src = [
-    { x: 0, y: 0 },
-    { x: w, y: 0 },
-    { x: w, y: h },
-    { x: 0, y: h }
-  ];
-  const a: number[][] = Array.from(Array(8), () => new Array(8).fill(0));
-  const b: number[] = new Array(8);
-  for (let i = 0; i < 4; i++) {
-    const sX = src[i].x, sY = src[i].y, dX = dst[i].x, dY = dst[i].y;
-    a[i][0] = sX; a[i][1] = sY; a[i][2] = 1;
-    a[i][6] = -sX * dX; a[i][7] = -sY * dX;
-    b[i] = dX;
-    a[i + 4][3] = sX; a[i + 4][4] = sY; a[i + 4][5] = 1;
-    a[i + 4][6] = -sX * dY; a[i + 4][7] = -sY * dY;
-    b[i + 4] = dY;
-  }
-  const res = solve8x8(a, b);
-  return res ? [...res, 1] : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const src = [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
+  return getPerspectiveTransform(src, dst);
 }
 
 export function toMatrix3dString(m: Matrix3x3): string {

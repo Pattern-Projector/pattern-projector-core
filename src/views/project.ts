@@ -134,6 +134,9 @@ export function renderProjectView() {
     const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS);
 
     if (s.isCalibrating || s.showGrid) {
+      const theme = document.documentElement.dataset.theme;
+      const gridColor = theme === "green" ? "#00ff00" : "currentColor";
+
       const majorLine = 5;
       const outset = 0;
       let paths = "";
@@ -148,7 +151,17 @@ export function renderProjectView() {
         const [p1, p2] = Engine.transformSimpleLine([{ x: -outset, y: y }, { x: s.width + outset, y: y }], calMatrix3x3);
         paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" />`;
       }
-      gridLines.innerHTML = `<svg width="100%" height="100%" style="color: var(--primary); opacity: 0.4; overflow: visible; display: block; vertical-align: top;">${paths}</svg>`;
+
+      if (s.calibrationMode !== "custom_grid" && s.points.length === 5) {
+        const pMarker = s.points[4];
+        const isMarkerActive = s.activePointIndex === 4;
+        const pTop = Engine.transformPoint({ x: s.handleUnitsX, y: 0 }, calMatrix3x3);
+        const pLeft = Engine.transformPoint({ x: 0, y: s.handleUnitsY }, calMatrix3x3);
+
+        paths += `<polyline points="${pTop.x},${pTop.y} ${pMarker.x},${pMarker.y} ${pLeft.x},${pLeft.y}" fill="none" stroke="${isMarkerActive ? "#9333ea" : "currentColor"}" stroke-width="4" stroke-linejoin="miter" stroke-opacity="1" />`;
+      }
+
+      gridLines.innerHTML = `<svg width="100%" height="100%" style="color: ${gridColor}; opacity: 1.0; overflow: visible; display: block; vertical-align: top;">${paths}</svg>`;
       gridLines.style.display = "block";
     } else {
       gridLines.style.display = "none";
@@ -224,7 +237,7 @@ export function renderProjectView() {
     class: "project-grid-overlay",
     style: Engine.settings.isCalibrating ? "pointer-events: auto" : "pointer-events: none"
   }, [
-    renderCalibrateGrid(Engine.settings, { onUpdate: refreshView, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: true })
+    renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: true })
   ]);
 
   container.append(el("div", { class: "project-main-area" }, [
@@ -235,18 +248,19 @@ export function renderProjectView() {
   container.append(toolbar);
 
   const ro = new ResizeObserver(() => updateTransform());
-  setTimeout(() => { 
+  setTimeout(async () => { 
     if (workspace.isConnected) { 
+      const hadPoints = Engine.settings.points.length > 0;
+      await Engine.loadSettings();
       ro.observe(workspace);
-
-      // Manually set points for debugging comparison with old Pattern Projector as requested
-      const debugPoints = [{"x":336.6,"y":297.7},{"x":750.4,"y":163.2},{"x":750.4,"y":652.8},{"x":187.6,"y":652.8}];
-
-      if (JSON.stringify(Engine.settings.points) !== JSON.stringify(debugPoints)) {
-        Engine.settings.points = debugPoints;
-        refreshView();
+      if (Engine.settings.points.length === 0) {
+        const rect = workspace.getBoundingClientRect();
+        Engine.resetPoints(rect.width, rect.height);
       }
-      updateTransform(); 
+      updateTransform();
+      if (!hadPoints && Engine.settings.points.length > 0) {
+        state.triggerNotify();
+      }
     } 
   }, 0);
   return container;
