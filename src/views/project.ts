@@ -42,25 +42,18 @@ export function renderProjectView() {
       if (!e.isPrimary) return;
       const s = Engine.settings;
 
-      if (s.isZoomedOut) {
-        const rect = workspace.getBoundingClientRect();
-        const fitScale = getFitScale();
-        const unitFactor = s.unit === "in" ? 1 : 2.54;
-        const matDPI = 96;
-        const mcx_px = s.width * (matDPI / unitFactor) / 2;
-        const mcy_px = s.height * (matDPI / unitFactor) / 2;
-
-        const dx = (e.clientX - rect.left - rect.width / 2) / fitScale;
-        const dy = (e.clientY - rect.top - rect.height / 2) / fitScale;
-
-        s.panX = (mcx_px - (mcx_px + dx)) * (unitFactor / matDPI) * s.savedZoom;
-        s.panY = (mcy_px - (mcy_px + dy)) * (unitFactor / matDPI) * s.savedZoom;
-        s.isZoomedOut = false; s.zoom = s.savedZoom;
+      if (s.isMagnifying) {
+        s.isMagnifying = false;
         refreshView();
         return;
       }
 
-      if (s.isMagnifying) return;
+      if (s.isZoomedOut) {
+        s.isZoomedOut = false;
+        refreshView();
+        return;
+      }
+
       isPanning = true;
       invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
       const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, invCal);
@@ -100,13 +93,6 @@ export function renderProjectView() {
 
   calWrapper.append(patternLayer);
 
-  const getFitScale = () => {
-    const rect = workspace.getBoundingClientRect();
-    if (!rect.width) return 1;
-    const scale = Math.min((rect.width - 100) / Engine.settings.width, (rect.height - 100) / Engine.settings.height);
-    return Math.max(0.01, scale);
-  };
-
   const getStitchedDimensions = () => {
     const isSVG = (state.currentFileName || "").toLowerCase().endsWith(".svg");
     const cols = PrepEngine.settings.currentLineCount;
@@ -132,8 +118,23 @@ export function renderProjectView() {
     const { totalW, totalH, isSVG } = getStitchedDimensions();
     const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
     
-    const calMatrix3x3 = Engine.getPerspectiveMatrix(s.points, s.width, s.height);
-    const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS);
+    if (s.isZoomedOut) {
+      gridLines.style.display = "none";
+      viewportRect.style.display = "none";
+      calWrapper.style.transform = "none";
+      
+      const patternW_px = totalW * PDF_TO_CSS_UNITS;
+      const patternH_px = totalH * PDF_TO_CSS_UNITS;
+      // Scale to fit the screen with significant padding for the toolbar and margins
+      const fitScale = Math.min((rect.width - 60) / patternW_px, (rect.height - 160) / patternH_px);
+      
+      // Apply a simple fit-to-screen transform with no perspective warp
+      patternLayer.style.transform = `translate(${rect.width / 2}px, ${rect.height / 2 + 40}px) scale(${fitScale}) translate(${-patternW_px / 2}px, ${-patternH_px / 2}px)`;
+      return;
+    }
+
+    const calMatrix3x3 = Engine.getPerspectiveMatrix(s.points, s.width, s.height, false);
+    const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS, true);
 
     if (s.isCalibrating || s.showGrid) {
       const theme = document.documentElement.dataset.theme;
@@ -142,16 +143,23 @@ export function renderProjectView() {
       const majorLine = 5;
       const outset = 0;
       let paths = "";
-      for (let i = 1; i < s.width; i++) {
+      
+      const gridMatrix = calMatrix3x3;
+      const matW = s.width;
+      const matH = s.height;
+
+      for (let i = 1; i < matW; i++) {
         const isMajor = i % majorLine === 0;
-        const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: -outset }, { x: i, y: s.height + outset }], calMatrix3x3);
-        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" />`;
+        const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: -outset }, { x: i, y: matH + outset }], gridMatrix);
+        const sw = isMajor ? 2 : 1;
+        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${sw}" />`;
       }
-      for (let i = 1; i < s.height; i++) {
-        const y = s.height - i;
+      for (let i = 1; i < matH; i++) {
+        const y = matH - i;
         const isMajor = i % majorLine === 0;
-        const [p1, p2] = Engine.transformSimpleLine([{ x: -outset, y: y }, { x: s.width + outset, y: y }], calMatrix3x3);
-        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" />`;
+        const [p1, p2] = Engine.transformSimpleLine([{ x: -outset, y: y }, { x: matW + outset, y: y }], gridMatrix);
+        const sw = isMajor ? 2 : 1;
+        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${sw}" />`;
       }
 
       if (s.calibrationMode !== "custom_grid" && s.points.length === 5) {
@@ -168,17 +176,10 @@ export function renderProjectView() {
     } else {
       gridLines.style.display = "none";
     }
-
-    if (s.isZoomedOut) {
-      const fitScale = getFitScale();
-      calWrapper.style.transform = `translate(${rect.width / 2}px, ${rect.height / 2}px) scale(${fitScale})`;
-      patternLayer.style.transform = finalMatrix;
-      viewportRect.style.display = "none";
-    } else {
-      calWrapper.style.transform = "none";
-      patternLayer.style.transform = finalMatrix;
-      viewportRect.style.display = "none";
-    }
+    
+    calWrapper.style.transform = "none";
+    gridLines.style.transform = "none";
+    patternLayer.style.transform = finalMatrix;
   };
 
   const hasRealContent = () => PrepEngine.currentPageSVGs.length > 0 && PrepEngine.currentPageSVGs.some(s => s.length > 50);

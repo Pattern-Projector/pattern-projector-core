@@ -236,11 +236,11 @@ export function toMatrix3dString(m: Matrix3x3): string {
   return `matrix3d(${m[0]}, ${m[3]}, 0, ${m[6]}, ${m[1]}, ${m[4]}, 0, ${m[7]}, 0, 0, 1, 0, ${m[2]}, ${m[5]}, 0, ${m[8]})`;
 }
 
-export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number): string {
+export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number, includePerspective = true): string {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
 
-  const calMatrix = getPerspectiveMatrix(s.points, s.width, s.height);
+  const calMatrix = includePerspective ? getPerspectiveMatrix(s.points, s.width, s.height) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
   
   const pxToUnits = unitFactor / matDPI;
   const pdfW_units = pdfW * pdfToCss * pxToUnits;
