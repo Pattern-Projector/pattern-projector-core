@@ -27,6 +27,10 @@ export interface ProjectSettings extends CalibrateSettings {
   isMagnifying: boolean;
   activePointIndex: number | null;
   showGrid: boolean;
+  showBorder: boolean;
+  showPaper: boolean;
+  showFlipLines: boolean;
+  showWrongSide: boolean;
   isZoomedOut: boolean;
 
   // Saved view for zoom-out mode
@@ -60,6 +64,10 @@ export const settings: ProjectSettings = {
   isMagnifying: false,
   activePointIndex: null,
   showGrid: true,
+  showBorder: false,
+  showPaper: false,
+  showFlipLines: false,
+  showWrongSide: true,
   isZoomedOut: false,
 
   savedZoom: 1,

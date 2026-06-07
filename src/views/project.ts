@@ -147,7 +147,9 @@ export function renderProjectView() {
     const rect = workspace.getBoundingClientRect();
     if (!rect.width || s.points.length < 4) return;
 
-    patternLayer.style.opacity = s.isCalibrating ? "0.4" : "1.0";
+    patternLayer.style.display = s.isCalibrating ? "none" : "block";
+    gridOverlay.style.display = s.isCalibrating ? "block" : "none";
+
     const { totalW, totalH, isSVG } = getStitchedDimensions();
     const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
     
@@ -197,33 +199,73 @@ export function renderProjectView() {
     const calMatrix3x3 = Engine.getPerspectiveMatrix(s.points, s.width, s.height, false);
     const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS, true);
 
-    if (s.isCalibrating || s.showGrid) {
+    const shouldShowOverlays = s.isCalibrating || s.showGrid || s.showBorder || s.showPaper || s.showFlipLines || s.showWrongSide;
+
+    if (shouldShowOverlays) {
       const theme = document.documentElement.dataset.theme;
       const gridColor = theme === "green" ? "#00ff00" : "currentColor";
+      const accentColor = "#FF4500"; // Matching old PP orange for special lines
 
       const majorLine = 5;
       const outset = 0;
       let paths = "";
       
-      const gridMatrix = calMatrix3x3;
       const matW = s.width;
       const matH = s.height;
 
-      for (let i = 1; i < matW; i++) {
-        const isMajor = i % majorLine === 0;
-        const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: -outset }, { x: i, y: matH + outset }], gridMatrix);
-        const sw = isMajor ? 2 : 1;
-        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${sw}" shape-rendering="crispEdges" />`;
-      }
-      for (let i = 1; i < matH; i++) {
-        const y = matH - i;
-        const isMajor = i % majorLine === 0;
-        const [p1, p2] = Engine.transformSimpleLine([{ x: -outset, y: y }, { x: matW + outset, y: y }], gridMatrix);
-        const sw = isMajor ? 2 : 1;
-        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${sw}" shape-rendering="crispEdges" />`;
+      // 1. Perspective Grid
+      if (s.showGrid || s.isCalibrating) {
+        for (let i = 1; i < matW; i++) {
+          const isMajor = i % majorLine === 0;
+          const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: -outset }, { x: i, y: matH + outset }], calMatrix3x3);
+          paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" shape-rendering="crispEdges" />`;
+        }
+        for (let i = 1; i < matH; i++) {
+          const y = matH - i;
+          const isMajor = i % majorLine === 0;
+          const [p1, p2] = Engine.transformSimpleLine([{ x: -outset, y: y }, { x: matW + outset, y: y }], calMatrix3x3);
+          paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" shape-rendering="crispEdges" />`;
+        }
       }
 
-      if (s.calibrationMode !== "custom_grid" && s.points.length === 5) {
+      // 2. Border Outline
+      if (s.showBorder || s.isCalibrating) {
+        const c = s.points;
+        paths += `<path d="M${c[0].x},${c[0].y} L${c[1].x},${c[1].y} L${c[2].x},${c[2].y} L${c[3].x},${c[3].y} Z" fill="none" stroke="${gridColor}" stroke-width="3" />`;
+      }
+
+      // 3. Paper Sheet (centered on mat)
+      if (s.showPaper) {
+        const [pW, pH] = s.unit === "cm" ? [29.7, 21] : [11, 8.5];
+        const offX = (matW - pW) / 2, offY = (matH - pH) / 2;
+        const corners = [{ x: offX, y: offY }, { x: offX + pW, y: offY }, { x: offX + pW, y: offY + pH }, { x: offX, y: offY + pH }];
+        const tc = corners.map(p => Engine.transformPoint(p, calMatrix3x3));
+        paths += `<path d="M${tc[0].x},${tc[0].y} L${tc[1].x},${tc[1].y} L${tc[2].x},${tc[2].y} L${tc[3].x},${tc[3].y} Z" fill="none" stroke="${gridColor}" stroke-width="2" stroke-dasharray="8,4" />`;
+      }
+
+      // 4. Flip Center Lines
+      if (s.showFlipLines) {
+        const vLine = Engine.transformSimpleLine([{ x: matW / 2, y: 0 }, { x: matW / 2, y: matH }], calMatrix3x3);
+        const hLine = Engine.transformSimpleLine([{ x: 0, y: matH / 2 }, { x: matW, y: matH / 2 }], calMatrix3x3);
+        paths += `<line x1="${vLine[0].x}" y1="${vLine[0].y}" x2="${vLine[1].x}" y2="${vLine[1].y}" stroke="${accentColor}" stroke-width="2" />`;
+        paths += `<line x1="${hLine[0].x}" y1="${hLine[0].y}" x2="${hLine[1].x}" y2="${hLine[1].y}" stroke="${accentColor}" stroke-width="2" />`;
+      }
+
+      // 5. Wrong Side (Mirrored) Dots
+      // Pattern Projector convention: if pattern is mirrored (H XOR V), show dots.
+      if (s.showWrongSide && (s.flipH !== s.flipV)) {
+        const dotId = "wrong-side-dots";
+        paths += `
+          <defs>
+            <pattern id="${dotId}" width="72" height="72" patternUnits="userSpaceOnUse">
+              <circle cx="2" cy="2" r="2" fill="${accentColor}" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill="url(#${dotId})" opacity="0.4" />
+        `;
+      }
+
+      if (s.isCalibrating && s.calibrationMode !== "custom_grid" && s.points.length === 5) {
         const pMarker = s.points[4];
         const isMarkerActive = s.activePointIndex === 4;
         const pTop = Engine.transformPoint({ x: s.handleUnitsX, y: 0 }, calMatrix3x3);

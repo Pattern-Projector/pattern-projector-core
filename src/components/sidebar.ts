@@ -94,23 +94,32 @@ export function toggleSidebar() {
           );
         });
       case "overlays":
-        return [
-          el("button", { 
-            class: `menu-item ${Engine.settings.showGrid ? "active" : ""}`,
+        const overlayToggle = (key: keyof Engine.ProjectSettings, icon: string, label: string) => {
+          const isActive = !!Engine.settings[key];
+          return el("button", { 
+            class: `menu-item ${isActive ? "active" : ""}`,
             onclick: () => {
-              Engine.settings.showGrid = !Engine.settings.showGrid;
+              (Engine.settings as any)[key] = !isActive;
               Engine.saveSettings();
               state.triggerNotify();
               updateSidebar();
             }
           }, [
-            el("span", { class: "material-symbols-rounded" }, ["grid_on"]),
-            t("Header.overlayOptionGrid"),
+            el("span", { class: "material-symbols-rounded" }, [icon]),
+            t(`Header.${label}`),
             el("span", { 
               class: "material-symbols-rounded", 
               style: "margin-left: auto;" 
-            }, [Engine.settings.showGrid ? "toggle_on" : "toggle_off"]),
-          ])
+            }, [isActive ? "toggle_on" : "toggle_off"]),
+          ]);
+        };
+
+        return [
+          overlayToggle("showGrid", "grid_on", "overlayOptionGrid"),
+          overlayToggle("showBorder", "frame_inspect", "overlayOptionBorder"),
+          overlayToggle("showPaper", "description", "overlayOptionPaper"),
+          overlayToggle("showFlipLines", "Center_Focus_Strong", "overlayOptionFliplines"),
+          overlayToggle("showWrongSide", "texture", "overlayOptionFlippedPattern"),
         ];
       default:
         return [
