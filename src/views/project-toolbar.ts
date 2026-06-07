@@ -16,12 +16,18 @@ export interface ProjectActions {
   flipV: () => void;
   toggleMagnify: () => void;
   toggleZoomOut: () => void;
+  toggleLineSettings: () => void;
 }
 
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions) {
   const content = s.isCalibrating 
     ? CalibrateGrid.renderCalibrateControls(s, actions.refreshView, actions.resetSession, Engine.saveSettings)
     : [
+    el("button", { 
+      class: `btn-ghost ${s.showLineSettings ? "active" : ""}`, 
+      title: t("Header.lineWeight"),
+      onclick: () => actions.toggleLineSettings()
+    }, [el("span", { class: "material-symbols-rounded" }, ["line_weight"])]),
     el("button", { 
       class: "btn-ghost", 
       title: t("Header.rotate90"),

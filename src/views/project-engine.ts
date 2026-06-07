@@ -23,8 +23,10 @@ export interface ProjectSettings extends CalibrateSettings {
   panX: number;
   panY: number;
   lineWeight: number;
+  lineErosions: number;
   isCalibrating: boolean;
   isMagnifying: boolean;
+  showLineSettings: boolean;
   activePointIndex: number | null;
   showGrid: boolean;
   showBorder: boolean;
@@ -60,8 +62,10 @@ export const settings: ProjectSettings = {
   panX: 0,
   panY: 0,
   lineWeight: 1,
+  lineErosions: 0,
   isCalibrating: true,
   isMagnifying: false,
+  showLineSettings: false,
   activePointIndex: null,
   showGrid: true,
   showBorder: false,
@@ -76,7 +80,7 @@ export const settings: ProjectSettings = {
 };
 
 /**
- * Persists the current projection and calibration settings to localStorage.
+ * Persists the current projection and calibration settings to localStorage and IndexedDB.
  */
 export async function saveSettings() {
   localStorage.setItem("project-settings", JSON.stringify(settings));
@@ -90,7 +94,9 @@ export async function saveSettings() {
       req.onerror = () => reject(req.error);
     });
     const tx = db.transaction("config", "readwrite");
-    tx.objectStore("config").put(JSON.parse(JSON.stringify(settings)), "projector-settings");
+    // Create a copy to avoid side effects on the live settings object
+    const toSave = JSON.parse(JSON.stringify(settings));
+    tx.objectStore("config").put(toSave, "projector-settings");
   } catch (e) {
     console.error("Failed to save settings to IndexedDB", e);
   }
@@ -101,7 +107,11 @@ export async function loadSettings() {
   if (settingsLoaded) return;
   const local = localStorage.getItem("project-settings");
   if (local) {
-    try { Object.assign(settings, JSON.parse(local)); } catch (e) {}
+    try { 
+      Object.assign(settings, JSON.parse(local));
+      // Always start in calibration mode on a fresh load
+      settings.isCalibrating = true;
+    } catch (e) {}
   }
 
   return new Promise<void>((resolve) => {
@@ -115,7 +125,10 @@ export async function loadSettings() {
       const tx = db.transaction("config", "readonly");
       const getReq = tx.objectStore("config").get("projector-settings");
       getReq.onsuccess = () => {
-        if (getReq.result) Object.assign(settings, getReq.result);
+        if (getReq.result) {
+          Object.assign(settings, getReq.result);
+          settings.isCalibrating = true;
+        }
         settingsLoaded = true;
         resolve();
       };
@@ -154,33 +167,12 @@ export function getNormalizedCoords(p: Point, pts: Point[]) {
   return { u: Math.max(0.001, unitP.x), v: Math.max(0.001, unitP.y) };
 }
 
-/**
- * Calculates a perspective transform from four pairs of corresponding points.
- */
-export function getPerspectiveTransform(src: Point[], dst: Point[]): Matrix3x3 {
-  const a: number[][] = Array.from(Array(8), () => new Array(8).fill(0));
-  const b: number[] = new Array(8);
-  for (let i = 0; i < 4; i++) {
-    const sX = src[i].x, sY = src[i].y, dX = dst[i].x, dY = dst[i].y;
-    a[i][0] = sX; a[i][1] = sY; a[i][2] = 1;
-    a[i][6] = -sX * dX; a[i][7] = -sY * dX;
-    b[i] = dX;
-    a[i + 4][3] = sX; a[i + 4][4] = sY; a[i + 4][5] = 1;
-    a[i + 4][6] = -sX * dY; a[i + 4][7] = -sY * dY;
-    b[i + 4] = dY;
-  }
-  const res = solve8x8(a, b);
-  return res ? [...res, 1] : [1, 0, 0, 0, 1, 0, 0, 0, 1];
-}
-
 /** Solves Ax = b for an 8x8 system using Gaussian elimination with partial pivoting. */
 function solve8x8(a: number[][], b: number[]): number[] | null {
   const n = 8;
   for (let i = 0; i < n; i++) {
     let max = i;
-    for (let j = i + 1; j < n; j++) {
-      if (Math.abs(a[j][i]) > Math.abs(a[max][i])) max = j;
-    }
+    for (let j = i + 1; j < n; j++) if (Math.abs(a[j][i]) > Math.abs(a[max][i])) max = j;
     [a[i], a[max]] = [a[max], a[i]];
     [b[i], b[max]] = [b[max], b[i]];
     if (Math.abs(a[i][i]) < 1e-10) return null;
@@ -197,6 +189,23 @@ function solve8x8(a: number[][], b: number[]): number[] | null {
     x[i] = (b[i] - s) / a[i][i];
   }
   return x;
+}
+
+/** Calculates a perspective transform from four pairs of corresponding points. */
+export function getPerspectiveTransform(src: Point[], dst: Point[]): Matrix3x3 {
+  const a: number[][] = Array.from(Array(8), () => new Array(8).fill(0));
+  const b: number[] = new Array(8);
+  for (let i = 0; i < 4; i++) {
+    const sX = src[i].x, sY = src[i].y, dX = dst[i].x, dY = dst[i].y;
+    a[i][0] = sX; a[i][1] = sY; a[i][2] = 1;
+    a[i][6] = -sX * dX; a[i][7] = -sY * dX;
+    b[i] = dX;
+    a[i + 4][3] = sX; a[i + 4][4] = sY; a[i + 4][5] = 1;
+    a[i + 4][6] = -sX * dY; a[i + 4][7] = -sY * dY;
+    b[i + 4] = dY;
+  }
+  const res = solve8x8(a, b);
+  return res ? [...res, 1] : [1, 0, 0, 0, 1, 0, 0, 0, 1];
 }
 
 /** Row-major 3x3 matrix multiplication (a * b) */
@@ -236,11 +245,6 @@ export function getPerspectiveMatrix(dst: Point[], w: number, h: number, reverse
 }
 
 export function toMatrix3dString(m: Matrix3x3): string {
-  // CSS matrix3d is column-major 4x4 mapping for 2D plane:
-  // m0  m1  0   m2
-  // m3  m4  0   m5
-  // 0   0   1   0
-  // m6  m7  0   m8
   return `matrix3d(${m[0]}, ${m[3]}, 0, ${m[6]}, ${m[1]}, ${m[4]}, 0, ${m[7]}, 0, 0, 1, 0, ${m[2]}, ${m[5]}, 0, ${m[8]})`;
 }
 
@@ -265,6 +269,41 @@ export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: numbe
   const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(T_center_pdf, S_to_units))))));
   
   return toMatrix3dString(mmul(calMatrix, userMatrix));
+}
+
+/**
+ * Generates a CSS filter string for line thickening and coloring.
+ */
+export function getLineFilter(erosions: number, isMagnifying: boolean, recolourHex?: string): string {
+  const result = [];
+  let e = isMagnifying ? 0 : erosions;
+  
+  while (e > 0) {
+    if (e >= 3) { result.push("url(#erode-3)"); e -= 3; }
+    else if (e >= 2) { result.push("url(#erode-2)"); e -= 2; }
+    else { result.push("url(#erode-1)"); e -= 1; }
+  }
+
+  result.push("url(#push-darks)");
+  result.push("contrast(1.5)");
+  if (recolourHex) result.push("url(#recolor)");
+  
+  return result.join(" ");
+}
+
+/** Calculates feColorMatrix values to map black to target hex and white to black */
+export function getRecolourMatrix(hex: string): string {
+  const v = hex.replace("#", "");
+  const n = v.length === 3 ? `${v[0]}${v[0]}${v[1]}${v[1]}${v[2]}${v[2]}` : v;
+  const p = parseInt(n, 16);
+  const r = ((p >> 16) & 255) / 255, g = ((p >> 8) & 255) / 255, b = (p & 255) / 255;
+
+  return [
+    `${(-r * 0.2126).toFixed(4)} ${(-r * 0.7152).toFixed(4)} ${(-r * 0.0722).toFixed(4)} 0 ${r.toFixed(4)}`,
+    `${(-g * 0.2126).toFixed(4)} ${(-g * 0.7152).toFixed(4)} ${(-g * 0.0722).toFixed(4)} 0 ${g.toFixed(4)}`,
+    `${(-b * 0.2126).toFixed(4)} ${(-b * 0.7152).toFixed(4)} ${(-b * 0.0722).toFixed(4)} 0 ${b.toFixed(4)}`,
+    "0 0 0 1 0",
+  ].join("\n");
 }
 
 export function getMatrix3d(dst: Point[], w: number, h: number): string {

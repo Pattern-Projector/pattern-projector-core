@@ -11,7 +11,7 @@ html, body {
   inset: 0;
   width: 100vw;
   height: 100vh;
-  background-color: var(--bg-header);
+  background-color: #000000;
   color: var(--text-main);
   overflow: hidden;
   touch-action: none;
@@ -33,6 +33,26 @@ html, body {
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-main);
   z-index: 1000;
+}
+
+.line-settings-toolbar {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 1.5rem;
+  padding: 0.5rem 1rem;
+  background: var(--bg-header);
+  border: 1px solid var(--border-main);
+  border-radius: 0 0 8px 8px;
+  z-index: 900;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+
+.line-settings-toolbar .control-group {
+  flex-direction: row;
+  align-items: center;
 }
 
 .project-main-area {
@@ -87,13 +107,17 @@ html, body {
   pointer-events: none;
   white-space: nowrap;
   will-change: transform;
-  image-rendering: crisp-edges;
+  background-color: #ffffff; /* Required for the recolor filter to map white background to black */
+  color: #000000; /* Ensures currentColor lines are black for consistent color mapping */
 }
 
 .pattern-layer svg {
-  display: block;
-  margin: 0;
-  padding: 0;
+  display: block; margin: 0; padding: 0;
+}
+
+.pattern-layer svg path, 
+.pattern-layer svg line {
+  stroke-width: var(--line-weight, inherit) !important;
 }
 
 .magnifier {
@@ -128,10 +152,4 @@ html, body {
 }
 
 /* Inversion Modes */
-html[data-theme="green"] .pattern-layer {
-  filter: invert(1) sepia(1) saturate(5) hue-rotate(90deg); /* High-visibility Green */
-}
-
-html[data-theme="dark"] .pattern-layer {
-  filter: invert(1); /* High-visibility White */
-}
+/* Theme filtering is now handled via high-precision SVG recolor matrix in project.ts */
