@@ -272,23 +272,36 @@ export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: numbe
 }
 
 /**
- * Generates a CSS filter string for line thickening and coloring.
+ * Generates the SVG filter string for image erosion.
  */
-export function getLineFilter(erosions: number, isMagnifying: boolean, recolourHex?: string): string {
+export function getQualityFilter(weight: number, isMagnifying: boolean): string {
+  if (isMagnifying || weight <= 0) return "none";
   const result = [];
-  let e = isMagnifying ? 0 : erosions;
+  let e = Math.round(weight);
   
   while (e > 0) {
     if (e >= 3) { result.push("url(#erode-3)"); e -= 3; }
     else if (e >= 2) { result.push("url(#erode-2)"); e -= 2; }
     else { result.push("url(#erode-1)"); e -= 1; }
   }
+  return result.join(" ") || "none";
+}
 
-  result.push("url(#push-darks)");
-  result.push("contrast(1.5)");
+/**
+ * Generates a CSS filter string for theme-based thickening and coloring.
+ */
+export function getThemeFilter(recolourHex?: string): string {
+  const result = ["url(#push-darks)", "contrast(1.5)"];
   if (recolourHex) result.push("url(#recolor)");
-  
   return result.join(" ");
+}
+
+/**
+ * Generates a CSS filter string for line thickening and coloring.
+ */
+export function getLineFilter(erosions: number, isMagnifying: boolean, recolourHex?: string): string {
+  const filters = [getQualityFilter(erosions, isMagnifying), getThemeFilter(recolourHex)];
+  return filters.filter(f => f !== "none").join(" ");
 }
 
 /** Calculates feColorMatrix values to map black to target hex and white to black */

@@ -212,8 +212,12 @@ export function renderProjectView() {
   };
 
   const filtersSvg = el("svg", { style: "visibility: hidden; position: absolute; width: 0; height: 0; pointer-events: none;", "aria-hidden": "true" });
+  let lastFilterTheme = "";
   const updateFilters = () => {
-    const theme = document.documentElement.dataset.theme;
+    const theme = document.documentElement.dataset.theme || "light";
+    if (theme === lastFilterTheme && filtersSvg.innerHTML !== "") return;
+    lastFilterTheme = theme;
+    
     const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : "");
     filtersSvg.innerHTML = `
       <filter id="erode-1" color-interpolation-filters="sRGB"><feMorphology operator="erode" radius="1"/></filter>
@@ -240,10 +244,11 @@ export function renderProjectView() {
     const theme = document.documentElement.dataset.theme;
     const recolourHex = (theme === "green" || theme === "dark") ? (theme === "green" ? "#00ff00" : "#ffffff") : undefined;
     patternLayer.style.setProperty("--line-weight", `${s.lineWeight}px`);
-    patternLayer.style.filter = Engine.getLineFilter(s.lineErosions, s.isMagnifying, recolourHex);
-    magContent.style.setProperty("--line-weight", `${s.lineWeight}px`);
-    magContent.style.filter = Engine.getLineFilter(s.lineErosions, true, recolourHex);
+    patternLayer.style.setProperty("--quality-filter", Engine.getQualityFilter(s.lineErosions, s.isMagnifying));
+    patternLayer.style.filter = Engine.getThemeFilter(recolourHex);
 
+    magContent.style.setProperty("--line-weight", `${s.lineWeight}px`);
+magContent.style.filter = Engine.getThemeFilter(recolourHex);
     const { totalW, totalH, isSVG } = getStitchedDimensions();
     const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
     

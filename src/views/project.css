@@ -120,6 +120,10 @@ html, body {
   stroke-width: var(--line-weight, inherit) !important;
 }
 
+.pattern-layer svg image {
+  filter: var(--quality-filter, none);
+}
+
 .magnifier {
   position: fixed;
   width: 250px;
