@@ -123,6 +123,8 @@ html, body {
 
 .pattern-layer svg image {
   filter: var(--quality-filter, none);
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
 }
 
 .magnifier {

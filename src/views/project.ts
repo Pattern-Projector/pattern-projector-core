@@ -12,12 +12,29 @@ let renderingFile = "";
 // Track the last view to detect fresh navigation into the project view
 let lastView = "";
 
-// Declare filtersSvg and its children outside renderProjectView
-// to ensure they are only initialized once across re-renders of the view.
+// Module-level singletons for filters and ResizeObserver
 let filtersSvg: SVGElement | null = null;
 let lastFilterTheme = "";
 let erodeNode: SVGFEMorphologyElement | null = null;
 let recolorMatrixEl: SVGFEColorMatrixElement | null = null;
+
+let resizeObserver: ResizeObserver | null = null;
+let currentUpdateTransform: (() => void) | null = null;
+let lastObservedRect = { w: 0, h: 0 };
+let resizeDebounceTimer: number | null = null;
+
+// Initialize filtersSvg and its children only once when the module loads
+filtersSvg = el("svg", { style: "visibility: hidden; position: absolute; width: 0; height: 0; pointer-events: none;", "aria-hidden": "true" }) as SVGElement;
+filtersSvg.innerHTML = `
+  <filter id="image-erode" color-interpolation-filters="sRGB"><feMorphology operator="erode" radius="0"/></filter>
+  <filter id="push-darks" color-interpolation-filters="sRGB">
+    <feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="2" offset="0"/></feComponentTransfer>
+  </filter>
+  <filter id="recolor" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
+`;
+erodeNode = filtersSvg.querySelector("#image-erode feMorphology") as SVGFEMorphologyElement;
+recolorMatrixEl = filtersSvg.querySelector("#recolor feColorMatrix") as SVGFEColorMatrixElement;
+lastFilterTheme = "initial"; // Force initial update of recolor filter
 
 export function renderProjectView() {
   // Default to calibration mode whenever we "get to" this view from another view
@@ -172,7 +189,7 @@ export function renderProjectView() {
       if (s.isMagnifying && !s.isZoomedOut) {
         magnifier.style.display = "block";
         magnifier.style.left = `${e.clientX - 125}px`; magnifier.style.top = `${e.clientY - 125}px`;
-        const { totalW, totalH } = getStitchedDimensions();
+        const { totalW, totalH, isSVG } = getStitchedDimensions();
         const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, isSVG ? 1 : 96/72);
         if (finalMatrix !== "none") {
           const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
@@ -180,9 +197,9 @@ export function renderProjectView() {
         }
       } else { magnifier.style.display = "none"; }
     },
-    onpointerup: () => { isPanning = false; },
-    onpointercancel: () => { isPanning = false; },
-    onlostpointercapture: () => { isPanning = false; },
+    onpointerup: () => { isPanning = false; updateTransform(); },
+    onpointercancel: () => { isPanning = false; updateTransform(); },
+    onlostpointercapture: () => { isPanning = false; updateTransform(); },
     onwheel: (e: WheelEvent) => { e.preventDefault(); }
   }, [calWrapper, viewportRect, magnifier]);
 
@@ -240,15 +257,14 @@ export function renderProjectView() {
     lastFilterTheme = theme;
     
     const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
-    if (recolorMatrixEl) {
+    if (recolorMatrixEl) { // recolorMatrixEl is a module-level singleton
       const matrixValues = recolourHex ? Engine.getRecolourMatrix(recolourHex) : "1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"; // Default to identity matrix if no recolor
-      if (recolorMatrixEl.getAttribute("values") !== matrixValues) { // Only update if changed
-        recolorMatrixEl.setAttribute("values", matrixValues);
-      }
+      recolorMatrixEl.setAttribute("values", matrixValues); // Always set, as it's cheap
     }
   };
 
   const updateTransform = () => {
+    currentUpdateTransform = updateTransform;
     const s = Engine.settings;
     const rect = workspace.getBoundingClientRect();
     if (!rect.width || s.points.length < 4) return;
@@ -262,14 +278,14 @@ export function renderProjectView() {
     const recolourHex = (theme === "green" || theme === "dark") ? (theme === "green" ? "#00ff00" : "#ffffff") : undefined;
     
     // Update erosion radius directly on the filter node to avoid re-parsing SVG
-    const newRadiusValue = Math.max(0, s.lineErosions).toString(); // Use s.lineErosions for erosion
+    const newRadiusValue = Math.max(0, s.lineErosions).toString();
     if (erodeNode && erodeNode.getAttribute("radius") !== newRadiusValue) {
       erodeNode.setAttribute("radius", newRadiusValue);
       console.log("[ProjectView] Updating erosion radius to:", newRadiusValue);
     }
 
     patternLayer.style.setProperty("--line-weight", `${s.lineWeight}px`);
-    patternLayer.style.setProperty("--quality-filter", Engine.getQualityFilter(s.lineErosions, s.isMagnifying));
+    patternLayer.style.setProperty("--quality-filter", isPanning ? "none" : Engine.getQualityFilter(s.lineErosions, s.isMagnifying));
     patternLayer.style.filter = Engine.getThemeFilter(recolourHex);
     magContent.style.setProperty("--line-weight", `${s.lineWeight}px`);
     magContent.style.filter = Engine.getThemeFilter(recolourHex); // Magnifier only needs theme filter, not quality filter
@@ -337,12 +353,16 @@ export function renderProjectView() {
         const pM = s.points[4], isA = s.activePointIndex === 4, pT = Engine.transformPoint({ x: s.handleUnitsX, y: 0 }, calMatrix3x3), pL = Engine.transformPoint({ x: 0, y: s.handleUnitsY }, calMatrix3x3);
         paths += `<polyline points="${pT.x},${pT.y} ${pM.x},${pM.y} ${pL.x},${pL.y}" fill="none" stroke="${isA ? "#9333ea" : "currentColor"}" stroke-width="4" stroke-linejoin="miter" stroke-opacity="1" />`;
       }
-      gridLines.innerHTML = `<svg width="100%" height="100%" style="color: ${gridColor}; opacity: 1.0; overflow: visible; display: block; vertical-align: top;">${paths}</svg>`;
-      gridLines.style.display = "block"; // Keep this, as it's for the calibration grid
+      const gridContent = `<svg width="100%" height="100%" style="color: ${gridColor}; opacity: 1.0; overflow: visible; display: block; vertical-align: top;">${paths}</svg>`;
+      if (gridLines.innerHTML !== gridContent) { // Guard against unnecessary DOM writes
+        gridLines.innerHTML = gridContent;
+      }
+      gridLines.style.display = "block";
     } else { gridLines.style.display = "none"; }
     
     calWrapper.style.transform = "none"; gridLines.style.transform = "none"; patternLayer.style.transform = finalMatrix;
   };
+  currentUpdateTransform = updateTransform;
 
   const hasRealContent = () => PrepEngine.currentPageSVGs.length > 0 && PrepEngine.currentPageSVGs.some(s => s.length > 50);
 
@@ -351,7 +371,7 @@ export function renderProjectView() {
     const getEnabledLayers = () => PrepEngine.cachedPrepData?.layers ? PrepEngine.cachedPrepData.layers.filter((l: any) => l.visible !== false).map((l: any) => l.id) : null;
     const getDisabledStyles = () => PrepEngine.cachedPrepData?.lineStyles ? PrepEngine.cachedPrepData.lineStyles.filter((s: any) => s.visible === false).map((s: any) => s.id) : [];
 
-    PrepEngine.initEngine((data: any) => {
+    PrepEngine.initEngine((data: any) => { // Ensure worker handler is set up
       if (data.type === "RESULT") { PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]); renderingFile = ""; refreshView(); }
       else if (data.type === "METADATA") { refreshView(); PrepEngine.postToWorker({ type: "RENDER", pageRange: "1-", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() }); }
     });
@@ -361,7 +381,7 @@ export function renderProjectView() {
 
     if (state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
       const text = await state.fileData.text();
-      PrepEngine.resetSession(state.currentFileName);
+      PrepEngine.resetSession(state.currentFileName); // Reset session for new file
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: null });
       const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
       if (svgEl && PrepEngine.cachedPrepData) PrepEngine.cachedPrepData.dimensions = { width: svgEl.viewBox.baseVal.width || 1000, height: svgEl.viewBox.baseVal.height || 1000 };
@@ -397,27 +417,43 @@ export function renderProjectView() {
   patternLayer.innerHTML = initialContent;
   magContent.innerHTML = initialContent;
 
-  // Append filtersSvg to the container. It's now a module-level variable.
+  // Append filtersSvg to the container.
   const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, gridLines, renderLineSettings()]);
   if (filtersSvg) {
     mainArea.prepend(filtersSvg); // Prepend to ensure filters are available before elements that use them
   }
   container.append(mainArea);
   container.append(toolbar);
+  
+  // Initialize ResizeObserver only once
+  if (!resizeObserver) {
+    resizeObserver = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry || !workspace.isConnected) { // Ensure workspace is still in DOM
+        if (resizeObserver) resizeObserver.disconnect(); // Disconnect if workspace is no longer in DOM
+        console.log("[ProjectView] ResizeObserver disconnected due to detached workspace.");
+        return;
+      }
+      const { width, height } = entry.contentRect;
+      if (width === 0 || height === 0 || (Math.abs(width - lastObservedRect.w) < 1 && Math.abs(height - lastObservedRect.h) < 1)) {
+        return; // Guard against loops caused by sub-pixel fluctuations or layout shifts
+      }
+      lastObservedRect = { w: width, h: height };
+      if (resizeDebounceTimer) clearTimeout(resizeDebounceTimer);
+      resizeDebounceTimer = setTimeout(() => { if (currentUpdateTransform) currentUpdateTransform(); resizeDebounceTimer = null; }, 100); // Debounce for 100ms
+    });
+  }
 
-  const ro = new ResizeObserver(() => updateTransform());
   setTimeout(async () => { 
     if (workspace.isConnected) { 
-      container.focus();
-      const hadPoints = Engine.settings.points.length > 0;
-      await Engine.loadSettings();
-      ro.observe(workspace);
-      if (Engine.settings.points.length === 0) {
-        const rect = workspace.getBoundingClientRect();
-        Engine.resetPoints(rect.width, rect.height);
+      container.focus(); const hadPoints = Engine.settings.points.length > 0; await Engine.loadSettings();
+      if (resizeObserver && !resizeObserver.takeRecords().some(record => record.target === workspace)) { // Only observe if not already observing this workspace
+        resizeObserver.disconnect(); // Disconnect previous observations
+        resizeObserver.observe(workspace);
+        console.log("[ProjectView] ResizeObserver observing workspace.");
       }
-      updateTransform();
-      if (!hadPoints && Engine.settings.points.length > 0) state.triggerNotify();
+      if (Engine.settings.points.length === 0) { const rect = workspace.getBoundingClientRect(); Engine.resetPoints(rect.width, rect.height); }
+      updateTransform(); if (!hadPoints && Engine.settings.points.length > 0) state.triggerNotify();
     } 
   }, 0);
   return container;
