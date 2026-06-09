@@ -101,13 +101,13 @@ function renderCard(file: any | "open") {
   const buttons = isSelected
     ? el("div", { class: "button-overlay selected-overlay" }, [
         el("div", { class: "button-group" }, [
-          isPDF
+          isPDF || file.name.toLowerCase().endsWith(".svg") // Allow SVGs to go to Prep view
             ? el(
                 "button",
                 { class: "btn-ghost", onclick: () => (state.view = "prep") },
                 [t("Core.prepPDF")],
               )
-            : "",
+            : null, // Use null instead of empty string for el()
           el(
             "button",
             { class: "btn-ghost", onclick: () => (state.view = "trace") },

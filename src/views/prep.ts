@@ -12,6 +12,10 @@ let activePrepTab: "stitch" | "layers" | "styles" = "stitch";
 export function renderPrepView() {
   let highlightedStyleGroupId: string | null = null; // State for currently highlighted style group
 
+  // Determine mime type at a higher scope for use across functions
+  const mime = state.fileData instanceof File
+    ? state.fileData.type
+    : (state.currentFileName.toLowerCase().endsWith(".svg") ? "image/svg+xml" : "application/pdf");
   const { settings } = Engine;
   const transform = Engine.cachedPrepData?.viewTransform || { zoom: 1, x: 0, y: 0 };
 
@@ -449,9 +453,9 @@ export function renderPrepView() {
       pagesToRender.forEach(async (idx, resultIdx) => {
         if (idx === -1 || Engine.pageCache.has(idx)) return;
         try {
-          const data = await Engine.runTask(Engine.currentPdfBuffer!, "application/pdf", {
+          const data = await Engine.runTask(Engine.currentPdfBuffer!, mime, {
             type: "RENDER", enabledLayers, disabledStyleIds, pageRange: `${idx + 1}-${idx + 1}`,
-            renderIndividual: true, gridDimensions: Engine.cachedPrepData!.dimensions, pageCount: Engine.cachedPrepData!.pageCount,
+            renderIndividual: true, gridDimensions: Engine.cachedPrepData!.dimensions, pageCount: Engine.cachedPrepData!.pageCount, mimeType: mime,
           });
           Engine.pageCache.set(idx, data.svgs[0]); results[resultIdx] = data.svgs[0];
           handleWorkerData({ type: "RESULT", svgs: [...results] });
@@ -598,8 +602,12 @@ export function renderPrepView() {
   Engine.initEngine(handleWorkerData);
 
   const startWorkerTasks = (buf: ArrayBuffer) => {
-    const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
-    Engine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
+    if (mime === "image/svg+xml") {
+      const text = new TextDecoder().decode(buf);
+      Engine.postToWorker({ type: "GET_SVG_METADATA", svgString: text, mimeType: mime });
+    } else {
+      Engine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
+    }
     Engine.postToWorker({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: mime });
   };
 

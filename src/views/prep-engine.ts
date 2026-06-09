@@ -395,7 +395,12 @@ export function preRenderPDF(file: File) {
       }
     }
 
-    mainWorker?.postMessage({ type: "GET_METADATA", pdfBuffer: buf, mimeType: file.type });
+    if (file.type === "image/svg+xml") {
+      const text = new TextDecoder().decode(buf);
+      mainWorker?.postMessage({ type: "GET_SVG_METADATA", svgString: text, mimeType: file.type });
+    } else {
+      mainWorker?.postMessage({ type: "GET_METADATA", pdfBuffer: buf, mimeType: file.type });
+    }
   };
   reader.readAsArrayBuffer(file);
 }

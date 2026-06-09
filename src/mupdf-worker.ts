@@ -311,14 +311,76 @@ const ctx: Worker = self as any;
 let mupdf: any = null;
 
 self.onmessage = async (event) => {
-  if (!mupdf) {
-    mupdf = await import("mupdf");
-  }
-
-  const { type, pdfBuffer: buffer, mimeType: providedMimeType } = event.data;
+  const { type, pdfBuffer: buffer, mimeType: providedMimeType, svgString } = event.data;
   const srcFormat = normalizeFormat(providedMimeType) || getMuPDFFormat(buffer);
 
   try {
+    // Handle SVG files directly without MuPDF for basic rendering
+    if (srcFormat === "svg") {
+      const text = svgString || new TextDecoder().decode(buffer);
+      let width = 600, height = 800; // Default dimensions
+
+      // Extract dimensions from SVG string
+      const viewBoxMatch = text.match(/viewBox="[^"]+\s+[^"]+\s+([^"]+)\s+([^"]+)"/);
+      const widthMatch = text.match(/width="([^"]+)"/);
+      const heightMatch = text.match(/height="([^"]+)"/);
+
+      if (viewBoxMatch) {
+        width = parseFloat(viewBoxMatch[1]);
+        height = parseFloat(viewBoxMatch[2]);
+      } else if (widthMatch && heightMatch) {
+        width = parseFloat(widthMatch[1]);
+        height = parseFloat(heightMatch[2]);
+      }
+
+      switch (type) {
+        case "GET_SVG_METADATA":
+        case "GET_METADATA": // Treat generic GET_METADATA for SVG as GET_SVG_METADATA
+          console.log("[Worker] SVG Bypass: Handling type GET_SVG_METADATA for SVG");
+          ctx.postMessage({
+            type: "METADATA",
+            pageCount: 1,
+            dimensions: { width, height },
+            svgs: [text], // Return raw SVG content
+          });
+          // Also send a RESULT for immediate display in Prep view
+          ctx.postMessage({ type: "RESULT", svgs: [text], renderIndividual: true, mimeType: "image/svg+xml" });
+          break;
+
+        case "GET_LAYERS":
+          console.log("[Worker] SVG Bypass: Handling type GET_LAYERS for SVG");
+          ctx.postMessage({ type: "LAYERS", layers: [{ id: 0, name: "Default Layer", visible: true }] });
+          break;
+
+        case "GET_STYLES":
+          console.log("[Worker] SVG Bypass: Handling type GET_STYLES for SVG");
+          ctx.postMessage({ type: "STYLES", styles: [] }); // No styles for now
+          break;
+
+        case "GET_THUMBNAIL":
+          console.log("[Worker] SVG Bypass: Handling type GET_THUMBNAIL for SVG");
+          ctx.postMessage({ type: "THUMBNAIL", svg: text });
+          break;
+
+        case "RENDER":
+          console.log("[Worker] SVG Bypass: Handling type RENDER for SVG");
+          ctx.postMessage({ type: "RESULT", svgs: [text], renderIndividual: true, mimeType: "image/svg+xml" });
+          break;
+
+        case "EXPORT":
+          console.log("[Worker] SVG Bypass: Handling type EXPORT for SVG");
+          const data = new TextEncoder().encode(text);
+          ctx.postMessage({ type: "EXPORT_RESULT", data, format: "svg", fileName: event.data.fileName }, [data.buffer]);
+          break;
+      }
+      return; // Exit early for SVG
+    }
+
+    // Only load MuPDF if we are not handling an SVG directly
+    if (!mupdf) {
+      mupdf = await import("mupdf");
+    }
+
     switch (type) {
       case "GET_THUMBNAIL": {
         const doc = mupdf.Document.openDocument(buffer, srcFormat);
@@ -343,9 +405,9 @@ self.onmessage = async (event) => {
               } finally {
                 (writer as any).destroy();
               }
-              let svg = buf.asString();
-              svg = inlineStyles(svg);
-              ctx.postMessage({ type: "THUMBNAIL", svg });
+                let svg = buf.asString();
+                svg = processSvgContent(svg, 0); // Process for PDF-generated SVG
+                ctx.postMessage({ type: "THUMBNAIL", svg });
             } finally {
               buf.destroy();
             }
@@ -452,7 +514,7 @@ self.onmessage = async (event) => {
                   }
                   writer.close(); // Correctly placed within the try block that manages 'writer'
                   let svg = buf.asString();
-                  svg = inlineStyles(svg);
+                  svg = processSvgContent(svg, idx); // Process for PDF-generated SVG
                   extractElementStyles(svg).forEach((s) => {
                     if (stylesMap.has(s.id)) {
                       const existing = stylesMap.get(s.id);
@@ -658,9 +720,7 @@ self.onmessage = async (event) => {
                 );
                 try {
                   let svg = renderWithLayers(pageDoc, enabledLayers, i, mupdf);
-                  svg = inlineStyles(svg);
-                  svg = injectStyleIds(svg);
-                  svg = makeIdsUnique(svg, i);
+                  svg = processSvgContent(svg, i); // Process for PDF-generated SVG
                   if (disabledStyleIds?.length) {
                     svg = filterSvgByStyles(svg, disabledStyleIds);
                   }
