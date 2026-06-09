@@ -24,17 +24,20 @@ let lastObservedRect = { w: 0, h: 0 };
 let resizeDebounceTimer: number | null = null;
 
 // Initialize filtersSvg and its children only once when the module loads
-filtersSvg = el("svg", { style: "visibility: hidden; position: absolute; width: 0; height: 0; pointer-events: none;", "aria-hidden": "true" }) as SVGElement;
-filtersSvg.innerHTML = `
-  <filter id="image-erode" color-interpolation-filters="sRGB"><feMorphology operator="erode" radius="0"/></filter>
-  <filter id="push-darks" color-interpolation-filters="sRGB">
-    <feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="2" offset="0"/></feComponentTransfer>
-  </filter>
-  <filter id="recolor" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
-`;
-erodeNode = filtersSvg.querySelector("#image-erode feMorphology") as SVGFEMorphologyElement;
-recolorMatrixEl = filtersSvg.querySelector("#recolor feColorMatrix") as SVGFEColorMatrixElement;
-lastFilterTheme = "initial"; // Force initial update of recolor filter
+if (!filtersSvg) { // Ensure filtersSvg is only created once globally when the module loads
+  filtersSvg = el("svg", { style: "visibility: hidden; position: absolute; width: 0; height: 0; pointer-events: none;", "aria-hidden": "true" }) as SVGElement;
+  filtersSvg.innerHTML = `
+    <filter id="image-erode" color-interpolation-filters="sRGB"><feMorphology operator="erode" radius="0"/></filter>
+    <filter id="push-darks" color-interpolation-filters="sRGB">
+      <feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="2" offset="0"/></feComponentTransfer>
+    </filter>
+    <filter id="recolor" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
+  `;
+  erodeNode = filtersSvg.querySelector("#image-erode feMorphology") as SVGFEMorphologyElement;
+  recolorMatrixEl = filtersSvg.querySelector("#recolor feColorMatrix") as SVGFEColorMatrixElement;
+  lastFilterTheme = "initial"; // Force initial update of recolor filter
+}
+PrepEngine.initEngine(); // Initialize worker once at module load
 
 export function renderProjectView() {
   // Default to calibration mode whenever we "get to" this view from another view
@@ -45,8 +48,8 @@ export function renderProjectView() {
 
   const refreshView = () => state.triggerNotify();
 
-  let startPan = { x: 0, y: 0 };
-  let invCal: Engine.Matrix3x3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  let startPan = { x: 0, y: 0 }; // Local state for current pan gesture
+  let invCal: Engine.Matrix3x3 = [1, 0, 0, 0, 1, 0, 0, 0, 1]; // Local state for current inverse calibration matrix
 
   const container = el("div", { class: "view-project" });
   
@@ -142,7 +145,7 @@ export function renderProjectView() {
 
       if (s.isZoomedOut) {
         const { totalW, totalH, isSVG } = getStitchedDimensions();
-        const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
+        const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72; // Conversion factor from PDF points to CSS pixels
         const rect = workspace.getBoundingClientRect();
         const patternW_px = totalW * PDF_TO_CSS_UNITS;
         const patternH_px = totalH * PDF_TO_CSS_UNITS;
@@ -158,7 +161,7 @@ export function renderProjectView() {
         const mFlip: Engine.Matrix3x3 = [s.flipH ? -1 : 1, 0, 0, 0, s.flipV ? -1 : 1, 0, 0, 0, 1];
         const mUnits: Engine.Matrix3x3 = [pxToUnits, 0, 0, 0, pxToUnits, 0, 0, 0, 1];
         const transform = Engine.mmul(mZoom, Engine.mmul(mRotate, Engine.mmul(mFlip, mUnits)));
-        const displacement = Engine.transformPoint({ x: px, y: py }, transform);
+        const displacement = Engine.transformPoint({ x: px, y: py }, transform); // Calculate displacement in pattern units
         s.panX = -displacement.x;
         s.panY = -displacement.y;
         s.zoom = s.savedZoom;
@@ -168,7 +171,7 @@ export function renderProjectView() {
       }
 
       isPanning = true;
-      invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+      invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true); // Inverse calibration matrix for transforming screen coords to calibrated space
       const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, invCal);
       startPan = { x: pt.x - s.panX, y: pt.y - s.panY };
       (e.target as HTMLElement).setPointerCapture(e.pointerId);
@@ -234,21 +237,6 @@ export function renderProjectView() {
     ]);
   };
 
-  // Initialize filtersSvg and its children only once
-  if (!filtersSvg) {
-    filtersSvg = el("svg", { style: "visibility: hidden; position: absolute; width: 0; height: 0; pointer-events: none;", "aria-hidden": "true" }) as SVGElement;
-    filtersSvg.innerHTML = `
-      <filter id="image-erode" color-interpolation-filters="sRGB"><feMorphology operator="erode" radius="0"/></filter>
-      <filter id="push-darks" color-interpolation-filters="sRGB">
-        <feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="2" offset="0"/></feComponentTransfer>
-      </filter>
-      <filter id="recolor" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
-    `;
-    erodeNode = filtersSvg.querySelector("#image-erode feMorphology") as SVGFEMorphologyElement;
-    recolorMatrixEl = filtersSvg.querySelector("#recolor feColorMatrix") as SVGFEColorMatrixElement;
-    lastFilterTheme = "initial"; // Force initial update of recolor filter
-  }
-
   const updateFilters = () => {
     const theme = document.documentElement.dataset.theme || "light";
     if (theme === lastFilterTheme) return; // Only update if theme actually changed
@@ -265,28 +253,28 @@ export function renderProjectView() {
   const updateTransform = () => {
     // Ensure currentUpdateTransform always points to the latest updateTransform function
     currentUpdateTransform = updateTransform;
-    const s = Engine.settings;
+    const s = Engine.settings; // Get latest settings
     const rect = workspace.getBoundingClientRect();
     if (!rect.width || s.points.length < 4) return;
 
-    updateFilters();
+    updateFilters(); // Update filters for theme changes
     console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height, "isCalibrating:", s.isCalibrating);
     patternLayer.style.display = s.isCalibrating ? "none" : "block";
     gridOverlay.style.display = s.isCalibrating ? "block" : "none";
-
+    
     const theme = document.documentElement.dataset.theme;
     const recolourHex = (theme === "green" || theme === "dark") ? (theme === "green" ? "#00ff00" : "#ffffff") : undefined;
     
-    // Update erosion radius directly on the filter node to avoid re-parsing SVG
+    // Update erosion radius directly on the filter node
     const newRadiusValue = Math.max(0, s.lineErosions).toString();
     if (erodeNode && erodeNode.getAttribute("radius") !== newRadiusValue) {
       erodeNode.setAttribute("radius", newRadiusValue);
       console.log("[ProjectView] Updating erosion radius to:", newRadiusValue);
     }
-
+    
     patternLayer.style.setProperty("--line-weight", `${s.lineWeight}px`);
     patternLayer.style.setProperty("--quality-filter", isPanning ? "none" : Engine.getQualityFilter(s.lineErosions, s.isMagnifying));
-    patternLayer.style.filter = Engine.getThemeFilter(recolourHex);
+    patternLayer.style.filter = Engine.getThemeFilter(recolourHex); // Apply theme filter
     magContent.style.setProperty("--line-weight", `${s.lineWeight}px`);
     magContent.style.filter = Engine.getThemeFilter(recolourHex); // Magnifier only needs theme filter, not quality filter
     const { totalW, totalH, isSVG } = getStitchedDimensions();
@@ -294,7 +282,7 @@ export function renderProjectView() {
     viewportRect.style.display = s.isZoomedOut ? "block" : "none";
     
     if (s.isZoomedOut) {
-      gridLines.style.display = "none";
+      gridLines.style.display = "none"; // Hide grid lines in zoomed out mode
       calWrapper.style.transform = "none";
       const patternW_px = totalW * PDF_TO_CSS_UNITS;
       const patternH_px = totalH * PDF_TO_CSS_UNITS;
@@ -305,7 +293,7 @@ export function renderProjectView() {
       const matW_screen = (s.width / pxToUnits) * fitScale / s.zoom, matH_screen = (s.height / pxToUnits) * fitScale / s.zoom;
       const rad = (-s.rotation * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad);
       const ux = -s.panX / s.zoom, uy = -s.panY / s.zoom;
-      let rx = ux * cos - uy * sin, ry = ux * sin + uy * cos;
+      let rx = ux * cos - uy * sin, ry = ux * sin + uy * cos; // Rotate pan coordinates
       if (s.flipH) rx = -rx; if (s.flipV) ry = -ry;
 
       viewportRect.style.display = "block";
@@ -317,7 +305,7 @@ export function renderProjectView() {
 
     const calMatrix3x3 = Engine.getPerspectiveMatrix(s.points, s.width, s.height, false);
     const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS, true);
-
+    
     if (s.isCalibrating || s.showGrid || s.showBorder || s.showPaper || s.showFlipLines || s.showWrongSide) {
       const gridColor = theme === "green" ? "#00ff00" : "currentColor";
       const accentColor = "#FF4500", majorLine = 5, outset = 0, matW = s.width, matH = s.height;
@@ -350,14 +338,14 @@ export function renderProjectView() {
       if (s.showWrongSide && (s.flipH !== s.flipV)) {
         paths += `<defs><pattern id="ws-dots" width="72" height="72" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2" fill="${accentColor}" /></pattern></defs><rect width="100%" height="100%" fill="url(#ws-dots)" opacity="0.4" />`;
       }
-      if (s.isCalibrating && s.calibrationMode !== "custom_grid" && s.points.length === 5) {
+      if (s.isCalibrating && s.calibrationMode !== "custom_grid" && s.points.length === 5) { // Only show 5th marker during calibration
         const pM = s.points[4], isA = s.activePointIndex === 4, pT = Engine.transformPoint({ x: s.handleUnitsX, y: 0 }, calMatrix3x3), pL = Engine.transformPoint({ x: 0, y: s.handleUnitsY }, calMatrix3x3);
         paths += `<polyline points="${pT.x},${pT.y} ${pM.x},${pM.y} ${pL.x},${pL.y}" fill="none" stroke="${isA ? "#9333ea" : "currentColor"}" stroke-width="4" stroke-linejoin="miter" stroke-opacity="1" />`;
       }
       const gridContent = `<svg width="100%" height="100%" style="color: ${gridColor}; opacity: 1.0; overflow: visible; display: block; vertical-align: top;">${paths}</svg>`;
       if (gridLines.innerHTML !== gridContent) { // Guard against unnecessary DOM writes
         gridLines.innerHTML = gridContent;
-      }
+      } // Re-enabled grid lines
       gridLines.style.display = "block";
     } else { gridLines.style.display = "none"; }
     
@@ -372,21 +360,31 @@ export function renderProjectView() {
     const getEnabledLayers = () => PrepEngine.cachedPrepData?.layers ? PrepEngine.cachedPrepData.layers.filter((l: any) => l.visible !== false).map((l: any) => l.id) : null;
     const getDisabledStyles = () => PrepEngine.cachedPrepData?.lineStyles ? PrepEngine.cachedPrepData.lineStyles.filter((s: any) => s.visible === false).map((s: any) => s.id) : [];
 
-    PrepEngine.initEngine((data: any) => { // Ensure worker handler is set up
-      if (data.type === "RESULT") { PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]); renderingFile = ""; refreshView(); }
-      else if (data.type === "METADATA") { refreshView(); PrepEngine.postToWorker({ type: "RENDER", pageRange: "1-", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() }); }
+    // Initialize worker and set the message handler for this view
+    PrepEngine.initEngine((data: any) => {
+      if (data.type === "RESULT") { PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]); renderingFile = ""; refreshView(); updateTransform(); } // Update content and transform
+      else if (data.type === "METADATA") { refreshView(); PrepEngine.postToWorker({ type: "RENDER", pageRange: "1-", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() }); } // Request render after metadata
     });
-
-    if (hasRealContent() || renderingFile === state.currentFileName) return;
+    
+    if (hasRealContent() || renderingFile === state.currentFileName) {
+      if (hasRealContent()) {
+        const { totalW, totalH } = getStitchedDimensions();
+        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, totalW, totalH, PrepEngine.settings.currentHorizontalMargin);
+        patternLayer.innerHTML = stitchedSvg;
+        (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
+        updateTransform();
+      }
+      return;
+    }
     renderingFile = state.currentFileName;
 
     if (state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
       const text = await state.fileData.text();
-      PrepEngine.resetSession(state.currentFileName); // Reset session for new file
+      PrepEngine.resetSession(state.currentFileName);
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: null });
       const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
       if (svgEl && PrepEngine.cachedPrepData) PrepEngine.cachedPrepData.dimensions = { width: svgEl.viewBox.baseVal.width || 1000, height: svgEl.viewBox.baseVal.height || 1000 };
-      PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text;
+      PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text; // Update content immediately for SVG
       renderingFile = ""; updateTransform(); refreshView();
     } else if (state.fileData && !PrepEngine.currentPdfBuffer) {
       const buf = await state.fileData.arrayBuffer(); PrepEngine.setPdfBuffer(buf); PrepEngine.resetSession(state.currentFileName); PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
@@ -398,7 +396,7 @@ export function renderProjectView() {
   initPattern();
 
   const gridOverlay = el("div", { class: "project-grid-overlay", style: `display: ${Engine.settings.isCalibrating ? "block" : "none"}; pointer-events: ${Engine.settings.isCalibrating ? "auto" : "none"};` }, [
-    renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: false })
+    renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: !Engine.settings.isCalibrating })
   ]);
   
   const toolbar = renderProjectToolbar(Engine.settings, { 
@@ -409,14 +407,13 @@ export function renderProjectView() {
   toolbar.classList.add("calibrate-toolbar");
 
   // Initial content setup for patternLayer and magContent
-  const initialContent = hasRealContent()
-    ? PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, PrepEngine.cachedPrepData?.dimensions?.width || 1000, PrepEngine.cachedPrepData?.dimensions?.height || 1000, PrepEngine.settings.currentHorizontalMargin)
-    : state.fileData
-      ? `<div style="width:100vw;height:100vh;display:grid;place-content:center;color:var(--text-muted);font-size:1.2rem;text-align:center;"><div class="material-symbols-rounded spinning" style="font-size:3rem;margin-bottom:1rem;">progress_activity</div>${t("Core.loading")}</div>`
-      : t("PdfViewer.noData");
-  
-  patternLayer.innerHTML = initialContent;
-  magContent.innerHTML = initialContent;
+  // This initial content is now set by updateTransform or worker callbacks
+  // patternLayer.innerHTML = initialContent;
+  // magContent.innerHTML = initialContent;
+
+  // Set initial display for patternLayer and magContent based on calibration state
+  patternLayer.style.display = Engine.settings.isCalibrating ? "none" : "block";
+  magContent.style.display = Engine.settings.isCalibrating ? "none" : "block";
 
   // Append filtersSvg to the container.
   const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, gridLines, renderLineSettings()]);
@@ -430,7 +427,8 @@ export function renderProjectView() {
   if (!resizeObserver) {
     resizeObserver = new ResizeObserver((entries) => {
       const entry = entries[0];
-      if (!entry || !workspace.isConnected) { // Ensure workspace is still in DOM
+      const ws = document.querySelector(".project-workspace");
+      if (!entry || !ws) { 
         if (resizeObserver) resizeObserver.disconnect(); // Disconnect if workspace is no longer in DOM
         console.log("[ProjectView] ResizeObserver disconnected due to detached workspace.");
         return;
@@ -448,8 +446,11 @@ export function renderProjectView() {
   setTimeout(async () => { 
     if (workspace.isConnected) { 
       container.focus(); const hadPoints = Engine.settings.points.length > 0; await Engine.loadSettings();
-      if (resizeObserver && !resizeObserver.takeRecords().some(record => record.target === workspace)) { // Only observe if not already observing this workspace
-        resizeObserver.disconnect(); // Disconnect previous observations
+      if (resizeObserver) { // Ensure resizeObserver exists and is observing the correct element
+        // Disconnect from any previous observations and observe the current workspace.
+        // This handles cases where the workspace element might be replaced or
+        // ensures initial observation.
+        resizeObserver.disconnect();
         resizeObserver.observe(workspace);
         console.log("[ProjectView] ResizeObserver observing workspace.");
       }

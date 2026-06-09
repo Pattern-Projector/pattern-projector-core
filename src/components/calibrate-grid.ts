@@ -171,33 +171,26 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     const calMatrix3x3 = Engine.getPerspectiveMatrix(pts, s.width, s.height);
 
     for (let i = 1; i < cols; i++) {
-      const t = i / cols;
-      const topX = pts[0].x + (pts[1].x - pts[0].x) * t;
-      const topY = pts[0].y + (pts[1].y - pts[0].y) * t;
-      const botX = pts[3].x + (pts[2].x - pts[3].x) * t;
-      const botY = pts[3].y + (pts[2].y - pts[3].y) * t;
+      const p1 = Engine.getPointInQuad(pts, i / s.width, 0);
+      const p2 = Engine.getPointInQuad(pts, i / s.width, 1);
 
-      // Pass 1: Thin line across full width/height for the entire grid
       ctx.lineWidth = 1;
       ctx.strokeStyle = `rgba(${strokeBase}, 1.0)`;
-      ctx.beginPath(); ctx.moveTo(topX, topY); ctx.lineTo(botX, botY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
     }
     for (let i = 1; i < rows; i++) {
-      const t = i / rows;
-      const leftX = pts[0].x + (pts[3].x - pts[0].x) * t;
-      const leftY = pts[0].y + (pts[3].y - pts[0].y) * t;
-      const rightX = pts[1].x + (pts[2].x - pts[1].x) * t;
-      const rightY = pts[1].y + (pts[2].y - pts[1].y) * t;
+      const p1 = Engine.getPointInQuad(pts, 0, i / s.height);
+      const p2 = Engine.getPointInQuad(pts, 1, i / s.height);
 
-      // Pass 1: Thin line
       ctx.lineWidth = 1;
       ctx.strokeStyle = `rgba(${strokeBase}, 1.0)`;
-      ctx.beginPath(); ctx.moveTo(leftX, leftY); ctx.lineTo(rightX, rightY); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
     }
 
     // Draw thick marker perpendiculars (Top and Left edges to marker point)
     if (s.calibrationMode !== "custom_grid" && pts.length === 5 && !options.isOverlay) {
       const isMarkerActive = Engine.settings.activePointIndex === 4;
+
       ctx.lineWidth = 4;
       ctx.strokeStyle = isMarkerActive ? PURPLE_MARKER : `rgba(${strokeBase}, 1.0)`;
       ctx.lineJoin = "miter";

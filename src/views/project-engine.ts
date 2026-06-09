@@ -109,6 +109,8 @@ export async function loadSettings() {
   if (local) {
     try { 
       Object.assign(settings, JSON.parse(local));
+      settings.width = Math.round(settings.width); // Ensure width is an integer for consistent grid drawing
+      settings.height = Math.round(settings.height); // Ensure height is an integer for consistent grid drawing
       // Always start in calibration mode on a fresh load
       settings.isCalibrating = true;
     } catch (e) {}
@@ -127,6 +129,8 @@ export async function loadSettings() {
       getReq.onsuccess = () => {
         if (getReq.result) {
           Object.assign(settings, getReq.result);
+          settings.width = Math.round(settings.width); // Ensure width is an integer for consistent grid drawing
+          settings.height = Math.round(settings.height); // Ensure height is an integer for consistent grid drawing
           settings.isCalibrating = true;
         }
         settingsLoaded = true;

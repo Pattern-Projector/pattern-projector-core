@@ -225,6 +225,7 @@ const initialSettings = { ...settings };
 
 let mainWorker: Worker | null = null;
 let externalHandler: ((data: any) => void) | null = null;
+let workerInitialized = false;
 
 /**
  * Background prefetch of large PDF libraries to ensure they are available offline
@@ -244,8 +245,10 @@ function prefetchPdfLibs() {
   }
 }
 
-export function initEngine(onMessage: (data: any) => void) {
-  if (!mainWorker && typeof window !== "undefined") {
+export function initEngine(onMessage?: (data: any) => void) {
+  if (onMessage) externalHandler = onMessage;
+  if (!workerInitialized && typeof window !== "undefined") { // Only initialize worker once
+    workerInitialized = true;
     mainWorker = new MupdfWorker();
     mainWorker.onmessage = (event) => {
       const { type, layers, pageCount, dimensions, styles: incomingStyles } = event.data;
@@ -288,10 +291,9 @@ export function initEngine(onMessage: (data: any) => void) {
           debouncedPersist();
         }
       }
-      if (externalHandler) externalHandler(event.data);
+      if (externalHandler) externalHandler(event.data); // Pass all messages to the external handler
     };
   }
-  externalHandler = onMessage;
   prefetchPdfLibs();
 }
 
@@ -532,3 +534,4 @@ export function updateCacheKey(key: string) { if (key !== lastRenderKey) { pageC
 export function setPdfBuffer(buf: ArrayBuffer) { currentPdfBuffer = buf; }
 export function postToWorker(msg: any) { mainWorker?.postMessage(msg); }
 export function setCachedPrepData(data: PrepCache | null) { cachedPrepData = data; }
+export function setWorkerMessageHandler(handler: ((data: any) => void) | null) { externalHandler = handler; }
