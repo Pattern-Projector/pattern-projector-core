@@ -12,6 +12,13 @@ let renderingFile = "";
 // Track the last view to detect fresh navigation into the project view
 let lastView = "";
 
+// Declare filtersSvg and its children outside renderProjectView
+// to ensure they are only initialized once across re-renders of the view.
+let filtersSvg: SVGElement | null = null;
+let lastFilterTheme = "";
+let erodeNode: SVGFEMorphologyElement | null = null;
+let recolorMatrixEl: SVGFEColorMatrixElement | null = null;
+
 export function renderProjectView() {
   // Default to calibration mode whenever we "get to" this view from another view
   if (lastView !== "project") {
@@ -21,7 +28,7 @@ export function renderProjectView() {
 
   const refreshView = () => state.triggerNotify();
 
-  let isPanning = false;
+  let isPanning = false; // Moved to top-level scope within renderProjectView
   let startPan = { x: 0, y: 0 };
   let invCal: Engine.Matrix3x3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -211,25 +218,34 @@ export function renderProjectView() {
     ]);
   };
 
-  const filtersSvg = el("svg", { style: "visibility: hidden; position: absolute; width: 0; height: 0; pointer-events: none;", "aria-hidden": "true" });
-  let lastFilterTheme = "";
+  // Initialize filtersSvg and its children only once
+  if (!filtersSvg) {
+    filtersSvg = el("svg", { style: "visibility: hidden; position: absolute; width: 0; height: 0; pointer-events: none;", "aria-hidden": "true" }) as SVGElement;
+    filtersSvg.innerHTML = `
+      <filter id="image-erode" color-interpolation-filters="sRGB"><feMorphology operator="erode" radius="0"/></filter>
+      <filter id="push-darks" color-interpolation-filters="sRGB">
+        <feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="2" offset="0"/></feComponentTransfer>
+      </filter>
+      <filter id="recolor" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
+    `;
+    erodeNode = filtersSvg.querySelector("#image-erode feMorphology") as SVGFEMorphologyElement;
+    recolorMatrixEl = filtersSvg.querySelector("#recolor feColorMatrix") as SVGFEColorMatrixElement;
+    lastFilterTheme = "initial"; // Force initial update of recolor filter
+  }
+
   const updateFilters = () => {
     const theme = document.documentElement.dataset.theme || "light";
-    if (theme === lastFilterTheme && filtersSvg.innerHTML !== "") return;
+    if (theme === lastFilterTheme) return; // Only update if theme actually changed
+    console.log("[ProjectView] Updating SVG recolor filter for theme:", theme);
     lastFilterTheme = theme;
     
-    const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : "");
-    filtersSvg.innerHTML = `
-      <filter id="erode-1" color-interpolation-filters="sRGB"><feMorphology operator="erode" radius="1"/></filter>
-      <filter id="erode-2" color-interpolation-filters="sRGB"><feMorphology operator="erode" radius="2"/></filter>
-      <filter id="erode-3" color-interpolation-filters="sRGB"><feMorphology operator="erode" radius="3"/></filter>
-      <filter id="push-darks" color-interpolation-filters="sRGB">
-        <feComponentTransfer>
-          <feFuncR type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="2" offset="0"/>
-        </feComponentTransfer>
-      </filter>
-      ${recolourHex ? `<filter id="recolor" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${Engine.getRecolourMatrix(recolourHex)}"/></filter>` : ""}
-    `;
+    const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
+    if (recolorMatrixEl) {
+      const matrixValues = recolourHex ? Engine.getRecolourMatrix(recolourHex) : "1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"; // Default to identity matrix if no recolor
+      if (recolorMatrixEl.getAttribute("values") !== matrixValues) { // Only update if changed
+        recolorMatrixEl.setAttribute("values", matrixValues);
+      }
+    }
   };
 
   const updateTransform = () => {
@@ -238,17 +254,25 @@ export function renderProjectView() {
     if (!rect.width || s.points.length < 4) return;
 
     updateFilters();
+    console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height);
     patternLayer.style.display = s.isCalibrating ? "none" : "block";
     gridOverlay.style.display = s.isCalibrating ? "block" : "none";
 
     const theme = document.documentElement.dataset.theme;
     const recolourHex = (theme === "green" || theme === "dark") ? (theme === "green" ? "#00ff00" : "#ffffff") : undefined;
+    
+    // Update erosion radius directly on the filter node to avoid re-parsing SVG
+    const newRadiusValue = Math.max(0, s.lineErosions).toString(); // Use s.lineErosions for erosion
+    if (erodeNode && erodeNode.getAttribute("radius") !== newRadiusValue) {
+      erodeNode.setAttribute("radius", newRadiusValue);
+      console.log("[ProjectView] Updating erosion radius to:", newRadiusValue);
+    }
+
     patternLayer.style.setProperty("--line-weight", `${s.lineWeight}px`);
     patternLayer.style.setProperty("--quality-filter", Engine.getQualityFilter(s.lineErosions, s.isMagnifying));
     patternLayer.style.filter = Engine.getThemeFilter(recolourHex);
-
     magContent.style.setProperty("--line-weight", `${s.lineWeight}px`);
-magContent.style.filter = Engine.getThemeFilter(recolourHex);
+    magContent.style.filter = Engine.getThemeFilter(recolourHex); // Magnifier only needs theme filter, not quality filter
     const { totalW, totalH, isSVG } = getStitchedDimensions();
     const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
     
@@ -314,7 +338,7 @@ magContent.style.filter = Engine.getThemeFilter(recolourHex);
         paths += `<polyline points="${pT.x},${pT.y} ${pM.x},${pM.y} ${pL.x},${pL.y}" fill="none" stroke="${isA ? "#9333ea" : "currentColor"}" stroke-width="4" stroke-linejoin="miter" stroke-opacity="1" />`;
       }
       gridLines.innerHTML = `<svg width="100%" height="100%" style="color: ${gridColor}; opacity: 1.0; overflow: visible; display: block; vertical-align: top;">${paths}</svg>`;
-      gridLines.style.display = "block";
+      gridLines.style.display = "block"; // Keep this, as it's for the calibration grid
     } else { gridLines.style.display = "none"; }
     
     calWrapper.style.transform = "none"; gridLines.style.transform = "none"; patternLayer.style.transform = finalMatrix;
@@ -363,15 +387,22 @@ magContent.style.filter = Engine.getThemeFilter(recolourHex);
   });
   toolbar.classList.add("calibrate-toolbar");
 
-  if (hasRealContent()) {
-    const d = PrepEngine.cachedPrepData?.dimensions || {width: 1000, height: 1000};
-    const stitched = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, d.width, d.height, PrepEngine.settings.currentHorizontalMargin);
-    patternLayer.innerHTML = stitched; magContent.innerHTML = stitched;
-  } else if (state.fileData) {
-    patternLayer.innerHTML = `<div style="width:100vw;height:100vh;display:grid;place-content:center;color:var(--text-muted);font-size:1.2rem;text-align:center;"><div class="material-symbols-rounded spinning" style="font-size:3rem;margin-bottom:1rem;">progress_activity</div>${t("Core.loading")}</div>`;
-  } else { patternLayer.textContent = t("PdfViewer.noData"); }
+  // Initial content setup for patternLayer and magContent
+  const initialContent = hasRealContent()
+    ? PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, PrepEngine.cachedPrepData?.dimensions?.width || 1000, PrepEngine.cachedPrepData?.dimensions?.height || 1000, PrepEngine.settings.currentHorizontalMargin)
+    : state.fileData
+      ? `<div style="width:100vw;height:100vh;display:grid;place-content:center;color:var(--text-muted);font-size:1.2rem;text-align:center;"><div class="material-symbols-rounded spinning" style="font-size:3rem;margin-bottom:1rem;">progress_activity</div>${t("Core.loading")}</div>`
+      : t("PdfViewer.noData");
+  
+  patternLayer.innerHTML = initialContent;
+  magContent.innerHTML = initialContent;
 
-  container.append(el("div", { class: "project-main-area" }, [ filtersSvg, workspace, gridOverlay, gridLines, renderLineSettings() ]));
+  // Append filtersSvg to the container. It's now a module-level variable.
+  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, gridLines, renderLineSettings()]);
+  if (filtersSvg) {
+    mainArea.prepend(filtersSvg); // Prepend to ensure filters are available before elements that use them
+  }
+  container.append(mainArea);
   container.append(toolbar);
 
   const ro = new ResizeObserver(() => updateTransform());

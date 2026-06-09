@@ -117,7 +117,8 @@ html, body {
 
 .pattern-layer svg path, 
 .pattern-layer svg line {
-  stroke-width: var(--line-weight, inherit) !important;
+  /* Stroke width is applied directly to SVG elements via JS for vectors */
+  stroke-width: var(--line-weight, 1px) !important;
 }
 
 .pattern-layer svg image {
