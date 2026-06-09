@@ -12,12 +12,12 @@ let renderingFile = "";
 // Track the last view to detect fresh navigation into the project view
 let lastView = "";
 
-// Module-level singletons for filters and ResizeObserver
+// Module-level singletons for filters, ResizeObserver, and panning state
 let filtersSvg: SVGElement | null = null;
 let lastFilterTheme = "";
 let erodeNode: SVGFEMorphologyElement | null = null;
 let recolorMatrixEl: SVGFEColorMatrixElement | null = null;
-
+let isPanning = false;
 let resizeObserver: ResizeObserver | null = null;
 let currentUpdateTransform: (() => void) | null = null;
 let lastObservedRect = { w: 0, h: 0 };
@@ -45,7 +45,6 @@ export function renderProjectView() {
 
   const refreshView = () => state.triggerNotify();
 
-  let isPanning = false; // Moved to top-level scope within renderProjectView
   let startPan = { x: 0, y: 0 };
   let invCal: Engine.Matrix3x3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -113,10 +112,10 @@ export function renderProjectView() {
 
   const gridLines = el("div", { class: "grid-lines-layer", style: "position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none;" });
   const calWrapper = el("div", { class: "calibration-offset", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
-  const patternLayer = el("div", { class: "pattern-layer", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
-  const magContent = el("div", { class: "magnifier-content pattern-layer", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
+  const patternLayer = el("div", { class: "pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
+  const magContent = el("div", { class: "magnifier-content pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
   const magnifier = el("div", { class: "magnifier" }, [magContent]);
-  const viewportRect = el("div", { class: "viewport-rect" });
+  const viewportRect = el("div", { class: "viewport-rect", style: "display: none;" });
 
   const recenter = () => {
     Engine.settings.rotation = 0;
@@ -264,13 +263,14 @@ export function renderProjectView() {
   };
 
   const updateTransform = () => {
+    // Ensure currentUpdateTransform always points to the latest updateTransform function
     currentUpdateTransform = updateTransform;
     const s = Engine.settings;
     const rect = workspace.getBoundingClientRect();
     if (!rect.width || s.points.length < 4) return;
 
     updateFilters();
-    console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height);
+    console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height, "isCalibrating:", s.isCalibrating);
     patternLayer.style.display = s.isCalibrating ? "none" : "block";
     gridOverlay.style.display = s.isCalibrating ? "block" : "none";
 
@@ -291,6 +291,7 @@ export function renderProjectView() {
     magContent.style.filter = Engine.getThemeFilter(recolourHex); // Magnifier only needs theme filter, not quality filter
     const { totalW, totalH, isSVG } = getStitchedDimensions();
     const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
+    viewportRect.style.display = s.isZoomedOut ? "block" : "none";
     
     if (s.isZoomedOut) {
       gridLines.style.display = "none";
@@ -322,7 +323,7 @@ export function renderProjectView() {
       const accentColor = "#FF4500", majorLine = 5, outset = 0, matW = s.width, matH = s.height;
       let paths = "";
       
-      if (s.showGrid || s.isCalibrating) {
+      if (s.showGrid && !s.isCalibrating) {
         for (let i = 1; i < matW; i++) {
           const isMajor = i % majorLine === 0;
           const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: -outset }, { x: i, y: matH + outset }], calMatrix3x3);
@@ -396,10 +397,10 @@ export function renderProjectView() {
   };
   initPattern();
 
-  const gridOverlay = el("div", { class: "project-grid-overlay", style: Engine.settings.isCalibrating ? "pointer-events: auto" : "pointer-events: none" }, [
-    renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: true })
+  const gridOverlay = el("div", { class: "project-grid-overlay", style: `display: ${Engine.settings.isCalibrating ? "block" : "none"}; pointer-events: ${Engine.settings.isCalibrating ? "auto" : "none"};` }, [
+    renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: false })
   ]);
-
+  
   const toolbar = renderProjectToolbar(Engine.settings, { 
     updateTransform, refreshView, recenter, rotate, flipH, flipV, toggleMagnify, toggleZoomOut,
     toggleLineSettings: () => { Engine.settings.showLineSettings = !Engine.settings.showLineSettings; refreshView(); },
