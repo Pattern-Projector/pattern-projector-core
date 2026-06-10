@@ -222,7 +222,7 @@ export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
       el("label", { class: "checkbox-label" }, [
         el("input", {
           type: "checkbox",
-          checked: localStitch,
+          checked: localStitch, // Default to true for stitching
           onchange: (e: any) => (localStitch = e.target.checked),
         }),
         t("SaveMenu.exportStitches"),

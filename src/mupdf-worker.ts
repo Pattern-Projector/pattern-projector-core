@@ -8,31 +8,8 @@ import {
 } from "@/views/prep-engine";
 
 /**
- * Detects the document format from the buffer signature.
- * Returns format strings recognizable by MuPDF's openDocument.
- */
-function getMuPDFFormat(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer.slice(0, 12));
-  const signature = Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-
-  if (signature.startsWith("25504446")) return "pdf";
-  if (signature.startsWith("89504e47")) return "png";
-  if (signature.startsWith("ffd8ff")) return "jpeg";
-  if (signature.startsWith("47494638")) return "gif";
-  if (signature.startsWith("52494646") && signature.endsWith("57454250"))
-    return "webp";
-
-  const text = new TextDecoder().decode(buffer.slice(0, 1024));
-  if (/<svg/i.test(text)) return "svg";
-
-  return "pdf";
-}
-
-/** 
  * Converts class-based styles from MuPDF into inline attributes.
- * This is necessary because MuPDF uses generic class names (like .s0) 
+ * This is necessary because MuPDF uses generic class names (like .s0)
  * which collide when multiple SVGs are stitched into the same preview.
  */
 function inlineStyles(svg: string): string {
@@ -65,7 +42,7 @@ function inlineStyles(svg: string): string {
   });
 }
 
-/** 
+/**
  * Standardizes strings used in style keys to prevent mismatches from varied PDF outputs.
  * (e.g., standardizing #000 to #000000 or 1.0 to 1).
  */
@@ -104,25 +81,48 @@ function normalizeKeyPart(type: "color" | "float" | "dash", val: string): string
   return trimmed;
 }
 
-/** 
+/**
  * Renames all IDs and their references within an SVG string to prevent collisions.
- * MuPDF generates identical IDs (font_0, mask0) for every page; if they aren't 
- * uniquely prefixed, subsequent pages in the stitched view will reference 
+ * MuPDF generates identical IDs (font_0, mask0) for every page; if they aren't
+ * uniquely prefixed, subsequent pages in the stitched view will reference
  * definitions from the first page.
  */
 function makeIdsUnique(svg: string, pageIndex: number): string {
   const prefix = `p${pageIndex}_`;
-  
+
   // Replace id="..." but NOT data-style-group-id="..."
   // We look for 'id="' preceded by a space or start of tag, ensuring it's the primary 'id' attribute.
   let result = svg.replace(/([\s<])id="([^"]+)"/g, `$1id="${prefix}$2"`);
-  
+
   // Replace internal references in href, xlink:href
   result = result.replace(/\b(href|xlink:href)="#([^"]+)"/g, (_, attr, id) => `${attr}="#${prefix}${id}"`);
-  
+
   // Replace internal references in style attributes or other url(#...) usages
   result = result.replace(/url\(#([^)]+)\)/g, (_, id) => `url(#${prefix}${id})`);
   return result;
+}
+
+/**
+ * Detects the document format from the buffer signature.
+ * Returns format strings recognizable by MuPDF's openDocument.
+ */
+function getMuPDFFormat(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer.slice(0, 12));
+  const signature = Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+  if (signature.startsWith("25504446")) return "pdf";
+  if (signature.startsWith("89504e47")) return "png";
+  if (signature.startsWith("ffd8ff")) return "jpeg";
+  if (signature.startsWith("47494638")) return "gif";
+  if (signature.startsWith("52494646") && signature.endsWith("57454250"))
+    return "webp";
+
+  const text = new TextDecoder().decode(buffer.slice(0, 1024));
+  if (/<svg/i.test(text)) return "svg";
+
+  return "pdf";
 }
 
 /** Extracts unique line and text styles using a more efficient single-pass attribute extractor.
@@ -307,6 +307,25 @@ function normalizeFormat(mime: string): string | undefined {
   return mime;
 }
 
+/** Standardizes SVG content for consumption by the UI. */
+function processSvgContent(svg: string, pageIndex: number): string {
+  let result = svg;
+
+  // Ensure xmlns attribute is present for proper SVG rendering in HTML context
+  if (!result.includes('xmlns="http://www.w3.org/2000/svg"')) {
+    result = result.replace(/<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+  // Ensure xlink namespace is present if needed (e.g., for use elements)
+  if (!result.includes('xmlns:xlink="http://www.w3.org/1999/xlink"')) {
+    result = result.replace(/<svg/, '<svg xmlns:xlink="http://www.w3.org/1999/xlink"');
+  }
+
+  result = inlineStyles(result);
+  result = injectStyleIds(result);
+  result = makeIdsUnique(result, pageIndex);
+  return result;
+}
+
 const ctx: Worker = self as any;
 let mupdf: any = null;
 
@@ -333,43 +352,63 @@ self.onmessage = async (event) => {
         height = parseFloat(heightMatch[2]);
       }
 
+      // Determine page index for ID namespacing
+      const pageIdxStr = event.data.pageRange?.split("-")[0];
+      const pageIdx = pageIdxStr ? (parseInt(pageIdxStr) - 1) : 0;
+      // Process SVG to inline styles and inject style group IDs for toggling/highlighting
+      const processedSvg = processSvgContent(text, Math.max(0, pageIdx));
+
       switch (type) {
         case "GET_SVG_METADATA":
         case "GET_METADATA": // Treat generic GET_METADATA for SVG as GET_SVG_METADATA
           console.log("[Worker] SVG Bypass: Handling type GET_SVG_METADATA for SVG");
+          let metaSvg = processedSvg;
+          if (event.data.disabledStyleIds?.length) {
+            metaSvg = filterSvgByStyles(metaSvg, event.data.disabledStyleIds);
+          }
           ctx.postMessage({
             type: "METADATA",
             pageCount: 1,
             dimensions: { width, height },
-            svgs: [text], // Return raw SVG content
+            svgs: [metaSvg],
           });
           // Also send a RESULT for immediate display in Prep view
-          ctx.postMessage({ type: "RESULT", svgs: [text], renderIndividual: true, mimeType: "image/svg+xml" });
+          ctx.postMessage({ type: "RESULT", svgs: [metaSvg], renderIndividual: true, mimeType: "image/svg+xml" });
           break;
 
         case "GET_LAYERS":
           console.log("[Worker] SVG Bypass: Handling type GET_LAYERS for SVG");
+          // SVGs don't have standardized layers like PDFs, so we provide a default layer
           ctx.postMessage({ type: "LAYERS", layers: [{ id: 0, name: "Default Layer", visible: true }] });
           break;
 
         case "GET_STYLES":
           console.log("[Worker] SVG Bypass: Handling type GET_STYLES for SVG");
-          ctx.postMessage({ type: "STYLES", styles: [] }); // No styles for now
+          const styles = extractElementStyles(processedSvg);
+          ctx.postMessage({ type: "STYLES", styles });
           break;
 
         case "GET_THUMBNAIL":
           console.log("[Worker] SVG Bypass: Handling type GET_THUMBNAIL for SVG");
-          ctx.postMessage({ type: "THUMBNAIL", svg: text });
+          ctx.postMessage({ type: "THUMBNAIL", svg: processedSvg });
           break;
 
         case "RENDER":
           console.log("[Worker] SVG Bypass: Handling type RENDER for SVG");
-          ctx.postMessage({ type: "RESULT", svgs: [text], renderIndividual: true, mimeType: "image/svg+xml" });
+          let renderSvg = processedSvg;
+          if (event.data.disabledStyleIds?.length) {
+            renderSvg = filterSvgByStyles(renderSvg, event.data.disabledStyleIds);
+          }
+          ctx.postMessage({ type: "RESULT", svgs: [renderSvg], renderIndividual: true, mimeType: "image/svg+xml" });
           break;
 
         case "EXPORT":
           console.log("[Worker] SVG Bypass: Handling type EXPORT for SVG");
-          const data = new TextEncoder().encode(text);
+          let exportSvg = processedSvg;
+          if (event.data.disabledStyleIds?.length) {
+            exportSvg = filterSvgByStyles(exportSvg, event.data.disabledStyleIds);
+          }
+          const data = new TextEncoder().encode(exportSvg);
           ctx.postMessage({ type: "EXPORT_RESULT", data, format: "svg", fileName: event.data.fileName }, [data.buffer]);
           break;
       }

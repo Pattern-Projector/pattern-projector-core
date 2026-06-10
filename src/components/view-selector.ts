@@ -13,8 +13,8 @@ export function renderViewSelector() {
     {
       value: "prep",
       label: t("Core.viewPrep"),
-      disabled: (!isPDF && !fileName.toLowerCase().endsWith(".svg")) || !hasFile,
-      title: (!isPDF && !fileName.toLowerCase().endsWith(".svg")) || !hasFile ? t("Core.noFileTooltip") : "",
+      disabled: (!isPDF && !fileName.endsWith(".svg")) || !hasFile,
+      title: (!isPDF && !fileName.endsWith(".svg")) || !hasFile ? t("Core.noFileTooltip") : "",
     },
     {
       value: "trace",

@@ -199,8 +199,6 @@ export interface PrepCache {
 export let cachedPrepData: PrepCache | null = null;
 export let isFetchingStyles = false;
 export let currentPdfBuffer: ArrayBuffer | null = null;
-export const pageCache = new Map<number, string>();
-export let lastRenderKey = "";
 export const currentPageSVGs: string[] = [];
 
 // Initial default settings for the toolbar
@@ -521,8 +519,6 @@ export function triggerExport(
  * @param newFileName The name of the new file being loaded, or empty if clearing completely.
  */
 export function resetSession(fileName: string) {
-  pageCache.clear();
-  lastRenderKey = "";
   currentPageSVGs.length = 0;
   cachedPrepData = null; // Clear cached data for the old pattern
   currentPdfBuffer = null; // Clear the PDF buffer
@@ -535,7 +531,6 @@ export function updateCurrentSVGs(svgs: string[]) {
   currentPageSVGs.push(...svgs);
 }
 
-export function updateCacheKey(key: string) { if (key !== lastRenderKey) { pageCache.clear(); lastRenderKey = key; } }
 export function setPdfBuffer(buf: ArrayBuffer) { currentPdfBuffer = buf; }
 export function postToWorker(msg: any) { mainWorker?.postMessage(msg); }
 export function setCachedPrepData(data: PrepCache | null) { cachedPrepData = data; }

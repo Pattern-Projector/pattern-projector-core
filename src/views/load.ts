@@ -177,7 +177,7 @@ function renderCard(file: any | "open") {
       el(
         "div",
         { class: "thumbnail" },
-        [cardThumb, buttons].filter(Boolean) as (Node | string)[],
+        [cardThumb, buttons].filter(Boolean) as (Node | string)[], // Filter out nulls from buttons array
       ),
     ].filter(Boolean) as (Node | string)[],
   );

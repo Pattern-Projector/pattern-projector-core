@@ -436,7 +436,6 @@ export function renderPrepView() {
         ? Array.from(layerList.querySelectorAll(".layer-chip.active")).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"))
         : null;
       const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
-      Engine.updateCacheKey(JSON.stringify({ enabledLayers, disabledStyleIds }));
 
       const pagesToRender = Engine.getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount, settings.currentLineCount);
       const { pageWidth, pageHeight } = settings;
@@ -444,20 +443,21 @@ export function renderPrepView() {
       let completedCount = 0;
       pagesToRender.forEach((idx, resultIdx) => {
         if (idx === -1) { results[resultIdx] = `<svg></svg>`; completedCount++; }
-        else if (Engine.pageCache.has(idx)) { results[resultIdx] = Engine.pageCache.get(idx)!; completedCount++; }
         else { results[resultIdx] = `<svg viewBox="0 0 ${pageWidth} ${pageHeight}"><rect width="100%" height="100%" fill="white"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" fill="#999" font-family="sans-serif">Loading...</text></svg>`; }
       });
-      handleWorkerData({ type: "RESULT", svgs: [...results] });
+
+      // For PDFs, show placeholders immediately. For SVGs, keep existing content until processed to avoid flickering.
+      if (mime !== "image/svg+xml") handleWorkerData({ type: "RESULT", svgs: [...results] });
       if (completedCount === pagesToRender.length) return;
 
       pagesToRender.forEach(async (idx, resultIdx) => {
-        if (idx === -1 || Engine.pageCache.has(idx)) return;
+        if (idx === -1) return;
         try {
           const data = await Engine.runTask(Engine.currentPdfBuffer!, mime, {
             type: "RENDER", enabledLayers, disabledStyleIds, pageRange: `${idx + 1}-${idx + 1}`,
             renderIndividual: true, gridDimensions: Engine.cachedPrepData!.dimensions, pageCount: Engine.cachedPrepData!.pageCount, mimeType: mime,
           });
-          Engine.pageCache.set(idx, data.svgs[0]); results[resultIdx] = data.svgs[0];
+          results[resultIdx] = data.svgs[0];
           handleWorkerData({ type: "RESULT", svgs: [...results] });
         } catch (err) {}
       });
@@ -602,6 +602,14 @@ export function renderPrepView() {
   Engine.initEngine(handleWorkerData);
 
   const startWorkerTasks = (buf: ArrayBuffer) => {
+    // Ensure cached data object exists so worker handlers can populate it
+    if (!Engine.cachedPrepData) {
+      Engine.setCachedPrepData({
+        fileName: state.currentFileName, pdfBuffer: buf, layers: null,
+        dimensions: null, lineStyles: null, pageCount: 0, svgs: null,
+        viewTransform: transform,
+      });
+    }
     if (mime === "image/svg+xml") {
       const text = new TextDecoder().decode(buf);
       Engine.postToWorker({ type: "GET_SVG_METADATA", svgString: text, mimeType: mime });
@@ -611,16 +619,31 @@ export function renderPrepView() {
     Engine.postToWorker({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: mime });
   };
 
-  if (state.fileData && !Engine.currentPdfBuffer) {
-    const fileToProcess = state.fileData instanceof File ? state.fileData : new File([state.fileData], state.currentFileName, { type: state.fileData.type });
-    const reader = new FileReader();
-    reader.onload = () => { 
-      const buf = reader.result as ArrayBuffer;
-      Engine.setPdfBuffer(buf); 
-      if (Engine.cachedPrepData) Engine.cachedPrepData.pdfBuffer = buf;
-      startWorkerTasks(buf);
-    };
-    reader.readAsArrayBuffer(fileToProcess);
+  if (state.fileData && !Engine.currentPdfBuffer && Engine.currentPageSVGs.length === 0) {
+    if (mime === "image/svg+xml") {
+      state.fileData.text().then(text => {
+        Engine.resetSession(state.currentFileName);
+        Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: transform });
+        const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
+        if (svgEl && Engine.cachedPrepData) Engine.cachedPrepData.dimensions = { width: svgEl.viewBox.baseVal.width || 1000, height: svgEl.viewBox.baseVal.height || 1000 };
+        Engine.updateCurrentSVGs([text]);
+        updateGridLayout(true); fitToScreen();
+        state.fileData!.arrayBuffer().then(buf => {
+          Engine.setPdfBuffer(buf);
+          startWorkerTasks(buf);
+        });
+      });
+    } else {
+      const fileToProcess = state.fileData instanceof File ? state.fileData : new File([state.fileData], state.currentFileName, { type: state.fileData.type });
+      const reader = new FileReader();
+      reader.onload = () => { 
+        const buf = reader.result as ArrayBuffer;
+        Engine.resetSession(state.currentFileName);
+        Engine.setPdfBuffer(buf); 
+        startWorkerTasks(buf);
+      };
+      reader.readAsArrayBuffer(fileToProcess);
+    }
   } else if (Engine.currentPdfBuffer) {
     updateLayerList(); 
     updateLineStyleList();
