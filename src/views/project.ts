@@ -15,9 +15,10 @@ let lastView = "";
 // Module-level singletons for filters, ResizeObserver, and panning state
 let filtersSvg: SVGElement | null = null;
 let lastFilterTheme = "";
-let erodeNode: SVGFEMorphologyElement | null = null;
 let recolorMatrixEl: SVGFEColorMatrixElement | null = null;
 let isPanning = false;
+let startPan = { x: 0, y: 0 }; // Persistent pan state
+let invCal: Engine.Matrix3x3 = [1, 0, 0, 0, 1, 0, 0, 0, 1]; // Persistent calibration state
 let resizeObserver: ResizeObserver | null = null;
 let currentUpdateTransform: (() => void) | null = null;
 let lastObservedRect = { w: 0, h: 0 };
@@ -32,24 +33,18 @@ if (!filtersSvg) { // Ensure filtersSvg is only created once globally when the m
       <feComponentTransfer><feFuncR type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncG type="gamma" amplitude="1" exponent="2" offset="0"/><feFuncB type="gamma" amplitude="1" exponent="2" offset="0"/></feComponentTransfer>
     </filter>
     <filter id="recolor" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
-  `;
-  erodeNode = filtersSvg.querySelector("#image-erode feMorphology") as SVGFEMorphologyElement;
+  `; // The erode filter is now handled by calibrate-grid.ts for calibration visuals
   recolorMatrixEl = filtersSvg.querySelector("#recolor feColorMatrix") as SVGFEColorMatrixElement;
   lastFilterTheme = "initial"; // Force initial update of recolor filter
 }
 PrepEngine.initEngine(); // Initialize worker once at module load
 
 export function renderProjectView() {
+  const isFreshEntry = lastView !== "project";
   // Default to calibration mode whenever we "get to" this view from another view
-  if (lastView !== "project") {
-    Engine.settings.isCalibrating = true;
-  }
   lastView = "project";
 
   const refreshView = () => state.triggerNotify();
-
-  let startPan = { x: 0, y: 0 }; // Local state for current pan gesture
-  let invCal: Engine.Matrix3x3 = [1, 0, 0, 0, 1, 0, 0, 0, 1]; // Local state for current inverse calibration matrix
 
   const container = el("div", { class: "view-project" });
   
@@ -113,7 +108,6 @@ export function renderProjectView() {
   container.tabIndex = 0;
   container.onkeydown = onKeyDown;
 
-  const gridLines = el("div", { class: "grid-lines-layer", style: "position: absolute; inset: 0; transform-origin: 0 0; pointer-events: none;" });
   const calWrapper = el("div", { class: "calibration-offset", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
   const patternLayer = el("div", { class: "pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
   const magContent = el("div", { class: "magnifier-content pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
@@ -255,23 +249,19 @@ export function renderProjectView() {
     currentUpdateTransform = updateTransform;
     const s = Engine.settings; // Get latest settings
     const rect = workspace.getBoundingClientRect();
-    if (!rect.width || s.points.length < 4) return;
+    // Guard against zero dimensions to prevent the perspective matrix from collapsing to identity
+    if (rect.width <= 0 || rect.height <= 0 || s.points.length < 4) return;
 
     updateFilters(); // Update filters for theme changes
     console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height, "isCalibrating:", s.isCalibrating);
     patternLayer.style.display = s.isCalibrating ? "none" : "block";
-    gridOverlay.style.display = s.isCalibrating ? "block" : "none";
     
-    const theme = document.documentElement.dataset.theme;
-    const recolourHex = (theme === "green" || theme === "dark") ? (theme === "green" ? "#00ff00" : "#ffffff") : undefined;
+    const showGridOverlay = s.isCalibrating || s.showGrid || s.showBorder || s.showPaper || s.showFlipLines || s.showWrongSide;
+    gridOverlay.style.display = showGridOverlay ? "block" : "none";
     
-    // Update erosion radius directly on the filter node
-    const newRadiusValue = Math.max(0, s.lineErosions).toString();
-    if (erodeNode && erodeNode.getAttribute("radius") !== newRadiusValue) {
-      erodeNode.setAttribute("radius", newRadiusValue);
-      console.log("[ProjectView] Updating erosion radius to:", newRadiusValue);
-    }
-    
+    const theme = document.documentElement.dataset.theme || "light";
+    const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
+
     patternLayer.style.setProperty("--line-weight", `${s.lineWeight}px`);
     patternLayer.style.setProperty("--quality-filter", isPanning ? "none" : Engine.getQualityFilter(s.lineErosions, s.isMagnifying));
     patternLayer.style.filter = Engine.getThemeFilter(recolourHex); // Apply theme filter
@@ -279,10 +269,8 @@ export function renderProjectView() {
     magContent.style.filter = Engine.getThemeFilter(recolourHex); // Magnifier only needs theme filter, not quality filter
     const { totalW, totalH, isSVG } = getStitchedDimensions();
     const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
-    viewportRect.style.display = s.isZoomedOut ? "block" : "none";
     
     if (s.isZoomedOut) {
-      gridLines.style.display = "none"; // Hide grid lines in zoomed out mode
       calWrapper.style.transform = "none";
       const patternW_px = totalW * PDF_TO_CSS_UNITS;
       const patternH_px = totalH * PDF_TO_CSS_UNITS;
@@ -303,53 +291,10 @@ export function renderProjectView() {
       return;
     }
 
-    const calMatrix3x3 = Engine.getPerspectiveMatrix(s.points, s.width, s.height, false);
     const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS, true);
     
-    if (s.isCalibrating || s.showGrid || s.showBorder || s.showPaper || s.showFlipLines || s.showWrongSide) {
-      const gridColor = theme === "green" ? "#00ff00" : "currentColor";
-      const accentColor = "#FF4500", majorLine = 5, outset = 0, matW = s.width, matH = s.height;
-      let paths = "";
-      
-      if (s.showGrid && !s.isCalibrating) {
-        for (let i = 1; i < matW; i++) {
-          const isMajor = i % majorLine === 0;
-          const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: -outset }, { x: i, y: matH + outset }], calMatrix3x3);
-          paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" shape-rendering="crispEdges" />`;
-        }
-        for (let i = 1; i < matH; i++) {
-          const y = matH - i, isMajor = i % majorLine === 0;
-          const [p1, p2] = Engine.transformSimpleLine([{ x: -outset, y: y }, { x: matW + outset, y: y }], calMatrix3x3);
-          paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="currentColor" stroke-width="${isMajor ? 2 : 1}" shape-rendering="crispEdges" />`;
-        }
-      }
-      if (s.showBorder || s.isCalibrating) {
-        const c = s.points; paths += `<path d="M${c[0].x},${c[0].y} L${c[1].x},${c[1].y} L${c[2].x},${c[2].y} L${c[3].x},${c[3].y} Z" fill="none" stroke="${gridColor}" stroke-width="3" />`;
-      }
-      if (s.showPaper) {
-        const [pW, pH] = s.unit === "cm" ? [29.7, 21] : [11, 8.5], offX = (matW - pW) / 2, offY = (matH - pH) / 2;
-        const tc = [{ x: offX, y: offY }, { x: offX + pW, y: offY }, { x: offX + pW, y: offY + pH }, { x: offX, y: offY + pH }].map(p => Engine.transformPoint(p, calMatrix3x3));
-        paths += `<path d="M${tc[0].x},${tc[0].y} L${tc[1].x},${tc[1].y} L${tc[2].x},${tc[2].y} L${tc[3].x},${tc[3].y} Z" fill="none" stroke="${gridColor}" stroke-width="2" stroke-dasharray="8,4" />`;
-      }
-      if (s.showFlipLines) {
-        const v = Engine.transformSimpleLine([{ x: matW / 2, y: 0 }, { x: matW / 2, y: matH }], calMatrix3x3), h = Engine.transformSimpleLine([{ x: 0, y: matH / 2 }, { x: matW, y: matH / 2 }], calMatrix3x3);
-        paths += `<line x1="${v[0].x}" y1="${v[0].y}" x2="${v[1].x}" y2="${v[1].y}" stroke="${accentColor}" stroke-width="2" /><line x1="${h[0].x}" y1="${h[0].y}" x2="${h[1].x}" y2="${h[1].y}" stroke="${accentColor}" stroke-width="2" />`;
-      }
-      if (s.showWrongSide && (s.flipH !== s.flipV)) {
-        paths += `<defs><pattern id="ws-dots" width="72" height="72" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="2" fill="${accentColor}" /></pattern></defs><rect width="100%" height="100%" fill="url(#ws-dots)" opacity="0.4" />`;
-      }
-      if (s.isCalibrating && s.calibrationMode !== "custom_grid" && s.points.length === 5) { // Only show 5th marker during calibration
-        const pM = s.points[4], isA = s.activePointIndex === 4, pT = Engine.transformPoint({ x: s.handleUnitsX, y: 0 }, calMatrix3x3), pL = Engine.transformPoint({ x: 0, y: s.handleUnitsY }, calMatrix3x3);
-        paths += `<polyline points="${pT.x},${pT.y} ${pM.x},${pM.y} ${pL.x},${pL.y}" fill="none" stroke="${isA ? "#9333ea" : "currentColor"}" stroke-width="4" stroke-linejoin="miter" stroke-opacity="1" />`;
-      }
-      const gridContent = `<svg width="100%" height="100%" style="color: ${gridColor}; opacity: 1.0; overflow: visible; display: block; vertical-align: top;">${paths}</svg>`;
-      if (gridLines.innerHTML !== gridContent) { // Guard against unnecessary DOM writes
-        gridLines.innerHTML = gridContent;
-      } // Re-enabled grid lines
-      gridLines.style.display = "block";
-    } else { gridLines.style.display = "none"; }
     
-    calWrapper.style.transform = "none"; gridLines.style.transform = "none"; patternLayer.style.transform = finalMatrix;
+    calWrapper.style.transform = "none"; patternLayer.style.transform = finalMatrix;
   };
   currentUpdateTransform = updateTransform;
 
@@ -361,9 +306,24 @@ export function renderProjectView() {
     const getDisabledStyles = () => PrepEngine.cachedPrepData?.lineStyles ? PrepEngine.cachedPrepData.lineStyles.filter((s: any) => s.visible === false).map((s: any) => s.id) : [];
 
     // Initialize worker and set the message handler for this view
-    PrepEngine.initEngine((data: any) => {
-      if (data.type === "RESULT") { PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]); renderingFile = ""; refreshView(); updateTransform(); } // Update content and transform
-      else if (data.type === "METADATA") { refreshView(); PrepEngine.postToWorker({ type: "RENDER", pageRange: "1-", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() }); } // Request render after metadata
+    PrepEngine.initEngine((data: any) => { // Use initEngine to set the primary handler for this view
+      if (data.type === "RESULT") { 
+        PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]); 
+        renderingFile = ""; 
+        
+        // Update DOM directly to avoid the flashing caused by a full state notify/re-render
+        const { totalW, totalH } = getStitchedDimensions();
+        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, totalW, totalH, PrepEngine.settings.currentHorizontalMargin);
+        patternLayer.innerHTML = stitchedSvg;
+        if (magnifier.firstChild) (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
+        
+        updateTransform(); 
+      }
+      else if (data.type === "METADATA") { 
+        // Metadata is a significant change (page count/dimensions), so we refresh the view structure once
+        refreshView(); 
+        PrepEngine.postToWorker({ type: "RENDER", pageRange: "1-", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() }); 
+      }
     });
     
     if (hasRealContent() || renderingFile === state.currentFileName) {
@@ -395,7 +355,9 @@ export function renderProjectView() {
   };
   initPattern();
 
-  const gridOverlay = el("div", { class: "project-grid-overlay", style: `display: ${Engine.settings.isCalibrating ? "block" : "none"}; pointer-events: ${Engine.settings.isCalibrating ? "auto" : "none"};` }, [
+  const showGridOverlayInitial = Engine.settings.isCalibrating || Engine.settings.showGrid || Engine.settings.showBorder || Engine.settings.showPaper || Engine.settings.showFlipLines || Engine.settings.showWrongSide;
+
+  const gridOverlay = el("div", { class: "project-grid-overlay", style: `display: ${showGridOverlayInitial ? "block" : "none"}; pointer-events: ${Engine.settings.isCalibrating ? "auto" : "none"};` }, [
     renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: !Engine.settings.isCalibrating })
   ]);
   
@@ -416,7 +378,7 @@ export function renderProjectView() {
   magContent.style.display = Engine.settings.isCalibrating ? "none" : "block";
 
   // Append filtersSvg to the container.
-  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, gridLines, renderLineSettings()]);
+  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, renderLineSettings()]);
   if (filtersSvg) {
     mainArea.prepend(filtersSvg); // Prepend to ensure filters are available before elements that use them
   }
@@ -434,29 +396,35 @@ export function renderProjectView() {
         return;
       }
       const { width, height } = entry.contentRect;
-      if (width === 0 || height === 0 || (Math.abs(width - lastObservedRect.w) < 1 && Math.abs(height - lastObservedRect.h) < 1)) {
+      const roundedWidth = Math.round(width);
+      const roundedHeight = Math.round(height);
+      if (roundedWidth === 0 || roundedHeight === 0 || (roundedWidth === Math.round(lastObservedRect.w) && roundedHeight === Math.round(lastObservedRect.h))) {
         return; // Guard against loops caused by sub-pixel fluctuations or layout shifts
       }
       lastObservedRect = { w: width, h: height };
-      if (resizeDebounceTimer) clearTimeout(resizeDebounceTimer);
-      resizeDebounceTimer = setTimeout(() => { if (currentUpdateTransform) currentUpdateTransform(); resizeDebounceTimer = null; }, 100); // Debounce for 100ms
+      if (currentUpdateTransform) currentUpdateTransform(); // Directly call updateTransform
     });
   }
 
-  setTimeout(async () => { 
-    if (workspace.isConnected) { 
-      container.focus(); const hadPoints = Engine.settings.points.length > 0; await Engine.loadSettings();
-      if (resizeObserver) { // Ensure resizeObserver exists and is observing the correct element
-        // Disconnect from any previous observations and observe the current workspace.
-        // This handles cases where the workspace element might be replaced or
-        // ensures initial observation.
-        resizeObserver.disconnect();
-        resizeObserver.observe(workspace);
-        console.log("[ProjectView] ResizeObserver observing workspace.");
-      }
-      if (Engine.settings.points.length === 0) { const rect = workspace.getBoundingClientRect(); Engine.resetPoints(rect.width, rect.height); }
-      updateTransform(); if (!hadPoints && Engine.settings.points.length > 0) state.triggerNotify();
-    } 
-  }, 0);
+  // Use requestAnimationFrame followed by a tick to ensure the browser has finished
+  // layout before we measure dimensions or load persistent settings.
+  requestAnimationFrame(() => {
+    if (workspace.isConnected) {
+      container.focus();
+      Engine.loadSettings().then(() => {
+        // Only force calibration mode if we are entering the view fresh
+        if (isFreshEntry) {
+          Engine.settings.isCalibrating = true;
+        }
+
+        if (resizeObserver) {
+          resizeObserver.disconnect();
+          resizeObserver.observe(workspace);
+        }
+        updateTransform(); // Ensure new nodes are transformed immediately
+      });
+    }
+  });
+
   return container;
 }

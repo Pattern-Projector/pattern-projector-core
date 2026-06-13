@@ -95,9 +95,11 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
   const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
   const hOverlay = el("div", { class: "calibrate-stepper height-stepper" }, [heightStepper]);
+  const svgOverlay = el("svg", { class: "calibrate-grid-svg", style: "position: absolute; inset: 0; pointer-events: none; overflow: visible; color: currentColor; width: 100%; height: 100%;" }) as SVGSVGElement;
 
   const updateUI = () => {
-    draw();
+    drawHandles();
+    updateSvgGrid();
     const pts = s.points;
     const isGrid = s.calibrationMode === "custom_grid" && !options.isOverlay;
     wOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
@@ -120,108 +122,23 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     }
   };
 
-  const draw = () => {
+  const drawHandles = () => {
     const dpr = window.devicePixelRatio || 1;
     const width = canvas.clientWidth;
     const height = canvas.clientHeight;
     if (width === 0 || height === 0) return;
-
     if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
       canvas.width = width * dpr;
       canvas.height = height * dpr;
-      ctx.scale(dpr, dpr);
     }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, width, height);
+    if (s.points.length === 0) return;
 
-    if (s.points.length === 0) {
-      Engine.resetPoints(width, height, s as any);
-    }
-
-    const pts = s.points;
     const theme = options.theme || document.documentElement.dataset.theme || "light";
-    const isLight = theme === "light";
-    const isGreen = theme === "green";
+    const outlineColor = theme === "green" ? "#00ff00" : (theme === "light" ? "#000000" : "#ffffff");
+    const strokeBase = theme === "green" ? "0, 255, 0" : (theme === "light" ? "0, 0, 0" : "255, 255, 255");
 
-    // If we are just an overlay, fade the lines significantly
-    const alphaMultiplier = options.isOverlay ? 0.8 : 1.0;
-
-    // Theme-based colors
-    const strokeBase = isGreen ? "0, 255, 0" : (isLight ? "0, 0, 0" : "255, 255, 255");
-    const outlineColor = isGreen ? "#00ff00" : (isLight ? "#000000" : "#ffffff");
-    const globalAlpha = options.isOverlay ? 0.3 : 1.0;
-
-    // Draw Quad Outline
-    ctx.strokeStyle = outlineColor;
-    ctx.globalAlpha = options.isOverlay ? 0.4 : 1.0;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < 4; i++) ctx.lineTo(pts[i].x, pts[i].y);
-    ctx.closePath();
-    ctx.stroke();
-
-    if (options.hideGrid) {
-      drawHandles(outlineColor, strokeBase);
-      return;
-    }
-
-    // Draw internal grid lines
-    const rows = Math.round(s.height);
-    const cols = Math.round(s.width);
-    const calMatrix3x3 = Engine.getPerspectiveMatrix(pts, s.width, s.height);
-
-    for (let i = 1; i < cols; i++) {
-      const p1 = Engine.getPointInQuad(pts, i / s.width, 0);
-      const p2 = Engine.getPointInQuad(pts, i / s.width, 1);
-
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = `rgba(${strokeBase}, 1.0)`;
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-    }
-    for (let i = 1; i < rows; i++) {
-      const p1 = Engine.getPointInQuad(pts, 0, i / s.height);
-      const p2 = Engine.getPointInQuad(pts, 1, i / s.height);
-
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = `rgba(${strokeBase}, 1.0)`;
-      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
-    }
-
-    // Draw thick marker perpendiculars (Top and Left edges to marker point)
-    if (s.calibrationMode !== "custom_grid" && pts.length === 5 && !options.isOverlay) {
-      const isMarkerActive = Engine.settings.activePointIndex === 4;
-
-      ctx.lineWidth = 4;
-      ctx.strokeStyle = isMarkerActive ? PURPLE_MARKER : `rgba(${strokeBase}, 1.0)`;
-      ctx.lineJoin = "miter";
-      const pTop = Engine.getPointInQuad(pts, s.handleUnitsX / s.width, 0);
-      const pLeft = Engine.getPointInQuad(pts, 0, s.handleUnitsY / s.height);
-      ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pts[4].x, pts[4].y); ctx.lineTo(pLeft.x, pLeft.y); ctx.stroke();
-    }
-
-    // Text Labels (Hidden in overlay mode to avoid clutter)
-    if (s.calibrationMode !== "custom_grid" && !options.isOverlay) {
-      ctx.fillStyle = `rgba(${strokeBase}, 0.9)`;
-      ctx.font = "bold 48px Inter, system-ui, sans-serif";
-      ctx.textAlign = "center";
-      const midTop = Engine.getPointInQuad(pts, 0.5, 0);
-      ctx.fillText(`${Math.round(s.width)} ${s.unit}`, midTop.x, midTop.y + 55);
-
-      const midLeft = Engine.getPointInQuad(pts, 0, 0.5);
-      ctx.save();
-      ctx.translate(midLeft.x + 65, midLeft.y);
-      ctx.rotate(-Math.PI / 2);
-      ctx.fillText(`${Math.round(s.height)} ${s.unit}`, 0, 0);
-      ctx.restore();
-    }
-
-    drawHandles(outlineColor, strokeBase);
-    ctx.globalAlpha = 1.0;
-  };
-
-  const PURPLE_MARKER = "#9333ea";
-
-  const drawHandles = (outlineColor: string, strokeBase: string) => {
     s.points.forEach((p, i) => {
       const isFocused = i === focusIdx || i === dragIdx;
       const isMarker = i === 4;
@@ -239,6 +156,56 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
         ctx.fillText(`${s.handleUnitsX}${s.unit}`, p.x + radius + 10, p.y + 20);
       }
     });
+  };
+
+  const updateSvgGrid = () => {
+    const pts = s.points;
+    if (pts.length < 4) { svgOverlay.innerHTML = ""; return; }
+
+    const theme = options.theme || document.documentElement.dataset.theme || "light";
+    const gridColor = theme === "green" ? "#00ff00" : "currentColor"; // Use currentColor for theme-aware styling
+    const globalAlpha = options.isOverlay ? 0.4 : 1.0;
+
+    const calMatrix3x3 = Engine.getPerspectiveMatrix(pts, s.width, s.height);
+    let paths = "";
+    // Draw Quad Outline
+    paths += `<path d="M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y} L${pts[2].x},${pts[2].y} L${pts[3].x},${pts[3].y} Z" fill="none" stroke="${gridColor}" stroke-width="3" opacity="${globalAlpha}" />`;
+
+    if (!options.hideGrid) {
+      const rows = Math.round(s.height);
+      const cols = Math.round(s.width);
+      const majorLine = 5; // For thicker lines every 5 units
+      const accentColor = "#FF4500"; // For flip lines, etc.
+
+      for (let i = 1; i < cols; i++) {
+        const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: 0 }, { x: i, y: s.height }], calMatrix3x3);
+        const isMajor = i % majorLine === 0;
+        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" shape-rendering="crispEdges" opacity="${globalAlpha}" />`;
+      }
+      for (let i = 1; i < rows; i++) {
+        const [p1, p2] = Engine.transformSimpleLine([{ x: 0, y: i }, { x: s.width, y: i }], calMatrix3x3);
+        const isMajor = i % majorLine === 0;
+        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" shape-rendering="crispEdges" opacity="${globalAlpha}" />`;
+      }
+
+      // Marker perpendiculars
+      if (s.calibrationMode !== "custom_grid" && pts.length === 5 && !options.isOverlay) {
+        const pM = pts[4];
+        const isA = Engine.settings.activePointIndex === 4;
+        const pT = Engine.transformPoint({ x: s.handleUnitsX, y: 0 }, calMatrix3x3);
+        const pL = Engine.transformPoint({ x: 0, y: s.handleUnitsY }, calMatrix3x3);
+        paths += `<polyline points="${pT.x},${pT.y} ${pM.x},${pM.y} ${pL.x},${pL.y}" fill="none" stroke="${isA ? "#9333ea" : gridColor}" stroke-width="4" stroke-linejoin="miter" opacity="${globalAlpha}" />`;
+      }
+
+      // Text Labels
+      if (s.calibrationMode !== "custom_grid" && !options.isOverlay) {
+        const midTop = Engine.getPointInQuad(pts, 0.5, 0);
+        const midLeft = Engine.getPointInQuad(pts, 0, 0.5);
+        paths += `<text x="${midTop.x}" y="${midTop.y + 55}" fill="${gridColor}" font-weight="bold" font-size="48" font-family="Inter, system-ui, sans-serif" text-anchor="middle" opacity="0.9">${Math.round(s.width)} ${s.unit}</text>`;
+        paths += `<text x="0" y="0" fill="${gridColor}" font-weight="bold" font-size="48" font-family="Inter, system-ui, sans-serif" text-anchor="middle" opacity="0.9" transform="translate(${midLeft.x + 65}, ${midLeft.y}) rotate(-90)">${Math.round(s.height)} ${s.unit}</text>`;
+      }
+    }
+    svgOverlay.innerHTML = paths;
   };
 
   const container = el("div", { 
@@ -281,6 +248,7 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     }
   }, [
     ...(options.content || []),
+    svgOverlay,
     canvas,
     wOverlay,
     hOverlay
@@ -297,10 +265,14 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     }
     updateUI();
   });
-  setTimeout(() => {
-    updateUI();
-    ro.observe(container);
-  }, 0);
+
+  const updateHandlesVisibility = () => {
+    const isCal = (s as any).isCalibrating ?? true;
+    canvas.style.display = isCal ? "block" : "none";
+  };
+
+  ro.observe(container); // Start observing immediately
+  updateUI(); updateHandlesVisibility();
 
   canvas.onpointerdown = (e) => {
     if (options.isOverlay) return;
@@ -326,8 +298,8 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
       }
     } else {
       const { u, v } = Engine.getNormalizedCoords({ x, y }, s.points);
-      const targetWidth = Math.max(1, Math.min(1000, Math.round(s.handleUnitsX / u)));
-      const targetHeight = Math.max(1, Math.min(1000, Math.round(s.handleUnitsY / v)));
+      const targetWidth = Math.max(1, Math.min(1000, s.handleUnitsX / u));
+      const targetHeight = Math.max(1, Math.min(1000, s.handleUnitsY / v));
 
       s.width = targetWidth;
       s.height = targetHeight;

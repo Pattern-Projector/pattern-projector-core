@@ -109,10 +109,6 @@ export async function loadSettings() {
   if (local) {
     try { 
       Object.assign(settings, JSON.parse(local));
-      settings.width = Math.round(settings.width); // Ensure width is an integer for consistent grid drawing
-      settings.height = Math.round(settings.height); // Ensure height is an integer for consistent grid drawing
-      // Always start in calibration mode on a fresh load
-      settings.isCalibrating = true;
     } catch (e) {}
   }
 
@@ -129,9 +125,6 @@ export async function loadSettings() {
       getReq.onsuccess = () => {
         if (getReq.result) {
           Object.assign(settings, getReq.result);
-          settings.width = Math.round(settings.width); // Ensure width is an integer for consistent grid drawing
-          settings.height = Math.round(settings.height); // Ensure height is an integer for consistent grid drawing
-          settings.isCalibrating = true;
         }
         settingsLoaded = true;
         resolve();
@@ -268,9 +261,10 @@ export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: numbe
   const S_zoom = matScale(s.zoom, s.zoom);
   const R = matRotate(s.rotation);
   const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
-  const T_center_pdf = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
+  // Align top-left of pattern (Page 1) to the mat center
+  const T_origin = matTranslate(0, 0);
 
-  const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(T_center_pdf, S_to_units))))));
+  const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(T_origin, S_to_units))))));
   
   return toMatrix3dString(mmul(calMatrix, userMatrix));
 }
