@@ -89,6 +89,8 @@ export function stitchSVGs(
   pageWidthPt: number,
   pageHeightPt: number,
   marginPt: number,
+  lineDirection: "column" | "row" = "column",
+  verticalAlignment: "top" | "bottom" = "top",
 ): string {
   const rows = Math.ceil(svgs.length / cols);
   const totalW = cols * pageWidthPt - (cols - 1) * marginPt;
@@ -96,17 +98,46 @@ export function stitchSVGs(
   const defs: string[] = [];
   const pieces: string[] = [];
 
+  const namespaces = new Set<string>();
+  // Default xlink namespace
+  namespaces.add('xmlns:xlink="http://www.w3.org/1999/xlink"');
+
   for (let i = 0; i < svgs.length; i++) {
     const svg = svgs[i];
     const col = i % cols, row = Math.floor(i / cols);
-    const xTranslate = col * (pageWidthPt - marginPt), yTranslate = row * (pageHeightPt - marginPt);
+
+    let finalRow = row;
+    if (verticalAlignment === "bottom") {
+      let count = 0;
+      for (let r = 0; r < rows; r++) {
+        const checkIdx = r * cols + col;
+        if (checkIdx < svgs.length && svgs[checkIdx] && svgs[checkIdx].length > 150) {
+          count++;
+        }
+      }
+      const shift = rows - count;
+      finalRow = row + shift;
+    }
+
+    const xTranslate = col * (pageWidthPt - marginPt), yTranslate = finalRow * (pageHeightPt - marginPt);
     const inner = stripSVGTags(svg);
     const safeId = Math.random().toString(36).slice(2, 7), clipId = `clip-${i}-${safeId}`;
+
+    // Extract any custom namespace attributes (like xmlns:inkscape, xmlns:sodipodi, etc.)
+    const startTagMatch = svg.match(/<svg([^>]*)>/i);
+    if (startTagMatch) {
+      const attrs = startTagMatch[1];
+      const nsMatches = attrs.match(/xmlns:[a-zA-Z0-9_-]+=(?:"[^"]*"|'[^']*')/g);
+      if (nsMatches) {
+        nsMatches.forEach((ns) => namespaces.add(ns));
+      }
+    }
 
     defs.push(`<clipPath id="${clipId}"><rect x="0" y="0" width="${pageWidthPt}" height="${pageHeightPt}"/></clipPath>`);
     pieces.push(`<g transform="translate(${xTranslate}, ${yTranslate})"><g clip-path="url(#${clipId})">${inner}</g></g>`);
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${totalW}pt" height="${totalH}pt" viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;
+  const nsString = Array.from(namespaces).join(" ");
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${nsString} width="${totalW}pt" height="${totalH}pt" viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;
 }
 
 /** Parses range strings like "1-3,0,5" into 0-based indices. -1 represents a blank page. */

@@ -663,10 +663,19 @@ self.onmessage = async (event) => {
                         const col = lineDirection === "row" ? Math.floor(idx / numRows) : idx % numCols;
                         const row = lineDirection === "row" ? idx % numRows : Math.floor(idx / numCols);
                         const xOffset = col * (pageWidth - marginPt);
-                        let yOffset = row * (pageHeight - marginPt);
+                        let finalRow = row;
                         if (verticalAlignment === "bottom") {
-                          yOffset = (numRows - 1 - row) * (pageHeight - marginPt);
+                          let count = 0;
+                          for (let r = 0; r < numRows; r++) {
+                            const checkIdx = lineDirection === "row" ? col * numRows + r : r * numCols + col;
+                            if (checkIdx < pagesToRender.length && pagesToRender[checkIdx] !== -1) {
+                              count++;
+                            }
+                          }
+                          const shift = numRows - count;
+                          finalRow = row + shift;
                         }
+                        const yOffset = finalRow * (pageHeight - marginPt);
 
                         const doc = mupdf.Document.openDocument(buffer, srcFormat);
                         const hasDisabledStyles = disabledStyleIds && disabledStyleIds.length > 0;

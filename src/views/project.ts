@@ -311,9 +311,9 @@ export function renderProjectView() {
         PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]); 
         renderingFile = ""; 
         
-        // Update DOM directly to avoid the flashing caused by a full state notify/re-render
-        const { totalW, totalH } = getStitchedDimensions();
-        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, totalW, totalH, PrepEngine.settings.currentHorizontalMargin);
+        const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
+        const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
+        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
         patternLayer.innerHTML = stitchedSvg;
         if (magnifier.firstChild) (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
         
@@ -328,8 +328,9 @@ export function renderProjectView() {
     
     if (hasRealContent() || renderingFile === state.currentFileName) {
       if (hasRealContent()) {
-        const { totalW, totalH } = getStitchedDimensions();
-        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, totalW, totalH, PrepEngine.settings.currentHorizontalMargin);
+        const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
+        const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
+        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
         patternLayer.innerHTML = stitchedSvg;
         (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
         updateTransform();
