@@ -452,11 +452,13 @@ export function renderPrepView() {
 
       pagesToRender.forEach(async (idx, resultIdx) => {
         if (idx === -1) return;
+        const taskId = Engine.currentSessionId;
         try {
           const data = await Engine.runTask(Engine.currentPdfBuffer!, mime, {
             type: "RENDER", enabledLayers, disabledStyleIds, pageRange: `${idx + 1}-${idx + 1}`,
             renderIndividual: true, gridDimensions: Engine.cachedPrepData!.dimensions, pageCount: Engine.cachedPrepData!.pageCount, mimeType: mime,
           });
+          if (taskId !== Engine.currentSessionId) return; // Drop stale results
           results[resultIdx] = data.svgs[0];
           handleWorkerData({ type: "RESULT", svgs: [...results] });
         } catch (err) {}
@@ -465,6 +467,7 @@ export function renderPrepView() {
   };
 
   async function handleWorkerData(data: any) {
+    if (data.sessionId && data.sessionId !== Engine.currentSessionId) return;
     const { type, layers, pageCount, svgs, svg, renderIndividual, styles } = data;
     if (renderIndividual === false && Engine.currentPageSVGs.length > 1) return;
     if (type === "METADATA") {
@@ -505,6 +508,10 @@ export function renderPrepView() {
       a.href = url; a.download = `${data.fileName || "pattern"}.${data.format}`;
       a.click(); URL.revokeObjectURL(url);
       status.textContent = "";
+    } else if (type === "ERROR") {
+      console.error("[PrepView] Worker reported error:", data.message);
+      status.textContent = `Error: ${data.message}`;
+      alert(`Export failed: ${data.message}`);
     }
   }
 

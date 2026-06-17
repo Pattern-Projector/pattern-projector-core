@@ -74,6 +74,12 @@ export function renderWithLayers(
 }
 
 export function stripSVGTags(svg: string): string {
+  // Find the content between the first <svg> and the last </svg>
+  const startMatch = svg.match(/<svg[^>]*>/);
+  const endMatch = svg.lastIndexOf("</svg>");
+  if (startMatch && endMatch !== -1) {
+    return svg.substring(startMatch[0].length, endMatch);
+  }
   return svg.replace(/<\/?svg[^>]*>/g, "");
 }
 
@@ -141,6 +147,7 @@ const taskQueue: {
   pdfBuffer: ArrayBuffer;
   mimeType: string;
   message: any;
+  sessionId: number;
   resolve: (val: any) => void;
   reject: (err: any) => void;
 }[] = [];
@@ -180,11 +187,12 @@ function processQueue() {
 
 export async function runTask(pdfBuffer: ArrayBuffer, mimeType: string, message: any): Promise<any> {
   return new Promise((resolve, reject) => {
-    taskQueue.push({ pdfBuffer, mimeType, message, resolve, reject });
+    taskQueue.push({ pdfBuffer, mimeType, message, sessionId: currentSessionId, resolve, reject });
     processQueue();
   });
 }
 
+export let currentSessionId = 0;
 export interface PrepCache {
   fileName: string;
   pdfBuffer: ArrayBuffer | null;
@@ -519,6 +527,8 @@ export function triggerExport(
  * @param newFileName The name of the new file being loaded, or empty if clearing completely.
  */
 export function resetSession(fileName: string) {
+  currentSessionId++; // Incrementing the session ID invalidates all pending worker tasks
+  taskQueue.length = 0; // Clear the queue of any stale render tasks
   currentPageSVGs.length = 0;
   cachedPrepData = null; // Clear cached data for the old pattern
   currentPdfBuffer = null; // Clear the PDF buffer

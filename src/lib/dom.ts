@@ -3,16 +3,26 @@
  */
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
-  attrs: Partial<HTMLElementTagNameMap[K]> | Record<string, any> = {},
-  children: (Node | string)[] = [],
-): HTMLElementTagNameMap[K] {
+  attrs?: Partial<HTMLElementTagNameMap[K]> | Record<string, any>,
+  children?: (Node | string | null | undefined | false)[],
+): HTMLElementTagNameMap[K];
+export function el<K extends keyof SVGElementTagNameMap>(
+  tag: K,
+  attrs?: Partial<SVGElementTagNameMap[K]> | Record<string, any>,
+  children?: (Node | string | null | undefined | false)[],
+): SVGElementTagNameMap[K];
+export function el(
+  tag: string,
+  attrs: Record<string, any> = {},
+  children: (Node | string | null | undefined | false)[] = [],
+): any {
   const isSvg = ["svg", "path", "g", "rect", "circle", "line"].includes(tag);
   // SVGs require a different namespace to render correctly in the browser
   const element = isSvg
-    ? (document.createElementNS(
+    ? document.createElementNS(
         "http://www.w3.org/2000/svg",
         tag,
-      ) as unknown as HTMLElementTagNameMap[K])
+      )
     : document.createElement(tag);
 
   Object.entries(attrs).forEach(([key, value]) => {
@@ -35,6 +45,7 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   });
 
   children.forEach((child) => {
+    if (!child) return;
     element.append(
       typeof child === "string" ? document.createTextNode(child) : child,
     );

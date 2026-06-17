@@ -26,7 +26,7 @@ function inlineStyles(svg: string): string {
 
   return svg.replace(/class="([^"]+)"/g, (fullMatch, className) => {
     const classes = className.split(/\s+/);
-    const inlined = classes.map(cls => {
+    const inlined = classes.map((cls: string) => {
       const styles = styleMap.get(cls);
       if (!styles) return "";
       return styles.split(";").map(s => {
@@ -119,8 +119,10 @@ function getMuPDFFormat(buffer: ArrayBuffer): string {
   if (signature.startsWith("52494646") && signature.endsWith("57454250"))
     return "webp";
 
-  const text = new TextDecoder().decode(buffer.slice(0, 1024));
-  if (/<svg/i.test(text)) return "svg";
+  // Stricter SVG check: must find <svg tag early, and NOT be a PDF
+  const text = new TextDecoder().decode(new Uint8Array(buffer.slice(0, 2048)));
+  const isPDF = text.includes("%PDF-");
+  if (!isPDF && /<svg/i.test(text)) return "svg";
 
   return "pdf";
 }
@@ -320,6 +322,19 @@ function processSvgContent(svg: string, pageIndex: number): string {
     result = result.replace(/<svg/, '<svg xmlns:xlink="http://www.w3.org/1999/xlink"');
   }
 
+  // Handle non-zero min-x/min-y in viewBox which causes clipping in stitched views
+  const vbMatch = result.match(/viewBox\s*=\s*"\s*([\d\.-]+)[\s,]+([\d\.-]+)[\s,]+([\d\.-]+)[\s,]+([\d\.-]+)\s*"/i);
+  if (vbMatch) {
+    const minX = parseFloat(vbMatch[1]), minY = parseFloat(vbMatch[2]);
+    if (minX !== 0 || minY !== 0) {
+      // Wrap content to negate the viewBox offset so stripping <svg> tag in engine doesn't lose origin
+      result = result.replace(/(<svg[^>]*>)([\s\S]*)(<\/svg>)/i, (_, start, content, end) => {
+        return `${start}<g transform="translate(${-minX}, ${-minY})">${content}</g>${end}`;
+      });
+      result = result.replace(vbMatch[0], `viewBox="0 0 ${vbMatch[3]} ${vbMatch[4]}"`);
+    }
+  }
+
   result = inlineStyles(result);
   result = injectStyleIds(result);
   result = makeIdsUnique(result, pageIndex);
@@ -340,16 +355,16 @@ self.onmessage = async (event) => {
       let width = 600, height = 800; // Default dimensions
 
       // Extract dimensions from SVG string
-      const viewBoxMatch = text.match(/viewBox="[^"]+\s+[^"]+\s+([^"]+)\s+([^"]+)"/);
-      const widthMatch = text.match(/width="([^"]+)"/);
-      const heightMatch = text.match(/height="([^"]+)"/);
+      const vbMatch = text.match(/viewBox\s*=\s*"\s*([\d\.-]+)[\s,]+([\d\.-]+)[\s,]+([\d\.-]+)[\s,]+([\d\.-]+)\s*"/i);
+      const wMatch = text.match(/width\s*=\s*"\s*([\d\.-]+)(?:px|pt|cm|in|mm)?\s*"/i);
+      const hMatch = text.match(/height\s*=\s*"\s*([\d\.-]+)(?:px|pt|cm|in|mm)?\s*"/i);
 
-      if (viewBoxMatch) {
-        width = parseFloat(viewBoxMatch[1]);
-        height = parseFloat(viewBoxMatch[2]);
-      } else if (widthMatch && heightMatch) {
-        width = parseFloat(widthMatch[1]);
-        height = parseFloat(heightMatch[2]);
+      if (vbMatch) {
+        width = parseFloat(vbMatch[3]);
+        height = parseFloat(vbMatch[4]);
+      } else if (wMatch && hMatch) {
+        width = parseFloat(wMatch[1]);
+        height = parseFloat(hMatch[1]);
       }
 
       // Determine page index for ID namespacing
@@ -404,12 +419,25 @@ self.onmessage = async (event) => {
 
         case "EXPORT":
           console.log("[Worker] SVG Bypass: Handling type EXPORT for SVG");
+          const { format: exportFormat, disabledStyleIds: dsIds } = event.data;
           let exportSvg = processedSvg;
-          if (event.data.disabledStyleIds?.length) {
-            exportSvg = filterSvgByStyles(exportSvg, event.data.disabledStyleIds);
+          if (dsIds?.length) {
+            exportSvg = filterSvgByStyles(exportSvg, dsIds);
           }
-          const data = new TextEncoder().encode(exportSvg);
-          ctx.postMessage({ type: "EXPORT_RESULT", data, format: "svg", fileName: event.data.fileName }, [data.buffer]);
+
+          if (exportFormat === "pdf") {
+            ctx.postMessage({ 
+              type: "EXPORT_RESULT", 
+              svg: exportSvg, 
+              format: "pdf", 
+              isSvgIntermediate: true, 
+              fileName: event.data.fileName,
+              dimensions: { width, height } 
+            });
+          } else {
+            const data = new TextEncoder().encode(exportSvg);
+            ctx.postMessage({ type: "EXPORT_RESULT", data, format: "svg", fileName: event.data.fileName }, [data.buffer]);
+          }
           break;
       }
       return; // Exit early for SVG

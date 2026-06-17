@@ -341,9 +341,18 @@ export function renderProjectView() {
     if (state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
       const text = await state.fileData.text();
       PrepEngine.resetSession(state.currentFileName);
-      PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: null });
+      PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 800 }, svgs: [text], viewTransform: null });
       const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
-      if (svgEl && PrepEngine.cachedPrepData) PrepEngine.cachedPrepData.dimensions = { width: svgEl.viewBox.baseVal.width || 1000, height: svgEl.viewBox.baseVal.height || 1000 };
+      if (svgEl && PrepEngine.cachedPrepData) {
+        const vb = svgEl.viewBox.baseVal;
+        let w = vb.width, h = vb.height;
+        if (!w || !h) {
+          const wAttr = svgEl.getAttribute("width"), hAttr = svgEl.getAttribute("height");
+          w = wAttr ? parseFloat(wAttr) : 1000;
+          h = hAttr ? parseFloat(hAttr) : 800;
+        }
+        PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
+      }
       PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text; // Update content immediately for SVG
       renderingFile = ""; updateTransform(); refreshView();
     } else if (state.fileData && !PrepEngine.currentPdfBuffer) {

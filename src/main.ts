@@ -6,7 +6,7 @@ import { renderTraceView } from "@/views/trace";
 import { renderHeader } from "@/components/header";
 import { renderFooter } from "@/components/footer";
 import { handleFileSelection } from "@/lib/file-utils";
-import { getAllRecentFiles } from "@/lib/storage";
+import { getAllRecentFiles, getFileById } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
 import * as Engine from "@/views/project-engine";
 
@@ -126,8 +126,7 @@ async function bootstrap() {
   const urlParams = new URLSearchParams(window.location.search);
   const shareId = urlParams.get("shareId");
   if (shareId) {
-    const recents = await getAllRecentFiles();
-    const shared = recents.find((f) => f.id === shareId);
+    const shared = await getFileById(shareId);
     if (shared && shared.data instanceof File) {
       // Use existing logic to process the shared file (generates thumbnails, etc.)
       await handleFileSelection(shared.data, () => state.triggerNotify());
