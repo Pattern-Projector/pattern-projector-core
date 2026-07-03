@@ -11,6 +11,7 @@ import "@/views/project.css";
 let renderingFile = "";
 // Track the last view to detect fresh navigation into the project view
 let lastView = "";
+let warnedFile = "";
 
 // Module-level singletons for filters, ResizeObserver, and panning state
 let filtersSvg: SVGElement | null = null;
@@ -226,7 +227,6 @@ export function renderProjectView() {
         el("label", {}, ["Stroke"]),
         renderStepper(s.lineWeight, 1, 10, (val) => {
           s.lineWeight = val;
-          s.lineErosions = Math.max(0, val - 1);
           updateTransform();
           Engine.saveSettings();
         })
@@ -304,6 +304,33 @@ export function renderProjectView() {
   };
   currentUpdateTransform = updateTransform;
 
+  const showOnePageModal = () => {
+    const modalContent = el("div", { class: "modal-content" }, [
+      el("h2", {}, ["Only one page can be projected"]),
+      el("p", {}, ["If you'd like to stitch together your pattern and export it as a single page, go to the prep view."]),
+      el("div", { class: "modal-actions" }, [
+        el("button", { class: "btn-ghost", onclick: () => {
+          overlay.remove();
+          state.view = "prep";
+        } }, ["Go to Prep"]),
+        el("button", { class: "btn-primary", onclick: () => {
+          overlay.remove();
+          Engine.settings.isCalibrating = false;
+          refreshView();
+        } }, ["Continue"])
+      ])
+    ]);
+
+    const overlay = el("div", {
+      class: "modal-overlay",
+      onclick: (e: Event) => {
+        if (e.target === overlay) overlay.remove();
+      }
+    }, [modalContent]);
+
+    document.body.appendChild(overlay);
+  };
+
   const hasRealContent = () => PrepEngine.currentPageSVGs.length > 0 && PrepEngine.currentPageSVGs.some(s => s.length > 50);
 
   const initPattern = async () => {
@@ -328,18 +355,26 @@ export function renderProjectView() {
       else if (data.type === "METADATA") { 
         // Metadata is a significant change (page count/dimensions), so we refresh the view structure once
         refreshView(); 
-        PrepEngine.postToWorker({ type: "RENDER", pageRange: "1-", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() }); 
+        const isMultiPage = data.pageCount > 1;
+        const range = isMultiPage ? "1" : "1-";
+        PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() }); 
       }
     });
     
     if (hasRealContent() || renderingFile === state.currentFileName) {
       if (hasRealContent()) {
-        const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
-        const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
-        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
-        patternLayer.innerHTML = stitchedSvg;
-        (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
-        updateTransform();
+        const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
+        if (isMultiPage) {
+          renderingFile = state.currentFileName;
+          PrepEngine.postToWorker({ type: "RENDER", pageRange: "1", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() });
+        } else {
+          const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
+          const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
+          const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
+          patternLayer.innerHTML = stitchedSvg;
+          (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
+          updateTransform();
+        }
       }
       return;
     }
@@ -366,7 +401,11 @@ export function renderProjectView() {
       const buf = await state.fileData.arrayBuffer(); PrepEngine.setPdfBuffer(buf); PrepEngine.resetSession(state.currentFileName); PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
     } else if (PrepEngine.currentPdfBuffer) {
       if (!PrepEngine.cachedPrepData?.pageCount) PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
-      else PrepEngine.postToWorker({ type: "RENDER", pageRange: "1-", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() });
+      else {
+        const isMultiPage = PrepEngine.cachedPrepData.pageCount > 1;
+        const range = isMultiPage ? "1" : "1-";
+        PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() });
+      }
     }
   };
   initPattern();
@@ -380,7 +419,17 @@ export function renderProjectView() {
   const toolbar = renderProjectToolbar(Engine.settings, { 
     updateTransform, refreshView, recenter, rotate, flipH, flipV, toggleMagnify, toggleZoomOut,
     toggleLineSettings: () => { Engine.settings.showLineSettings = !Engine.settings.showLineSettings; refreshView(); },
-    resetSession: Engine.resetSession, fitToScreen: () => { Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(); } 
+    resetSession: Engine.resetSession, fitToScreen: () => { Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(); },
+    startProjecting: () => {
+      const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
+      if (isMultiPage && warnedFile !== state.currentFileName) {
+        warnedFile = state.currentFileName;
+        showOnePageModal();
+      } else {
+        Engine.settings.isCalibrating = false;
+        refreshView();
+      }
+    }
   });
   toolbar.classList.add("calibrate-toolbar");
 

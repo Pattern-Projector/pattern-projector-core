@@ -17,6 +17,7 @@ export interface ProjectActions {
   toggleMagnify: () => void;
   toggleZoomOut: () => void;
   toggleLineSettings: () => void;
+  startProjecting: () => void;
 }
 
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions) {
@@ -61,7 +62,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   ];
 
   const globalActions = s.isCalibrating ? [
-    el("button", { class: "btn-primary", onclick: () => { s.isCalibrating = false; actions.refreshView(); } }, [t("Header.project")])
+    el("button", { class: "btn-primary", onclick: () => actions.startProjecting() }, [t("Header.project")])
   ] : [];
 
   return renderToolbar(content, globalActions);
