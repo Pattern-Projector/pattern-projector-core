@@ -23,7 +23,6 @@ export interface ProjectSettings extends CalibrateSettings {
   panX: number;
   panY: number;
   lineWeight: number;
-  lineErosions: number;
   isCalibrating: boolean;
   isMagnifying: boolean;
   showLineSettings: boolean;
@@ -62,7 +61,6 @@ export const settings: ProjectSettings = {
   panX: 0,
   panY: 0,
   lineWeight: 1,
-  lineErosions: 0,
   isCalibrating: true,
   isMagnifying: false,
   showLineSettings: false,

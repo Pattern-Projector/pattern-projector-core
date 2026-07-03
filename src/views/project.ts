@@ -222,11 +222,7 @@ export function renderProjectView() {
     return el("div", { class: "line-settings-toolbar" }, [
       el("div", { class: "control-group" }, [
         el("label", {}, ["Stroke"]),
-        renderStepper(s.lineWeight, 0, 20, (val) => { s.lineWeight = val; updateTransform(); Engine.saveSettings(); })
-      ]),
-      el("div", { class: "control-group" }, [
-        el("label", {}, ["Erode"]),
-        renderStepper(s.lineErosions, 0, 10, (val) => { s.lineErosions = val; updateTransform(); Engine.saveSettings(); })
+        renderStepper(s.lineWeight, 1, 10, (val) => { s.lineWeight = val; updateTransform(); Engine.saveSettings(); })
       ])
     ]);
   };
@@ -263,7 +259,7 @@ export function renderProjectView() {
     const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
 
     patternLayer.style.setProperty("--line-weight", `${s.lineWeight}px`);
-    patternLayer.style.setProperty("--quality-filter", isPanning ? "none" : Engine.getQualityFilter(s.lineErosions, s.isMagnifying));
+    patternLayer.style.setProperty("--quality-filter", isPanning ? "none" : Engine.getQualityFilter(s.lineWeight - 1, s.isMagnifying));
     patternLayer.style.filter = Engine.getThemeFilter(recolourHex); // Apply theme filter
     magContent.style.setProperty("--line-weight", `${s.lineWeight}px`);
     magContent.style.filter = Engine.getThemeFilter(recolourHex); // Magnifier only needs theme filter, not quality filter

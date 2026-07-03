@@ -17,6 +17,10 @@ html, body {
   touch-action: none;
   z-index: 1;
 }
+/* 
+.project-workspace svg image {
+    filter: url(#image-erode) !important;
+} */
 
 .view-project:focus {
   outline: none;
