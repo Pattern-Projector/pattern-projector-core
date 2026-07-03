@@ -16,6 +16,7 @@ let lastView = "";
 let filtersSvg: SVGElement | null = null;
 let lastFilterTheme = "";
 let recolorMatrixEl: SVGFEColorMatrixElement | null = null;
+let erodeMorphologyEl: SVGFEMorphologyElement | null = null;
 let isPanning = false;
 let startPan = { x: 0, y: 0 }; // Persistent pan state
 let invCal: Engine.Matrix3x3 = [1, 0, 0, 0, 1, 0, 0, 0, 1]; // Persistent calibration state
@@ -35,6 +36,7 @@ if (!filtersSvg) { // Ensure filtersSvg is only created once globally when the m
     <filter id="recolor" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
   `; // The erode filter is now handled by calibrate-grid.ts for calibration visuals
   recolorMatrixEl = filtersSvg.querySelector("#recolor feColorMatrix") as SVGFEColorMatrixElement;
+  erodeMorphologyEl = filtersSvg.querySelector("#image-erode feMorphology") as SVGFEMorphologyElement;
   lastFilterTheme = "initial"; // Force initial update of recolor filter
 }
 PrepEngine.initEngine(); // Initialize worker once at module load
@@ -222,7 +224,12 @@ export function renderProjectView() {
     return el("div", { class: "line-settings-toolbar" }, [
       el("div", { class: "control-group" }, [
         el("label", {}, ["Stroke"]),
-        renderStepper(s.lineWeight, 1, 10, (val) => { s.lineWeight = val; updateTransform(); Engine.saveSettings(); })
+        renderStepper(s.lineWeight, 1, 10, (val) => {
+          s.lineWeight = val;
+          s.lineErosions = Math.max(0, val - 1);
+          updateTransform();
+          Engine.saveSettings();
+        })
       ])
     ]);
   };
@@ -249,6 +256,9 @@ export function renderProjectView() {
     if (rect.width <= 0 || rect.height <= 0 || s.points.length < 4) return;
 
     updateFilters(); // Update filters for theme changes
+    if (erodeMorphologyEl) {
+      erodeMorphologyEl.setAttribute("radius", String(isPanning ? 0 : Math.max(0, s.lineWeight - 1)));
+    }
     console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height, "isCalibrating:", s.isCalibrating);
     patternLayer.style.display = s.isCalibrating ? "none" : "block";
     
