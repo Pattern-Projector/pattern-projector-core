@@ -259,8 +259,8 @@ export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: numbe
   const S_zoom = matScale(s.zoom, s.zoom);
   const R = matRotate(s.rotation);
   const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
-  // Align top-left of pattern (Page 1) to the mat center
-  const T_origin = matTranslate(0, 0);
+  // Align center of pattern to the mat center
+  const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
 
   const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(T_origin, S_to_units))))));
   
