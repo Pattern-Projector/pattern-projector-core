@@ -76,6 +76,16 @@ export function renderProjectView() {
     updateTransform();
   };
 
+  const toggleGuideline = () => {
+    const s = Engine.settings;
+    refreshView();
+  };
+
+  const toggleDraft = () => {
+    const s = Engine.settings;
+    refreshView();
+  }
+
   const toggleMagnify = () => {
     const s = Engine.settings;
     s.isMagnifying = !s.isMagnifying;
@@ -104,6 +114,7 @@ export function renderProjectView() {
     if (key === "h") flipH();
     if (key === "v") flipV();
     if (key === "c") recenter();
+    if (key === "l") toggleLineTool();
     if (key === "m") toggleMagnify();
     if (key === "z") toggleZoomOut();
   };
@@ -221,6 +232,8 @@ export function renderProjectView() {
 
   const renderLineSettings = () => {
     const s = Engine.settings;
+    console.log("[ProjectView] renderLineSettings called.")
+    console.log(s.showLineSettings)
     if (!s.showLineSettings || s.isCalibrating) return el("div", { style: "display: none" });
     return el("div", { class: "line-settings-toolbar" }, [
       el("div", { class: "control-group" }, [
@@ -418,7 +431,7 @@ export function renderProjectView() {
   
   const toolbar = renderProjectToolbar(Engine.settings, { 
     updateTransform, refreshView, recenter, rotate, flipH, flipV, toggleMagnify, toggleZoomOut,
-    toggleLineSettings: () => { Engine.settings.showLineSettings = !Engine.settings.showLineSettings; refreshView(); },
+    toggleLineSettings: () => { console.log("toggle line settings"); Engine.settings.showLineSettings = !Engine.settings.showLineSettings; refreshView(); },
     resetSession: Engine.resetSession, fitToScreen: () => { Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(); },
     startProjecting: () => {
       const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;

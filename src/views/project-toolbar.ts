@@ -14,6 +14,8 @@ export interface ProjectActions {
   rotate: () => void;
   flipH: () => void;
   flipV: () => void;
+  toggleGuideline: () => void;
+  toggleDraft: () => void;
   toggleMagnify: () => void;
   toggleZoomOut: () => void;
   toggleLineSettings: () => void;
@@ -59,6 +61,16 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       title: t("Header.recenter"),
       onclick: () => actions.recenter() 
     }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])]),
+    el("button", { 
+      class: "btn-ghost", 
+      title: t("Core.guideline"),
+      onclick: () => actions.toggleGuideline() 
+    }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),
+    el("button", { 
+      class: "btn-ghost", 
+      title: t("Core.draft"),
+      onclick: () => actions.toggleDraft() 
+    }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
   ];
 
   const globalActions = s.isCalibrating ? [

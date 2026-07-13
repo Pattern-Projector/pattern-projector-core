@@ -32,7 +32,9 @@
     "settings": "Settings",
     "support": "Support & Donations",
     "about": "About",
-    "language": "Language"
+    "language": "Language",
+    "guideline": "Guideline",
+    "draft": "Draft"
   },
   "HomePage": {
     "youTubeSrc": "https://www.youtube.com/embed/videoseries?si=80RVInkOM45wCyMB&amp;list=PLz35rzAwtPHC0IvLaBdWZWaYQxcr4sMlr",
