@@ -320,7 +320,9 @@ export function initEngine(onMessage?: (data: any) => void) {
               ...s,
               id: finalId,
               variants: sortedVariants,
-              visible: match ? match.visible : (s.visible ?? true)
+              visible: match ? match.visible : (s.visible ?? true),
+              fontSizeOverride: match ? match.fontSizeOverride : undefined,
+              strokeWidthOverride: match ? match.strokeWidthOverride : undefined,
             });
           });
           cachedPrepData.lineStyles = Array.from(styleMap.values());

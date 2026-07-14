@@ -197,6 +197,17 @@ export function renderPrepView() {
     const bookmarkedGroupIds = new Set(
       styles.filter((s: any) => s.bookmarked).map((s: any) => s.id.split(":::")[0].replace("#", ""))
     );
+    const styleOverrides = new Map<string, { fontSize?: number, strokeWidth?: number }>();
+    styles.forEach((s: any) => {
+      const styleGroupId = s.id.split(":::")[0].replace("#", "");
+      if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
+        styleOverrides.set(styleGroupId, {
+          fontSize: s.fontSizeOverride,
+          strokeWidth: s.strokeWidthOverride
+        });
+      }
+    });
+
     allSvgElements.forEach(svgEl => {
       const elementsToHighlight = svgEl.querySelectorAll("[data-style-group-id]");
       elementsToHighlight.forEach(el => {
@@ -212,6 +223,26 @@ export function renderPrepView() {
         } else {
           el.classList.remove("bookmarked-line");
         }
+
+        const overrides = elementStyleGroupId ? styleOverrides.get(elementStyleGroupId) : null;
+        if (overrides) {
+          if (overrides.fontSize !== undefined) {
+            (el as SVGElement).style.fontSize = `${overrides.fontSize}px`;
+            el.querySelectorAll("tspan").forEach(t => t.style.fontSize = `${overrides.fontSize}px`);
+          } else {
+            (el as SVGElement).style.fontSize = "";
+            el.querySelectorAll("tspan").forEach(t => t.style.fontSize = "");
+          }
+          if (overrides.strokeWidth !== undefined) {
+            (el as SVGElement).style.strokeWidth = `${overrides.strokeWidth}px`;
+          } else {
+            (el as SVGElement).style.strokeWidth = "";
+          }
+        } else {
+          (el as SVGElement).style.fontSize = "";
+          el.querySelectorAll("tspan").forEach(t => t.style.fontSize = "");
+          (el as SVGElement).style.strokeWidth = "";
+        }
       });
     });
 
@@ -225,6 +256,8 @@ export function renderPrepView() {
         chip.classList.remove("hover-highlight");
       }
     });
+
+    adjustMultilineTextSpacing(pageGrid, styles);
   };
 
   // Helper to attach SVG event listeners once per page-svg-wrapper
@@ -439,6 +472,126 @@ export function renderPrepView() {
       return a.id.localeCompare(b.id);
     });
 
+    const openSettingsPopup = (s: any, triggerBtn: HTMLElement) => {
+      document.querySelectorAll(".style-chip-popup").forEach(p => p.remove());
+
+      const isText = s.type === "text";
+      const currentValue = isText 
+        ? (s.fontSizeOverride !== undefined ? s.fontSizeOverride : (s.fontSize || 12)) 
+        : (s.strokeWidthOverride !== undefined ? s.strokeWidthOverride : (s.width || 2));
+      const minVal = isText ? 4 : 0.5;
+      const maxVal = isText ? 72 : 15;
+      const stepVal = isText ? 1 : 0.5;
+      const labelText = isText ? "Font Size" : "Line Thickness";
+      const unitText = "px";
+
+      const valueDisplay = el("span", { class: "popup-value-display" }, [`${currentValue}${unitText}`]);
+      const slider = el("input", {
+        type: "range",
+        min: minVal.toString(),
+        max: maxVal.toString(),
+        step: stepVal.toString(),
+        value: currentValue.toString(),
+        class: "popup-slider"
+      }) as HTMLInputElement;
+
+      const triggerLiveUpdate = () => {
+        const val = parseFloat(slider.value);
+        if (isText) {
+          s.fontSizeOverride = val;
+        } else {
+          s.strokeWidthOverride = val;
+        }
+        
+        // Update DOM instantly for smooth slider dragging
+        const styleGroupId = s.id.split(":::")[0].replace("#", "");
+        const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
+        allSvgElements.forEach(svgEl => {
+          const elements = svgEl.querySelectorAll(`[data-style-group-id="${styleGroupId}"]`);
+          elements.forEach(el => {
+            if (el.closest(".hit-targets-group")) return;
+            if (isText) {
+              (el as SVGElement).style.fontSize = `${val}px`;
+              el.querySelectorAll("tspan").forEach(t => t.style.fontSize = `${val}px`);
+            } else {
+              (el as SVGElement).style.strokeWidth = `${val}px`;
+            }
+          });
+        });
+
+        adjustMultilineTextSpacing(pageGrid, Engine.cachedPrepData?.lineStyles || []);
+
+        // Update sample icon on the chip
+        const sampleDiv = triggerBtn.closest(".element-style-chip")?.querySelector(".line-sample") as HTMLElement;
+        if (sampleDiv) {
+          if (isText) {
+            let displaySize = "0.7rem";
+            if (val > 24) displaySize = "1.2rem";
+            else if (val > 14) displaySize = "0.9rem";
+            const color = s.fill === 'currentColor' ? 'black' : s.fill;
+            sampleDiv.innerHTML = `<span style="font-size: ${displaySize}; font-weight: 800; color: ${color};">ABC</span>`;
+          } else {
+            sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="${val}" stroke-dasharray="${s.dash}" /></svg>`;
+          }
+        }
+      };
+
+      const resetBtn = el("button", {
+        class: "popup-reset-btn",
+        onclick: () => {
+          const defaultValue = isText ? (s.fontSize || 12) : (s.width || 2);
+          slider.value = defaultValue.toString();
+          valueDisplay.textContent = `${defaultValue}${unitText}`;
+          if (isText) {
+            s.fontSizeOverride = undefined;
+          } else {
+            s.strokeWidthOverride = undefined;
+          }
+          triggerLiveUpdate();
+          actions.triggerRender();
+        }
+      }, ["Reset"]);
+
+      const popupContent = el("div", { class: "style-chip-popup-content" }, [
+        el("div", { class: "popup-header" }, [
+          el("span", { class: "popup-label" }, [labelText]),
+          valueDisplay
+        ]),
+        el("div", { class: "popup-slider-container" }, [
+          slider,
+          resetBtn
+        ])
+      ]);
+
+      const popup = el("div", { class: "style-chip-popup" }, [popupContent]);
+      document.body.appendChild(popup);
+      triggerBtn.classList.add("popup-open");
+
+      // Position the popup
+      const rect = triggerBtn.getBoundingClientRect();
+      popup.style.top = `${rect.bottom + window.scrollY + 8}px`;
+      popup.style.left = `${Math.max(10, rect.left + window.scrollX - 80)}px`;
+
+      slider.oninput = () => {
+        valueDisplay.textContent = `${slider.value}${unitText}`;
+        triggerLiveUpdate();
+      };
+
+      slider.onchange = () => {
+        actions.triggerRender();
+      };
+
+      // Close handler
+      const closePopup = (e: MouseEvent) => {
+        if (!popup.contains(e.target as Node) && !triggerBtn.contains(e.target as Node)) {
+          popup.remove();
+          triggerBtn.classList.remove("popup-open");
+          document.removeEventListener("mousedown", closePopup);
+        }
+      };
+      setTimeout(() => document.addEventListener("mousedown", closePopup), 10);
+    };
+
     styles.forEach((s: any) => {
       const chip = el("button", { 
         class: `layer-chip element-style-chip ${s.visible ? "active" : ""} ${s.bookmarked ? "bookmarked" : ""}`, 
@@ -463,16 +616,31 @@ export function renderPrepView() {
       }, [s.bookmarked ? "bookmark" : "bookmark_border"]);
       chip.appendChild(bookmarkBtn);
 
+      if (s.type === "text" || s.type === "path") {
+        const iconName = s.type === "text" ? "format_size" : "line_weight";
+        const titleText = s.type === "text" ? "Change Font Size" : "Change Line Thickness";
+        const settingsBtn = el("span", {
+          class: "material-symbols-rounded style-settings-btn",
+          title: titleText,
+          onclick: (e: MouseEvent) => {
+            e.stopPropagation();
+            openSettingsPopup(s, settingsBtn);
+          }
+        }, [iconName]);
+        chip.appendChild(settingsBtn);
+      }
+
       const sampleDiv = chip.querySelector(".line-sample") as HTMLElement;
       if (sampleDiv) {
         if (s.type === "path") {
           if (s.fill && (!s.stroke || s.stroke === "none")) {
             sampleDiv.innerHTML = `<svg width="30" height="20"><rect x="3" y="3" width="24" height="14" fill="${s.fill}" rx="2" /></svg>`;
           } else {
-            sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="${s.width || 2}" stroke-dasharray="${s.dash}" /></svg>`;
+            const strokeWidth = s.strokeWidthOverride !== undefined ? s.strokeWidthOverride : (s.width || 2);
+            sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="${strokeWidth}" stroke-dasharray="${s.dash}" /></svg>`;
           }
         } else if (s.type === "text") {
-          const fontSize = s.fontSize || 12;
+          const fontSize = s.fontSizeOverride !== undefined ? s.fontSizeOverride : (s.fontSize || 12);
           let displaySize = "0.7rem"; // Small
           if (fontSize > 24) displaySize = "1.2rem"; // Large
           else if (fontSize > 14) displaySize = "0.9rem"; // Medium
@@ -533,6 +701,21 @@ export function renderPrepView() {
         ? Array.from(layerList.querySelectorAll(".layer-chip.active")).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"))
         : null;
       const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
+      const getStyleOverrides = () => {
+        const overrides: Record<string, { fontSize?: number, strokeWidth?: number }> = {};
+        if (Engine.cachedPrepData?.lineStyles) {
+          Engine.cachedPrepData.lineStyles.forEach((s: any) => {
+            const styleGroupId = s.id.split(":::")[0].replace("#", "");
+            if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
+              overrides[styleGroupId] = {
+                fontSize: s.fontSizeOverride,
+                strokeWidth: s.strokeWidthOverride
+              };
+            }
+          });
+        }
+        return overrides;
+      };
 
       const pagesToRender = Engine.getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount, settings.currentLineCount);
       const { pageWidth, pageHeight } = settings;
@@ -554,6 +737,7 @@ export function renderPrepView() {
           const data = await Engine.runTask(Engine.currentPdfBuffer!, mime, {
             type: "RENDER", enabledLayers, disabledStyleIds, pageRange: `${idx + 1}-${idx + 1}`,
             renderIndividual: true, gridDimensions: Engine.cachedPrepData!.dimensions, pageCount: Engine.cachedPrepData!.pageCount, mimeType: mime,
+            styleOverrides: getStyleOverrides()
           });
           if (taskId !== Engine.currentSessionId) return; // Drop stale results
           results[resultIdx] = data.svgs[0];
@@ -809,4 +993,255 @@ export function renderPrepView() {
     Engine.cachedPrepData?.viewTransform ? updateTransform() : fitToScreen();
   }
   return el("div", { class: "view-prep" }, [toolbar, preview, status]);
+}
+
+/**
+ * Adjusts character spacing (x/dx lists), line spacing (y/dy), and inter-element spacing (sibling <text> elements)
+ * to scale proportionally with the font size override.
+ */
+export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]) {
+  const styleOverrides = new Map<string, number>();
+  styles.forEach((s: any) => {
+    const styleGroupId = s.id.split(":::")[0].replace("#", "");
+    if (s.type === "text" && s.fontSizeOverride !== undefined) {
+      styleOverrides.set(styleGroupId, s.fontSizeOverride);
+    }
+  });
+
+  const getFirstCoord = (attrValue: string | null | undefined): number | null => {
+    if (!attrValue) return null;
+    const firstPart = attrValue.trim().split(/\s+/)[0];
+    const val = parseFloat(firstPart);
+    return isNaN(val) ? null : val;
+  };
+
+  const helperReset = (svgEl: SVGElement) => {
+    if (svgEl.dataset.originalX) svgEl.setAttribute("x", svgEl.dataset.originalX);
+    if (svgEl.dataset.originalDx) svgEl.setAttribute("dx", svgEl.dataset.originalDx);
+    if (svgEl.dataset.originalY) svgEl.setAttribute("y", svgEl.dataset.originalY);
+    if (svgEl.dataset.originalDy) svgEl.setAttribute("dy", svgEl.dataset.originalDy);
+  };
+
+  if (styleOverrides.size === 0) {
+    const allTexts = container.querySelectorAll("text[data-style-group-id]");
+    allTexts.forEach(textEl => {
+      helperReset(textEl as SVGElement);
+      textEl.querySelectorAll("tspan").forEach(tspan => helperReset(tspan as SVGElement));
+    });
+    return;
+  }
+
+  const scaleCoordList = (attrValue: string, scaleFactor: number, relative: boolean): string => {
+    const parts = attrValue.trim().split(/\s+/);
+    if (parts.length === 0 || parts[0] === "") return attrValue;
+    const coords = parts.map(parseFloat);
+    if (coords.some(isNaN)) return attrValue;
+
+    if (relative) {
+      return coords.map(c => c * scaleFactor).join(" ");
+    } else {
+      const firstVal = coords[0];
+      return coords.map((c, i) => i === 0 ? c : firstVal + (c - firstVal) * scaleFactor).join(" ");
+    }
+  };
+
+  // 1. Group and process <text> elements by their style group for inter-element scaling
+  const textElementsByGroup = new Map<string, SVGElement[]>();
+  container.querySelectorAll("text[data-style-group-id]").forEach(el => {
+    const groupId = el.getAttribute("data-style-group-id");
+    if (groupId) {
+      if (!textElementsByGroup.has(groupId)) textElementsByGroup.set(groupId, []);
+      textElementsByGroup.get(groupId)!.push(el as SVGElement);
+    }
+  });
+
+  textElementsByGroup.forEach((elements, groupId) => {
+    const newSize = styleOverrides.get(groupId);
+    if (newSize === undefined) {
+      elements.forEach(helperReset);
+      elements.forEach(textEl => {
+        textEl.querySelectorAll("tspan").forEach(tspan => helperReset(tspan as SVGElement));
+      });
+      return;
+    }
+
+    let originalSize = 12;
+    const styleObj = styles.find(s => s.id.split(":::")[0].replace("#", "") === groupId);
+    if (styleObj && styleObj.fontSize) {
+      originalSize = styleObj.fontSize;
+    }
+    const scaleFactor = newSize / originalSize;
+
+    // Cache original attributes for all text elements and child tspans
+    elements.forEach(textEl => {
+      const allNodes = [textEl, ...Array.from(textEl.querySelectorAll("tspan")).map(t => t as SVGElement)];
+      allNodes.forEach(el => {
+        if (!el.dataset.originalX && el.hasAttribute("x")) el.dataset.originalX = el.getAttribute("x") || "";
+        if (!el.dataset.originalDx && el.hasAttribute("dx")) el.dataset.originalDx = el.getAttribute("dx") || "";
+        if (!el.dataset.originalY && el.hasAttribute("y")) el.dataset.originalY = el.getAttribute("y") || "";
+        if (!el.dataset.originalDy && el.hasAttribute("dy")) el.dataset.originalDy = el.getAttribute("dy") || "";
+      });
+    });
+
+    // A. Scale within each individual text element (internal tspans / character coordinates)
+    elements.forEach(textEl => {
+      const tspans = textEl.querySelectorAll("tspan");
+      const allNodes = [textEl, ...Array.from(tspans).map(t => t as SVGElement)];
+
+      // Scale character-level coordinates (within x, dx, y, dy lists)
+      allNodes.forEach(el => {
+        if (el.dataset.originalX) el.setAttribute("x", scaleCoordList(el.dataset.originalX, scaleFactor, false));
+        if (el.dataset.originalDx) el.setAttribute("dx", scaleCoordList(el.dataset.originalDx, scaleFactor, true));
+        if (el.dataset.originalDy) {
+          const origDy = el.dataset.originalDy.trim();
+          if (!origDy.includes(" ") && (origDy.endsWith("em") || origDy.endsWith("rem"))) {
+            // Skip relative unit
+          } else {
+            el.setAttribute("dy", scaleCoordList(el.dataset.originalDy, scaleFactor, true));
+          }
+        }
+        if (el.dataset.originalY) {
+          if (el.dataset.originalY.trim().includes(" ")) {
+            el.setAttribute("y", scaleCoordList(el.dataset.originalY, scaleFactor, false));
+          }
+        }
+      });
+
+      // Internal line-level spacing (vertical distance between multiline tspans)
+      if (tspans.length > 1) {
+        const firstTspan = tspans[0] as SVGElement;
+        const firstYAttr = firstTspan.dataset.originalY || firstTspan.getAttribute("y");
+        const firstY = getFirstCoord(firstYAttr);
+        if (firstY !== null) {
+          tspans.forEach((tspan, idx) => {
+            if (idx === 0) return;
+            const el = tspan as SVGElement;
+            const origYAttr = el.dataset.originalY || el.getAttribute("y");
+            const origY = getFirstCoord(origYAttr);
+            if (origY !== null) {
+              const diff = origY - firstY;
+              const targetY = firstY + diff * scaleFactor;
+              
+              const currentYAttr = el.dataset.originalY || el.getAttribute("y") || "";
+              if (currentYAttr.trim().includes(" ")) {
+                const scaledYAttr = scaleCoordList(currentYAttr, scaleFactor, false);
+                const parts = scaledYAttr.split(/\s+/).map(parseFloat);
+                const shift = targetY - origY;
+                const newYList = parts.map(c => isNaN(c) ? 0 : c + shift).join(" ");
+                tspan.setAttribute("y", newYList);
+              } else {
+                tspan.setAttribute("y", targetY.toString());
+              }
+            }
+          });
+        }
+      }
+
+      // Internal word-level spacing (horizontal distance between separate tspans)
+      if (tspans.length > 1) {
+        const firstTspan = tspans[0] as SVGElement;
+        const firstXAttr = firstTspan.dataset.originalX || firstTspan.getAttribute("x");
+        const firstX = getFirstCoord(firstXAttr);
+        if (firstX !== null) {
+          tspans.forEach((tspan, idx) => {
+            if (idx === 0) return;
+            const el = tspan as SVGElement;
+            const origXAttr = el.dataset.originalX || el.getAttribute("x");
+            const origX = getFirstCoord(origXAttr);
+            if (origX !== null) {
+              const diff = origX - firstX;
+              const targetX = firstX + diff * scaleFactor;
+              
+              const currentXAttr = el.dataset.originalX || el.getAttribute("x") || "";
+              if (currentXAttr.trim().includes(" ")) {
+                const scaledXAttr = scaleCoordList(currentXAttr, scaleFactor, false);
+                const parts = scaledXAttr.split(/\s+/).map(parseFloat);
+                const shift = targetX - origX;
+                const newXList = parts.map(c => isNaN(c) ? 0 : c + shift).join(" ");
+                tspan.setAttribute("x", newXList);
+              } else {
+                tspan.setAttribute("x", targetX.toString());
+              }
+            }
+          });
+        }
+      }
+    });
+
+    // B. Scale between different sibling <text> elements in the style group
+    if (elements.length > 1) {
+      // Group <text> elements into lines by their Y coordinate (8px tolerance)
+      const lines: { y: number; elements: SVGElement[] }[] = [];
+      elements.forEach(el => {
+        const origYStr = el.dataset.originalY || el.getAttribute("y") || "0";
+        const yVal = getFirstCoord(origYStr) || 0;
+        let foundLine = lines.find(l => Math.abs(l.y - yVal) < 8);
+        if (!foundLine) {
+          foundLine = { y: yVal, elements: [] };
+          lines.push(foundLine);
+        }
+        foundLine.elements.push(el);
+      });
+
+      // Sort lines vertically
+      lines.sort((a, b) => a.y - b.y);
+
+      // Scale vertical distance between different lines
+      if (lines.length > 1) {
+        const firstLineY = lines[0].y;
+        lines.forEach((line, idx) => {
+          if (idx === 0) return;
+          const diff = line.y - firstLineY;
+          const newY = firstLineY + diff * scaleFactor;
+          line.elements.forEach(el => {
+            const origY = getFirstCoord(el.dataset.originalY || el.getAttribute("y"));
+            if (origY !== null) {
+              const currentYAttr = el.dataset.originalY || el.getAttribute("y") || "";
+              if (currentYAttr.trim().includes(" ")) {
+                const scaledYAttr = scaleCoordList(currentYAttr, scaleFactor, false);
+                const parts = scaledYAttr.split(/\s+/).map(parseFloat);
+                const shift = newY - origY;
+                const newYList = parts.map(c => isNaN(c) ? 0 : c + shift).join(" ");
+                el.setAttribute("y", newYList);
+              } else {
+                el.setAttribute("y", newY.toString());
+              }
+            }
+          });
+        });
+      }
+
+      // Scale horizontal distance between elements in the same line
+      lines.forEach(line => {
+        line.elements.sort((a, b) => {
+          const ax = getFirstCoord(a.dataset.originalX || a.getAttribute("x")) || 0;
+          const bx = getFirstCoord(b.dataset.originalX || b.getAttribute("x")) || 0;
+          return ax - bx;
+        });
+
+        if (line.elements.length > 1) {
+          const firstX = getFirstCoord(line.elements[0].dataset.originalX || line.elements[0].getAttribute("x")) || 0;
+          line.elements.forEach((el, idx) => {
+            if (idx === 0) return;
+            const origX = getFirstCoord(el.dataset.originalX || el.getAttribute("x"));
+            if (origX !== null) {
+              const diff = origX - firstX;
+              const targetX = firstX + diff * scaleFactor;
+              
+              const currentXAttr = el.dataset.originalX || el.getAttribute("x") || "";
+              if (currentXAttr.trim().includes(" ")) {
+                const scaledXAttr = scaleCoordList(currentXAttr, scaleFactor, false);
+                const parts = scaledXAttr.split(/\s+/).map(parseFloat);
+                const shift = targetX - origX;
+                const newXList = parts.map(c => isNaN(c) ? 0 : c + shift).join(" ");
+                el.setAttribute("x", newXList);
+              } else {
+                el.setAttribute("x", targetX.toString());
+              }
+            }
+          });
+        }
+      });
+    }
+  });
 }

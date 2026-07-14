@@ -355,6 +355,37 @@ function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
   });
 }
 
+/** Injects custom CSS overrides (fontSize, strokeWidth) for active style groups */
+function applyStyleOverridesToSvg(svg: string, overrides: Record<string, { fontSize?: number, strokeWidth?: number }>): string {
+  if (!overrides || Object.keys(overrides).length === 0) return svg;
+
+  const css = Object.entries(overrides)
+    .map(([gid, values]) => {
+      let rules = "";
+      if (values.fontSize !== undefined) {
+        rules += `text[data-style-group-id="${gid}"], tspan[data-style-group-id="${gid}"] { font-size: ${values.fontSize}px !important; }\n`;
+      }
+      if (values.strokeWidth !== undefined) {
+        rules += `path[data-style-group-id="${gid}"], line[data-style-group-id="${gid}"], rect[data-style-group-id="${gid}"], circle[data-style-group-id="${gid}"], polygon[data-style-group-id="${gid}"], polyline[data-style-group-id="${gid}"] { stroke-width: ${values.strokeWidth}px !important; }\n`;
+      }
+      return rules;
+    })
+    .filter(Boolean)
+    .join("\n");
+
+  if (!css) return svg;
+
+  if (svg.includes("<style>")) {
+    return svg.replace("<style>", `<style>\n${css}`);
+  } else {
+    return svg.replace(/<svg([^>]*)>/, (match, attrs) => {
+      const xmlns = attrs.includes("xmlns=") ? "" : ' xmlns="http://www.w3.org/2000/svg"';
+      const xlink = attrs.includes("xmlns:xlink=") ? "" : ' xmlns:xlink="http://www.w3.org/1999/xlink"';
+      return `<svg${xmlns}${xlink}${attrs}><style>${css}</style>`;
+    });
+  }
+}
+
 function normalizeFormat(mime: string): string | undefined {
   if (!mime) return undefined;
   if (mime.includes("pdf")) return "pdf";
@@ -438,6 +469,7 @@ self.onmessage = async (event) => {
           if (event.data.disabledStyleIds?.length) {
             metaSvg = filterSvgByStyles(metaSvg, event.data.disabledStyleIds);
           }
+          metaSvg = applyStyleOverridesToSvg(metaSvg, event.data.styleOverrides);
           ctx.postMessage({
             type: "METADATA",
             pageCount: 1,
@@ -471,6 +503,7 @@ self.onmessage = async (event) => {
           if (event.data.disabledStyleIds?.length) {
             renderSvg = filterSvgByStyles(renderSvg, event.data.disabledStyleIds);
           }
+          renderSvg = applyStyleOverridesToSvg(renderSvg, event.data.styleOverrides);
           ctx.postMessage({ type: "RESULT", svgs: [renderSvg], renderIndividual: true, mimeType: "image/svg+xml" });
           break;
 
@@ -481,6 +514,7 @@ self.onmessage = async (event) => {
           if (dsIds?.length) {
             exportSvg = filterSvgByStyles(exportSvg, dsIds);
           }
+          exportSvg = applyStyleOverridesToSvg(exportSvg, event.data.styleOverrides);
 
           if (exportFormat === "pdf") {
             ctx.postMessage({ 
@@ -974,6 +1008,7 @@ self.onmessage = async (event) => {
               if (disabledStyleIds?.length) {
                 svg = filterSvgByStyles(svg, disabledStyleIds);
               }
+              svg = applyStyleOverridesToSvg(svg, event.data.styleOverrides);
               svgs.push(svg);
             } finally {
               doc.destroy();

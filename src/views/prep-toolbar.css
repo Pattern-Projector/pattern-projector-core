@@ -260,3 +260,113 @@
   border-bottom: none;
   padding-right: 1rem;
 }
+
+.style-settings-btn {
+  font-size: 0.95rem;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, color 0.2s ease;
+  cursor: pointer;
+  margin-left: 4px;
+  color: currentColor;
+}
+
+.element-style-chip.active:hover .style-settings-btn,
+.style-settings-btn.popup-open {
+  opacity: 0.6;
+  pointer-events: auto;
+}
+
+.style-settings-btn:hover {
+  opacity: 1 !important;
+}
+
+/* Settings Popup styling */
+.style-chip-popup {
+  position: absolute;
+  z-index: 10000;
+  background-color: var(--bg-surface, #ffffff);
+  border: 1px solid var(--border-main, #e2e8f0);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15), 0 2px 4px rgba(0, 0, 0, 0.05);
+  padding: 12px;
+  width: 220px;
+  animation: popupFadeIn 0.15s ease-out;
+}
+
+[data-theme="dark"] .style-chip-popup {
+  background-color: #1e293b;
+  border-color: #334155;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+@keyframes popupFadeIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.style-chip-popup-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.popup-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--text-muted, #64748b);
+}
+
+.popup-value-display {
+  font-family: monospace;
+  font-weight: bold;
+  color: var(--text-main, #0f172a);
+}
+
+[data-theme="dark"] .popup-value-display {
+  color: #f1f5f9;
+}
+
+.popup-slider-container {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.popup-slider {
+  flex-grow: 1;
+  cursor: pointer;
+  accent-color: #0f172a;
+}
+
+[data-theme="dark"] .popup-slider {
+  accent-color: #38bdf8;
+}
+
+.popup-reset-btn {
+  font-size: 0.75rem;
+  background-color: var(--bg-neutral, #f1f5f9);
+  color: var(--text-main, #334155);
+  border: 1px solid var(--border-main, #cbd5e1);
+  padding: 3px 8px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.15s;
+}
+
+.popup-reset-btn:hover {
+  background-color: var(--bg-neutral-hover, #e2e8f0);
+}
+
+[data-theme="dark"] .popup-reset-btn {
+  background-color: #334155;
+  color: #f1f5f9;
+  border-color: #475569;
+}
+
+[data-theme="dark"] .popup-reset-btn:hover {
+  background-color: #475569;
+}

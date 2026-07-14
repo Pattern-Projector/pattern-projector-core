@@ -6,6 +6,7 @@ import * as PrepEngine from "@/views/prep-engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderProjectToolbar } from "@/views/project-toolbar";
 import { renderStepper } from "@/components/stepper";
+import { adjustMultilineTextSpacing } from "@/views/prep";
 import "@/views/project.css";
 
 let renderingFile = "";
@@ -863,6 +864,21 @@ export function renderProjectView() {
     const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
     const getEnabledLayers = () => PrepEngine.cachedPrepData?.layers ? PrepEngine.cachedPrepData.layers.filter((l: any) => l.visible !== false).map((l: any) => l.id) : null;
     const getDisabledStyles = () => PrepEngine.cachedPrepData?.lineStyles ? PrepEngine.cachedPrepData.lineStyles.filter((s: any) => s.visible === false).map((s: any) => s.id) : [];
+    const getStyleOverrides = () => {
+      const overrides: Record<string, { fontSize?: number, strokeWidth?: number }> = {};
+      if (PrepEngine.cachedPrepData?.lineStyles) {
+        PrepEngine.cachedPrepData.lineStyles.forEach((s: any) => {
+          const styleGroupId = s.id.split(":::")[0].replace("#", "");
+          if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
+            overrides[styleGroupId] = {
+              fontSize: s.fontSizeOverride,
+              strokeWidth: s.strokeWidthOverride
+            };
+          }
+        });
+      }
+      return overrides;
+    };
 
     // Initialize worker and set the message handler for this view
     PrepEngine.initEngine((data: any) => { // Use initEngine to set the primary handler for this view
@@ -876,6 +892,9 @@ export function renderProjectView() {
         patternLayer.innerHTML = stitchedSvg;
         if (magnifier.firstChild) (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
         
+        adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
+        if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
+
         updateTransform(); 
       }
       else if (data.type === "METADATA") { 
@@ -883,7 +902,7 @@ export function renderProjectView() {
         refreshView(); 
         const isMultiPage = data.pageCount > 1;
         const range = isMultiPage ? "1" : "1-";
-        PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() }); 
+        PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() }); 
       }
     });
     
@@ -892,13 +911,15 @@ export function renderProjectView() {
         const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
         if (isMultiPage) {
           renderingFile = state.currentFileName;
-          PrepEngine.postToWorker({ type: "RENDER", pageRange: "1", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() });
+          PrepEngine.postToWorker({ type: "RENDER", pageRange: "1", renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() });
         } else {
           const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
           const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
           const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
           patternLayer.innerHTML = stitchedSvg;
           (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
+          adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
+          if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
           updateTransform();
         }
       }
@@ -922,6 +943,8 @@ export function renderProjectView() {
         PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
       }
       PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text; // Update content immediately for SVG
+      adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
+      if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
       renderingFile = ""; updateTransform(); refreshView();
     } else if (state.fileData && !PrepEngine.currentPdfBuffer) {
       const buf = await state.fileData.arrayBuffer(); PrepEngine.setPdfBuffer(buf); PrepEngine.resetSession(state.currentFileName); PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
@@ -930,7 +953,7 @@ export function renderProjectView() {
       else {
         const isMultiPage = PrepEngine.cachedPrepData.pageCount > 1;
         const range = isMultiPage ? "1" : "1-";
-        PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles() });
+        PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() });
       }
     }
   };
