@@ -374,7 +374,7 @@ export function renderProjectView() {
 
       // 1. Draw hit target line (transparent, thick) if tool is active
       if (s.showGuideline) {
-        paths += `<line class="line-hit-target" x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" data-line-index="${index}" stroke="transparent" stroke-width="48" style="pointer-events: auto; cursor: pointer; stroke: transparent !important; stroke-width: 48px !important;" />`;
+        paths += `<line class="line-hit-target" x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" data-line-index="${index}" stroke="rgba(0,0,0,0)" stroke-width="48" style="pointer-events: stroke; cursor: pointer; stroke: rgba(0,0,0,0) !important; stroke-width: 48px !important;" />`;
       }
 
       // 2. Draw main line
@@ -406,9 +406,9 @@ export function renderProjectView() {
         const v2y = pArrow.y - 16 * sinA - 8 * cosA;
         paths += `<polygon class="arrowhead selected" points="${v0x},${v0y} ${v1x},${v1y} ${v2x},${v2y}" />`;
 
-        // 5. Draw handles for dragging
-        paths += `<circle class="handle selected" cx="${p0.x}" cy="${p0.y}" data-line-index="${index}" data-handle-index="0" />`;
-        paths += `<circle class="handle selected" cx="${p1.x}" cy="${p1.y}" data-line-index="${index}" data-handle-index="1" />`;
+        // 5. Draw large transparent hit-target circles for dragging
+        paths += `<circle class="handle selected" cx="${p0.x}" cy="${p0.y}" r="24" data-line-index="${index}" data-handle-index="0" style="fill: rgba(0,0,0,0); stroke: rgba(0,0,0,0); pointer-events: all; cursor: pointer;" />`;
+        paths += `<circle class="handle selected" cx="${p1.x}" cy="${p1.y}" r="24" data-line-index="${index}" data-handle-index="1" style="fill: rgba(0,0,0,0); stroke: rgba(0,0,0,0); pointer-events: all; cursor: pointer;" />`;
 
         // 6. Draw text label using transformed angle
         const text = `${line.distance}${line.unit} ${getTransformedLineAngle(line)}°`;
@@ -448,6 +448,8 @@ export function renderProjectView() {
           s.selectedLineIndex = dragLineIndex;
           s.lines[dragLineIndex].arrowEndIndex = dragHandleIndex;
           s.isDrawing = true;
+          workspace.classList.add("dragging-handle");
+          document.documentElement.classList.add("dragging-handle-active");
           invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
           (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
           refreshView();
@@ -595,6 +597,8 @@ export function renderProjectView() {
         dragLineIndex = -1;
         dragHandleIndex = -1;
         magnifier.style.display = "none";
+        workspace.classList.remove("dragging-handle");
+        document.documentElement.classList.remove("dragging-handle-active");
         if (isDrawingNewLine) {
           isDrawingNewLine = false;
           s.showGuideline = false;
@@ -613,6 +617,8 @@ export function renderProjectView() {
         dragLineIndex = -1;
         dragHandleIndex = -1;
         magnifier.style.display = "none";
+        workspace.classList.remove("dragging-handle");
+        document.documentElement.classList.remove("dragging-handle-active");
         if (isDrawingNewLine) {
           isDrawingNewLine = false;
           s.showGuideline = false;
@@ -631,6 +637,8 @@ export function renderProjectView() {
         dragLineIndex = -1;
         dragHandleIndex = -1;
         magnifier.style.display = "none";
+        workspace.classList.remove("dragging-handle");
+        document.documentElement.classList.remove("dragging-handle-active");
         if (isDrawingNewLine) {
           isDrawingNewLine = false;
           s.showGuideline = false;

@@ -231,7 +231,10 @@ html, body {
 .guidelines-overlay line.line-hit-target {
   stroke: transparent !important;
   stroke-width: 48px !important;
+  pointer-events: stroke !important;
 }
+
+
 
 .guidelines-overlay line.selected {
   stroke: #9333ea;
@@ -329,4 +332,11 @@ html, body {
   z-index: 900;
   box-shadow: 0 4px 12px rgba(0,0,0,0.1);
   box-sizing: border-box;
+}
+
+html.dragging-handle-active,
+html.dragging-handle-active *,
+.view-project .project-workspace.dragging-handle,
+.view-project .project-workspace.dragging-handle * {
+  cursor: none !important;
 }

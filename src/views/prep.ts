@@ -200,6 +200,7 @@ export function renderPrepView() {
     allSvgElements.forEach(svgEl => {
       const elementsToHighlight = svgEl.querySelectorAll("[data-style-group-id]");
       elementsToHighlight.forEach(el => {
+        if (el.closest(".hit-targets-group")) return;
         const elementStyleGroupId = el.getAttribute("data-style-group-id");
         if (highlightedStyleGroupId && elementStyleGroupId === highlightedStyleGroupId) {
           el.classList.add("highlighted-line");
@@ -310,6 +311,26 @@ export function renderPrepView() {
         if (svgEl) {
           svgEl.style.width = "100%";
           svgEl.style.height = "100%";
+
+          const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+          hitTargetsGroup.setAttribute("class", "hit-targets-group");
+          hitTargetsGroup.style.pointerEvents = "auto";
+
+          const interactiveElements = svgEl.querySelectorAll("[data-style-group-id]");
+          interactiveElements.forEach((el) => {
+            const clone = el.cloneNode(true) as SVGElement;
+            clone.removeAttribute("id");
+            clone.style.stroke = "rgba(0, 0, 0, 0)";
+            clone.style.fill = "rgba(0, 0, 0, 0)";
+            const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
+            const isPath = el.tagName.toLowerCase() === "path";
+            if (hasStroke || isPath) {
+              clone.style.strokeWidth = "24px";
+            }
+            clone.style.pointerEvents = "all";
+            hitTargetsGroup.appendChild(clone);
+          });
+          svgEl.appendChild(hitTargetsGroup);
         }
       }
 
@@ -617,6 +638,7 @@ export function renderPrepView() {
 
   preview.addEventListener("wheel", (e) => { e.preventDefault(); const rect = preview.getBoundingClientRect(); applyZoom(zoomScale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - rect.left, e.clientY - rect.top); });
   preview.addEventListener("pointerdown", (e) => { 
+    if (e.button !== 0 && e.pointerType === "mouse") return;
     pointerDownPos = { x: e.clientX, y: e.clientY };
     preview.setPointerCapture(e.pointerId); 
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); 
