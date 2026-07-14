@@ -70,16 +70,29 @@ function normalizeKeyPart(type: "color" | "float" | "dash", val: string): string
   }
   if (type === "float") {
     const n = parseFloat(trimmed);
-    return isNaN(n) ? "0" : (Math.round(n * 100) / 100).toString();
+    return isNaN(n) ? "0" : (Math.round(n * 10) / 10).toString();
   }
   if (type === "dash") {
-    // Standardize dash array separators and normalize the numbers within them
-    return trimmed
+    // Standardize dash array separators
+    const parts = trimmed
       .replace(/,/g, " ")
       .split(/\s+/)
       .filter(Boolean)
-      .map((v) => (Math.round(parseFloat(v) * 100) / 100).toString())
+      .map(parseFloat)
+      .filter((v) => !isNaN(v) && v > 0);
+
+    if (parts.length === 0) return "none";
+
+    const minVal = Math.min(...parts);
+    const ratioKey = parts
+      .map((v) => (Math.round((v / minVal) * 2) / 2).toString())
       .join(" ");
+
+    const sumVal = parts.reduce((a, b) => a + b, 0);
+    // Group scales in buckets of 3 units of total pattern length to keep sizes separate (e.g. 3 3 vs 6 6)
+    const bucketedSum = Math.round(sumVal / 3) * 3;
+
+    return `ratio_${ratioKey}_sum_${bucketedSum}`;
   }
   return trimmed;
 }
