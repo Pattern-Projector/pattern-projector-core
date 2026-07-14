@@ -1029,11 +1029,75 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
     return isNaN(val) ? null : val;
   };
 
+  const getMatrixTranslation = (transformStr: string | null): { x: number, y: number } | null => {
+    if (!transformStr) return null;
+    let match = transformStr.match(/matrix\(([^)]+)\)/);
+    if (match) {
+      const parts = match[1].split(/[\s,]+/).map(parseFloat);
+      if (parts.length === 6) return { x: parts[4], y: parts[5] };
+    }
+    match = transformStr.match(/translate\(([^)]+)\)/);
+    if (match) {
+      const parts = match[1].split(/[\s,]+/).map(parseFloat);
+      if (parts.length >= 1) return { x: parts[0], y: parts[1] || 0 };
+    }
+    return null;
+  };
+
+  const setMatrixTranslationX = (transformStr: string, newX: number): string => {
+    if (transformStr.includes("matrix")) {
+      return transformStr.replace(/matrix\(([^)]+)\)/, (fullMatch, matrixContent) => {
+        const parts = matrixContent.split(/[\s,]+/).map(parseFloat);
+        if (parts.length === 6) {
+          parts[4] = newX;
+          return `matrix(${parts.join(",")})`;
+        }
+        return fullMatch;
+      });
+    } else if (transformStr.includes("translate")) {
+      return transformStr.replace(/translate\(([^)]+)\)/, (fullMatch, translateContent) => {
+        const parts = translateContent.split(/[\s,]+/).map(parseFloat);
+        if (parts.length >= 1) {
+          parts[0] = newX;
+          return `translate(${parts.join(",")})`;
+        }
+        return fullMatch;
+      });
+    }
+    return transformStr;
+  };
+
+  const setMatrixTranslationY = (transformStr: string, newY: number): string => {
+    if (transformStr.includes("matrix")) {
+      return transformStr.replace(/matrix\(([^)]+)\)/, (fullMatch, matrixContent) => {
+        const parts = matrixContent.split(/[\s,]+/).map(parseFloat);
+        if (parts.length === 6) {
+          parts[5] = newY;
+          return `matrix(${parts.join(",")})`;
+        }
+        return fullMatch;
+      });
+    } else if (transformStr.includes("translate")) {
+      return transformStr.replace(/translate\(([^)]+)\)/, (fullMatch, translateContent) => {
+        const parts = translateContent.split(/[\s,]+/).map(parseFloat);
+        if (parts.length === 1) {
+          return `translate(${parts[0]},${newY})`;
+        } else if (parts.length >= 2) {
+          parts[1] = newY;
+          return `translate(${parts.join(",")})`;
+        }
+        return fullMatch;
+      });
+    }
+    return transformStr;
+  };
+
   const helperReset = (svgEl: any) => {
     if (svgEl.getAttribute("data-original-x")) svgEl.setAttribute("x", svgEl.getAttribute("data-original-x"));
     if (svgEl.getAttribute("data-original-dx")) svgEl.setAttribute("dx", svgEl.getAttribute("data-original-dx"));
     if (svgEl.getAttribute("data-original-y")) svgEl.setAttribute("y", svgEl.getAttribute("data-original-y"));
     if (svgEl.getAttribute("data-original-dy")) svgEl.setAttribute("dy", svgEl.getAttribute("data-original-dy"));
+    if (svgEl.hasAttribute("data-original-transform")) svgEl.setAttribute("transform", svgEl.getAttribute("data-original-transform") || "");
   };
 
   if (styleOverrides.size === 0) {
@@ -1129,6 +1193,7 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
         if (!el.getAttribute("data-original-dx") && el.hasAttribute("dx")) el.setAttribute("data-original-dx", el.getAttribute("dx") || "");
         if (!el.getAttribute("data-original-y") && el.hasAttribute("y")) el.setAttribute("data-original-y", el.getAttribute("y") || "");
         if (!el.getAttribute("data-original-dy") && el.hasAttribute("dy")) el.setAttribute("data-original-dy", el.getAttribute("dy") || "");
+        if (!el.getAttribute("data-original-transform") && el.hasAttribute("transform")) el.setAttribute("data-original-transform", el.getAttribute("transform") || "");
       });
 
       // Disable clip-paths on this text element and any of its ancestor containers
@@ -1163,6 +1228,12 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
             const parts = scaledYAttr.split(/\s+/).map(parseFloat);
             const newYList = parts.map(c => isNaN(c) ? 0 : c + shiftY).join(" ");
             node.setAttribute("y", newYList);
+          } else {
+            const origT = node.getAttribute("data-original-transform") || node.getAttribute("transform");
+            const tObj = getMatrixTranslation(origT);
+            if (tObj && origT) {
+              node.setAttribute("transform", setMatrixTranslationY(origT, tObj.y + shiftY));
+            }
           }
         }
       };
@@ -1268,123 +1339,93 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
       }
     });
 
-    const getOriginalCoordsMinMax = (elems: any[]) => {
-      let minX = Infinity;
-      let maxX = -Infinity;
-      elems.forEach(el => {
-        const xVal = getFirstCoord(el.getAttribute("data-original-x") || el.getAttribute("x"));
-        if (xVal !== null && !isNaN(xVal)) {
-          if (xVal < minX) minX = xVal;
-          if (xVal > maxX) maxX = xVal;
-        }
-      });
-      return { minX, maxX };
-    };
 
-    const getNewCoordsMinMax = (elems: any[], shifts: Map<any, number>) => {
-      let minX = Infinity;
-      let maxX = -Infinity;
-      elems.forEach(el => {
-        const shiftX = shifts.get(el) || 0;
-        const xVal = getFirstCoord(el.getAttribute("data-original-x") || el.getAttribute("x"));
-        if (xVal !== null && !isNaN(xVal)) {
-          const newC = xVal + shiftX;
-          if (newC < minX) minX = newC;
-          if (newC > maxX) maxX = newC;
-        }
-      });
-      return { minX, maxX };
-    };
+    // 1. Calculate bounding box for each text element
+    const elementBounds = new Map<any, { minX: number, maxX: number, minY: number, maxY: number, nodes: any[], tx: number }>();
 
-    // B. Scale between different sibling <text> elements in the style group
-    // Group <text> elements into lines by their Y coordinate (8px tolerance)
-    const lines: { y: number; elements: any[] }[] = [];
     elements.forEach(el => {
-      const origYStr = el.getAttribute("data-original-y") || el.getAttribute("y") || "0";
-      const yVal = getFirstCoord(origYStr) || 0;
-      let foundLine = lines.find(l => Math.abs(l.y - yVal) < 8);
-      if (!foundLine) {
-        foundLine = { y: yVal, elements: [] };
-        lines.push(foundLine);
-      }
-      foundLine.elements.push(el);
-    });
+      const parentTObj = getMatrixTranslation(el.getAttribute("data-original-transform") || el.getAttribute("transform"));
+      const tx = parentTObj ? parentTObj.x : 0;
+      const ty = parentTObj ? parentTObj.y : 0;
 
-    // Sort lines vertically
-    lines.sort((a, b) => a.y - b.y);
+      const tspans = Array.from(el.querySelectorAll("tspan")).map(t => t as any);
+      const nodesToProcess = tspans.length > 0 ? tspans : [el];
+      
+      let minX = Infinity, maxX = -Infinity;
+      let minY = Infinity, maxY = -Infinity;
+      const nodesData: any[] = [];
 
-    // Scale vertical distance between different lines in the same style group only if they are close
-    if (lines.length > 1) {
-      let cumulativeYShift = 0;
-      for (let i = 1; i < lines.length; i++) {
-        const prevY = lines[i-1].y;
-        const currY = lines[i].y;
-        const gap = currY - prevY;
-        
-        if (gap < 40) { // Only scale vertical gap if they are close (lines of the same text block)
-          const scaledGap = gap * scaleFactor;
-          cumulativeYShift += (scaledGap - gap);
+      nodesToProcess.forEach(node => {
+        const origXAttr = node.getAttribute("data-original-x") || node.getAttribute("x");
+        let absX: number[] = [];
+        if (origXAttr) {
+          absX = origXAttr.trim().split(/\s+/).map(parseFloat).filter((c: number) => !isNaN(c)).map((c: number) => tx + c);
+        } else if (node === el) {
+          absX = [tx];
+        }
+
+        const origYAttr = node.getAttribute("data-original-y") || node.getAttribute("y");
+        let absY: number[] = [];
+        if (origYAttr) {
+          absY = origYAttr.trim().split(/\s+/).map(parseFloat).filter((c: number) => !isNaN(c)).map((c: number) => ty + c);
+        } else if (node === el) {
+          absY = [ty];
+        }
+
+        if (absX.length > 0) {
+          const nMinX = Math.min(...absX);
+          const nMaxX = Math.max(...absX);
+          
+          const textContent = node.textContent || "";
+          const charCount = textContent.trim().length || 1;
+          const estimatedCharWidth = originalSize * 0.55;
+          const nRightEdge = absX.length === 1 ? nMaxX + charCount * estimatedCharWidth : nMaxX + estimatedCharWidth;
+
+          if (nMinX < minX) minX = nMinX;
+          if (nRightEdge > maxX) maxX = nRightEdge;
+        }
+
+        if (absY.length > 0) {
+          const nMinY = Math.min(...absY);
+          const nMaxY = Math.max(...absY);
+          if (nMinY < minY) minY = nMinY;
+          if (nMaxY > maxY) maxY = nMaxY;
         }
         
-        if (cumulativeYShift !== 0) {
-          lines[i].elements.forEach(el => {
-            elementShiftsY.set(el, (elementShiftsY.get(el) || 0) + cumulativeYShift);
-          });
-        }
-      }
-    }
-
-    // Scale horizontal distance between elements in the same line, and apply horizontal center shifting per line
-    lines.forEach(line => {
-      const { minX: origMinX, maxX: origMaxX } = getOriginalCoordsMinMax(line.elements);
-      const originalMidpoint = (origMinX !== Infinity && origMaxX !== -Infinity) ? (origMinX + origMaxX) / 2 : null;
-
-      line.elements.sort((a, b) => {
-        const ax = getFirstCoord(a.getAttribute("data-original-x") || a.getAttribute("x")) || 0;
-        const bx = getFirstCoord(b.getAttribute("data-original-x") || b.getAttribute("x")) || 0;
-        return ax - bx;
+        nodesData.push({ node, absX });
       });
 
-      if (line.elements.length > 1) {
-        let cumulativeShift = 0;
-        for (let i = 1; i < line.elements.length; i++) {
-          const prevEl = line.elements[i-1];
-          const currEl = line.elements[i];
-
-          const prevX = getFirstCoord(prevEl.getAttribute("data-original-x") || prevEl.getAttribute("x")) || 0;
-          const currX = getFirstCoord(currEl.getAttribute("data-original-x") || currEl.getAttribute("x")) || 0;
-
-          const gap = currX - prevX;
-          if (gap < 120) { // Only scale if they are close (part of the same label)
-            const scaledGap = gap * scaleFactor;
-            cumulativeShift += (scaledGap - gap);
-          }
-
-          if (cumulativeShift !== 0) {
-            elementShiftsX.set(currEl, (elementShiftsX.get(currEl) || 0) + cumulativeShift);
-          }
-        }
-      }
-
-      // Center this specific line about its original midpoint
-      const { minX: newMinX, maxX: newMaxX } = getNewCoordsMinMax(line.elements, elementShiftsX);
-      if (originalMidpoint !== null && newMinX !== Infinity && newMaxX !== -Infinity) {
-        const newMidpoint = (newMinX + newMaxX) / 2;
-        const lineCenterShiftX = originalMidpoint - newMidpoint;
-        if (lineCenterShiftX !== 0) {
-          line.elements.forEach(el => {
-            elementShiftsX.set(el, (elementShiftsX.get(el) || 0) + lineCenterShiftX);
-          });
-        }
+      if (minX !== Infinity) {
+        elementBounds.set(el, { minX, maxX, minY, maxY, nodes: nodesData, tx });
       }
     });
 
+    // Scale horizontal distance radially from the center of each independent text element
     elements.forEach(el => {
-      const sx = elementShiftsX.get(el) || 0;
-      const sy = elementShiftsY.get(el) || 0;
-      if (sx !== 0 || sy !== 0) {
-        shiftElement(el, sx, sy);
-      }
+      const bounds = elementBounds.get(el);
+      if (!bounds) return;
+
+      const centerX = (bounds.minX + bounds.maxX) / 2;
+      
+      bounds.nodes.forEach(({ node, absX }) => {
+        if (absX.length > 0) {
+          const newAbsX = absX.map((c: number) => centerX + (c - centerX) * scaleFactor);
+
+          const origXAttr = node.getAttribute("data-original-x") || node.getAttribute("x");
+          if (origXAttr) {
+            // Write back as parent-relative coordinates by subtracting tx
+            const newXList = newAbsX.map((c: number) => c - bounds.tx).join(" ");
+            node.setAttribute("x", newXList);
+          } else if (node === el) {
+            // Write back to the matrix transform directly
+            const origT = node.getAttribute("data-original-transform") || node.getAttribute("transform");
+            if (origT) {
+              const newTx = newAbsX[0];
+              node.setAttribute("transform", setMatrixTranslationX(origT, newTx));
+            }
+          }
+        }
+      });
     });
   });
 }
