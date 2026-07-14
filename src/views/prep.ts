@@ -194,9 +194,11 @@ export function renderPrepView() {
       highlightedStyleGroupId = null; // Clear any active highlight
     }
     const styles = Engine.cachedPrepData?.lineStyles || [];
-    const bookmarkedGroupIds = new Set(
-      styles.filter((s: any) => s.bookmarked).map((s: any) => s.id.split(":::")[0].replace("#", ""))
-    );
+    const bookmarkedGroupIds = activePrepTab === "styles"
+      ? new Set(
+          styles.filter((s: any) => s.bookmarked).map((s: any) => s.id.split(":::")[0].replace("#", ""))
+        )
+      : new Set();
     const styleOverrides = new Map<string, { fontSize?: number, strokeWidth?: number }>();
     styles.forEach((s: any) => {
       const styleGroupId = s.id.split(":::")[0].replace("#", "");
@@ -616,7 +618,7 @@ export function renderPrepView() {
       }, [s.bookmarked ? "bookmark" : "bookmark_border"]);
       chip.appendChild(bookmarkBtn);
 
-      if (s.type === "text" || s.type === "path") {
+      if (s.visible && (s.type === "text" || s.type === "path")) {
         const iconName = s.type === "text" ? "format_size" : "line_weight";
         const titleText = s.type === "text" ? "Change Font Size" : "Change Line Thickness";
         const settingsBtn = el("span", {
@@ -993,6 +995,7 @@ export function renderPrepView() {
       if (tab === "layers") Engine.fetchLayers(refreshView);
       if (tab === "styles") Engine.fetchStyles(refreshView);
       highlightedStyleGroupId = null;
+      applyHighlightToSVGs();
       refreshView();
     },
     layerList,
