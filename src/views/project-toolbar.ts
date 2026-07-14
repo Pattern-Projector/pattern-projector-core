@@ -20,58 +20,68 @@ export interface ProjectActions {
   toggleZoomOut: () => void;
   toggleLineSettings: () => void;
   startProjecting: () => void;
+  deleteLine: () => void;
+  alignToCenter: () => void;
+  flipAlong: () => void;
+  translatePatternByLine: () => void;
+  updateLineDistance: (distance: string) => void;
+  updateLineAngle: (angle: string) => void;
 }
 
 export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions) {
-  const content = s.isCalibrating 
-    ? CalibrateGrid.renderCalibrateControls(s, actions.refreshView, actions.resetSession, Engine.saveSettings)
-    : [
-    el("button", { 
-      class: `btn-ghost ${s.showLineSettings ? "active" : ""}`, 
-      title: t("Header.lineWeight"),
-      onclick: () => actions.toggleLineSettings()
-    }, [el("span", { class: "material-symbols-rounded" }, ["line_weight"])]),
-    el("button", { 
-      class: "btn-ghost", 
-      title: t("Header.rotate90"),
-      onclick: () => actions.rotate()
-    }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
-    el("button", { 
-      class: "btn-ghost", 
-      title: t("Header.flipHorizontal"),
-      onclick: () => actions.flipH()
-    }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
-    el("button", { 
-      class: "btn-ghost", 
-      title: t("Header.flipVertical"),
-      onclick: () => actions.flipV()
-    }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
-    el("button", { 
-      class: `btn-ghost ${s.isMagnifying ? "active" : ""}`, 
-      title: t("Header.magnify"),
-      onclick: () => actions.toggleMagnify()
-    }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),
-    el("button", { 
-      class: `btn-ghost ${s.isZoomedOut ? "active" : ""}`, 
-      title: t("Header.zoomOut"),
-      onclick: () => actions.toggleZoomOut()
-    }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
-    el("button", { 
-      class: "btn-ghost", 
-      title: t("Header.recenter"),
-      onclick: () => actions.recenter() 
-    }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])]),
-    el("button", { 
-      class: "btn-ghost", 
-      title: t("Core.guideline"),
-      onclick: () => actions.toggleGuideline() 
-    }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),
-    el("button", { 
-      class: "btn-ghost", 
-      title: t("Core.draft"),
-      onclick: () => actions.toggleDraft() 
-    }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
-  ];
+  let content: HTMLElement[] = [];
+
+  if (s.isCalibrating) {
+    content = CalibrateGrid.renderCalibrateControls(s, actions.refreshView, actions.resetSession, Engine.saveSettings) as HTMLElement[];
+  } else {
+    content = [
+      el("button", { 
+        class: `btn-ghost ${s.showLineSettings ? "active" : ""}`, 
+        title: t("Header.lineWeight"),
+        onclick: () => actions.toggleLineSettings()
+      }, [el("span", { class: "material-symbols-rounded" }, ["line_weight"])]),
+      el("button", { 
+        class: "btn-ghost", 
+        title: t("Header.rotate90"),
+        onclick: () => actions.rotate()
+      }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
+      el("button", { 
+        class: "btn-ghost", 
+        title: t("Header.flipHorizontal"),
+        onclick: () => actions.flipH()
+      }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
+      el("button", { 
+        class: "btn-ghost", 
+        title: t("Header.flipVertical"),
+        onclick: () => actions.flipV()
+      }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
+      el("button", { 
+        class: `btn-ghost ${s.isMagnifying ? "active" : ""}`, 
+        title: t("Header.magnify"),
+        onclick: () => actions.toggleMagnify()
+      }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),
+      el("button", { 
+        class: `btn-ghost ${s.isZoomedOut ? "active" : ""}`, 
+        title: t("Header.zoomOut"),
+        onclick: () => actions.toggleZoomOut()
+      }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
+      el("button", { 
+        class: "btn-ghost", 
+        title: t("Header.recenter"),
+        onclick: () => actions.recenter() 
+      }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])]),
+      el("button", { 
+        class: `btn-ghost ${s.showGuideline ? "active" : ""}`, 
+        title: t("Core.guideline"),
+        onclick: () => actions.toggleGuideline() 
+      }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),
+      el("button", { 
+        class: "btn-ghost", 
+        title: t("Core.draft"),
+        onclick: () => actions.toggleDraft() 
+      }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
+    ] as HTMLElement[];
+  }
 
   const globalActions = s.isCalibrating ? [
     el("button", { class: "btn-primary", onclick: () => actions.startProjecting() }, [t("Header.project")])

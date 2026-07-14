@@ -164,3 +164,105 @@ html, body {
 
 /* Inversion Modes */
 /* Theme filtering is now handled via high-precision SVG recolor matrix in project.ts */
+
+.guidelines-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+  width: 100%;
+  height: 100%;
+  z-index: 15;
+}
+
+.guidelines-overlay line {
+  stroke: #ef4444;
+  stroke-dasharray: 4 4;
+  pointer-events: auto;
+  cursor: pointer;
+  stroke-width: 2px;
+}
+
+.guidelines-overlay line.selected {
+  stroke: #9333ea;
+  stroke-width: 4px;
+}
+
+.guidelines-overlay .line-main {
+  stroke-dasharray: none;
+}
+
+.guidelines-overlay circle.handle {
+  fill: transparent;
+  stroke: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  r: 16px;
+  transition: stroke 0.15s ease-in-out, fill 0.15s ease-in-out;
+}
+
+.guidelines-overlay circle.handle:hover {
+  fill: rgba(147, 51, 234, 0.15);
+  stroke: #9333ea;
+  stroke-width: 2px;
+}
+
+.guidelines-overlay circle.handle.selected {
+  fill: transparent;
+  stroke: transparent;
+}
+
+.guidelines-overlay polygon.arrowhead {
+  fill: #ef4444;
+}
+
+.guidelines-overlay polygon.arrowhead.selected {
+  fill: #9333ea;
+}
+
+.guidelines-overlay text {
+  fill: #ffffff;
+  font-family: Inter, system-ui, sans-serif;
+  font-size: 14px;
+  font-weight: 500;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8), 0 0 2px rgba(0, 0, 0, 0.9);
+  pointer-events: none;
+}
+
+.toolbar-input {
+  outline: none;
+  transition: border-color 0.15s ease-in-out, box-shadow 0.15s ease-in-out;
+}
+
+.toolbar-input:hover {
+  border-color: #9333ea !important;
+}
+
+.toolbar-input:focus {
+  border-color: #9333ea !important;
+  box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.2) !important;
+  outline: none !important;
+}
+
+.guideline-toolbar {
+  position: absolute;
+  top: 64px;
+  left: 0 !important;
+  right: 0 !important;
+  transform: none !important;
+  width: 100vw !important;
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-main);
+  border-left: none !important;
+  border-right: none !important;
+  border-top: none !important;
+  border-radius: 0 !important;
+  z-index: 900;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  box-sizing: border-box;
+}

@@ -26,6 +26,11 @@ let currentUpdateTransform: (() => void) | null = null;
 let lastObservedRect = { w: 0, h: 0 };
 let resizeDebounceTimer: number | null = null;
 
+// Persistent guidelines interaction state
+let dragLineIndex = -1;
+let dragHandleIndex = -1;
+let isShiftKey = false;
+
 // Initialize filtersSvg and its children only once when the module loads
 if (!filtersSvg) { // Ensure filtersSvg is only created once globally when the module loads
   filtersSvg = el("svg", { style: "visibility: hidden; position: absolute; width: 0; height: 0; pointer-events: none;", "aria-hidden": "true" }) as SVGElement;
@@ -78,13 +83,140 @@ export function renderProjectView() {
 
   const toggleGuideline = () => {
     const s = Engine.settings;
+    s.showGuideline = !s.showGuideline;
+    if (s.showGuideline) {
+      s.isZoomedOut = false;
+      s.isMagnifying = false;
+    }
+    refreshView();
+  };
+
+  const deleteLine = () => {
+    const s = Engine.settings;
+    if (s.selectedLineIndex >= 0) {
+      s.lines.splice(s.selectedLineIndex, 1);
+      s.selectedLineIndex = s.lines.length - 1;
+      Engine.saveSettings();
+      refreshView();
+    }
+  };
+
+  const alignToCenter = () => {
+    const s = Engine.settings;
+    if (s.selectedLineIndex < 0) return;
+    const line = s.lines[s.selectedLineIndex];
+    const [p0, p1] = line.points;
+    const dx = p1.x - p0.x;
+    const dy = p1.y - p0.y;
+    const patternAngleRad = Math.atan2(dy, dx);
+    const patternAngleDeg = (patternAngleRad * 180) / Math.PI;
+
+    const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
+    const pxToUnits = unitFactor / matDPI;
+
+    const T_origin_p0 = [1, 0, -p0.x, 0, 1, -p0.y, 0, 0, 1];
+    const rad = (-patternAngleDeg * Math.PI) / 180;
+    const c = Math.cos(rad), sinVal = Math.sin(rad);
+    const R_neg_angle = [c, -sinVal, 0, sinVal, c, 0, 0, 0, 1];
+    const F = [s.flipH ? -1 : 1, 0, 0, 0, s.flipV ? -1 : 1, 0, 0, 0, 1];
+    const S_zoom = [s.zoom, 0, 0, 0, s.zoom, 0, 0, 0, 1];
+    const S_to_units = [pxToUnits, 0, 0, 0, pxToUnits, 0, 0, 0, 1];
+    const T_mat_center = [1, 0, s.width / 2, 0, 1, s.height / 2, 0, 0, 1];
+
+    const U_new = Engine.mmul(T_mat_center, Engine.mmul(S_zoom, Engine.mmul(F, Engine.mmul(R_neg_angle, Engine.mmul(S_to_units, T_origin_p0)))));
+
+    const { totalW, totalH, isSVG } = getStitchedDimensions();
+    const pdfToCss = isSVG ? 1 : 96/72;
+    Engine.decomposeUserMatrix(s, U_new, totalW, totalH, pdfToCss);
+    Engine.saveSettings();
+    updateTransform();
+    refreshView();
+  };
+
+  const flipAlong = () => {
+    const s = Engine.settings;
+    if (s.selectedLineIndex < 0) return;
+    const line = s.lines[s.selectedLineIndex];
+
+    const { totalW, totalH, isSVG } = getStitchedDimensions();
+    const pdfToCss = isSVG ? 1 : 96/72;
+
+    const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH, pdfToCss);
+    const F_pattern = Engine.getFlipAlongLineMatrix(line.points);
+    const U_new = Engine.mmul(U_old, F_pattern);
+
+    Engine.decomposeUserMatrix(s, U_new, totalW, totalH, pdfToCss);
+    Engine.saveSettings();
+    updateTransform();
+    refreshView();
+  };
+
+  const translatePatternByLine = () => {
+    const s = Engine.settings;
+    if (s.selectedLineIndex < 0) return;
+    const line = s.lines[s.selectedLineIndex];
+    const [p0, p1] = line.points;
+
+    const { totalW, totalH, isSVG } = getStitchedDimensions();
+    const pdfToCss = isSVG ? 1 : 96/72;
+
+    const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH, pdfToCss);
+    const matP0 = Engine.transformPoint(p0, U_old);
+    const matP1 = Engine.transformPoint(p1, U_old);
+
+    const dx = matP1.x - matP0.x;
+    const dy = matP1.y - matP0.y;
+
+    s.panX += dx;
+    s.panY += dy;
+
+    line.points = [p1, p0];
+    line.arrowEndIndex = line.arrowEndIndex === 0 ? 1 : 0;
+    s.lines[s.selectedLineIndex] = Engine.updateLineMeasurements(line);
+
+    Engine.saveSettings();
+    updateTransform();
+    refreshView();
+  };
+
+  const updateLineDistance = (val: string) => {
+    const s = Engine.settings;
+    if (s.selectedLineIndex < 0) return;
+    const line = s.lines[s.selectedLineIndex];
+    line.distance = val;
+    const num = parseFloat(val);
+    if (!isNaN(num)) {
+      const p0 = line.points[0];
+      const angleNum = parseFloat(line.angle);
+      const distInPixels = num * 96 * (line.unit === "cm" ? 1 / 2.54 : 1);
+      line.points[1] = Engine.calculatePointFromMetrics(p0, distInPixels, isNaN(angleNum) ? 0 : angleNum);
+    }
+    Engine.saveSettings();
+    updateTransform();
+    refreshView();
+  };
+
+  const updateLineAngle = (val: string) => {
+    const s = Engine.settings;
+    if (s.selectedLineIndex < 0) return;
+    const line = s.lines[s.selectedLineIndex];
+    line.angle = val;
+    const num = parseFloat(val);
+    if (!isNaN(num) && num >= 0 && num <= 360) {
+      const p0 = line.points[0];
+      const distVal = Engine.calculateLineDistance(line);
+      const distInPixels = distVal * 96 * (line.unit === "cm" ? 1 / 2.54 : 1);
+      line.points[1] = Engine.calculatePointFromMetrics(p0, distInPixels, num);
+    }
+    Engine.saveSettings();
+    updateTransform();
     refreshView();
   };
 
   const toggleDraft = () => {
     const s = Engine.settings;
     refreshView();
-  }
+  };
 
   const toggleMagnify = () => {
     const s = Engine.settings;
@@ -106,6 +238,9 @@ export function renderProjectView() {
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Shift") {
+      isShiftKey = true;
+    }
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
     if (Engine.settings.isCalibrating) return;
     
@@ -114,19 +249,104 @@ export function renderProjectView() {
     if (key === "h") flipH();
     if (key === "v") flipV();
     if (key === "c") recenter();
-    if (key === "l") toggleLineTool();
+    if (key === "l") toggleGuideline();
     if (key === "m") toggleMagnify();
     if (key === "z") toggleZoomOut();
   };
 
+  const onKeyUp = (e: KeyboardEvent) => {
+    if (e.key === "Shift") {
+      isShiftKey = false;
+    }
+  };
+
   container.tabIndex = 0;
   container.onkeydown = onKeyDown;
+  container.onkeyup = onKeyUp;
 
   const calWrapper = el("div", { class: "calibration-offset", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
   const patternLayer = el("div", { class: "pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
   const magContent = el("div", { class: "magnifier-content pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
   const magnifier = el("div", { class: "magnifier" }, [magContent]);
   const viewportRect = el("div", { class: "viewport-rect", style: "display: none;" });
+  const guidelinesSvg = el("svg", { class: "guidelines-overlay" }) as SVGElement;
+
+  const updateGuidelines = () => {
+    const s = Engine.settings;
+    if (s.isCalibrating) {
+      guidelinesSvg.innerHTML = "";
+      guidelinesSvg.style.display = "none";
+      return;
+    }
+    guidelinesSvg.style.display = "block";
+
+    const { totalW, totalH, isSVG } = getStitchedDimensions();
+    const pdfToCss = isSVG ? 1 : 96/72;
+
+    const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH, pdfToCss);
+    const calMatrix = Engine.getPerspectiveMatrix(s.points, s.width, s.height);
+    const combinedMatrix = Engine.mmul(calMatrix, U_old);
+
+    let paths = "";
+    s.lines.forEach((line, index) => {
+      const p0 = Engine.transformPoint(line.points[0], combinedMatrix);
+      const p1 = Engine.transformPoint(line.points[1], combinedMatrix);
+      const isSelected = s.showGuideline && (index === s.selectedLineIndex);
+
+      const dx = p1.x - p0.x;
+      const dy = p1.y - p0.y;
+      const angle = Math.atan2(dy, dx);
+      const flatAngle = angle + Math.PI / 2;
+
+      const arrowEnd = (line.arrowEndIndex !== 0) ? 1 : 0;
+      const pArrow = arrowEnd === 1 ? p1 : p0;
+      const pFlat = arrowEnd === 1 ? p0 : p1;
+      const arrowAngle = arrowEnd === 1 ? angle : angle + Math.PI;
+
+      // 1. Draw hit target line (transparent, thick)
+      paths += `<line class="line-hit-target" x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" data-line-index="${index}" stroke="transparent" stroke-width="24" style="pointer-events: auto; cursor: pointer;" />`;
+
+      // 2. Draw main line
+      paths += `<line class="line-main ${isSelected ? "selected" : ""}" x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" style="pointer-events: none;" />`;
+
+      // 2. Draw perpendicular whisker at the flat end
+      const fx1 = pFlat.x + 16 * Math.cos(flatAngle);
+      const fy1 = pFlat.y + 16 * Math.sin(flatAngle);
+      const fx2 = pFlat.x - 16 * Math.cos(flatAngle);
+      const fy2 = pFlat.y - 16 * Math.sin(flatAngle);
+      paths += `<line class="${isSelected ? "selected" : ""}" x1="${fx1}" y1="${fy1}" x2="${fx2}" y2="${fy2}" style="stroke-dasharray: none;" />`;
+
+      // 3. Draw perpendicular whisker at the arrow end
+      const ax1 = pArrow.x + 16 * Math.cos(flatAngle);
+      const ay1 = pArrow.y + 16 * Math.sin(flatAngle);
+      const ax2 = pArrow.x - 16 * Math.cos(flatAngle);
+      const ay2 = pArrow.y - 16 * Math.sin(flatAngle);
+      paths += `<line class="${isSelected ? "selected" : ""}" x1="${ax1}" y1="${ay1}" x2="${ax2}" y2="${ay2}" style="stroke-dasharray: none;" />`;
+
+      // 4. Draw arrowhead
+      const cosA = Math.cos(arrowAngle);
+      const sinA = Math.sin(arrowAngle);
+      const v0x = pArrow.x;
+      const v0y = pArrow.y;
+      const v1x = pArrow.x - 16 * cosA - 8 * sinA;
+      const v1y = pArrow.y - 16 * sinA + 8 * cosA;
+      const v2x = pArrow.x - 16 * cosA + 8 * sinA;
+      const v2y = pArrow.y - 16 * sinA - 8 * cosA;
+      paths += `<polygon class="arrowhead ${isSelected ? "selected" : ""}" points="${v0x},${v0y} ${v1x},${v1y} ${v2x},${v2y}" />`;
+
+      // 5. Draw handles for dragging
+      if (s.showGuideline) {
+        paths += `<circle class="handle ${isSelected ? "selected" : ""}" cx="${p0.x}" cy="${p0.y}" data-line-index="${index}" data-handle-index="0" />`;
+        paths += `<circle class="handle ${isSelected ? "selected" : ""}" cx="${p1.x}" cy="${p1.y}" data-line-index="${index}" data-handle-index="1" />`;
+      }
+
+      // 6. Draw text label
+      const text = `${line.distance}${line.unit} ${line.angle}°`;
+      paths += `<text x="${pArrow.x}" y="${pArrow.y - 20}" text-anchor="middle">${text}</text>`;
+    });
+
+    guidelinesSvg.innerHTML = paths;
+  };
 
   const recenter = () => {
     Engine.settings.rotation = 0;
@@ -144,6 +364,51 @@ export function renderProjectView() {
     onpointerdown: (e: PointerEvent) => {
       if (!e.isPrimary) return;
       const s = Engine.settings;
+
+      if (s.showGuideline) {
+        const client = { x: e.clientX, y: e.clientY };
+        const rect = workspace.getBoundingClientRect();
+        const target = e.target as SVGElement;
+        
+        if (target.classList.contains("handle")) {
+          dragLineIndex = parseInt(target.getAttribute("data-line-index") || "-1");
+          dragHandleIndex = parseInt(target.getAttribute("data-handle-index") || "-1");
+          s.selectedLineIndex = dragLineIndex;
+          s.lines[dragLineIndex].arrowEndIndex = dragHandleIndex;
+          s.isDrawing = true;
+          invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+          refreshView();
+          return;
+        }
+
+        const lineIndexAttr = target.getAttribute("data-line-index");
+        if (lineIndexAttr !== null) {
+          const lineIndex = parseInt(lineIndexAttr);
+          if (lineIndex >= 0) {
+            s.selectedLineIndex = lineIndex;
+            refreshView();
+            return;
+          }
+        }
+
+        const { totalW, totalH, isSVG } = getStitchedDimensions();
+        const pdfToCss = isSVG ? 1 : 96/72;
+        invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+        const matPt = Engine.transformPoint(client, invCal);
+        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH, pdfToCss);
+        const patternPt = Engine.transformPoint(matPt, matToPattern);
+
+        const newLine = Engine.createLine(patternPt, patternPt, s.unit);
+        s.lines.push(newLine);
+        s.selectedLineIndex = s.lines.length - 1;
+        dragLineIndex = s.selectedLineIndex;
+        dragHandleIndex = 1;
+        s.isDrawing = true;
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        refreshView();
+        return;
+      }
 
       if (s.isMagnifying) {
         s.isMagnifying = false;
@@ -189,6 +454,38 @@ export function renderProjectView() {
       const s = Engine.settings;
       const rect = workspace.getBoundingClientRect();
 
+      if (s.showGuideline && s.isDrawing && dragLineIndex >= 0 && dragHandleIndex >= 0) {
+        const client = { x: e.clientX, y: e.clientY };
+        const { totalW, totalH, isSVG } = getStitchedDimensions();
+        const pdfToCss = isSVG ? 1 : 96/72;
+
+        const matPt = Engine.transformPoint(client, invCal);
+        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH, pdfToCss);
+        let patternPt = Engine.transformPoint(matPt, matToPattern);
+
+        const line = s.lines[dragLineIndex];
+        if (isShiftKey) {
+          const p0 = line.points[0];
+          const dx = patternPt.x - p0.x;
+          const dy = patternPt.y - p0.y;
+          const distVal = Math.hypot(dx, dy);
+          let a = Math.atan2(-dy, dx);
+          const degrees = (a * 180) / Math.PI;
+          const snappedDegrees = Math.round(degrees / 45) * 45;
+          const snappedRad = (snappedDegrees * Math.PI) / 180;
+          patternPt = {
+            x: p0.x + distVal * Math.cos(snappedRad),
+            y: p0.y - distVal * Math.sin(snappedRad),
+          };
+        }
+
+        line.points[dragHandleIndex] = patternPt;
+        s.lines[dragLineIndex] = Engine.updateLineMeasurements(line, isShiftKey);
+        updateGuidelines();
+        refreshView();
+        return;
+      }
+
       if (isPanning) {
         const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, invCal);
         s.panX = pt.x - startPan.x;
@@ -207,11 +504,47 @@ export function renderProjectView() {
         }
       } else { magnifier.style.display = "none"; }
     },
-    onpointerup: () => { isPanning = false; updateTransform(); },
-    onpointercancel: () => { isPanning = false; updateTransform(); },
-    onlostpointercapture: () => { isPanning = false; updateTransform(); },
+    onpointerup: (e: PointerEvent) => {
+      const s = Engine.settings;
+      if (s.showGuideline && s.isDrawing) {
+        s.isDrawing = false;
+        dragLineIndex = -1;
+        dragHandleIndex = -1;
+        Engine.saveSettings();
+        refreshView();
+        return;
+      }
+      isPanning = false;
+      updateTransform();
+    },
+    onpointercancel: () => {
+      const s = Engine.settings;
+      if (s.showGuideline && s.isDrawing) {
+        s.isDrawing = false;
+        dragLineIndex = -1;
+        dragHandleIndex = -1;
+        Engine.saveSettings();
+        refreshView();
+        return;
+      }
+      isPanning = false;
+      updateTransform();
+    },
+    onlostpointercapture: () => {
+      const s = Engine.settings;
+      if (s.showGuideline && s.isDrawing) {
+        s.isDrawing = false;
+        dragLineIndex = -1;
+        dragHandleIndex = -1;
+        Engine.saveSettings();
+        refreshView();
+        return;
+      }
+      isPanning = false;
+      updateTransform();
+    },
     onwheel: (e: WheelEvent) => { e.preventDefault(); }
-  }, [calWrapper, viewportRect, magnifier]);
+  }, [calWrapper, viewportRect, magnifier, guidelinesSvg]);
 
   calWrapper.append(patternLayer);
 
@@ -243,6 +576,77 @@ export function renderProjectView() {
           updateTransform();
           Engine.saveSettings();
         })
+      ])
+    ]);
+  };
+
+  const renderGuidelineToolbar = () => {
+    const s = Engine.settings;
+    if (!s.showGuideline || s.selectedLineIndex < 0 || s.isCalibrating) {
+      return el("div", { style: "display: none" });
+    }
+
+    const selectedLine = s.lines[s.selectedLineIndex];
+    
+    const distanceInput = el("input", {
+      type: "text",
+      value: selectedLine.distance,
+      class: "toolbar-input distance-input",
+      style: "width: 70px; margin-left: 0.5rem; text-align: center; border: 1px solid var(--border-main); background: var(--bg-main); color: var(--text-main); border-radius: 4px;",
+      onchange: (e: Event) => {
+        const val = (e.target as HTMLInputElement).value;
+        updateLineDistance(val);
+      }
+    }) as HTMLInputElement;
+
+    const angleInput = el("input", {
+      type: "text",
+      value: selectedLine.angle,
+      class: "toolbar-input angle-input",
+      style: "width: 50px; margin-left: 0.5rem; text-align: center; border: 1px solid var(--border-main); background: var(--bg-main); color: var(--text-main); border-radius: 4px;",
+      onchange: (e: Event) => {
+        const val = (e.target as HTMLInputElement).value;
+        updateLineAngle(val);
+      }
+    }) as HTMLInputElement;
+
+    return el("div", { class: "line-settings-toolbar guideline-toolbar" }, [
+      el("div", { class: "toolbar-text", style: "display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.8rem; line-height: 1; margin-right: 0.5rem;" }, [
+        el("span", { style: "font-weight: bold;" }, [s.lines.length.toString()]),
+        el("span", {}, [s.lines.length === 1 ? "line" : "lines"]),
+      ]),
+      el("button", {
+        class: "btn-ghost",
+        title: "Delete Line",
+        onclick: () => deleteLine()
+      }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]),
+      el("button", {
+        class: "btn-ghost",
+        title: "Align to Center",
+        onclick: () => alignToCenter()
+      }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor; stroke: currentColor;" }, [
+        el("path", { d: "m621-321-160-160 56-56 64 64v-7c0-66.667-23.5-123.33-70.5-170s-104.17-70-171.5-70c-17.333 0-34.333 2-51 6s-33 10-49 18l-60-60c25.333-14.667 51.333-25.667 78-33s54-11 82-11c89.333 0 165.33 31 228 93s94 137.67 94 227v7l64-64 56 56z" }),
+        el("path", { d: "m179-187.12h602", "stroke-width": "83.761" })
+      ])]),
+      el("button", {
+        class: "btn-ghost",
+        title: "Flip Pattern Along Line",
+        onclick: () => flipAlong()
+      }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(45deg);" }, ["flip"])]),
+      el("button", {
+        class: "btn-ghost",
+        title: "Move Pattern by Line Length",
+        onclick: () => translatePatternByLine()
+      }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
+        el("path", { d: "m700-300-57-56 84-84H120v-80h607l-83-84 57-56 179 180-180 180Z" })
+      ])]),
+      el("div", { style: "display: flex; align-items: center; gap: 0.25rem; font-size: 0.9rem;" }, [
+        distanceInput,
+        el("span", {}, [selectedLine.unit]),
+      ]),
+      el("div", { style: "display: flex; align-items: center; gap: 0.25rem; font-size: 0.9rem;" }, [
+        angleInput,
+        el("span", {}, ["°"]),
       ])
     ]);
   };
@@ -312,8 +716,8 @@ export function renderProjectView() {
 
     const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS, true);
     
-    
     calWrapper.style.transform = "none"; patternLayer.style.transform = finalMatrix;
+    updateGuidelines();
   };
   currentUpdateTransform = updateTransform;
 
@@ -442,7 +846,15 @@ export function renderProjectView() {
         Engine.settings.isCalibrating = false;
         refreshView();
       }
-    }
+    },
+    toggleDraft,
+    toggleGuideline,
+    deleteLine,
+    alignToCenter,
+    flipAlong,
+    translatePatternByLine,
+    updateLineDistance,
+    updateLineAngle
   });
   toolbar.classList.add("calibrate-toolbar");
 
@@ -456,7 +868,7 @@ export function renderProjectView() {
   magContent.style.display = Engine.settings.isCalibrating ? "none" : "block";
 
   // Append filtersSvg to the container.
-  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, renderLineSettings()]);
+  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, renderLineSettings(), renderGuidelineToolbar()]);
   if (filtersSvg) {
     mainArea.prepend(filtersSvg); // Prepend to ensure filters are available before elements that use them
   }

@@ -5,6 +5,14 @@ export interface Point {
   y: number;
 }
 
+export interface Line {
+  points: [Point, Point];
+  distance: string;
+  angle: string;
+  unit: "in" | "cm";
+  arrowEndIndex: number;
+}
+
 export interface CalibrateSettings {
   points: Point[];
   width: number;
@@ -38,6 +46,12 @@ export interface ProjectSettings extends CalibrateSettings {
   savedZoom: number;
   savedPanX: number;
   savedPanY: number;
+
+  // Guidelines properties
+  showGuideline: boolean;
+  lines: Line[];
+  selectedLineIndex: number;
+  isDrawing: boolean;
 }
 
 /** 3x3 Row-major matrix [c00, c01, c02, c10, c11, c12, c20, c21, c22] */
@@ -75,7 +89,14 @@ export const settings: ProjectSettings = {
   savedZoom: 1,
   savedPanX: 0,
   savedPanY: 0,
+
+  // Guidelines Defaults
+  showGuideline: false,
+  lines: [],
+  selectedLineIndex: -1,
+  isDrawing: false,
 };
+
 
 /**
  * Persists the current projection and calibration settings to localStorage and IndexedDB.
@@ -327,3 +348,152 @@ export function resetPoints(width: number, height: number, customSettings = sett
     customSettings.points.push(getPointInQuad(customSettings.points, customSettings.handleUnitsX / tw, customSettings.handleUnitsY / th));
   }
 }
+
+export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number): Matrix3x3 {
+  const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
+  const mcx = s.width / 2, mcy = s.height / 2;
+  const pxToUnits = unitFactor / matDPI;
+  const pdfW_units = pdfW * pdfToCss * pxToUnits;
+  const pdfH_units = pdfH * pdfToCss * pxToUnits;
+
+  const T_pan = matTranslate(s.panX, s.panY);
+  const T_mat_center = matTranslate(mcx, mcy);
+  const S_to_units = matScale(pxToUnits, pxToUnits);
+  const S_zoom = matScale(s.zoom, s.zoom);
+  const R = matRotate(s.rotation);
+  const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
+  const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
+
+  return mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(T_origin, S_to_units))))));
+}
+
+export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number): Matrix3x3 {
+  const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
+  const mcx = s.width / 2, mcy = s.height / 2;
+  const pxToUnits = unitFactor / matDPI;
+  const pdfW_units = pdfW * pdfToCss * pxToUnits;
+  const pdfH_units = pdfH * pdfToCss * pxToUnits;
+
+  const invT_pan = matTranslate(-s.panX, -s.panY);
+  const invT_mat_center = matTranslate(-mcx, -mcy);
+  const invS_zoom = matScale(1 / s.zoom, 1 / s.zoom);
+  const invR = matRotate(-s.rotation);
+  const invF = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
+  const invT_origin = matTranslate(pdfW_units / 2, pdfH_units / 2);
+  const invS_to_units = matScale(1 / pxToUnits, 1 / pxToUnits);
+
+  return mmul(invS_to_units, mmul(invT_origin, mmul(invF, mmul(invR, mmul(invS_zoom, mmul(invT_mat_center, invT_pan))))));
+}
+
+export function decomposeUserMatrix(s: ProjectSettings, U: Matrix3x3, pdfW: number, pdfH: number, pdfToCss: number) {
+  const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
+  const mcx = s.width / 2, mcy = s.height / 2;
+  const pxToUnits = unitFactor / matDPI;
+  const pdfW_units = pdfW * pdfToCss * pxToUnits;
+  const pdfH_units = pdfH * pdfToCss * pxToUnits;
+
+  const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
+  const S_to_units = matScale(pxToUnits, pxToUnits);
+  const invS_to_units = matScale(1 / pxToUnits, 1 / pxToUnits);
+  const invT_origin = matTranslate(pdfW_units / 2, pdfH_units / 2);
+  const invC = mmul(invS_to_units, invT_origin);
+
+  const H = mmul(U, invC);
+  const invT_mat_center = matTranslate(-mcx, -mcy);
+  const V = mmul(invT_mat_center, H);
+
+  s.panX = V[2];
+  s.panY = V[5];
+
+  const L00 = V[0], L01 = V[1];
+  const L10 = V[3], L11 = V[4];
+
+  let zoom = Math.sqrt(L00 * L00 + L10 * L10);
+  if (zoom < 1e-6) zoom = 1;
+  s.zoom = zoom;
+
+  const det = L00 * L11 - L01 * L10;
+  const R00 = L00 / zoom;
+  const R10 = L10 / zoom;
+
+  let rad = 0;
+  if (det >= 0) {
+    s.flipH = false;
+    s.flipV = false;
+    rad = Math.atan2(R10, R00);
+  } else {
+    s.flipH = true;
+    s.flipV = false;
+    rad = Math.atan2(-R10, -R00);
+  }
+
+  let rotation = (rad * 180) / Math.PI;
+  s.rotation = (rotation % 360 + 360) % 360;
+}
+
+export function getFlipAlongLineMatrix(line: [Point, Point]): Matrix3x3 {
+  const [p0, p1] = line;
+  const dx = p1.x - p0.x;
+  const dy = p1.y - p0.y;
+  const rad = Math.atan2(dy, dx);
+  const deg = (rad * 180) / Math.PI;
+
+  const T_p0 = matTranslate(p0.x, p0.y);
+  const R_deg = matRotate(deg);
+  const S_flip = matScale(1, -1);
+  const R_neg_deg = matRotate(-deg);
+  const T_neg_p0 = matTranslate(-p0.x, -p0.y);
+
+  return mmul(T_p0, mmul(R_deg, mmul(S_flip, mmul(R_neg_deg, T_neg_p0))));
+}
+
+export function calculateLineDistance(line: Line): number {
+  const [p0, p1] = line.points;
+  const dx = p1.x - p0.x;
+  const dy = p1.y - p0.y;
+  const distInPixels = Math.sqrt(dx * dx + dy * dy);
+  let d = distInPixels / 96;
+  if (line.unit === "cm") {
+    d *= 2.54;
+  }
+  return d;
+}
+
+export function calculateLineAngle(line: Line, isConstrained = false): number {
+  const [p0, p1] = line.points;
+  const dx = p1.x - p0.x;
+  const dy = p1.y - p0.y;
+  let a = (Math.atan2(-dy, dx) * 180) / Math.PI;
+  if (a < 0) a += 360;
+  if (isConstrained) {
+    a = Math.round(a / 45) * 45;
+  }
+  if (a === 360) a = 0;
+  return a;
+}
+
+export function updateLineMeasurements(line: Line, isConstrained = false): Line {
+  const distance = calculateLineDistance(line).toFixed(3);
+  const angle = calculateLineAngle(line, isConstrained).toFixed(0);
+  return { ...line, distance, angle };
+}
+
+export function createLine(p0: Point, p1: Point, unit: "in" | "cm"): Line {
+  const line: Line = {
+    points: [p0, p1],
+    distance: "0",
+    angle: "0",
+    unit,
+    arrowEndIndex: 1,
+  };
+  return updateLineMeasurements(line);
+}
+
+export function calculatePointFromMetrics(startPoint: Point, distance: number, angle: number): Point {
+  const angleInRadians = (angle * Math.PI) / 180;
+  return {
+    x: startPoint.x + distance * Math.cos(angleInRadians),
+    y: startPoint.y - distance * Math.sin(angleInRadians),
+  };
+}
+
