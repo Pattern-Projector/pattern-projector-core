@@ -775,10 +775,21 @@ export function renderPrepView() {
       updateGridLayout(true); (isFirst || (panX === 0 && panY === 0)) ? fitToScreen() : updateTransform();
     } else if (type === "EXPORT_RESULT") {
       let exportData = data.data;
-      if (data.isSvgIntermediate) {
+      const lineStyles = Engine.cachedPrepData?.lineStyles || [];
+      if (data.format === "svg" && exportData) {
+        const svgString = new TextDecoder().decode(exportData);
+        const adjustedSvg = adjustSvgTextSpacingOnMainThread(svgString, lineStyles, "svg");
+        exportData = new TextEncoder().encode(adjustedSvg);
+      } else if (data.isSvgIntermediate) {
         status.textContent = "Finalizing PDF...";
+        let svgInput = data.svgs || data.svg;
+        if (Array.isArray(svgInput)) {
+          svgInput = svgInput.map((s: string) => adjustSvgTextSpacingOnMainThread(s, lineStyles, "pdf"));
+        } else if (typeof svgInput === "string") {
+          svgInput = adjustSvgTextSpacingOnMainThread(svgInput, lineStyles, "pdf");
+        }
         exportData = await Engine.convertSvgsToPdf(
-          data.svgs || data.svg, 
+          svgInput, 
           data.dimensions.width, 
           data.dimensions.height, 
           data.fileName
@@ -1016,10 +1027,10 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
   };
 
   const helperReset = (svgEl: any) => {
-    if (svgEl.dataset.originalX) svgEl.setAttribute("x", svgEl.dataset.originalX);
-    if (svgEl.dataset.originalDx) svgEl.setAttribute("dx", svgEl.dataset.originalDx);
-    if (svgEl.dataset.originalY) svgEl.setAttribute("y", svgEl.dataset.originalY);
-    if (svgEl.dataset.originalDy) svgEl.setAttribute("dy", svgEl.dataset.originalDy);
+    if (svgEl.getAttribute("data-original-x")) svgEl.setAttribute("x", svgEl.getAttribute("data-original-x"));
+    if (svgEl.getAttribute("data-original-dx")) svgEl.setAttribute("dx", svgEl.getAttribute("data-original-dx"));
+    if (svgEl.getAttribute("data-original-y")) svgEl.setAttribute("y", svgEl.getAttribute("data-original-y"));
+    if (svgEl.getAttribute("data-original-dy")) svgEl.setAttribute("dy", svgEl.getAttribute("data-original-dy"));
   };
 
   if (styleOverrides.size === 0) {
@@ -1031,15 +1042,16 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
       // Restore clip-paths
       let currentEl: any = textEl;
       while (currentEl && currentEl.tagName !== "svg" && currentEl.tagName !== "HTML") {
-        if (currentEl.dataset.originalClipPath !== undefined) {
-          if (currentEl.dataset.originalClipPath === "") {
+        const origClip = currentEl.getAttribute("data-original-clip-path");
+        if (origClip !== null) {
+          if (origClip === "") {
             currentEl.removeAttribute("clip-path");
             currentEl.style.clipPath = "";
           } else {
-            currentEl.setAttribute("clip-path", currentEl.dataset.originalClipPath);
-            currentEl.style.clipPath = currentEl.dataset.originalClipPath;
+            currentEl.setAttribute("clip-path", origClip);
+            currentEl.style.clipPath = origClip;
           }
-          delete currentEl.dataset.originalClipPath;
+          currentEl.removeAttribute("data-original-clip-path");
         }
         currentEl = currentEl.parentElement;
       }
@@ -1081,15 +1093,16 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
         // Restore clip-paths
         let currentEl: any = textEl;
         while (currentEl && currentEl.tagName !== "svg" && currentEl.tagName !== "HTML") {
-          if (currentEl.dataset.originalClipPath !== undefined) {
-            if (currentEl.dataset.originalClipPath === "") {
+          const origClip = currentEl.getAttribute("data-original-clip-path");
+          if (origClip !== null) {
+            if (origClip === "") {
               currentEl.removeAttribute("clip-path");
               currentEl.style.clipPath = "";
             } else {
-              currentEl.setAttribute("clip-path", currentEl.dataset.originalClipPath);
-              currentEl.style.clipPath = currentEl.dataset.originalClipPath;
+              currentEl.setAttribute("clip-path", origClip);
+              currentEl.style.clipPath = origClip;
             }
-            delete currentEl.dataset.originalClipPath;
+            currentEl.removeAttribute("data-original-clip-path");
           }
           currentEl = currentEl.parentElement;
         }
@@ -1106,20 +1119,21 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
 
     // Cache original attributes for all text elements and child tspans
     elements.forEach(textEl => {
-      const allNodes = [textEl, ...Array.from(textEl.querySelectorAll("tspan")).map(t => t as any)];
+      const tspans = Array.from(textEl.querySelectorAll("tspan")).map(t => t as any);
+      const allNodes = [textEl, ...tspans];
       allNodes.forEach(el => {
-        if (!el.dataset.originalX && el.hasAttribute("x")) el.dataset.originalX = el.getAttribute("x") || "";
-        if (!el.dataset.originalDx && el.hasAttribute("dx")) el.dataset.originalDx = el.getAttribute("dx") || "";
-        if (!el.dataset.originalY && el.hasAttribute("y")) el.dataset.originalY = el.getAttribute("y") || "";
-        if (!el.dataset.originalDy && el.hasAttribute("dy")) el.dataset.originalDy = el.getAttribute("dy") || "";
+        if (!el.getAttribute("data-original-x") && el.hasAttribute("x")) el.setAttribute("data-original-x", el.getAttribute("x") || "");
+        if (!el.getAttribute("data-original-dx") && el.hasAttribute("dx")) el.setAttribute("data-original-dx", el.getAttribute("dx") || "");
+        if (!el.getAttribute("data-original-y") && el.hasAttribute("y")) el.setAttribute("data-original-y", el.getAttribute("y") || "");
+        if (!el.getAttribute("data-original-dy") && el.hasAttribute("dy")) el.setAttribute("data-original-dy", el.getAttribute("dy") || "");
       });
 
       // Disable clip-paths on this text element and any of its ancestor containers
       let currentEl: any = textEl;
       while (currentEl && currentEl.tagName !== "svg" && currentEl.tagName !== "HTML") {
         if (currentEl.hasAttribute("clip-path") || (currentEl.style.clipPath && currentEl.style.clipPath !== "none")) {
-          if (currentEl.dataset.originalClipPath === undefined) {
-            currentEl.dataset.originalClipPath = currentEl.getAttribute("clip-path") || currentEl.style.clipPath || "";
+          if (!currentEl.hasAttribute("data-original-clip-path")) {
+            currentEl.setAttribute("data-original-clip-path", currentEl.getAttribute("clip-path") || currentEl.style.clipPath || "");
           }
           currentEl.style.clipPath = "none";
           currentEl.removeAttribute("clip-path");
@@ -1128,46 +1142,77 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
       }
     });
 
+    const shiftElement = (el: any, shiftX: number, shiftY: number) => {
+      const applyShift = (node: any) => {
+        if (shiftX !== 0) {
+          const origXAttr = node.getAttribute("data-original-x") || node.getAttribute("x");
+          if (origXAttr) {
+            const scaledXAttr = scaleCoordList(origXAttr, scaleFactor, false);
+            const parts = scaledXAttr.split(/\s+/).map(parseFloat);
+            const newXList = parts.map(c => isNaN(c) ? 0 : c + shiftX).join(" ");
+            node.setAttribute("x", newXList);
+          }
+        }
+        if (shiftY !== 0) {
+          const origYAttr = node.getAttribute("data-original-y") || node.getAttribute("y");
+          if (origYAttr) {
+            const scaledYAttr = scaleCoordList(origYAttr, scaleFactor, false);
+            const parts = scaledYAttr.split(/\s+/).map(parseFloat);
+            const newYList = parts.map(c => isNaN(c) ? 0 : c + shiftY).join(" ");
+            node.setAttribute("y", newYList);
+          }
+        }
+      };
+
+      applyShift(el);
+      el.querySelectorAll("tspan").forEach(applyShift);
+    };
+
     // A. Scale within each individual text element (internal tspans / character coordinates)
     elements.forEach(textEl => {
       const tspans = textEl.querySelectorAll("tspan");
-      const allNodes = [textEl, ...Array.from(tspans).map(t => t as SVGElement)];
+      const allNodes = [textEl, ...Array.from(tspans).map(t => t as any)];
 
       // Scale character-level coordinates (within x, dx, y, dy lists)
       allNodes.forEach(el => {
-        if (el.dataset.originalX) el.setAttribute("x", scaleCoordList(el.dataset.originalX, scaleFactor, false));
-        if (el.dataset.originalDx) el.setAttribute("dx", scaleCoordList(el.dataset.originalDx, scaleFactor, true));
-        if (el.dataset.originalDy) {
-          const origDy = el.dataset.originalDy.trim();
-          if (!origDy.includes(" ") && (origDy.endsWith("em") || origDy.endsWith("rem"))) {
+        const origX = el.getAttribute("data-original-x");
+        const origDx = el.getAttribute("data-original-dx");
+        const origY = el.getAttribute("data-original-y");
+        const origDy = el.getAttribute("data-original-dy");
+
+        if (origX) el.setAttribute("x", scaleCoordList(origX, scaleFactor, false));
+        if (origDx) el.setAttribute("dx", scaleCoordList(origDx, scaleFactor, true));
+        if (origDy) {
+          const origDyTrim = origDy.trim();
+          if (!origDyTrim.includes(" ") && (origDyTrim.endsWith("em") || origDyTrim.endsWith("rem"))) {
             // Skip relative unit
           } else {
-            el.setAttribute("dy", scaleCoordList(el.dataset.originalDy, scaleFactor, true));
+            el.setAttribute("dy", scaleCoordList(origDy, scaleFactor, true));
           }
         }
-        if (el.dataset.originalY) {
-          if (el.dataset.originalY.trim().includes(" ")) {
-            el.setAttribute("y", scaleCoordList(el.dataset.originalY, scaleFactor, false));
+        if (origY) {
+          if (origY.trim().includes(" ")) {
+            el.setAttribute("y", scaleCoordList(origY, scaleFactor, false));
           }
         }
       });
 
-      // Internal line-level spacing (vertical distance between multiline tspans)
+      // Scale internal line-level spacing (vertical distance between multiline tspans)
       if (tspans.length > 1) {
         const firstTspan = tspans[0] as SVGElement;
-        const firstYAttr = firstTspan.dataset.originalY || firstTspan.getAttribute("y");
+        const firstYAttr = firstTspan.getAttribute("data-original-y") || firstTspan.getAttribute("y");
         const firstY = getFirstCoord(firstYAttr);
         if (firstY !== null) {
           tspans.forEach((tspan: any, idx: number) => {
             if (idx === 0) return;
             const el = tspan as SVGElement;
-            const origYAttr = el.dataset.originalY || el.getAttribute("y");
+            const origYAttr = el.getAttribute("data-original-y") || el.getAttribute("y");
             const origY = getFirstCoord(origYAttr);
             if (origY !== null) {
               const diff = origY - firstY;
               const targetY = firstY + diff * scaleFactor;
               
-              const currentYAttr = el.dataset.originalY || el.getAttribute("y") || "";
+              const currentYAttr = el.getAttribute("data-original-y") || el.getAttribute("y") || "";
               if (currentYAttr.trim().includes(" ")) {
                 const scaledYAttr = scaleCoordList(currentYAttr, scaleFactor, false);
                 const parts = scaledYAttr.split(/\s+/).map(parseFloat);
@@ -1182,22 +1227,22 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
         }
       }
 
-      // Internal word-level spacing (horizontal distance between separate tspans)
+      // Scale internal word-level spacing (horizontal distance between separate tspans)
       if (tspans.length > 1) {
         const firstTspan = tspans[0] as SVGElement;
-        const firstXAttr = firstTspan.dataset.originalX || firstTspan.getAttribute("x");
+        const firstXAttr = firstTspan.getAttribute("data-original-x") || firstTspan.getAttribute("x");
         const firstX = getFirstCoord(firstXAttr);
         if (firstX !== null) {
           tspans.forEach((tspan: any, idx: number) => {
             if (idx === 0) return;
             const el = tspan as SVGElement;
-            const origXAttr = el.dataset.originalX || el.getAttribute("x");
+            const origXAttr = el.getAttribute("data-original-x") || el.getAttribute("x");
             const origX = getFirstCoord(origXAttr);
             if (origX !== null) {
               const diff = origX - firstX;
               const targetX = firstX + diff * scaleFactor;
               
-              const currentXAttr = el.dataset.originalX || el.getAttribute("x") || "";
+              const currentXAttr = el.getAttribute("data-original-x") || el.getAttribute("x") || "";
               if (currentXAttr.trim().includes(" ")) {
                 const scaledXAttr = scaleCoordList(currentXAttr, scaleFactor, false);
                 const parts = scaledXAttr.split(/\s+/).map(parseFloat);
@@ -1218,7 +1263,7 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
       // Group <text> elements into lines by their Y coordinate (8px tolerance)
       const lines: { y: number; elements: SVGElement[] }[] = [];
       elements.forEach(el => {
-        const origYStr = el.dataset.originalY || el.getAttribute("y") || "0";
+        const origYStr = el.getAttribute("data-original-y") || el.getAttribute("y") || "0";
         const yVal = getFirstCoord(origYStr) || 0;
         let foundLine = lines.find(l => Math.abs(l.y - yVal) < 8);
         if (!foundLine) {
@@ -1231,62 +1276,202 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
       // Sort lines vertically
       lines.sort((a, b) => a.y - b.y);
 
-      // Scale vertical distance between different lines
+      // Scale vertical distance between different lines in the same style group only if they are close
       if (lines.length > 1) {
-        const firstLineY = lines[0].y;
-        lines.forEach((line, idx) => {
-          if (idx === 0) return;
-          const diff = line.y - firstLineY;
-          const newY = firstLineY + diff * scaleFactor;
-          line.elements.forEach(el => {
-            const origY = getFirstCoord(el.dataset.originalY || el.getAttribute("y"));
-            if (origY !== null) {
-              const currentYAttr = el.dataset.originalY || el.getAttribute("y") || "";
-              if (currentYAttr.trim().includes(" ")) {
-                const scaledYAttr = scaleCoordList(currentYAttr, scaleFactor, false);
-                const parts = scaledYAttr.split(/\s+/).map(parseFloat);
-                const shift = newY - origY;
-                const newYList = parts.map(c => isNaN(c) ? 0 : c + shift).join(" ");
-                el.setAttribute("y", newYList);
-              } else {
-                el.setAttribute("y", newY.toString());
-              }
-            }
-          });
-        });
+        let cumulativeYShift = 0;
+        for (let i = 1; i < lines.length; i++) {
+          const prevY = lines[i-1].y;
+          const currY = lines[i].y;
+          const gap = currY - prevY;
+          
+          if (gap < 40) { // Only scale vertical gap if they are close (lines of the same text block)
+            const scaledGap = gap * scaleFactor;
+            cumulativeYShift += (scaledGap - gap);
+          }
+          
+          if (cumulativeYShift !== 0) {
+            lines[i].elements.forEach(el => {
+              shiftElement(el, 0, cumulativeYShift);
+            });
+          }
+        }
       }
 
       // Scale horizontal distance between elements in the same line
       lines.forEach(line => {
         line.elements.sort((a, b) => {
-          const ax = getFirstCoord(a.dataset.originalX || a.getAttribute("x")) || 0;
-          const bx = getFirstCoord(b.dataset.originalX || b.getAttribute("x")) || 0;
+          const ax = getFirstCoord(a.getAttribute("data-original-x") || a.getAttribute("x")) || 0;
+          const bx = getFirstCoord(b.getAttribute("data-original-x") || b.getAttribute("x")) || 0;
           return ax - bx;
         });
 
         if (line.elements.length > 1) {
-          const firstX = getFirstCoord(line.elements[0].dataset.originalX || line.elements[0].getAttribute("x")) || 0;
-          line.elements.forEach((el, idx) => {
-            if (idx === 0) return;
-            const origX = getFirstCoord(el.dataset.originalX || el.getAttribute("x"));
-            if (origX !== null) {
-              const diff = origX - firstX;
-              const targetX = firstX + diff * scaleFactor;
-              
-              const currentXAttr = el.dataset.originalX || el.getAttribute("x") || "";
-              if (currentXAttr.trim().includes(" ")) {
-                const scaledXAttr = scaleCoordList(currentXAttr, scaleFactor, false);
-                const parts = scaledXAttr.split(/\s+/).map(parseFloat);
-                const shift = targetX - origX;
-                const newXList = parts.map(c => isNaN(c) ? 0 : c + shift).join(" ");
-                el.setAttribute("x", newXList);
-              } else {
-                el.setAttribute("x", targetX.toString());
-              }
+          let cumulativeShift = 0;
+          for (let i = 1; i < line.elements.length; i++) {
+            const prevEl = line.elements[i-1];
+            const currEl = line.elements[i];
+
+            const prevX = getFirstCoord(prevEl.getAttribute("data-original-x") || prevEl.getAttribute("x")) || 0;
+            const currX = getFirstCoord(currEl.getAttribute("data-original-x") || currEl.getAttribute("x")) || 0;
+
+            const gap = currX - prevX;
+            if (gap < 120) { // Only scale if they are close (part of the same label)
+              const scaledGap = gap * scaleFactor;
+              cumulativeShift += (scaledGap - gap);
             }
-          });
+
+            if (cumulativeShift !== 0) {
+              shiftElement(currEl, cumulativeShift, 0);
+            }
+          }
         }
       });
     }
   });
+}
+
+/**
+ * Adjusts spacing layout coordinates and directly writes inline attributes/styles
+ * for style group overrides in exported SVGs on the main thread.
+ */
+export function adjustSvgTextSpacingOnMainThread(svgString: string, styles: any[], format?: string): string {
+  const hasOverride = styles.some((s: any) => s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined);
+  if (!hasOverride) return svgString;
+
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(svgString, "image/svg+xml");
+    
+    const rootSvg = doc.documentElement;
+    if (rootSvg) {
+      rootSvg.setAttribute("overflow", "visible");
+      const existingStyle = rootSvg.getAttribute("style") || "";
+      rootSvg.setAttribute("style", `${existingStyle}; overflow: visible !important;`);
+    }
+
+    adjustMultilineTextSpacing(doc.documentElement as any, styles);
+    
+    const styleOverrides = new Map<string, { fontSize?: number; strokeWidth?: number }>();
+    styles.forEach((s: any) => {
+      const styleGroupId = s.id.split(":::")[0].replace("#", "");
+      if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
+        styleOverrides.set(styleGroupId, {
+          fontSize: s.fontSizeOverride,
+          strokeWidth: s.strokeWidthOverride,
+        });
+      }
+    });
+
+    styleOverrides.forEach((values, gid) => {
+      if (values.fontSize !== undefined) {
+        doc.querySelectorAll(`text[data-style-group-id="${gid}"]`).forEach((el: any) => {
+          el.setAttribute("font-size", values.fontSize!.toString());
+          const tStyle = el.getAttribute("style") || "";
+          el.setAttribute("style", `${tStyle}; font-size: ${values.fontSize}px !important;`);
+          
+          el.querySelectorAll("tspan").forEach((t: any) => {
+            t.setAttribute("font-size", values.fontSize!.toString());
+            const tsStyle = t.getAttribute("style") || "";
+            t.setAttribute("style", `${tsStyle}; font-size: ${values.fontSize}px !important;`);
+          });
+        });
+      }
+      if (values.strokeWidth !== undefined) {
+        const selectors = [
+          `path[data-style-group-id="${gid}"]`,
+          `line[data-style-group-id="${gid}"]`,
+          `rect[data-style-group-id="${gid}"]`,
+          `circle[data-style-group-id="${gid}"]`,
+          `polygon[data-style-group-id="${gid}"]`,
+          `polyline[data-style-group-id="${gid}"]`
+        ];
+        selectors.forEach(selector => {
+          doc.querySelectorAll(selector).forEach((el: any) => {
+            el.setAttribute("stroke-width", values.strokeWidth!.toString());
+            const existingStyle = el.getAttribute("style") || "";
+            el.setAttribute("style", `${existingStyle}; stroke-width: ${values.strokeWidth}px !important;`);
+          });
+        });
+      }
+    });
+
+    if (format === "pdf") {
+      // Split <tspan> elements with space-separated x coordinate lists into individual character-level tspans
+      doc.querySelectorAll("tspan").forEach((tspan: any) => {
+        const xAttr = tspan.getAttribute("x");
+        const yAttr = tspan.getAttribute("y");
+        if (!xAttr || !xAttr.trim().includes(" ")) return;
+
+        const xCoords = xAttr.trim().split(/\s+/);
+        const yCoords = yAttr ? yAttr.trim().split(/\s+/) : [];
+        const text = tspan.textContent || "";
+        
+        const parent = tspan.parentNode;
+        if (!parent) return;
+
+        const docFragment = doc.createDocumentFragment();
+        
+        for (let i = 0; i < text.length; i++) {
+          const char = text[i];
+          const charTspan = doc.createElementNS("http://www.w3.org/2000/svg", "tspan");
+          charTspan.textContent = char;
+          
+          for (let j = 0; j < tspan.attributes.length; j++) {
+            const attr = tspan.attributes[j];
+            charTspan.setAttribute(attr.name, attr.value);
+          }
+
+          const xVal = xCoords[i] !== undefined ? xCoords[i] : xCoords[xCoords.length - 1];
+          charTspan.setAttribute("x", xVal);
+          
+          if (yCoords.length > 0) {
+            const yVal = yCoords[i] !== undefined ? yCoords[i] : yCoords[yCoords.length - 1];
+            charTspan.setAttribute("y", yVal);
+          }
+
+          docFragment.appendChild(charTspan);
+        }
+
+        parent.replaceChild(docFragment, tspan);
+      });
+
+      // Split <text> elements (without tspans) with space-separated x coordinate lists
+      doc.querySelectorAll("text").forEach((textEl: any) => {
+        const tspans = textEl.querySelectorAll("tspan");
+        if (tspans.length > 0) return;
+
+        const xAttr = textEl.getAttribute("x");
+        const yAttr = textEl.getAttribute("y");
+        if (!xAttr || !xAttr.trim().includes(" ")) return;
+
+        const xCoords = xAttr.trim().split(/\s+/);
+        const yCoords = yAttr ? yAttr.trim().split(/\s+/) : [];
+        const text = textEl.textContent || "";
+
+        textEl.textContent = "";
+
+        for (let i = 0; i < text.length; i++) {
+          const char = text[i];
+          const charTspan = doc.createElementNS("http://www.w3.org/2000/svg", "tspan");
+          charTspan.textContent = char;
+
+          const xVal = xCoords[i] !== undefined ? xCoords[i] : xCoords[xCoords.length - 1];
+          charTspan.setAttribute("x", xVal);
+
+          if (yCoords.length > 0) {
+            const yVal = yCoords[i] !== undefined ? yCoords[i] : yCoords[yCoords.length - 1];
+            charTspan.setAttribute("y", yVal);
+          }
+
+          textEl.appendChild(charTspan);
+        }
+      });
+    }
+
+    const serializer = new XMLSerializer();
+    return serializer.serializeToString(doc);
+  } catch (e) {
+    console.error("Error adjusting SVG text spacing on main thread:", e);
+    return svgString;
+  }
 }

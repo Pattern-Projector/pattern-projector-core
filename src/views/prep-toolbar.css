@@ -262,22 +262,25 @@
 }
 
 .style-settings-btn {
-  font-size: 0.95rem;
-  opacity: 0;
-  pointer-events: none;
+  font-size: 0.9rem;
+  opacity: 0.3;
   transition: opacity 0.2s ease, color 0.2s ease;
   cursor: pointer;
   margin-left: 4px;
   color: currentColor;
 }
 
-.element-style-chip.active:hover .style-settings-btn,
+.style-settings-btn:hover,
 .style-settings-btn.popup-open {
-  opacity: 0.6;
-  pointer-events: auto;
+  opacity: 0.8 !important;
 }
 
-.style-settings-btn:hover {
+.element-style-chip.active .style-settings-btn {
+  opacity: 0.7;
+}
+
+.element-style-chip.active .style-settings-btn:hover,
+.element-style-chip.active .style-settings-btn.popup-open {
   opacity: 1 !important;
 }
 

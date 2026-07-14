@@ -715,7 +715,8 @@ self.onmessage = async (event) => {
           const encoder = new TextEncoder();
           const enabledLayers = event.data.enabledLayers;
           const metadataDoc = mupdf.Document.openDocument(buffer, srcFormat);
-          const isFilteredPdf = exportFormat === "pdf" && disabledStyleIds?.length > 0;
+          const hasStyleOverrides = event.data.styleOverrides && Object.keys(event.data.styleOverrides).length > 0;
+          const isFilteredPdf = exportFormat === "pdf" && (disabledStyleIds?.length > 0 || hasStyleOverrides);
 
           try {
             const pageCount = metadataDoc.countPages();
@@ -890,6 +891,9 @@ self.onmessage = async (event) => {
                   svg = processSvgContent(svg, i); // Process for PDF-generated SVG
                   if (disabledStyleIds?.length) {
                     svg = filterSvgByStyles(svg, disabledStyleIds);
+                  }
+                  if (event.data.styleOverrides) {
+                    svg = applyStyleOverridesToSvg(svg, event.data.styleOverrides);
                   }
                   svgs.push(svg);
                 } finally {

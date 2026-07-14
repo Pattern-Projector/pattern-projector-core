@@ -544,6 +544,19 @@ export function triggerExport(
   fileName?: string
 ) {
   if (!currentPdfBuffer) return;
+
+  const styleOverrides: Record<string, { fontSize?: number; strokeWidth?: number }> = {};
+  if (cachedPrepData?.lineStyles) {
+    cachedPrepData.lineStyles.forEach((s: any) => {
+      if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
+        styleOverrides[s.id.split(":::")[0].replace("#", "")] = {
+          fontSize: s.fontSizeOverride,
+          strokeWidth: s.strokeWidthOverride,
+        };
+      }
+    });
+  }
+
   const bufferCopy = currentPdfBuffer.slice(0);
   mainWorker?.postMessage({
     type: "EXPORT", pdfBuffer: bufferCopy, format: format || settings.exportFormat,
@@ -552,6 +565,7 @@ export function triggerExport(
     lineDirection: settings.currentLineDirection, verticalAlignment: settings.currentVerticalAlignment,
     stitch, fileName: fileName || state.currentFileName.replace(/\.[^/.]+$/, ""),
     gridDimensions: cachedPrepData?.dimensions,
+    styleOverrides,
   }, [bufferCopy]);
 }
 
