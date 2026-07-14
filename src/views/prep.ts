@@ -1015,7 +1015,7 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
     return isNaN(val) ? null : val;
   };
 
-  const helperReset = (svgEl: SVGElement) => {
+  const helperReset = (svgEl: any) => {
     if (svgEl.dataset.originalX) svgEl.setAttribute("x", svgEl.dataset.originalX);
     if (svgEl.dataset.originalDx) svgEl.setAttribute("dx", svgEl.dataset.originalDx);
     if (svgEl.dataset.originalY) svgEl.setAttribute("y", svgEl.dataset.originalY);
@@ -1025,8 +1025,24 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
   if (styleOverrides.size === 0) {
     const allTexts = container.querySelectorAll("text[data-style-group-id]");
     allTexts.forEach(textEl => {
-      helperReset(textEl as SVGElement);
-      textEl.querySelectorAll("tspan").forEach(tspan => helperReset(tspan as SVGElement));
+      helperReset(textEl as any);
+      textEl.querySelectorAll("tspan").forEach(tspan => helperReset(tspan as any));
+
+      // Restore clip-paths
+      let currentEl: any = textEl;
+      while (currentEl && currentEl.tagName !== "svg" && currentEl.tagName !== "HTML") {
+        if (currentEl.dataset.originalClipPath !== undefined) {
+          if (currentEl.dataset.originalClipPath === "") {
+            currentEl.removeAttribute("clip-path");
+            currentEl.style.clipPath = "";
+          } else {
+            currentEl.setAttribute("clip-path", currentEl.dataset.originalClipPath);
+            currentEl.style.clipPath = currentEl.dataset.originalClipPath;
+          }
+          delete currentEl.dataset.originalClipPath;
+        }
+        currentEl = currentEl.parentElement;
+      }
     });
     return;
   }
@@ -1046,12 +1062,12 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
   };
 
   // 1. Group and process <text> elements by their style group for inter-element scaling
-  const textElementsByGroup = new Map<string, SVGElement[]>();
+  const textElementsByGroup = new Map<string, any[]>();
   container.querySelectorAll("text[data-style-group-id]").forEach(el => {
     const groupId = el.getAttribute("data-style-group-id");
     if (groupId) {
       if (!textElementsByGroup.has(groupId)) textElementsByGroup.set(groupId, []);
-      textElementsByGroup.get(groupId)!.push(el as SVGElement);
+      textElementsByGroup.get(groupId)!.push(el as any);
     }
   });
 
@@ -1060,7 +1076,23 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
     if (newSize === undefined) {
       elements.forEach(helperReset);
       elements.forEach(textEl => {
-        textEl.querySelectorAll("tspan").forEach(tspan => helperReset(tspan as SVGElement));
+        textEl.querySelectorAll("tspan").forEach((tspan: any) => helperReset(tspan));
+
+        // Restore clip-paths
+        let currentEl: any = textEl;
+        while (currentEl && currentEl.tagName !== "svg" && currentEl.tagName !== "HTML") {
+          if (currentEl.dataset.originalClipPath !== undefined) {
+            if (currentEl.dataset.originalClipPath === "") {
+              currentEl.removeAttribute("clip-path");
+              currentEl.style.clipPath = "";
+            } else {
+              currentEl.setAttribute("clip-path", currentEl.dataset.originalClipPath);
+              currentEl.style.clipPath = currentEl.dataset.originalClipPath;
+            }
+            delete currentEl.dataset.originalClipPath;
+          }
+          currentEl = currentEl.parentElement;
+        }
       });
       return;
     }
@@ -1074,13 +1106,26 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
 
     // Cache original attributes for all text elements and child tspans
     elements.forEach(textEl => {
-      const allNodes = [textEl, ...Array.from(textEl.querySelectorAll("tspan")).map(t => t as SVGElement)];
+      const allNodes = [textEl, ...Array.from(textEl.querySelectorAll("tspan")).map(t => t as any)];
       allNodes.forEach(el => {
         if (!el.dataset.originalX && el.hasAttribute("x")) el.dataset.originalX = el.getAttribute("x") || "";
         if (!el.dataset.originalDx && el.hasAttribute("dx")) el.dataset.originalDx = el.getAttribute("dx") || "";
         if (!el.dataset.originalY && el.hasAttribute("y")) el.dataset.originalY = el.getAttribute("y") || "";
         if (!el.dataset.originalDy && el.hasAttribute("dy")) el.dataset.originalDy = el.getAttribute("dy") || "";
       });
+
+      // Disable clip-paths on this text element and any of its ancestor containers
+      let currentEl: any = textEl;
+      while (currentEl && currentEl.tagName !== "svg" && currentEl.tagName !== "HTML") {
+        if (currentEl.hasAttribute("clip-path") || (currentEl.style.clipPath && currentEl.style.clipPath !== "none")) {
+          if (currentEl.dataset.originalClipPath === undefined) {
+            currentEl.dataset.originalClipPath = currentEl.getAttribute("clip-path") || currentEl.style.clipPath || "";
+          }
+          currentEl.style.clipPath = "none";
+          currentEl.removeAttribute("clip-path");
+        }
+        currentEl = currentEl.parentElement;
+      }
     });
 
     // A. Scale within each individual text element (internal tspans / character coordinates)
@@ -1113,7 +1158,7 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
         const firstYAttr = firstTspan.dataset.originalY || firstTspan.getAttribute("y");
         const firstY = getFirstCoord(firstYAttr);
         if (firstY !== null) {
-          tspans.forEach((tspan, idx) => {
+          tspans.forEach((tspan: any, idx: number) => {
             if (idx === 0) return;
             const el = tspan as SVGElement;
             const origYAttr = el.dataset.originalY || el.getAttribute("y");
@@ -1143,7 +1188,7 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
         const firstXAttr = firstTspan.dataset.originalX || firstTspan.getAttribute("x");
         const firstX = getFirstCoord(firstXAttr);
         if (firstX !== null) {
-          tspans.forEach((tspan, idx) => {
+          tspans.forEach((tspan: any, idx: number) => {
             if (idx === 0) return;
             const el = tspan as SVGElement;
             const origXAttr = el.dataset.originalX || el.getAttribute("x");

@@ -148,6 +148,7 @@
   max-height: none;
   /* Helps see the actual page boundaries */
   outline: 1px solid rgba(0, 0, 0, 0.05);
+  overflow: visible !important;
 }
 
   /* Highlighting for SVG lines */
