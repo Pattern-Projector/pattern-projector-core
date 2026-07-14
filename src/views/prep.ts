@@ -198,7 +198,7 @@ export function renderPrepView() {
       styles.filter((s: any) => s.bookmarked).map((s: any) => s.id.split(":::")[0].replace("#", ""))
     );
     allSvgElements.forEach(svgEl => {
-      const elementsToHighlight = svgEl.querySelectorAll("path, text");
+      const elementsToHighlight = svgEl.querySelectorAll("[data-style-group-id]");
       elementsToHighlight.forEach(el => {
         const elementStyleGroupId = el.getAttribute("data-style-group-id");
         if (highlightedStyleGroupId && elementStyleGroupId === highlightedStyleGroupId) {

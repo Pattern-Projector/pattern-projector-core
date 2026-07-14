@@ -411,8 +411,8 @@ export function preRenderPDF(file: File) {
         if (fullFile.metadata.lineStyles) {
            // Robustly deduplicate hydrated styles from storage to clean up legacy data
            const styleMap = new Map<string, any>();
-           (fullFile.metadata.lineStyles || []).forEach((item: any) => {
-             if (item.type !== "path" && item.type !== "text") return;
+            (fullFile.metadata.lineStyles || []).forEach((item: any) => {
+              if (item.type !== "path" && item.type !== "text" && item.type !== "image" && item.type !== "clip-path") return;
              
              // Migrate legacy pipe separators (|) to double underscores (__)
              const migratedId = item.id.replace(/\|/g, "__");
