@@ -90,8 +90,21 @@ html, body {
   cursor: zoom-out !important;
 }
 
+.view-project .project-workspace.guideline-active {
+  cursor: crosshair;
+}
+
+.view-project .project-workspace.guideline-active .handle {
+  cursor: pointer;
+}
+
 .project-workspace:active {
   cursor: grabbing;
+}
+
+.view-project .project-workspace.drawing,
+.view-project .project-workspace.drawing * {
+  cursor: grabbing !important;
 }
 
 .calibration-offset {
@@ -215,9 +228,28 @@ html, body {
   stroke-width: 2px;
 }
 
+.guidelines-overlay line.line-hit-target {
+  stroke: transparent !important;
+  stroke-width: 48px !important;
+}
+
 .guidelines-overlay line.selected {
   stroke: #9333ea;
   stroke-width: 4px;
+}
+
+.guidelines-overlay line.line-hit-target:hover + line.line-main:not(.selected) {
+  stroke: #a855f7;
+  stroke-width: 3px;
+}
+
+.guidelines-overlay line:not(.line-hit-target) {
+  pointer-events: none !important;
+}
+
+.guidelines-overlay polygon,
+.guidelines-overlay text {
+  pointer-events: none !important;
 }
 
 .guidelines-overlay .line-main {
@@ -229,7 +261,7 @@ html, body {
   stroke: transparent;
   cursor: pointer;
   pointer-events: auto;
-  r: 16px;
+  r: 24px;
   transition: stroke 0.15s ease-in-out, fill 0.15s ease-in-out;
 }
 

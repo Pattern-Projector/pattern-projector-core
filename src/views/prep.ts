@@ -11,6 +11,7 @@ let activePrepTab: "stitch" | "layers" | "styles" = "stitch";
 
 export function renderPrepView() {
   let highlightedStyleGroupId: string | null = null; // State for currently highlighted style group
+  let showStylesAsGrid = false;
 
   // Determine mime type at a higher scope for use across functions
   const mime = state.fileData instanceof File
@@ -24,11 +25,13 @@ export function renderPrepView() {
   let lastPinchDist = 0, lastPinchMidX = 0, lastPinchMidY = 0;
   let renderTimeout: number | null = null, isPanning = false, panStart = { x: 0, y: 0 };
   let overlapDragStart = { x: 0, y: 0, h: 0, v: 0, o: 0 };
+  let pointerDownPos = { x: 0, y: 0 };
 
   const refreshView = () => state.triggerNotify();
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
   const layerList = el("div", { class: "layer-list toolbar-menu-content" }),
-        lineStyleList = el("div", { class: "layer-list toolbar-menu-content" });
+        lineStyleContainer = el("div", { class: "style-tab-container" }),
+        lineStyleList = el("div", { class: "layer-list toolbar-menu-content style-list-scrollable" });
   const pageGrid = el("div", { class: "page-grid" }), zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
 
@@ -190,6 +193,10 @@ export function renderPrepView() {
     if (activePrepTab !== "styles") {
       highlightedStyleGroupId = null; // Clear any active highlight
     }
+    const styles = Engine.cachedPrepData?.lineStyles || [];
+    const bookmarkedGroupIds = new Set(
+      styles.filter((s: any) => s.bookmarked).map((s: any) => s.id.split(":::")[0].replace("#", ""))
+    );
     allSvgElements.forEach(svgEl => {
       const elementsToHighlight = svgEl.querySelectorAll("path, text");
       elementsToHighlight.forEach(el => {
@@ -198,6 +205,11 @@ export function renderPrepView() {
           el.classList.add("highlighted-line");
         } else {
           el.classList.remove("highlighted-line");
+        }
+        if (elementStyleGroupId && bookmarkedGroupIds.has(elementStyleGroupId)) {
+          el.classList.add("bookmarked-line");
+        } else {
+          el.classList.remove("bookmarked-line");
         }
       });
     });
@@ -242,6 +254,7 @@ export function renderPrepView() {
     const trackWidth = `${pageWidth - currentHorizontalMargin}pt`, trackHeight = `${pageHeight - currentVerticalMargin}pt`;
     pageGrid.style.gridAutoFlow = settings.currentLineDirection === "column" ? "row" : "column";
     pageGrid.classList.toggle("active-tab-stitch", activePrepTab === "stitch");
+    pageGrid.classList.toggle("active-tab-styles", activePrepTab === "styles");
     if (settings.currentLineDirection === "column") {
       pageGrid.style.gridTemplateColumns = `repeat(${settings.currentLineCount}, ${trackWidth})`;
       pageGrid.style.gridAutoRows = trackHeight;
@@ -341,15 +354,21 @@ export function renderPrepView() {
   };
 
   const updateLineStyleList = () => {
+    const savedScrollLeft = lineStyleList.scrollLeft;
+    const savedScrollTop = lineStyleList.scrollTop;
+    lineStyleContainer.className = `style-tab-container ${showStylesAsGrid ? "grid-layout" : ""}`;
+    lineStyleList.className = `layer-list toolbar-menu-content ${showStylesAsGrid ? "grid-layout" : "style-list-scrollable"}`;
+    lineStyleContainer.innerHTML = "";
     lineStyleList.innerHTML = "";
     const styles = Engine.cachedPrepData?.lineStyles || [];
     if (styles.length === 0) return;
 
     const anyVisible = styles.some((s: any) => s.visible !== false);
-    lineStyleList.appendChild(el("button", { 
-      class: "layer-chip toggle-all",
+    
+    const toggleAllBtn = el("button", { 
+      class: "layer-chip icon-only",
+      title: anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll"),
       onclick: () => { 
-        // Clear any active highlight when toggling all
         highlightedStyleGroupId = null;
         applyHighlightToSVGs();
 
@@ -357,7 +376,40 @@ export function renderPrepView() {
         styles.forEach((s: any) => (s.visible = target)); 
         updateLineStyleList(); actions.triggerRender();
       } 
-    }, [anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll")]));
+    }, [el("span", { class: "material-symbols-rounded" }, [anyVisible ? "visibility_off" : "visibility"])]);
+
+    const isolatePinnedBtn = el("button", {
+      class: "layer-chip icon-only",
+      title: "Show Bookmarked",
+      onclick: () => {
+        highlightedStyleGroupId = null;
+        applyHighlightToSVGs();
+
+        styles.forEach((s: any) => {
+          s.visible = !!s.bookmarked;
+        });
+        updateLineStyleList();
+        actions.triggerRender();
+      }
+    }, [el("span", { class: "material-symbols-rounded" }, ["bookmark_added"])]);
+
+    const toggleGridBtn = el("button", {
+      class: `layer-chip icon-only ${showStylesAsGrid ? "active" : ""}`,
+      title: showStylesAsGrid ? "Scroll Row" : "Grid View",
+      onclick: () => {
+        showStylesAsGrid = !showStylesAsGrid;
+        updateLineStyleList();
+      }
+    }, [el("span", { class: "material-symbols-rounded" }, [showStylesAsGrid ? "view_carousel" : "grid_view"])]);
+
+    const stickyControls = el("div", { class: "style-sticky-controls" }, [
+      toggleAllBtn,
+      isolatePinnedBtn,
+      toggleGridBtn
+    ]);
+
+    lineStyleContainer.appendChild(stickyControls);
+    lineStyleContainer.appendChild(lineStyleList);
     
     // Sort styles: images first, then by ID
     styles.sort((a: any, b: any) => {
@@ -368,7 +420,7 @@ export function renderPrepView() {
 
     styles.forEach((s: any) => {
       const chip = el("button", { 
-        class: `layer-chip element-style-chip ${s.visible ? "active" : ""}`, 
+        class: `layer-chip element-style-chip ${s.visible ? "active" : ""} ${s.bookmarked ? "bookmarked" : ""}`, 
         onclick: (e: MouseEvent) => { 
           e.stopPropagation();
           s.visible = !s.visible; 
@@ -376,10 +428,28 @@ export function renderPrepView() {
           actions.triggerRender(); 
         } 
       }, [el("div", { class: "line-sample" })]);
+
+      const bookmarkBtn = el("span", {
+        class: `material-symbols-rounded style-bookmark-btn ${s.bookmarked ? "bookmarked" : ""}`,
+        title: s.bookmarked ? "Unbookmark Style" : "Bookmark Style",
+        onclick: (e: MouseEvent) => {
+          e.stopPropagation();
+          s.bookmarked = !s.bookmarked;
+          if (s.bookmarked) s.visible = true;
+          updateLineStyleList();
+          actions.triggerRender();
+        }
+      }, [s.bookmarked ? "bookmark" : "bookmark_border"]);
+      chip.appendChild(bookmarkBtn);
+
       const sampleDiv = chip.querySelector(".line-sample") as HTMLElement;
       if (sampleDiv) {
         if (s.type === "path") {
-          sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="${s.width || 2}" stroke-dasharray="${s.dash}" /></svg>`;
+          if (s.fill && (!s.stroke || s.stroke === "none")) {
+            sampleDiv.innerHTML = `<svg width="30" height="20"><rect x="3" y="3" width="24" height="14" fill="${s.fill}" rx="2" /></svg>`;
+          } else {
+            sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="${s.width || 2}" stroke-dasharray="${s.dash}" /></svg>`;
+          }
         } else if (s.type === "text") {
           const fontSize = s.fontSize || 12;
           let displaySize = "0.7rem"; // Small
@@ -390,12 +460,12 @@ export function renderPrepView() {
           sampleDiv.innerHTML = `<span style="font-size: ${displaySize}; font-weight: 800; color: ${color};">ABC</span>`;
         } else if (s.type === "image") {
           sampleDiv.innerHTML = `<span class="material-symbols-rounded" style="font-size: 1.2rem; color: #475569;">image</span>`;
-          chip.appendChild(el("span", {}, ["Images"]));
+          chip.insertBefore(el("span", {}, ["Images"]), bookmarkBtn);
         }
       }
 
       // Extract the base key for data-style-group-id
-      const styleGroupId = s.id.split(":::")[0];
+      const styleGroupId = s.id.split(":::")[0].replace("#", "");
       chip.setAttribute("data-style-group-id", styleGroupId);
 
       chip.addEventListener("mouseover", () => {
@@ -409,6 +479,12 @@ export function renderPrepView() {
       chip.dataset.styleId = s.id;
       lineStyleList.appendChild(chip);
     });
+
+    if (!showStylesAsGrid) {
+      lineStyleList.scrollLeft = savedScrollLeft;
+    } else {
+      lineStyleList.scrollTop = savedScrollTop;
+    }
   };
 
   const applyZoom = (newScale: number, originX: number, originY: number) => {
@@ -541,6 +617,7 @@ export function renderPrepView() {
 
   preview.addEventListener("wheel", (e) => { e.preventDefault(); const rect = preview.getBoundingClientRect(); applyZoom(zoomScale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - rect.left, e.clientY - rect.top); });
   preview.addEventListener("pointerdown", (e) => { 
+    pointerDownPos = { x: e.clientX, y: e.clientY };
     preview.setPointerCapture(e.pointerId); 
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); 
     if (settings.isDraggingOverlap && activePointers.size === 1) {
@@ -592,6 +669,31 @@ export function renderPrepView() {
   });
   const release = (e: PointerEvent) => { 
     activePointers.delete(e.pointerId); 
+    const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+    if (dist < 5 && activePrepTab === "styles") {
+      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement;
+      const targetElement = el?.closest("[data-style-group-id]") as HTMLElement;
+      const styleGroupId = targetElement?.getAttribute("data-style-group-id")?.replace("#", "");
+      if (styleGroupId) {
+        const styles = Engine.cachedPrepData?.lineStyles || [];
+        const groupStyles = styles.filter((s: any) => s.id.split(":::")[0].replace("#", "") === styleGroupId);
+        if (groupStyles.length > 0) {
+          const anyBookmarked = groupStyles.some((s: any) => s.bookmarked);
+          groupStyles.forEach((s: any) => {
+            s.bookmarked = !anyBookmarked;
+            if (s.bookmarked) s.visible = true; // Bookmarked visible by default
+          });
+          updateLineStyleList();
+          actions.triggerRender();
+          setTimeout(() => {
+            const chip = lineStyleList.querySelector(`.element-style-chip[data-style-group-id="${styleGroupId}"]`) as HTMLElement;
+            if (chip) {
+              chip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+            }
+          }, 50);
+        }
+      }
+    }
     if (activePointers.size === 1) { 
       const [rem] = activePointers.values(); 
       panStart = { x: rem.x - panX, y: rem.y - panY }; 
@@ -677,7 +779,7 @@ export function renderPrepView() {
       refreshView();
     },
     layerList,
-    lineStyleList
+    lineStyleContainer
   );
 
   if (Engine.currentPageSVGs.length > 0) {

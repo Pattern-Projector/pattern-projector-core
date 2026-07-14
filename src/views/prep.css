@@ -183,3 +183,12 @@
     border-color: #7dd3fc !important;
     box-shadow: 2px 2px 0 #7dd3fc !important;
   }
+
+  .active-tab-styles .page-item svg [data-style-group-id] {
+    cursor: pointer;
+  }
+
+  .bookmarked-line {
+    filter: drop-shadow(0 0 3px #b45309) drop-shadow(0 0 1px #b45309) !important;
+    stroke: #b45309 !important;
+  }

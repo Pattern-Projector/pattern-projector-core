@@ -57,11 +57,14 @@ function normalizeKeyPart(type: "color" | "float" | "dash", val: string): string
         const r = parseInt(m[0]).toString(16).padStart(2, "0");
         const g = parseInt(m[1]).toString(16).padStart(2, "0");
         const b = parseInt(m[2]).toString(16).padStart(2, "0");
-        return `#${r}${g}${b}`;
+        return `${r}${g}${b}`;
       }
     }
     if (trimmed.startsWith("#") && trimmed.length === 4) {
-      return "#" + trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3];
+      return trimmed[1] + trimmed[1] + trimmed[2] + trimmed[2] + trimmed[3] + trimmed[3];
+    }
+    if (trimmed.startsWith("#")) {
+      return trimmed.slice(1);
     }
     return trimmed;
   }
@@ -132,7 +135,7 @@ function getMuPDFFormat(buffer: ArrayBuffer): string {
  */
 function extractElementStyles(svg: string): any[] {
   const styleGroups = new Map<string, any>();
-  const elementRegex = /<(path|text|image)\s+([^>]*?)>/g;
+  const elementRegex = /<(path|text|image|use)\s+([^>]*?)>/g;
   let match;
 
   while ((match = elementRegex.exec(svg)) !== null) {
@@ -140,46 +143,74 @@ function extractElementStyles(svg: string): any[] {
 
     if (type === "path") {
       const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
-      if (!stroke || stroke === "none") continue;
+      const fill = attrs.match(/fill="([^"]+)"/)?.[1];
+      if ((!stroke || stroke === "none") && (!fill || fill === "none")) continue;
 
-      const width = attrs.match(/stroke-width="([^"]+)"/)?.[1] || "1";
-      const dash = attrs.match(/stroke-dasharray="([^"]+)"/)?.[1] || "none";
-      const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
-      const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
+      if (stroke && stroke !== "none") {
+        const width = attrs.match(/stroke-width="([^"]+)"/)?.[1] || "1";
+        const dash = attrs.match(/stroke-dasharray="([^"]+)"/)?.[1] || "none";
+        const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
+        const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
 
-      // Use __ as a separator to avoid CSS namespace/pipe issues in selectors
-      const key = `path__${normalizeKeyPart("color", stroke)}__${normalizeKeyPart(
-        "float",
-        width
-      )}__${normalizeKeyPart("dash", dash)}__${normalizeKeyPart(
-        "float",
-        opacity
-      )}__${normalizeKeyPart("float", strokeOpacity)}`;
+        // Use __ as a separator to avoid CSS namespace/pipe issues in selectors
+        const key = `path__${normalizeKeyPart("color", stroke)}__${normalizeKeyPart(
+          "float",
+          width
+        )}__${normalizeKeyPart("dash", dash)}__${normalizeKeyPart(
+          "float",
+          opacity
+        )}__${normalizeKeyPart("float", strokeOpacity)}`;
 
-      if (!styleGroups.has(key)) {
-        styleGroups.set(key, {
-          id: key,
-          type: "path",
-          stroke,
-          width: width,
-          dash,
-          opacity,
-          strokeOpacity,
-          visible: true,
-          variants: new Set<string>(),
-        });
+        if (!styleGroups.has(key)) {
+          styleGroups.set(key, {
+            id: key,
+            type: "path",
+            stroke,
+            width: width,
+            dash,
+            opacity,
+            strokeOpacity,
+            visible: true,
+            variants: new Set<string>(),
+          });
+        }
+
+        // Store exact raw selector for precise CSS targeting
+        let selector = `path[stroke="${stroke}"][stroke-width="${width}"]`;
+        selector +=
+          dash === "none"
+            ? ":not([stroke-dasharray])"
+            : `[stroke-dasharray="${dash}"]`;
+        if (opacity !== "1") selector += `[opacity="${opacity}"]`;
+        if (strokeOpacity !== "1")
+          selector += `[stroke-opacity="${strokeOpacity}"]`;
+        styleGroups.get(key).variants.add(selector);
+      } else if (fill && fill !== "none") {
+        const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
+        const fillOpacity = attrs.match(/fill-opacity="([^"]+)"/)?.[1] || "1";
+
+        const key = `fill__${normalizeKeyPart("color", fill)}__${normalizeKeyPart(
+          "float",
+          opacity
+        )}__${normalizeKeyPart("float", fillOpacity)}`;
+
+        if (!styleGroups.has(key)) {
+          styleGroups.set(key, {
+            id: key,
+            type: "path",
+            fill,
+            opacity,
+            fillOpacity,
+            visible: true,
+            variants: new Set<string>(),
+          });
+        }
+
+        let selector = `path[fill="${fill}"]`;
+        if (opacity !== "1") selector += `[opacity="${opacity}"]`;
+        if (fillOpacity !== "1") selector += `[fill-opacity="${fillOpacity}"]`;
+        styleGroups.get(key).variants.add(selector);
       }
-
-      // Store exact raw selector for precise CSS targeting
-      let selector = `path[stroke="${stroke}"][stroke-width="${width}"]`;
-      selector +=
-        dash === "none"
-          ? ":not([stroke-dasharray])"
-          : `[stroke-dasharray="${dash}"]`;
-      if (opacity !== "1") selector += `[opacity="${opacity}"]`;
-      if (strokeOpacity !== "1")
-        selector += `[stroke-opacity="${strokeOpacity}"]`;
-      styleGroups.get(key).variants.add(selector);
     } else if (type === "text") {
       const fill = attrs.match(/fill="([^"]+)"/)?.[1];
       const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
@@ -214,15 +245,17 @@ function extractElementStyles(svg: string): any[] {
       selector += `[font-family="${fontFamily}"][font-size="${rawSize}"]`;
       if (opacity !== "1") selector += `[opacity="${opacity}"]`;
       styleGroups.get(key).variants.add(selector);
-    } else if (type === "image") {
+    } else if (type === "image" || type === "use") {
       const key = "images";
       if (!styleGroups.has(key)) {
         styleGroups.set(key, {
           id: key,
           type: "image",
           visible: true,
-          variants: new Set(["image"]),
+          variants: new Set(["image", "use"]),
         });
+      } else {
+        styleGroups.get(key).variants.add(type);
       }
     }
   }
@@ -236,22 +269,33 @@ function extractElementStyles(svg: string): any[] {
 
 /** Injects data-style-group-id attributes into SVG elements for interactive highlighting. */
 function injectStyleIds(svg: string): string {
-  return svg.replace(/<(path|text|image)\s+([^>]*?)>/g, (match, type, attrs) => {
+  return svg.replace(/<(path|text|image|use)\s+([^>]*?)>/g, (match, type, attrs) => {
     let key = "";
     if (type === "path") {
       const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
-      if (!stroke || stroke === "none") return match;
-      const width = attrs.match(/stroke-width="([^"]+)"/)?.[1] || "1";
-      const dash = attrs.match(/stroke-dasharray="([^"]+)"/)?.[1] || "none";
-      const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
-      const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
-      key = `path__${normalizeKeyPart("color", stroke)}__${normalizeKeyPart(
-        "float",
-        width
-      )}__${normalizeKeyPart("dash", dash)}__${normalizeKeyPart(
-        "float",
-        opacity
-      )}__${normalizeKeyPart("float", strokeOpacity)}`;
+      const fill = attrs.match(/fill="([^"]+)"/)?.[1];
+      if ((!stroke || stroke === "none") && (!fill || fill === "none")) return match;
+
+      if (stroke && stroke !== "none") {
+        const width = attrs.match(/stroke-width="([^"]+)"/)?.[1] || "1";
+        const dash = attrs.match(/stroke-dasharray="([^"]+)"/)?.[1] || "none";
+        const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
+        const strokeOpacity = attrs.match(/stroke-opacity="([^"]+)"/)?.[1] || "1";
+        key = `path__${normalizeKeyPart("color", stroke)}__${normalizeKeyPart(
+          "float",
+          width
+        )}__${normalizeKeyPart("dash", dash)}__${normalizeKeyPart(
+          "float",
+          opacity
+        )}__${normalizeKeyPart("float", strokeOpacity)}`;
+      } else if (fill && fill !== "none") {
+        const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
+        const fillOpacity = attrs.match(/fill-opacity="([^"]+)"/)?.[1] || "1";
+        key = `fill__${normalizeKeyPart("color", fill)}__${normalizeKeyPart(
+          "float",
+          opacity
+        )}__${normalizeKeyPart("float", fillOpacity)}`;
+      }
     } else if (type === "text") {
       const fill = attrs.match(/fill="([^"]+)"/)?.[1];
       const fontFamily = attrs.match(/font-family="([^"]+)"/)?.[1] || "sans-serif";
@@ -265,7 +309,7 @@ function injectStyleIds(svg: string): string {
         "float",
         opacity
       )}`;
-    } else if (type === "image") {
+    } else if (type === "image" || type === "use") {
       key = "images";
     }
 
@@ -284,11 +328,11 @@ function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
   const uniqueGroupIds = Array.from(new Set(
     disabledStyleIds
       .filter(id => id)
-      .map((id) => (id.includes(":::") ? id.split(":::")[0] : id))
+      .map((id) => (id.includes(":::") ? id.split(":::")[0] : id).replace("#", ""))
   ));
 
   const css = uniqueGroupIds
-    .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"], image[data-style-group-id="${gid}"] { display: none !important; }`)
+    .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"], image[data-style-group-id="${gid}"], use[data-style-group-id="${gid}"] { display: none !important; }`)
     .join("\n");
 
   return svg.replace(/<svg([^>]*)>/, (match, attrs) => {

@@ -30,6 +30,7 @@ let resizeDebounceTimer: number | null = null;
 let dragLineIndex = -1;
 let dragHandleIndex = -1;
 let isShiftKey = false;
+let isDrawingNewLine = false;
 
 // Initialize filtersSvg and its children only once when the module loads
 if (!filtersSvg) { // Ensure filtersSvg is only created once globally when the module loads
@@ -373,7 +374,7 @@ export function renderProjectView() {
 
       // 1. Draw hit target line (transparent, thick) if tool is active
       if (s.showGuideline) {
-        paths += `<line class="line-hit-target" x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" data-line-index="${index}" stroke="transparent" stroke-width="24" style="pointer-events: auto; cursor: pointer;" />`;
+        paths += `<line class="line-hit-target" x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" data-line-index="${index}" stroke="transparent" stroke-width="48" style="pointer-events: auto; cursor: pointer; stroke: transparent !important; stroke-width: 48px !important;" />`;
       }
 
       // 2. Draw main line
@@ -431,14 +432,14 @@ export function renderProjectView() {
   };
 
   const workspace = el("div", { 
-    class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""} ${Engine.settings.isMagnifying ? "magnifying" : ""}`,
+    class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""} ${Engine.settings.isMagnifying ? "magnifying" : ""} ${Engine.settings.showGuideline && !Engine.settings.isDrawing ? "guideline-active" : ""} ${Engine.settings.isDrawing ? "drawing" : ""}`,
     onpointerdown: (e: PointerEvent) => {
       if (!e.isPrimary) return;
       const s = Engine.settings;
 
       if (s.showGuideline) {
-        const client = { x: e.clientX, y: e.clientY };
         const rect = workspace.getBoundingClientRect();
+        const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const target = e.target as SVGElement;
         
         if (target.classList.contains("handle")) {
@@ -476,6 +477,7 @@ export function renderProjectView() {
         dragLineIndex = s.selectedLineIndex;
         dragHandleIndex = 1;
         s.isDrawing = true;
+        isDrawingNewLine = true;
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         refreshView();
         return;
@@ -593,6 +595,10 @@ export function renderProjectView() {
         dragLineIndex = -1;
         dragHandleIndex = -1;
         magnifier.style.display = "none";
+        if (isDrawingNewLine) {
+          isDrawingNewLine = false;
+          s.showGuideline = false;
+        }
         Engine.saveSettings();
         refreshView();
         return;
@@ -607,6 +613,10 @@ export function renderProjectView() {
         dragLineIndex = -1;
         dragHandleIndex = -1;
         magnifier.style.display = "none";
+        if (isDrawingNewLine) {
+          isDrawingNewLine = false;
+          s.showGuideline = false;
+        }
         Engine.saveSettings();
         refreshView();
         return;
@@ -621,6 +631,10 @@ export function renderProjectView() {
         dragLineIndex = -1;
         dragHandleIndex = -1;
         magnifier.style.display = "none";
+        if (isDrawingNewLine) {
+          isDrawingNewLine = false;
+          s.showGuideline = false;
+        }
         Engine.saveSettings();
         refreshView();
         return;
