@@ -152,6 +152,38 @@ html, body {
   left: 0;
 }
 
+.magnifier-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  z-index: 1001;
+}
+
+.magnifier-crosshair::before,
+.magnifier-crosshair::after {
+  content: "";
+  position: absolute;
+  background: #ef4444;
+}
+
+.magnifier-crosshair::before {
+  top: 9px;
+  left: 0;
+  width: 20px;
+  height: 2px;
+}
+
+.magnifier-crosshair::after {
+  top: 0;
+  left: 9px;
+  width: 2px;
+  height: 20px;
+}
+
 .viewport-rect {
   position: absolute;
   border: 3px solid #ef4444;
