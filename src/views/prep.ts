@@ -1171,6 +1171,13 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
       el.querySelectorAll("tspan").forEach(applyShift);
     };
 
+    const elementShiftsX = new Map<any, number>();
+    const elementShiftsY = new Map<any, number>();
+    elements.forEach(el => {
+      elementShiftsX.set(el, 0);
+      elementShiftsY.set(el, 0);
+    });
+
     // A. Scale within each individual text element (internal tspans / character coordinates)
     elements.forEach(textEl => {
       const tspans = textEl.querySelectorAll("tspan");
@@ -1261,75 +1268,124 @@ export function adjustMultilineTextSpacing(container: HTMLElement, styles: any[]
       }
     });
 
-    // B. Scale between different sibling <text> elements in the style group
-    if (elements.length > 1) {
-      // Group <text> elements into lines by their Y coordinate (8px tolerance)
-      const lines: { y: number; elements: SVGElement[] }[] = [];
-      elements.forEach(el => {
-        const origYStr = el.getAttribute("data-original-y") || el.getAttribute("y") || "0";
-        const yVal = getFirstCoord(origYStr) || 0;
-        let foundLine = lines.find(l => Math.abs(l.y - yVal) < 8);
-        if (!foundLine) {
-          foundLine = { y: yVal, elements: [] };
-          lines.push(foundLine);
+    const getOriginalCoordsMinMax = (elems: any[]) => {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      elems.forEach(el => {
+        const xVal = getFirstCoord(el.getAttribute("data-original-x") || el.getAttribute("x"));
+        if (xVal !== null && !isNaN(xVal)) {
+          if (xVal < minX) minX = xVal;
+          if (xVal > maxX) maxX = xVal;
         }
-        foundLine.elements.push(el);
+      });
+      return { minX, maxX };
+    };
+
+    const getNewCoordsMinMax = (elems: any[], shifts: Map<any, number>) => {
+      let minX = Infinity;
+      let maxX = -Infinity;
+      elems.forEach(el => {
+        const shiftX = shifts.get(el) || 0;
+        const xVal = getFirstCoord(el.getAttribute("data-original-x") || el.getAttribute("x"));
+        if (xVal !== null && !isNaN(xVal)) {
+          const newC = xVal + shiftX;
+          if (newC < minX) minX = newC;
+          if (newC > maxX) maxX = newC;
+        }
+      });
+      return { minX, maxX };
+    };
+
+    // B. Scale between different sibling <text> elements in the style group
+    // Group <text> elements into lines by their Y coordinate (8px tolerance)
+    const lines: { y: number; elements: any[] }[] = [];
+    elements.forEach(el => {
+      const origYStr = el.getAttribute("data-original-y") || el.getAttribute("y") || "0";
+      const yVal = getFirstCoord(origYStr) || 0;
+      let foundLine = lines.find(l => Math.abs(l.y - yVal) < 8);
+      if (!foundLine) {
+        foundLine = { y: yVal, elements: [] };
+        lines.push(foundLine);
+      }
+      foundLine.elements.push(el);
+    });
+
+    // Sort lines vertically
+    lines.sort((a, b) => a.y - b.y);
+
+    // Scale vertical distance between different lines in the same style group only if they are close
+    if (lines.length > 1) {
+      let cumulativeYShift = 0;
+      for (let i = 1; i < lines.length; i++) {
+        const prevY = lines[i-1].y;
+        const currY = lines[i].y;
+        const gap = currY - prevY;
+        
+        if (gap < 40) { // Only scale vertical gap if they are close (lines of the same text block)
+          const scaledGap = gap * scaleFactor;
+          cumulativeYShift += (scaledGap - gap);
+        }
+        
+        if (cumulativeYShift !== 0) {
+          lines[i].elements.forEach(el => {
+            elementShiftsY.set(el, (elementShiftsY.get(el) || 0) + cumulativeYShift);
+          });
+        }
+      }
+    }
+
+    // Scale horizontal distance between elements in the same line, and apply horizontal center shifting per line
+    lines.forEach(line => {
+      const { minX: origMinX, maxX: origMaxX } = getOriginalCoordsMinMax(line.elements);
+      const originalMidpoint = (origMinX !== Infinity && origMaxX !== -Infinity) ? (origMinX + origMaxX) / 2 : null;
+
+      line.elements.sort((a, b) => {
+        const ax = getFirstCoord(a.getAttribute("data-original-x") || a.getAttribute("x")) || 0;
+        const bx = getFirstCoord(b.getAttribute("data-original-x") || b.getAttribute("x")) || 0;
+        return ax - bx;
       });
 
-      // Sort lines vertically
-      lines.sort((a, b) => a.y - b.y);
+      if (line.elements.length > 1) {
+        let cumulativeShift = 0;
+        for (let i = 1; i < line.elements.length; i++) {
+          const prevEl = line.elements[i-1];
+          const currEl = line.elements[i];
 
-      // Scale vertical distance between different lines in the same style group only if they are close
-      if (lines.length > 1) {
-        let cumulativeYShift = 0;
-        for (let i = 1; i < lines.length; i++) {
-          const prevY = lines[i-1].y;
-          const currY = lines[i].y;
-          const gap = currY - prevY;
-          
-          if (gap < 40) { // Only scale vertical gap if they are close (lines of the same text block)
+          const prevX = getFirstCoord(prevEl.getAttribute("data-original-x") || prevEl.getAttribute("x")) || 0;
+          const currX = getFirstCoord(currEl.getAttribute("data-original-x") || currEl.getAttribute("x")) || 0;
+
+          const gap = currX - prevX;
+          if (gap < 120) { // Only scale if they are close (part of the same label)
             const scaledGap = gap * scaleFactor;
-            cumulativeYShift += (scaledGap - gap);
+            cumulativeShift += (scaledGap - gap);
           }
-          
-          if (cumulativeYShift !== 0) {
-            lines[i].elements.forEach(el => {
-              shiftElement(el, 0, cumulativeYShift);
-            });
+
+          if (cumulativeShift !== 0) {
+            elementShiftsX.set(currEl, (elementShiftsX.get(currEl) || 0) + cumulativeShift);
           }
         }
       }
 
-      // Scale horizontal distance between elements in the same line
-      lines.forEach(line => {
-        line.elements.sort((a, b) => {
-          const ax = getFirstCoord(a.getAttribute("data-original-x") || a.getAttribute("x")) || 0;
-          const bx = getFirstCoord(b.getAttribute("data-original-x") || b.getAttribute("x")) || 0;
-          return ax - bx;
-        });
-
-        if (line.elements.length > 1) {
-          let cumulativeShift = 0;
-          for (let i = 1; i < line.elements.length; i++) {
-            const prevEl = line.elements[i-1];
-            const currEl = line.elements[i];
-
-            const prevX = getFirstCoord(prevEl.getAttribute("data-original-x") || prevEl.getAttribute("x")) || 0;
-            const currX = getFirstCoord(currEl.getAttribute("data-original-x") || currEl.getAttribute("x")) || 0;
-
-            const gap = currX - prevX;
-            if (gap < 120) { // Only scale if they are close (part of the same label)
-              const scaledGap = gap * scaleFactor;
-              cumulativeShift += (scaledGap - gap);
-            }
-
-            if (cumulativeShift !== 0) {
-              shiftElement(currEl, cumulativeShift, 0);
-            }
-          }
+      // Center this specific line about its original midpoint
+      const { minX: newMinX, maxX: newMaxX } = getNewCoordsMinMax(line.elements, elementShiftsX);
+      if (originalMidpoint !== null && newMinX !== Infinity && newMaxX !== -Infinity) {
+        const newMidpoint = (newMinX + newMaxX) / 2;
+        const lineCenterShiftX = originalMidpoint - newMidpoint;
+        if (lineCenterShiftX !== 0) {
+          line.elements.forEach(el => {
+            elementShiftsX.set(el, (elementShiftsX.get(el) || 0) + lineCenterShiftX);
+          });
         }
-      });
-    }
+      }
+    });
+
+    elements.forEach(el => {
+      const sx = elementShiftsX.get(el) || 0;
+      const sy = elementShiftsY.get(el) || 0;
+      if (sx !== 0 || sy !== 0) {
+        shiftElement(el, sx, sy);
+      }
+    });
   });
 }
 
