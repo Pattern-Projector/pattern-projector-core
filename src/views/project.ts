@@ -72,8 +72,8 @@ export function renderProjectView() {
   const flipH = () => {
     const s = Engine.settings;
     s.showGuideline = false;
-    if (s.rotation % 180 === 90) s.flipV = !s.flipV;
-    else s.flipH = !s.flipH;
+    s.rotation = (360 - s.rotation) % 360;
+    s.flipH = !s.flipH;
     s.panX = -s.panX;
     updateTransform();
     refreshView();
@@ -82,8 +82,8 @@ export function renderProjectView() {
   const flipV = () => {
     const s = Engine.settings;
     s.showGuideline = false;
-    if (s.rotation % 180 === 90) s.flipH = !s.flipH;
-    else s.flipV = !s.flipV;
+    s.rotation = (360 - s.rotation) % 360;
+    s.flipV = !s.flipV;
     s.panY = -s.panY;
     updateTransform();
     refreshView();
@@ -94,6 +94,8 @@ export function renderProjectView() {
     s.showGuideline = !s.showGuideline;
     if (s.showGuideline) {
       s.isZoomedOut = false;
+      s.isMagnifying = true;
+    } else {
       s.isMagnifying = false;
     }
     refreshView();
@@ -361,7 +363,7 @@ export function renderProjectView() {
     s.lines.forEach((line, index) => {
       const p0 = Engine.transformPoint(line.points[0], combinedMatrix);
       const p1 = Engine.transformPoint(line.points[1], combinedMatrix);
-      const isSelected = s.showGuideline && (index === s.selectedLineIndex);
+      const isSelected = (index === s.selectedLineIndex);
 
       const dx = p1.x - p0.x;
       const dy = p1.y - p0.y;
@@ -373,10 +375,8 @@ export function renderProjectView() {
       const pFlat = arrowEnd === 1 ? p0 : p1;
       const arrowAngle = arrowEnd === 1 ? angle : angle + Math.PI;
 
-      // 1. Draw hit target line (transparent, thick) if tool is active
-      if (s.showGuideline) {
-        paths += `<line class="line-hit-target" x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" data-line-index="${index}" stroke="rgba(0,0,0,0)" stroke-width="48" style="pointer-events: stroke; cursor: pointer; stroke: rgba(0,0,0,0) !important; stroke-width: 48px !important;" />`;
-      }
+      // 1. Draw hit target line (transparent, thick) always
+      paths += `<line class="line-hit-target" x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" data-line-index="${index}" stroke="rgba(0,0,0,0)" stroke-width="48" style="pointer-events: stroke; cursor: pointer; stroke: rgba(0,0,0,0) !important; stroke-width: 48px !important;" />`;
 
       // 2. Draw main line
       paths += `<line class="line-main ${isSelected ? "selected" : ""}" x1="${p0.x}" y1="${p0.y}" x2="${p1.x}" y2="${p1.y}" style="pointer-events: none;" />`;
@@ -437,37 +437,39 @@ export function renderProjectView() {
     onpointerdown: (e: PointerEvent) => {
       if (!e.isPrimary) return;
       const s = Engine.settings;
+      const target = e.target as SVGElement;
+      
+      if (target.classList && target.classList.contains("handle")) {
+        dragLineIndex = parseInt(target.getAttribute("data-line-index") || "-1");
+        dragHandleIndex = parseInt(target.getAttribute("data-handle-index") || "-1");
+        s.selectedLineIndex = dragLineIndex;
+        s.lines[dragLineIndex].arrowEndIndex = dragHandleIndex;
+        s.isDrawing = true;
+        s.showGuideline = true;
+        s.isMagnifying = true;
+        workspace.classList.add("dragging-handle");
+        document.documentElement.classList.add("dragging-handle-active");
+        invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        refreshView();
+        return;
+      }
+
+      const lineIndexAttr = target.getAttribute("data-line-index");
+      if (lineIndexAttr !== null && target.classList && target.classList.contains("line-hit-target")) {
+        const lineIndex = parseInt(lineIndexAttr);
+        if (lineIndex >= 0) {
+          s.selectedLineIndex = lineIndex;
+          s.showGuideline = true;
+          s.isMagnifying = true;
+          refreshView();
+          return;
+        }
+      }
 
       if (s.showGuideline) {
         const rect = workspace.getBoundingClientRect();
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-        const target = e.target as SVGElement;
-        
-        if (target.classList.contains("handle")) {
-          dragLineIndex = parseInt(target.getAttribute("data-line-index") || "-1");
-          dragHandleIndex = parseInt(target.getAttribute("data-handle-index") || "-1");
-          s.selectedLineIndex = dragLineIndex;
-          s.lines[dragLineIndex].arrowEndIndex = dragHandleIndex;
-          s.isDrawing = true;
-          workspace.classList.add("dragging-handle");
-          document.documentElement.classList.add("dragging-handle-active");
-          invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
-          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-          refreshView();
-          return;
-        }
-
-        const lineIndexAttr = target.getAttribute("data-line-index");
-        if (lineIndexAttr !== null) {
-          const lineIndex = parseInt(lineIndexAttr);
-          if (lineIndex >= 0) {
-            s.selectedLineIndex = lineIndex;
-            refreshView();
-            return;
-          }
-        }
-
-        const { totalW, totalH, isSVG } = getStitchedDimensions();
         const pdfToCss = isSVG ? 1 : 96/72;
         invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
         const matPt = Engine.transformPoint(client, invCal);
@@ -602,7 +604,10 @@ export function renderProjectView() {
         document.documentElement.classList.remove("dragging-handle-active");
         if (isDrawingNewLine) {
           isDrawingNewLine = false;
-          s.showGuideline = false;
+          if (s.lines.length === 1) {
+            s.showGuideline = false;
+            s.isMagnifying = false;
+          }
         }
         Engine.saveSettings();
         refreshView();
@@ -622,7 +627,10 @@ export function renderProjectView() {
         document.documentElement.classList.remove("dragging-handle-active");
         if (isDrawingNewLine) {
           isDrawingNewLine = false;
-          s.showGuideline = false;
+          if (s.lines.length === 1) {
+            s.showGuideline = false;
+            s.isMagnifying = false;
+          }
         }
         Engine.saveSettings();
         refreshView();
@@ -642,7 +650,10 @@ export function renderProjectView() {
         document.documentElement.classList.remove("dragging-handle-active");
         if (isDrawingNewLine) {
           isDrawingNewLine = false;
-          s.showGuideline = false;
+          if (s.lines.length === 1) {
+            s.showGuideline = false;
+            s.isMagnifying = false;
+          }
         }
         Engine.saveSettings();
         refreshView();

@@ -1568,6 +1568,13 @@ export function adjustSvgTextSpacingOnMainThread(svgString: string, styles: any[
       });
     }
 
+    // Strip internal original data attributes so the scaled coordinates become the new baseline
+    // if the exported pattern is ever opened again in the app.
+    const originalAttrs = ["data-original-x", "data-original-dx", "data-original-y", "data-original-dy", "data-original-transform", "data-original-clip-path"];
+    originalAttrs.forEach(attr => {
+      doc.querySelectorAll(`[${attr}]`).forEach(el => el.removeAttribute(attr));
+    });
+
     const serializer = new XMLSerializer();
     return serializer.serializeToString(doc);
   } catch (e) {
