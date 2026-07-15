@@ -14,6 +14,7 @@ let cachedRecentFiles: any[] | null = null;
 let isRecentCacheStale = true;
 let isFetchingRecents = false;
 let loadingRecentId: string | null = null;
+let lastScrollTop = 0;
 
 export function invalidateLoadViewCache() {
   isRecentCacheStale = true;
@@ -211,6 +212,9 @@ export function renderLoadView() {
         e.preventDefault();
         viewLoad.classList.add("drag-active");
       },
+      onscroll: (e: Event) => {
+        lastScrollTop = (e.target as HTMLElement).scrollTop;
+      },
     },
     [],
   );
@@ -280,6 +284,10 @@ export function renderLoadView() {
   }
 
   viewLoad.append(recentGridContainer, dropOverlay);
+
+  requestAnimationFrame(() => {
+    viewLoad.scrollTop = lastScrollTop;
+  });
 
   return viewLoad;
 }
