@@ -15,6 +15,7 @@ export interface ToolbarActions {
     format: "pdf" | "svg",
     stitch: boolean,
     fileName: string,
+    loadAfterExport: boolean
   ) => void;
   refreshView: () => void;
 }
@@ -179,6 +180,7 @@ export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
   let exportName = baseName + "-prepped";
   let localFormat = s.exportFormat;
   let localStitch = true; // Default to current tab context
+  let loadAfterExport = false;
 
   const modalContent = el("div", { class: "modal-content" });
 
@@ -227,6 +229,14 @@ export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
         }),
         t("SaveMenu.exportStitches"),
       ]),
+      el("label", { class: "checkbox-label" }, [
+        el("input", {
+          type: "checkbox",
+          checked: loadAfterExport,
+          onchange: (e: any) => (loadAfterExport = e.target.checked),
+        }),
+        "Load after export",
+      ]),
       el("div", { class: "modal-actions" }, [
         el("button", { class: "btn-ghost", onclick: () => overlay.remove() }, [
           t("General.close"),
@@ -236,7 +246,7 @@ export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
           {
             class: "btn-primary",
             onclick: () => {
-              actions.triggerExport(localFormat, localStitch, exportName);
+              actions.triggerExport(localFormat, localStitch, exportName, loadAfterExport);
               overlay.remove();
             },
           },

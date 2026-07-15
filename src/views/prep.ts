@@ -6,17 +6,31 @@ import "@/views/prep.css";
 import {
   renderPrepToolbar, ToolbarActions
 } from "@/views/prep-toolbar";
+import { handleFileSelection } from "@/lib/file-utils";
+import { invalidateLoadViewCache } from "@/views/load";
+import { saveFileToIDB } from "@/lib/storage";
 
 let activePrepTab: "stitch" | "layers" | "styles" = "stitch";
+
+// Proxy functions to ensure background tasks update the active DOM elements, 
+// even if they were started by a previous closure of renderPrepView.
+let currentUpdateGridLayout: ((refresh?: boolean) => void) | null = null;
+let currentApplyHighlight: (() => void) | null = null;
+let currentUpdateTransform: (() => void) | null = null;
+let currentFitToScreen: (() => void) | null = null;
+let currentSetStatus: ((text: string) => void) | null = null;
+let currentUpdateLayerList: (() => void) | null = null;
+let currentUpdateLineStyleList: (() => void) | null = null;
 
 export function renderPrepView() {
   let highlightedStyleGroupId: string | null = null; // State for currently highlighted style group
   let showStylesAsGrid = false;
+  let loadPendingExport = false;
 
   // Determine mime type at a higher scope for use across functions
-  const mime = state.fileData instanceof File
-    ? state.fileData.type
-    : (state.currentFileName.toLowerCase().endsWith(".svg") ? "image/svg+xml" : "application/pdf");
+  let mime = state.fileData instanceof File ? state.fileData.type : "";
+  if (!mime) mime = state.currentFileName.toLowerCase().endsWith(".svg") ? "image/svg+xml" : "application/pdf";
+
   const { settings } = Engine;
   const transform = Engine.cachedPrepData?.viewTransform || { zoom: 1, x: 0, y: 0 };
 
@@ -335,38 +349,45 @@ export function renderPrepView() {
     Array.from(pageGrid.children).forEach((child, i) => {
       const p = child as HTMLElement;
       const svg = Engine.currentPageSVGs[i];
+      if (!svg) return; // Prevent crash if svgs array is short
       const svgWrapper = p.querySelector(".page-svg-wrapper") as HTMLElement;
 
       // Update SVG content only if it has changed and refreshContent is true
       if (refreshContent && p.dataset.svgHash !== svg) {
         p.dataset.svgHash = svg;
-        // Using innerHTML here is safer for the diverse SVG output from MuPDF
-        svgWrapper.innerHTML = svg;
-        const svgEl = svgWrapper.querySelector("svg");
-        if (svgEl) {
-          svgEl.style.width = "100%";
-          svgEl.style.height = "100%";
-
-          const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-          hitTargetsGroup.setAttribute("class", "hit-targets-group");
-          hitTargetsGroup.style.pointerEvents = "auto";
-
-          const interactiveElements = svgEl.querySelectorAll("[data-style-group-id]");
-          interactiveElements.forEach((el) => {
-            const clone = el.cloneNode(true) as SVGElement;
-            clone.removeAttribute("id");
-            clone.style.stroke = "rgba(0, 0, 0, 0)";
-            clone.style.fill = "rgba(0, 0, 0, 0)";
-            const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
-            const isPath = el.tagName.toLowerCase() === "path";
-            if (hasStroke || isPath) {
-              clone.style.strokeWidth = "24px";
-            }
-            clone.style.pointerEvents = "all";
-            hitTargetsGroup.appendChild(clone);
-          });
-          svgEl.appendChild(hitTargetsGroup);
+        if (svg.trim().startsWith("%PDF") || (!svg.includes("<svg") && svg.trim() !== "")) {
+          svgWrapper.innerHTML = `<svg viewBox="0 0 1000 1000"><text x="500" y="500" text-anchor="middle" fill="red">Error: Rendered raw file data instead of SVG</text></svg>`;
+          console.error("[PrepView] Attempted to render non-SVG content:", svg.substring(0, 100));
+        } else {
+          // Using innerHTML here is safer for the diverse SVG output from MuPDF
+          svgWrapper.innerHTML = svg;
         }
+      }
+      
+      const svgEl = svgWrapper.querySelector("svg");
+      if (svgEl) {
+        svgEl.style.width = "100%";
+        svgEl.style.height = "100%";
+
+        const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+        hitTargetsGroup.setAttribute("class", "hit-targets-group");
+        hitTargetsGroup.style.pointerEvents = "auto";
+
+        const interactiveElements = svgEl.querySelectorAll("[data-style-group-id]");
+        interactiveElements.forEach((el) => {
+          const clone = el.cloneNode(true) as SVGElement;
+          clone.removeAttribute("id");
+          clone.style.stroke = "rgba(0, 0, 0, 0)";
+          clone.style.fill = "rgba(0, 0, 0, 0)";
+          const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
+          const isPath = el.tagName.toLowerCase() === "path";
+          if (hasStroke || isPath) {
+            clone.style.strokeWidth = "24px";
+          }
+          clone.style.pointerEvents = "all";
+          hitTargetsGroup.appendChild(clone);
+        });
+        svgEl.appendChild(hitTargetsGroup);
       }
 
       p.style.width = `${pageWidth}pt`;
@@ -719,6 +740,8 @@ export function renderPrepView() {
         return overrides;
       };
 
+      Engine.incrementSession(); // Cancel any pending render tasks from previous triggers
+
       const pagesToRender = Engine.getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount, settings.currentLineCount);
       const { pageWidth, pageHeight } = settings;
       const results = new Array(pagesToRender.length).fill("");
@@ -728,33 +751,62 @@ export function renderPrepView() {
         else { results[resultIdx] = `<svg viewBox="0 0 ${pageWidth} ${pageHeight}"><rect width="100%" height="100%" fill="white"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" fill="#999" font-family="sans-serif">Loading...</text></svg>`; }
       });
 
-      // For PDFs, show placeholders immediately. For SVGs, keep existing content until processed to avoid flickering.
-      if (mime !== "image/svg+xml") handleWorkerData({ type: "RESULT", svgs: [...results] });
-      if (completedCount === pagesToRender.length) return;
+      let runMime = mime;
+      if (Engine.currentPdfBuffer) {
+        const bytes = new Uint8Array(Engine.currentPdfBuffer.slice(0, 12));
+        const sig = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+        if (sig.startsWith("25504446")) {
+          runMime = "application/pdf";
+        } else {
+          const textPrefix = new TextDecoder().decode(new Uint8Array(Engine.currentPdfBuffer.slice(0, 2048)));
+          if (!textPrefix.includes("%PDF-") && /<svg/i.test(textPrefix)) {
+            runMime = "image/svg+xml";
+          }
+        }
+      }
 
-      pagesToRender.forEach(async (idx, resultIdx) => {
-        if (idx === -1) return;
-        const taskId = Engine.currentSessionId;
-        try {
-          const data = await Engine.runTask(Engine.currentPdfBuffer!, mime, {
-            type: "RENDER", enabledLayers, disabledStyleIds, pageRange: `${idx + 1}-${idx + 1}`,
-            renderIndividual: true, gridDimensions: Engine.cachedPrepData!.dimensions, pageCount: Engine.cachedPrepData!.pageCount, mimeType: mime,
-            styleOverrides: getStyleOverrides()
-          });
-          if (taskId !== Engine.currentSessionId) return; // Drop stale results
-          results[resultIdx] = data.svgs[0];
-          handleWorkerData({ type: "RESULT", svgs: [...results] });
-        } catch (err) {}
-      });
+      // For PDFs, show placeholders immediately. For SVGs, keep existing content until processed to avoid flickering.
+      if (runMime !== "image/svg+xml") handleWorkerData({ type: "RESULT", svgs: [...results] });
+      if (completedCount === pagesToRender.length) {
+        return;
+      }
+
+      const taskId = Engine.currentSessionId;
+      try {
+        const data = await Engine.runTask(Engine.currentPdfBuffer!, runMime, {
+          type: "RENDER", enabledLayers, disabledStyleIds, pageRange: settings.currentPageRange,
+          renderIndividual: true, gridDimensions: Engine.cachedPrepData!.dimensions, pageCount: Engine.cachedPrepData!.pageCount, mimeType: runMime,
+          styleOverrides: getStyleOverrides()
+        });
+        
+        if (taskId !== Engine.currentSessionId) {
+          // Only drop stale results if we already have real rendered SVGs. 
+          // This prevents the UI from getting permanently stuck on "loading..." if session IDs drift.
+          const hasPlaceholders = Engine.currentPageSVGs.length === 0 || Engine.currentPageSVGs.some(svg => svg.includes("Loading..."));
+          if (!hasPlaceholders) {
+            return;
+          }
+        }
+        
+        // Ensure that we inject the results correctly
+        handleWorkerData({ type: "RESULT", svgs: data.svgs });
+      } catch (err) {
+        console.error(`[PrepView] Render failed for session ${taskId}:`, err);
+      }
     }, 300);
   };
 
   async function handleWorkerData(data: any) {
-    if (data.sessionId && data.sessionId !== Engine.currentSessionId) return;
-    const { type, layers, pageCount, svgs, svg, renderIndividual, styles } = data;
+    const { type, layers, pageCount, svgs, svg, renderIndividual, styles, sessionId } = data;
+    
+    if (sessionId && sessionId !== Engine.currentSessionId) {
+      return;
+    }
+    
     if (renderIndividual === false && Engine.currentPageSVGs.length > 1) return;
+    
     if (type === "METADATA") {
-      status.textContent = `PDF: ${pageCount} pages loaded.`;
+      if (currentSetStatus) currentSetStatus(`PDF: ${pageCount} pages loaded.`);
       if (Engine.cachedPrepData) {
         Engine.cachedPrepData.pageCount = pageCount;
         Engine.cachedPrepData.dimensions = data.dimensions;
@@ -763,18 +815,26 @@ export function renderPrepView() {
       settings.pageHeight = data.dimensions.height;
       triggerRender();
     } else if (type === "LAYERS") {
-      status.textContent = `Layers loaded: ${layers.length}`;
-      updateLayerList(); triggerRender();
+      if (currentSetStatus) currentSetStatus(`Layers loaded: ${layers.length}`);
+      if (currentUpdateLayerList) currentUpdateLayerList();
+      triggerRender();
     } else if (type === "STYLES") {
       // The Engine now handles the merging of hydrated visibility state
-      updateLineStyleList();
+      if (currentUpdateLineStyleList) currentUpdateLineStyleList();
       Engine.debouncedPersist(); // Save styles to IDB as soon as they are extracted
     } else if (type === "RESULT") {
       const isFirst = !Engine.cachedPrepData?.viewTransform || (panX === 0 && panY === 0 && zoomScale === 1);
       Engine.updateCurrentSVGs(svgs || [svg]);
       if (Engine.cachedPrepData) Engine.cachedPrepData.svgs = [...Engine.currentPageSVGs];
-      applyHighlightToSVGs(); // Re-apply highlights after SVG content updates
-      updateGridLayout(true); (isFirst || (panX === 0 && panY === 0)) ? fitToScreen() : updateTransform();
+      
+      if (currentApplyHighlight) currentApplyHighlight();
+      if (currentUpdateGridLayout) currentUpdateGridLayout(true);
+      
+      if (isFirst || (panX === 0 && panY === 0)) {
+        if (currentFitToScreen) currentFitToScreen();
+      } else {
+        if (currentUpdateTransform) currentUpdateTransform();
+      }
     } else if (type === "EXPORT_RESULT") {
       let exportData = data.data;
       const lineStyles = Engine.cachedPrepData?.lineStyles || [];
@@ -798,9 +858,28 @@ export function renderPrepView() {
         );
       }
       const blob = new Blob([exportData], { type: data.format === "pdf" ? "application/pdf" : "image/svg+xml" });
+      const fileName = `${data.fileName || "pattern"}.${data.format}`;
+      
       const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = `${data.fileName || "pattern"}.${data.format}`;
+      a.href = url; a.download = fileName;
       a.click(); URL.revokeObjectURL(url);
+
+      const file = new File([blob], fileName, { type: blob.type });
+
+      if (loadPendingExport) {
+        loadPendingExport = false;
+        Engine.setPdfBuffer(null);
+        Engine.updateCurrentSVGs([]);
+        
+        handleFileSelection(file, () => {
+            invalidateLoadViewCache();
+            state.triggerNotify();
+        });
+      } else {
+        // Just save to IDB so it appears in recent files on the Load view
+        saveFileToIDB(file).then(() => invalidateLoadViewCache());
+      }
+      
       status.textContent = "";
     } else if (type === "ERROR") {
       console.error("[PrepView] Worker reported error:", data.message);
@@ -814,7 +893,8 @@ export function renderPrepView() {
     updateGridLayout: (refresh) => { updateGridLayout(refresh); Engine.debouncedPersist(); },
     fitToScreen: () => fitToScreen(), 
     refreshView: () => { refreshView(); Engine.debouncedPersist(); },
-    triggerExport: (format, stitch, fileName) => {
+    triggerExport: (format, stitch, fileName, loadAfterExport) => {
+      loadPendingExport = !!loadAfterExport;
       const layerChips = layerList.querySelectorAll(".layer-chip");
       const enabledLayers = layerChips.length > 0 
         ? Array.from(layerList.querySelectorAll(".layer-chip.active")).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"))
@@ -929,6 +1009,14 @@ export function renderPrepView() {
   // Initialize worker listener once
   Engine.initEngine(handleWorkerData);
 
+  currentUpdateGridLayout = updateGridLayout;
+  currentApplyHighlight = applyHighlightToSVGs;
+  currentUpdateTransform = updateTransform;
+  currentFitToScreen = fitToScreen;
+  currentUpdateLayerList = updateLayerList;
+  currentUpdateLineStyleList = updateLineStyleList;
+  currentSetStatus = (text: string) => { status.textContent = text; };
+
   const startWorkerTasks = (buf: ArrayBuffer) => {
     // Ensure cached data object exists so worker handlers can populate it
     if (!Engine.cachedPrepData) {
@@ -938,40 +1026,67 @@ export function renderPrepView() {
         viewTransform: transform,
       });
     }
-    if (mime === "image/svg+xml") {
-      const text = new TextDecoder().decode(buf);
-      Engine.postToWorker({ type: "GET_SVG_METADATA", svgString: text, mimeType: mime });
-    } else {
-      Engine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
+
+    // Always determine the correct mime type from the buffer signature to avoid worker crashes
+    const bytes = new Uint8Array(buf.slice(0, 12));
+    const sig = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+    let actualMime = "application/pdf";
+    if (!sig.startsWith("25504446")) {
+      const textPrefix = new TextDecoder().decode(new Uint8Array(buf.slice(0, 2048)));
+      if (!textPrefix.includes("%PDF-") && /<svg/i.test(textPrefix)) {
+        actualMime = "image/svg+xml";
+      }
     }
-    Engine.postToWorker({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: mime });
+    
+    mime = actualMime; // Ensure subsequent tasks like RENDER use the corrected mime type
+
+    if (actualMime === "image/svg+xml") {
+      const text = new TextDecoder().decode(buf);
+      Engine.postToWorker({ type: "GET_SVG_METADATA", svgString: text, mimeType: actualMime });
+    } else {
+      Engine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: actualMime });
+    }
+    Engine.postToWorker({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: actualMime });
   };
 
   if (state.fileData && !Engine.currentPdfBuffer && Engine.currentPageSVGs.length === 0) {
-    if (mime === "image/svg+xml") {
-      state.fileData.text().then(text => {
-        Engine.resetSession(state.currentFileName);
-        Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: transform });
+    const fileToProcess = state.fileData instanceof File ? state.fileData : new File([state.fileData], state.currentFileName, { type: state.fileData.type });
+    const reader = new FileReader();
+    reader.onload = () => { 
+      const buf = reader.result as ArrayBuffer;
+      
+      // Robust detection based on file signature
+      const bytes = new Uint8Array(buf.slice(0, 12));
+      const sig = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+      let actualMime = "application/pdf";
+      if (sig.startsWith("25504446")) {
+        actualMime = "application/pdf";
+      } else {
+        const textPrefix = new TextDecoder().decode(new Uint8Array(buf.slice(0, 2048)));
+        if (!textPrefix.includes("%PDF-") && /<svg/i.test(textPrefix)) {
+          actualMime = "image/svg+xml";
+        }
+      }
+      
+      mime = actualMime; // Update local mime for any subsequent checks
+
+      Engine.resetSession(state.currentFileName);
+      
+      if (actualMime === "image/svg+xml") {
+        const text = new TextDecoder().decode(buf);
+        Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: new ArrayBuffer(0), layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: transform });
         const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
         if (svgEl && Engine.cachedPrepData) Engine.cachedPrepData.dimensions = { width: svgEl.viewBox.baseVal.width || 1000, height: svgEl.viewBox.baseVal.height || 1000 };
         Engine.updateCurrentSVGs([text]);
         updateGridLayout(true); fitToScreen();
-        state.fileData!.arrayBuffer().then(buf => {
-          Engine.setPdfBuffer(buf);
-          startWorkerTasks(buf);
-        });
-      });
-    } else {
-      const fileToProcess = state.fileData instanceof File ? state.fileData : new File([state.fileData], state.currentFileName, { type: state.fileData.type });
-      const reader = new FileReader();
-      reader.onload = () => { 
-        const buf = reader.result as ArrayBuffer;
-        Engine.resetSession(state.currentFileName);
+        Engine.setPdfBuffer(buf);
+        startWorkerTasks(buf);
+      } else {
         Engine.setPdfBuffer(buf); 
         startWorkerTasks(buf);
-      };
-      reader.readAsArrayBuffer(fileToProcess);
-    }
+      }
+    };
+    reader.readAsArrayBuffer(fileToProcess);
   } else if (Engine.currentPdfBuffer) {
     updateLayerList(); 
     updateLineStyleList();

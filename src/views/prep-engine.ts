@@ -200,7 +200,7 @@ function processQueue() {
   const slot = getWorkerFromPool();
   if (!slot) return;
 
-  const { pdfBuffer, mimeType, message, resolve, reject } = taskQueue.shift()!;
+  const { pdfBuffer, mimeType, message, sessionId, resolve, reject } = taskQueue.shift()!;
   slot.w.onmessage = (e) => {
     slot.busy = false;
     resolve(e.data);
@@ -574,13 +574,21 @@ export function triggerExport(
  * @param newFileName The name of the new file being loaded, or empty if clearing completely.
  */
 export function resetSession(fileName: string) {
-  currentSessionId++; // Incrementing the session ID invalidates all pending worker tasks
-  taskQueue.length = 0; // Clear the queue of any stale render tasks
+  incrementSession();
   currentPageSVGs.length = 0;
   cachedPrepData = null; // Clear cached data for the old pattern
   currentPdfBuffer = null; // Clear the PDF buffer
   Object.assign(settings, initialSettings); // Reset settings to initial defaults
   settings.currentPageRange = "1-"; // Ensure default page range
+}
+
+/**
+ * Increments the session ID to invalidate all currently pending worker tasks
+ * and clears the task queue, but leaves cached buffers and data intact.
+ */
+export function incrementSession() {
+  currentSessionId++;
+  taskQueue.length = 0;
 }
 
 export function updateCurrentSVGs(svgs: string[]) {

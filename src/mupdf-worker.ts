@@ -579,17 +579,13 @@ self.onmessage = async (event) => {
       }
 
       case "GET_METADATA": {
-        const metaDoc = mupdf.Document.openDocument(buffer, srcFormat);
-        const pageCount = metaDoc.countPages();
-        metaDoc.destroy();
+        const doc = mupdf.Document.openDocument(buffer, srcFormat);
+        try {
+          const pageCount = doc.countPages();
+          const dimensions = { width: 0, height: 0 };
 
-        const dimensions = { width: 0, height: 0 };
-
-        // Scan pages to find maximum bounds with fresh doc instances to prevent context exhaustion
-        if (pageCount > 0) {
-          for (let i = 0; i < Math.min(pageCount, 100); i++) {
-            const doc = mupdf.Document.openDocument(buffer, srcFormat);
-            try {
+          if (pageCount > 0) {
+            for (let i = 0; i < Math.min(pageCount, 100); i++) {
               const page = doc.loadPage(i);
               try {
                 const b = page.getBounds();
@@ -598,19 +594,14 @@ self.onmessage = async (event) => {
               } finally {
                 page.destroy();
               }
-            } finally {
-              doc.destroy();
             }
           }
-        }
 
         if (dimensions.width === 0) { dimensions.width = 595; dimensions.height = 842; }
-
-        ctx.postMessage({
-          type: "METADATA",
-          pageCount,
-          dimensions,
-        });
+          ctx.postMessage({ type: "METADATA", pageCount, dimensions });
+        } finally {
+          doc.destroy();
+        }
         break;
       }
 
@@ -963,6 +954,7 @@ self.onmessage = async (event) => {
           } = event.data;
 
           const metadataDoc = mupdf.Document.openDocument(buffer, srcFormat);
+          
           let pagesToRender: number[] = [];
           let pageWidthPt = gridDimensions?.width || 0;
           let pageHeightPt = gridDimensions?.height || 0;
@@ -988,11 +980,8 @@ self.onmessage = async (event) => {
               pageWidthPt = Math.max(1, calculatedWidth);
               pageHeightPt = Math.max(1, calculatedHeight);
             }
-          } finally {
-            metadataDoc.destroy();
-          }
 
-          const svgs: string[] = [];
+            const svgs: string[] = [];
           for (const pageIdx of pagesToRender) {
             if (pageIdx === -1) {
               svgs.push(
@@ -1001,21 +990,18 @@ self.onmessage = async (event) => {
               continue;
             }
 
-            const doc = mupdf.Document.openDocument(buffer, srcFormat);
             try {
-              // Use the actual page index (pageIdx) rather than the loop counter (i)
-              let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf);
+              let svg = renderWithLayers(metadataDoc, enabledLayers, pageIdx, mupdf);
               svg = inlineStyles(svg);
               svg = injectStyleIds(svg);
-              // Ensure IDs are unique to this specific page index
               svg = makeIdsUnique(svg, pageIdx);
               if (disabledStyleIds?.length) {
                 svg = filterSvgByStyles(svg, disabledStyleIds);
               }
               svg = applyStyleOverridesToSvg(svg, event.data.styleOverrides);
               svgs.push(svg);
-            } finally {
-              doc.destroy();
+            } catch (err) {
+              console.error(`[Worker] Error rendering page ${pageIdx}:`, err);
             }
           }
           if (renderIndividual) {
@@ -1034,6 +1020,9 @@ self.onmessage = async (event) => {
               renderIndividual: false,
             });
           }
+        } finally {
+          metadataDoc.destroy();
+        }
         }
         break;
     }
