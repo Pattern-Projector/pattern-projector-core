@@ -123,7 +123,6 @@ html, body {
   user-select: none;
   pointer-events: none;
   white-space: nowrap;
-  will-change: transform;
   background-color: #ffffff; /* Required for the recolor filter to map white background to black */
   color: #000000; /* Ensures currentColor lines are black for consistent color mapping */
 }

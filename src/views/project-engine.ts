@@ -264,28 +264,30 @@ export function toMatrix3dString(m: Matrix3x3): string {
   return `matrix3d(${m[0]}, ${m[3]}, 0, ${m[6]}, ${m[1]}, ${m[4]}, 0, ${m[7]}, 0, 0, 1, 0, ${m[2]}, ${m[5]}, 0, ${m[8]})`;
 }
 
-export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number, includePerspective = true): string {
+/**
+ * Returns the raw Matrix3x3 (SVG coords → screen CSS px) without converting to a CSS string.
+ * Used by the WebGL tile renderer.
+ */
+export function getProjectorMatrixValues(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number, includePerspective = true): Matrix3x3 {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
-
-  const calMatrix = includePerspective ? getPerspectiveMatrix(s.points, s.width, s.height) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
-  
+  const calMatrix = includePerspective ? getPerspectiveMatrix(s.points, s.width, s.height) : [1, 0, 0, 0, 1, 0, 0, 0, 1] as Matrix3x3;
   const pxToUnits = unitFactor / matDPI;
   const pdfW_units = pdfW * pdfToCss * pxToUnits;
   const pdfH_units = pdfH * pdfToCss * pxToUnits;
-
   const T_pan = matTranslate(s.panX, s.panY);
   const T_mat_center = matTranslate(mcx, mcy);
   const S_to_units = matScale(pxToUnits, pxToUnits);
   const S_zoom = matScale(s.zoom, s.zoom);
   const R = matRotate(s.rotation);
   const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
-  // Align center of pattern to the mat center
   const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
-
   const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(T_origin, S_to_units))))));
-  
-  return toMatrix3dString(mmul(calMatrix, userMatrix));
+  return mmul(calMatrix, userMatrix);
+}
+
+export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number, includePerspective = true): string {
+  return toMatrix3dString(getProjectorMatrixValues(s, pdfW, pdfH, pdfToCss, includePerspective));
 }
 
 /**

@@ -168,10 +168,40 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
     const calMatrix3x3 = Engine.getPerspectiveMatrix(pts, s.width, s.height);
     let paths = "";
-    // Draw Quad Outline
-    paths += `<path d="M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y} L${pts[2].x},${pts[2].y} L${pts[3].x},${pts[3].y} Z" fill="none" stroke="${gridColor}" stroke-width="3" opacity="${globalAlpha}" />`;
+    
+    const showBorder = !options.isOverlay || (s as any).showBorder;
+    const showGrid = !options.hideGrid && (!options.isOverlay || (s as any).showGrid);
+    const showPaper = options.isOverlay && (s as any).showPaper;
+    const showFlipLines = options.isOverlay && (s as any).showFlipLines;
+    const isFlipped = (s as any).flipH !== (s as any).flipV;
+    const showWrongSide = options.isOverlay && (s as any).showWrongSide && isFlipped;
 
-    if (!options.hideGrid) {
+    if (showWrongSide) {
+      paths += `<defs>
+        <pattern id="wrong-side-pattern" width="72" height="72" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="2" fill="#FF4500" />
+        </pattern>
+      </defs>`;
+      paths += `<rect width="100%" height="100%" fill="url(#wrong-side-pattern)" opacity="${globalAlpha}" />`;
+    }
+
+    if (showPaper) {
+      paths += `<path d="M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y} L${pts[2].x},${pts[2].y} L${pts[3].x},${pts[3].y} Z" fill="#ffffff" opacity="${globalAlpha}" />`;
+    }
+
+    // Draw Quad Outline
+    if (showBorder) {
+      paths += `<path d="M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y} L${pts[2].x},${pts[2].y} L${pts[3].x},${pts[3].y} Z" fill="none" stroke="${gridColor}" stroke-width="3" opacity="${globalAlpha}" />`;
+    }
+
+    if (showFlipLines) {
+      const [midT, midB] = Engine.transformSimpleLine([{ x: s.width / 2, y: 0 }, { x: s.width / 2, y: s.height }], calMatrix3x3);
+      const [midL, midR] = Engine.transformSimpleLine([{ x: 0, y: s.height / 2 }, { x: s.width, y: s.height / 2 }], calMatrix3x3);
+      paths += `<line x1="${midT.x}" y1="${midT.y}" x2="${midB.x}" y2="${midB.y}" stroke="#FF4500" stroke-width="2" stroke-dasharray="10, 10" opacity="${globalAlpha}" />`;
+      paths += `<line x1="${midL.x}" y1="${midL.y}" x2="${midR.x}" y2="${midR.y}" stroke="#FF4500" stroke-width="2" stroke-dasharray="10, 10" opacity="${globalAlpha}" />`;
+    }
+
+    if (showGrid) {
       const rows = Math.round(s.height);
       const cols = Math.round(s.width);
       const majorLine = 5; // For thicker lines every 5 units

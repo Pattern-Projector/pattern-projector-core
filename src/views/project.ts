@@ -7,6 +7,7 @@ import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderProjectToolbar } from "@/views/project-toolbar";
 import { renderStepper } from "@/components/stepper";
 import { adjustMultilineTextSpacing } from "@/views/prep";
+import { WebGLTileRenderer } from "@/views/project-webgl";
 import "@/views/project.css";
 
 let renderingFile = "";
@@ -26,6 +27,13 @@ let resizeObserver: ResizeObserver | null = null;
 let currentUpdateTransform: (() => void) | null = null;
 let lastObservedRect = { w: 0, h: 0 };
 let resizeDebounceTimer: number | null = null;
+
+// WebGL renderer singleton — created once, re-appended on each view render
+let webglRenderer: WebGLTileRenderer | null = null;
+let webglCanvas: HTMLCanvasElement | null = null;
+let currentSvgText = "";    // raw SVG text kept for magnifier + line-weight re-raster
+let currentSvgW = 0;
+let currentSvgH = 0;
 
 // Persistent guidelines interaction state
 let dragLineIndex = -1;
@@ -47,6 +55,21 @@ if (!filtersSvg) { // Ensure filtersSvg is only created once globally when the m
   erodeMorphologyEl = filtersSvg.querySelector("#image-erode feMorphology") as SVGFEMorphologyElement;
   lastFilterTheme = "initial"; // Force initial update of recolor filter
 }
+
+// Initialize the WebGL canvas + renderer once
+if (!webglCanvas) {
+  webglCanvas = document.createElement("canvas");
+  webglCanvas.style.cssText = "position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;";
+  try {
+    webglRenderer = new WebGLTileRenderer(webglCanvas);
+    // Re-render whenever a tile finishes uploading to GPU
+    webglRenderer.onTileReady = () => currentUpdateTransform?.();
+  } catch (e) {
+    console.warn("[ProjectView] WebGL unavailable, falling back to innerHTML:", e);
+    webglCanvas = null;
+  }
+}
+
 PrepEngine.initEngine(); // Initialize worker once at module load
 
 export function renderProjectView() {
@@ -303,7 +326,11 @@ export function renderProjectView() {
   container.onkeyup = onKeyUp;
 
   const calWrapper = el("div", { class: "calibration-offset", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
-  const patternLayer = el("div", { class: "pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
+
+  // Fallback innerHTML layer used when WebGL is unavailable
+  const patternLayer = el("div", { class: "pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating || webglRenderer ? "none" : "block"};` });
+
+  // Magnifier keeps innerHTML — it's tiny, only shown during guideline drawing, always sharp
   const magContent = el("div", { class: "magnifier-content pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
   const crosshair = el("div", { class: "magnifier-crosshair" });
   const magnifier = el("div", { class: "magnifier" }, [magContent, crosshair]);
@@ -417,7 +444,9 @@ export function renderProjectView() {
       }
     });
 
-    guidelinesSvg.innerHTML = paths;
+    if (guidelinesSvg.innerHTML !== paths) {
+      guidelinesSvg.innerHTML = paths;
+    }
   };
 
   const recenter = () => {
@@ -470,6 +499,7 @@ export function renderProjectView() {
       if (s.showGuideline) {
         const rect = workspace.getBoundingClientRect();
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        const { totalW, totalH, isSVG } = getStitchedDimensions();
         const pdfToCss = isSVG ? 1 : 96/72;
         invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
         const matPt = Engine.transformPoint(client, invCal);
@@ -576,10 +606,17 @@ export function renderProjectView() {
       }
 
       if (isPanning) {
+        console.time("pan: total-frame");
+        console.time("pan: transformPoint");
         const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, invCal);
         s.panX = pt.x - startPan.x;
         s.panY = pt.y - startPan.y;
+        console.timeEnd("pan: transformPoint");
+        
+        console.time("pan: updateTransform");
         updateTransform();
+        console.timeEnd("pan: updateTransform");
+        console.timeEnd("pan: total-frame");
       }
 
       if (s.isMagnifying && !s.isZoomedOut) {
@@ -666,6 +703,23 @@ export function renderProjectView() {
   }, [calWrapper, viewportRect, magnifier, guidelinesSvg]);
 
   calWrapper.append(patternLayer);
+  // Re-append the persistent WebGL canvas on every view render so it ends up inside the new workspace
+  if (webglCanvas) workspace.appendChild(webglCanvas);
+
+  /** Sets the SVG pattern. Routes to WebGL renderer when available, falls back to innerHTML. */
+  const setPatternSvg = (svgText: string, width: number, height: number) => {
+    currentSvgText = svgText;
+    currentSvgW = width;
+    currentSvgH = height;
+    console.log(`[ProjectView] setPatternSvg ${width}x${height}, webgl=${!!webglRenderer}, svgLen=${svgText.length}`);
+    // Magnifier always uses live SVG DOM so it stays vector-sharp at 2× zoom
+    if (magnifier.firstChild) (magnifier.firstChild as HTMLElement).innerHTML = svgText;
+    if (webglRenderer) {
+      webglRenderer.setPattern(svgText, width, height, Engine.settings.lineWeight);
+    } else {
+      patternLayer.innerHTML = svgText;
+    }
+  };
 
   const getStitchedDimensions = () => {
     const isSVG = (state.currentFileName || "").toLowerCase().endsWith(".svg");
@@ -692,6 +746,7 @@ export function renderProjectView() {
         el("label", {}, ["Stroke"]),
         renderStepper(s.lineWeight, 1, 10, (val) => {
           s.lineWeight = val;
+          if (webglRenderer) webglRenderer.updateLineWeight(val);
           updateTransform();
           Engine.saveSettings();
         })
@@ -784,6 +839,8 @@ export function renderProjectView() {
   };
 
   const updateTransform = () => {
+    let tStart = 0;
+    if (isPanning) tStart = performance.now();
     // Ensure currentUpdateTransform always points to the latest updateTransform function
     currentUpdateTransform = updateTransform;
     const s = Engine.settings; // Get latest settings
@@ -791,39 +848,77 @@ export function renderProjectView() {
     // Guard against zero dimensions to prevent the perspective matrix from collapsing to identity
     if (rect.width <= 0 || rect.height <= 0 || s.points.length < 4) return;
 
+    if (isPanning) console.time("updateTransform: filters");
     updateFilters(); // Update filters for theme changes
-    if (erodeMorphologyEl) {
-      erodeMorphologyEl.setAttribute("radius", String(isPanning ? 0 : Math.max(0, s.lineWeight - 1)));
+    const newErodeRadius = String(isPanning ? 0 : Math.max(0, s.lineWeight - 1));
+    if (erodeMorphologyEl && erodeMorphologyEl.getAttribute("radius") !== newErodeRadius) {
+      erodeMorphologyEl.setAttribute("radius", newErodeRadius);
     }
-    console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height, "isCalibrating:", s.isCalibrating);
-    patternLayer.style.display = s.isCalibrating ? "none" : "block";
+    if (isPanning) console.timeEnd("updateTransform: filters");
     
+    if (isPanning) console.time("updateTransform: styles");
     const showGridOverlay = s.isCalibrating || s.showGrid || s.showBorder || s.showPaper || s.showFlipLines || s.showWrongSide;
-    gridOverlay.style.display = showGridOverlay ? "block" : "none";
-    
+    const newGridDisplay = showGridOverlay ? "block" : "none";
+    if (gridOverlay.style.display !== newGridDisplay) gridOverlay.style.display = newGridDisplay;
+
     const theme = document.documentElement.dataset.theme || "light";
     const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
 
-    patternLayer.style.setProperty("--line-weight", `${s.lineWeight}px`);
-    patternLayer.style.setProperty("--quality-filter", isPanning ? "none" : Engine.getQualityFilter(s.lineWeight - 1, s.isMagnifying));
-    patternLayer.style.filter = Engine.getThemeFilter(recolourHex); // Apply theme filter
-    magContent.style.setProperty("--line-weight", `${s.lineWeight}px`);
-    magContent.style.filter = Engine.getThemeFilter(recolourHex); // Magnifier only needs theme filter, not quality filter
+    // Fallback (no WebGL): apply CSS filters and line-weight to innerHTML layer
+    if (!webglRenderer) {
+      const newDisplay = s.isCalibrating ? "none" : "block";
+      if (patternLayer.style.display !== newDisplay) patternLayer.style.display = newDisplay;
+      const newLineWeight = `${s.lineWeight}px`;
+      const newThemeFilter = Engine.getThemeFilter(recolourHex);
+      if (patternLayer.style.getPropertyValue("--line-weight") !== newLineWeight)
+        patternLayer.style.setProperty("--line-weight", newLineWeight);
+      if (patternLayer.style.filter !== newThemeFilter)
+        patternLayer.style.filter = newThemeFilter;
+    }
+
+    // WebGL canvas visibility (hidden during calibration)
+    if (webglCanvas) {
+      const wantVisible = !s.isCalibrating;
+      const wantDisplay = wantVisible ? "block" : "none";
+      if (webglCanvas.style.display !== wantDisplay) webglCanvas.style.display = wantDisplay;
+    }
+
+    const newLineWeight = `${s.lineWeight}px`;
+    const magThemeFilter = Engine.getThemeFilter(recolourHex);
+    if (magContent.style.getPropertyValue("--line-weight") !== newLineWeight)
+      magContent.style.setProperty("--line-weight", newLineWeight);
+    if (magContent.style.filter !== magThemeFilter)
+      magContent.style.filter = magThemeFilter;
+    if (isPanning) console.timeEnd("updateTransform: styles");
+
+    if (isPanning) console.time("updateTransform: dimensions");
     const { totalW, totalH, isSVG } = getStitchedDimensions();
     const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
-    
+    if (isPanning) console.timeEnd("updateTransform: dimensions");
+
     if (s.isZoomedOut) {
+      if (isPanning) console.time("updateTransform: zoomedOut");
       calWrapper.style.transform = "none";
       const patternW_px = totalW * PDF_TO_CSS_UNITS;
       const patternH_px = totalH * PDF_TO_CSS_UNITS;
       const fitScale = Math.min((rect.width - 60) / patternW_px, (rect.height - 160) / patternH_px);
-      patternLayer.style.transform = `translate(${rect.width / 2}px, ${rect.height / 2 + 40}px) scale(${fitScale}) translate(${-patternW_px / 2}px, ${-patternH_px / 2}px)`;
+
+      if (webglRenderer) {
+        // Build a simple affine matrix for the zoomed-out view (no perspective)
+        const a = PDF_TO_CSS_UNITS * fitScale;
+        const tx = rect.width / 2 - patternW_px / 2 * fitScale;
+        const ty = rect.height / 2 + 40 - patternH_px / 2 * fitScale;
+        const zoomedMatrix: Engine.Matrix3x3 = [a, 0, tx, 0, a, ty, 0, 0, 1];
+        webglRenderer.render(zoomedMatrix, rect.width, rect.height, recolourHex);
+      } else {
+        patternLayer.style.transform = `translate(${rect.width / 2}px, ${rect.height / 2 + 40}px) scale(${fitScale}) translate(${-patternW_px / 2}px, ${-patternH_px / 2}px)`;
+      }
 
       const unitFactor = s.unit === "in" ? 1 : 2.54, pxToUnits = unitFactor / 96;
       const matW_screen = (s.width / pxToUnits) * fitScale / s.zoom, matH_screen = (s.height / pxToUnits) * fitScale / s.zoom;
       const rad = (-s.rotation * Math.PI) / 180, cos = Math.cos(rad), sin = Math.sin(rad);
       const ux = -s.panX / s.zoom, uy = -s.panY / s.zoom;
-      let rx = ux * cos - uy * sin, ry = ux * sin + uy * cos; // Rotate pan coordinates
+      let rx = ux * cos - uy * sin, ry = ux * sin + uy * cos;
       if (s.flipH) rx = -rx; if (s.flipV) ry = -ry;
 
       viewportRect.style.display = "block";
@@ -832,13 +927,32 @@ export function renderProjectView() {
       const cy = rect.height / 2 + 40 + (ry / pxToUnits) * fitScale;
       viewportRect.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%) rotate(${-s.rotation}deg) scaleX(${s.flipH ? -1 : 1}) scaleY(${s.flipV ? -1 : 1})`;
       updateGuidelines();
+      if (isPanning) console.timeEnd("updateTransform: zoomedOut");
+      if (isPanning) console.log(`[ProjectView] updateTransform total: ${(performance.now() - tStart).toFixed(2)}ms`);
       return;
     }
 
-    const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS, true);
-    
-    calWrapper.style.transform = "none"; patternLayer.style.transform = finalMatrix;
+    viewportRect.style.display = "none";
+
+    if (isPanning) console.time("updateTransform: matrix");
+    const matrixValues = Engine.getProjectorMatrixValues(s, totalW, totalH, PDF_TO_CSS_UNITS, true);
+    if (isPanning) console.timeEnd("updateTransform: matrix");
+
+    if (isPanning) console.time("updateTransform: render");
+    if (webglRenderer) {
+      webglRenderer.render(matrixValues, rect.width, rect.height, recolourHex);
+    } else {
+      const finalMatrix = Engine.toMatrix3dString(matrixValues);
+      if (calWrapper.style.transform !== "none") calWrapper.style.transform = "none";
+      if (patternLayer.style.transform !== finalMatrix) patternLayer.style.transform = finalMatrix;
+    }
+    if (isPanning) console.timeEnd("updateTransform: render");
+
+    if (isPanning) console.time("updateTransform: guidelines");
     updateGuidelines();
+    if (isPanning) console.timeEnd("updateTransform: guidelines");
+
+    if (isPanning) console.log(`[ProjectView] updateTransform total: ${(performance.now() - tStart).toFixed(2)}ms`);
   };
   currentUpdateTransform = updateTransform;
 
@@ -893,6 +1007,7 @@ export function renderProjectView() {
 
     // Initialize worker and set the message handler for this view
     PrepEngine.initEngine((data: any) => { // Use initEngine to set the primary handler for this view
+      console.log("[ProjectView] worker message:", data.type);
       if (data.type === "RESULT") { 
         PrepEngine.updateCurrentSVGs(data.svgs || [data.svg]); 
         renderingFile = ""; 
@@ -900,19 +1015,22 @@ export function renderProjectView() {
         const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
         const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
         const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
-        patternLayer.innerHTML = stitchedSvg;
-        if (magnifier.firstChild) (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
+        const { totalW, totalH } = getStitchedDimensions();
+        console.log(`[ProjectView] RESULT: stitched ${totalW}x${totalH}, spt=${webglRenderer?.svgUnitsPerTile}`);
+        setPatternSvg(stitchedSvg, totalW, totalH);
         
-        adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
+        if (!webglRenderer) adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
         if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
 
         updateTransform(); 
       }
       else if (data.type === "METADATA") { 
+        console.log(`[ProjectView] METADATA: pages=${data.pageCount}, dims=${JSON.stringify(data.dimensions)}`);
         // Metadata is a significant change (page count/dimensions), so we refresh the view structure once
         refreshView(); 
         const isMultiPage = data.pageCount > 1;
         const range = isMultiPage ? "1" : "1-";
+        console.log(`[ProjectView] sending RENDER range=${range}, bufferBytes=${PrepEngine.currentPdfBuffer?.byteLength}`);
         PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() }); 
       }
     });
@@ -927,9 +1045,9 @@ export function renderProjectView() {
           const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
           const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
           const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
-          patternLayer.innerHTML = stitchedSvg;
-          (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
-          adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
+          const { totalW, totalH } = getStitchedDimensions();
+          setPatternSvg(stitchedSvg, totalW, totalH);
+          if (!webglRenderer) adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
           if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
           updateTransform();
         }
@@ -939,26 +1057,41 @@ export function renderProjectView() {
     renderingFile = state.currentFileName;
 
     if (state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
-      const text = await state.fileData.text();
-      PrepEngine.resetSession(state.currentFileName);
-      PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 800 }, svgs: [text], viewTransform: null });
+      console.log("[ProjectView] loading SVG from fileData...");
+      // Wrap in a fresh Blob to detach from any closed IndexedDB transaction
+      const safeBlob = new Blob([state.fileData], { type: state.fileData.type });
+      const text = await safeBlob.text();
+      // Parse dimensions before setCachedPrepData so we store the correct values immediately
       const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
-      if (svgEl && PrepEngine.cachedPrepData) {
+      let w = 1000, h = 800;
+      if (svgEl) {
         const vb = svgEl.viewBox.baseVal;
-        let w = vb.width, h = vb.height;
+        w = vb.width; h = vb.height;
         if (!w || !h) {
           const wAttr = svgEl.getAttribute("width"), hAttr = svgEl.getAttribute("height");
           w = wAttr ? parseFloat(wAttr) : 1000;
           h = hAttr ? parseFloat(hAttr) : 800;
         }
-        PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
       }
-      PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text; // Update content immediately for SVG
-      adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
+      console.log(`[ProjectView] SVG parsed: ${w}x${h}, svgEl=${!!svgEl}`);
+      PrepEngine.resetSession(state.currentFileName);
+      // Pass ArrayBuffer(0) instead of null — null causes IndexedDB to abort the transaction
+      PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: new ArrayBuffer(0), layers: null, pageCount: 1, lineStyles: null, dimensions: { width: w, height: h }, svgs: [text], viewTransform: null });
+      PrepEngine.updateCurrentSVGs([text]);
+      console.log(`[ProjectView] calling setPatternSvg ${w}x${h}`);
+      setPatternSvg(text, w, h);
+      if (!webglRenderer) adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
       if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
       renderingFile = ""; updateTransform(); refreshView();
     } else if (state.fileData && !PrepEngine.currentPdfBuffer) {
-      const buf = await state.fileData.arrayBuffer(); PrepEngine.setPdfBuffer(buf); PrepEngine.resetSession(state.currentFileName); PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
+      // Wrap in a fresh Blob to detach from any closed IndexedDB transaction
+      const safeBlob = new Blob([state.fileData], { type: state.fileData.type });
+      const buf = await safeBlob.arrayBuffer();
+      console.log(`[ProjectView] loading PDF, bufferBytes=${buf.byteLength}`);
+      // resetSession clears currentPdfBuffer — must run before setPdfBuffer
+      PrepEngine.resetSession(state.currentFileName);
+      PrepEngine.setPdfBuffer(buf);
+      PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
     } else if (PrepEngine.currentPdfBuffer) {
       if (!PrepEngine.cachedPrepData?.pageCount) PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
       else {
@@ -973,7 +1106,7 @@ export function renderProjectView() {
   const showGridOverlayInitial = Engine.settings.isCalibrating || Engine.settings.showGrid || Engine.settings.showBorder || Engine.settings.showPaper || Engine.settings.showFlipLines || Engine.settings.showWrongSide;
 
   const gridOverlay = el("div", { class: "project-grid-overlay", style: `display: ${showGridOverlayInitial ? "block" : "none"}; pointer-events: ${Engine.settings.isCalibrating ? "auto" : "none"};` }, [
-    renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: !Engine.settings.isCalibrating })
+    renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: false })
   ]);
   
   const toolbar = renderProjectToolbar(Engine.settings, { 
