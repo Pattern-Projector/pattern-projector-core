@@ -133,8 +133,7 @@ export function stitchSVGs(
       }
     }
 
-    defs.push(`<clipPath id="${clipId}"><rect x="0" y="0" width="${pageWidthPt}" height="${pageHeightPt}"/></clipPath>`);
-    pieces.push(`<g transform="translate(${xTranslate}, ${yTranslate})"><g clip-path="url(#${clipId})">${inner}</g></g>`);
+    pieces.push(`<svg class="pattern-page" data-x="${xTranslate}" data-y="${yTranslate}" data-w="${pageWidthPt}" data-h="${pageHeightPt}" x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="0 0 ${pageWidthPt} ${pageHeightPt}">${inner}</svg>`);
   }
   const nsString = Array.from(namespaces).join(" ");
   return `<svg xmlns="http://www.w3.org/2000/svg" ${nsString} width="${totalW}pt" height="${totalH}pt" viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;

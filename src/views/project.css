@@ -341,3 +341,13 @@ html.dragging-handle-active *,
 .view-project .project-workspace.dragging-handle * {
   cursor: none !important;
 }
+
+/* Level of Detail optimization during pan */
+.project-workspace.is-panning .pattern-layer svg {
+  shape-rendering: optimizeSpeed !important;
+  text-rendering: optimizeSpeed !important;
+}
+
+.project-workspace.is-panning .pattern-layer svg * {
+  shape-rendering: optimizeSpeed !important;
+}

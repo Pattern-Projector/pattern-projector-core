@@ -95,16 +95,8 @@ export function stitchSVGs(
     const yTranslate = row * (pageHeightPt - marginPt);
     const inner = stripSVGTags(svg);
 
-    // Ensure unique IDs to prevent browser cache/masking issues when stitching
-    const safeId = Math.random().toString(36).slice(2, 7);
-    const clipId = `clip-${i}-${safeId}`;
-    const maskId = `mask-${i}-${safeId}`;
-
-    defs.push(
-      `<clipPath id="${clipId}"><rect x="0" y="0" width="${pageWidthPt}" height="${pageHeightPt}"/></clipPath>`,
-    );
     pieces.push(
-      `<g transform="translate(${xTranslate}, ${yTranslate})"><g clip-path="url(#${clipId})">${inner}</g></g>`,
+      `<svg x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="0 0 ${pageWidthPt} ${pageHeightPt}" overflow="hidden">${inner}</svg>`,
     );
   }
 

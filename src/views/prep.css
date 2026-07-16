@@ -49,6 +49,8 @@
   min-width: 0;
   min-height: 0;
   position: relative;
+  contain: layout style;
+  content-visibility: auto;
 }
 
 .page-svg-wrapper {

@@ -362,32 +362,32 @@ export function renderPrepView() {
           // Using innerHTML here is safer for the diverse SVG output from MuPDF
           svgWrapper.innerHTML = svg;
         }
-      }
-      
-      const svgEl = svgWrapper.querySelector("svg");
-      if (svgEl) {
-        svgEl.style.width = "100%";
-        svgEl.style.height = "100%";
 
-        const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-        hitTargetsGroup.setAttribute("class", "hit-targets-group");
-        hitTargetsGroup.style.pointerEvents = "auto";
+        const svgEl = svgWrapper.querySelector("svg");
+        if (svgEl) {
+          svgEl.style.width = "100%";
+          svgEl.style.height = "100%";
 
-        const interactiveElements = svgEl.querySelectorAll("[data-style-group-id]");
-        interactiveElements.forEach((el) => {
-          const clone = el.cloneNode(true) as SVGElement;
-          clone.removeAttribute("id");
-          clone.style.stroke = "rgba(0, 0, 0, 0)";
-          clone.style.fill = "rgba(0, 0, 0, 0)";
-          const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
-          const isPath = el.tagName.toLowerCase() === "path";
-          if (hasStroke || isPath) {
-            clone.style.strokeWidth = "24px";
-          }
-          clone.style.pointerEvents = "all";
-          hitTargetsGroup.appendChild(clone);
-        });
-        svgEl.appendChild(hitTargetsGroup);
+          const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+          hitTargetsGroup.setAttribute("class", "hit-targets-group");
+          hitTargetsGroup.style.pointerEvents = "auto";
+
+          const interactiveElements = svgEl.querySelectorAll("[data-style-group-id]");
+          interactiveElements.forEach((el) => {
+            const clone = el.cloneNode(true) as SVGElement;
+            clone.removeAttribute("id");
+            clone.style.stroke = "rgba(0, 0, 0, 0)";
+            clone.style.fill = "rgba(0, 0, 0, 0)";
+            const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
+            const isPath = el.tagName.toLowerCase() === "path";
+            if (hasStroke || isPath) {
+              clone.style.strokeWidth = "24px";
+            }
+            clone.style.pointerEvents = "all";
+            hitTargetsGroup.appendChild(clone);
+          });
+          svgEl.appendChild(hitTargetsGroup);
+        }
       }
 
       p.style.width = `${pageWidth}pt`;
@@ -1082,6 +1082,7 @@ export function renderPrepView() {
         Engine.setPdfBuffer(buf);
         startWorkerTasks(buf);
       } else {
+        Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: buf, layers: null, pageCount: 0, lineStyles: null, dimensions: null, svgs: null, viewTransform: null });
         Engine.setPdfBuffer(buf); 
         startWorkerTasks(buf);
       }

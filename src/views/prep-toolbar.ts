@@ -75,8 +75,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           ? t("StitchMenu.columnCount")
           : t("StitchMenu.rowCount"),
       ]),
-      renderStepper(s.currentLineCount, 1, s.pageCount, (val) => {
-        // Max columns/rows should be pageCount
+      renderStepper(s.currentLineCount, 1, null, (val) => {
         s.currentLineCount = val;
         actions.updateGridLayout(false);
       }),

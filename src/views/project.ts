@@ -26,6 +26,8 @@ let resizeObserver: ResizeObserver | null = null;
 let currentUpdateTransform: (() => void) | null = null;
 let lastObservedRect = { w: 0, h: 0 };
 let resizeDebounceTimer: number | null = null;
+let panRequestRef: number | null = null;
+let cachedPages: { el: SVGGElement, x: number, y: number, w: number, h: number }[] = [];
 
 // Persistent guidelines interaction state
 let dragLineIndex = -1;
@@ -55,6 +57,18 @@ export function renderProjectView() {
   lastView = "project";
 
   const refreshView = () => state.triggerNotify();
+
+  const updateCachedPages = () => {
+    cachedPages = Array.from(patternLayer.querySelectorAll('.pattern-page')).map(el => {
+      return {
+        el: el as SVGGElement,
+        x: parseFloat(el.getAttribute('data-x') || '0'),
+        y: parseFloat(el.getAttribute('data-y') || '0'),
+        w: parseFloat(el.getAttribute('data-w') || '0'),
+        h: parseFloat(el.getAttribute('data-h') || '0'),
+      };
+    });
+  };
 
   const container = el("div", { class: "view-project" });
   
@@ -330,7 +344,7 @@ export function renderProjectView() {
 
   const updateGuidelines = () => {
     const s = Engine.settings;
-    if (s.isCalibrating) {
+    if (s.isCalibrating || isPanning) {
       guidelinesSvg.innerHTML = "";
       guidelinesSvg.style.display = "none";
       return;
@@ -522,6 +536,7 @@ export function renderProjectView() {
       }
 
       isPanning = true;
+      workspace.classList.add("is-panning");
       invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true); // Inverse calibration matrix for transforming screen coords to calibrated space
       const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, invCal);
       startPan = { x: pt.x - s.panX, y: pt.y - s.panY };
@@ -579,7 +594,12 @@ export function renderProjectView() {
         const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, invCal);
         s.panX = pt.x - startPan.x;
         s.panY = pt.y - startPan.y;
-        updateTransform();
+        if (panRequestRef === null) {
+          panRequestRef = requestAnimationFrame(() => {
+            updateTransform();
+            panRequestRef = null;
+          });
+        }
       }
 
       if (s.isMagnifying && !s.isZoomedOut) {
@@ -614,6 +634,11 @@ export function renderProjectView() {
         return;
       }
       isPanning = false;
+      workspace.classList.remove("is-panning");
+      if (panRequestRef !== null) {
+        cancelAnimationFrame(panRequestRef);
+        panRequestRef = null;
+      }
       updateTransform();
     },
     onpointercancel: () => {
@@ -637,6 +662,11 @@ export function renderProjectView() {
         return;
       }
       isPanning = false;
+      workspace.classList.remove("is-panning");
+      if (panRequestRef !== null) {
+        cancelAnimationFrame(panRequestRef);
+        panRequestRef = null;
+      }
       updateTransform();
     },
     onlostpointercapture: () => {
@@ -660,6 +690,11 @@ export function renderProjectView() {
         return;
       }
       isPanning = false;
+      workspace.classList.remove("is-panning");
+      if (panRequestRef !== null) {
+        cancelAnimationFrame(panRequestRef);
+        panRequestRef = null;
+      }
       updateTransform();
     },
     onwheel: (e: WheelEvent) => { e.preventDefault(); }
@@ -793,22 +828,42 @@ export function renderProjectView() {
 
     updateFilters(); // Update filters for theme changes
     if (erodeMorphologyEl) {
-      erodeMorphologyEl.setAttribute("radius", String(isPanning ? 0 : Math.max(0, s.lineWeight - 1)));
+      const currentRadius = erodeMorphologyEl.getAttribute("radius");
+      const newRadius = String(isPanning ? 0 : Math.max(0, s.lineWeight - 1));
+      if (currentRadius !== newRadius) {
+        erodeMorphologyEl.setAttribute("radius", newRadius);
+      }
     }
-    console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height, "isCalibrating:", s.isCalibrating);
-    patternLayer.style.display = s.isCalibrating ? "none" : "block";
+    // console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height, "isCalibrating:", s.isCalibrating);
+    if (patternLayer.style.display !== (s.isCalibrating ? "none" : "block")) {
+      patternLayer.style.display = s.isCalibrating ? "none" : "block";
+    }
     
     const showGridOverlay = s.isCalibrating || s.showGrid || s.showBorder || s.showPaper || s.showFlipLines || s.showWrongSide;
-    gridOverlay.style.display = showGridOverlay ? "block" : "none";
+    const newGridDisplay = showGridOverlay ? "block" : "none";
+    if (gridOverlay.style.display !== newGridDisplay) {
+      gridOverlay.style.display = newGridDisplay;
+    }
     
     const theme = document.documentElement.dataset.theme || "light";
     const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
 
-    patternLayer.style.setProperty("--line-weight", `${s.lineWeight}px`);
-    patternLayer.style.setProperty("--quality-filter", isPanning ? "none" : Engine.getQualityFilter(s.lineWeight - 1, s.isMagnifying));
-    patternLayer.style.filter = Engine.getThemeFilter(recolourHex); // Apply theme filter
-    magContent.style.setProperty("--line-weight", `${s.lineWeight}px`);
-    magContent.style.filter = Engine.getThemeFilter(recolourHex); // Magnifier only needs theme filter, not quality filter
+    const newLineWeight = `${s.lineWeight}px`;
+    if (patternLayer.style.getPropertyValue("--line-weight") !== newLineWeight) {
+      patternLayer.style.setProperty("--line-weight", newLineWeight);
+      magContent.style.setProperty("--line-weight", newLineWeight);
+    }
+
+    const newQualityFilter = isPanning ? "none" : Engine.getQualityFilter(s.lineWeight - 1, s.isMagnifying);
+    if (patternLayer.style.getPropertyValue("--quality-filter") !== newQualityFilter) {
+      patternLayer.style.setProperty("--quality-filter", newQualityFilter);
+    }
+
+    const newThemeFilter = Engine.getThemeFilter(recolourHex);
+    if (patternLayer.style.filter !== newThemeFilter) {
+      patternLayer.style.filter = newThemeFilter; // Apply theme filter
+      magContent.style.filter = newThemeFilter; // Magnifier only needs theme filter, not quality filter
+    }
     const { totalW, totalH, isSVG } = getStitchedDimensions();
     const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
     
@@ -837,6 +892,30 @@ export function renderProjectView() {
 
     const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS, true);
     
+    if (!s.isZoomedOut && cachedPages.length > 0) {
+      const invCalForCull = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+      const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS);
+      
+      const p1 = Engine.transformPoint(Engine.transformPoint({ x: rect.left, y: rect.top }, invCalForCull), matToPattern);
+      const p2 = Engine.transformPoint(Engine.transformPoint({ x: rect.right, y: rect.top }, invCalForCull), matToPattern);
+      const p3 = Engine.transformPoint(Engine.transformPoint({ x: rect.right, y: rect.bottom }, invCalForCull), matToPattern);
+      const p4 = Engine.transformPoint(Engine.transformPoint({ x: rect.left, y: rect.bottom }, invCalForCull), matToPattern);
+  
+      const buffer = 1000; // Overscan buffer (approx 10-15 inches) to prevent early cutoffs
+      const minX = Math.min(p1.x, p2.x, p3.x, p4.x) / PDF_TO_CSS_UNITS - buffer;
+      const maxX = Math.max(p1.x, p2.x, p3.x, p4.x) / PDF_TO_CSS_UNITS + buffer;
+      const minY = Math.min(p1.y, p2.y, p3.y, p4.y) / PDF_TO_CSS_UNITS - buffer;
+      const maxY = Math.max(p1.y, p2.y, p3.y, p4.y) / PDF_TO_CSS_UNITS + buffer;
+  
+      for (const page of cachedPages) {
+        const isVisible = !(page.x + page.w < minX || page.x > maxX || page.y + page.h < minY || page.y > maxY);
+        const newDisplay = isVisible ? "block" : "none";
+        if (page.el.style.display !== newDisplay) {
+          page.el.style.display = newDisplay;
+        }
+      }
+    }
+
     calWrapper.style.transform = "none"; patternLayer.style.transform = finalMatrix;
     updateGuidelines();
   };
@@ -901,6 +980,7 @@ export function renderProjectView() {
         const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
         const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
         patternLayer.innerHTML = stitchedSvg;
+        updateCachedPages();
         if (magnifier.firstChild) (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
         
         adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
@@ -928,6 +1008,7 @@ export function renderProjectView() {
           const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
           const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
           patternLayer.innerHTML = stitchedSvg;
+          updateCachedPages();
           (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
           adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
           if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
@@ -954,11 +1035,16 @@ export function renderProjectView() {
         PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
       }
       PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text; // Update content immediately for SVG
+      updateCachedPages();
       adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
       if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
       renderingFile = ""; updateTransform(); refreshView();
     } else if (state.fileData && !PrepEngine.currentPdfBuffer) {
-      const buf = await state.fileData.arrayBuffer(); PrepEngine.setPdfBuffer(buf); PrepEngine.resetSession(state.currentFileName); PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
+      const buf = await state.fileData.arrayBuffer(); 
+      PrepEngine.resetSession(state.currentFileName);
+      PrepEngine.setPdfBuffer(buf); 
+      PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: buf, layers: null, pageCount: 0, lineStyles: null, dimensions: null, svgs: null, viewTransform: null });
+      PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
     } else if (PrepEngine.currentPdfBuffer) {
       if (!PrepEngine.cachedPrepData?.pageCount) PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
       else {
