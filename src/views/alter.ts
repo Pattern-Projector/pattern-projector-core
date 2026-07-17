@@ -35,6 +35,36 @@ export async function renderAlterView(): Promise<HTMLElement> {
       // Setup paper.js tool behavior here
       activateTool(tool);
     },
+    isolateSelection: () => {
+      if (!paperProject) return;
+      let hasSelection = false;
+      
+      // Check if anything is selected first
+      paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
+        if (item.selected) hasSelection = true;
+      });
+      
+      if (!hasSelection) return;
+
+      const hideUnselected = (item: paper.Item) => {
+        if (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText) {
+          if (!item.selected) {
+            item.visible = false;
+          }
+        } else if (item.children) {
+          item.children.forEach(hideUnselected);
+        }
+      };
+      
+      paperProject.activeLayer.children.forEach(hideUnselected);
+      
+      // Deselect all
+      paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
+        item.selected = false;
+      });
+      
+      refreshToolbar();
+    },
     done: () => {
       state.view = "load"; // Or maybe "prep"
     },
@@ -175,41 +205,57 @@ export async function renderAlterView(): Promise<HTMLElement> {
 
   // ---- Tool Implementations (Placeholders for now) ----
 
-  let selectionBox: paper.Path.Rectangle | null = null;
+  let selectionBox: paper.Path | null = null;
   let startPoint: paper.Point | null = null;
 
   function setupSelectTool(tool: paper.Tool) {
     tool.onMouseDown = (event: paper.ToolEvent) => {
       startPoint = event.point;
       if (selectionBox) selectionBox.remove();
-      selectionBox = new paper.Path.Rectangle(startPoint, startPoint);
-      selectionBox.strokeColor = new paper.Color("#0099ff");
-      selectionBox.dashArray = [4, 4];
-      selectionBox.fillColor = new paper.Color(0, 0.6, 1, 0.1);
+      selectionBox = new paper.Path({
+        segments: [event.point],
+        strokeColor: new paper.Color("#0099ff"),
+        dashArray: [4, 4],
+        fillColor: new paper.Color(0, 0.6, 1, 0.1),
+        closed: false
+      });
     };
 
     tool.onMouseDrag = (event: paper.ToolEvent) => {
-      if (selectionBox && startPoint) {
-        selectionBox.remove();
-        selectionBox = new paper.Path.Rectangle(startPoint, event.point);
-        selectionBox.strokeColor = new paper.Color("#0099ff");
-        selectionBox.dashArray = [4, 4];
-        selectionBox.fillColor = new paper.Color(0, 0.6, 1, 0.1);
+      if (selectionBox) {
+        selectionBox.add(event.point);
       }
     };
 
     tool.onMouseUp = (event: paper.ToolEvent) => {
-      // Find elements inside selection box
       if (selectionBox && paperProject) {
-        const bounds = selectionBox.bounds;
+        selectionBox.closed = true;
+        // Optionally simplify the path to reduce segment count for intersection math
+        selectionBox.simplify(2);
         
-        // Simple selection logic: check if items intersect or are inside
         const selectedItems: paper.Item[] = [];
         
         const checkItem = (item: paper.Item) => {
-          if (item instanceof paper.Path || item instanceof paper.Shape) {
-            if (item !== selectionBox && (item.isInside(bounds) || item.intersects(selectionBox!))) {
-              selectedItems.push(item);
+          if (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText) {
+            if (item !== selectionBox) {
+              let isInside = false;
+              
+              if (item instanceof paper.Path) {
+                // If any segment point is inside the lasso, consider it selected
+                for (const segment of item.segments) {
+                  if (selectionBox!.contains(segment.point)) {
+                    isInside = true;
+                    break;
+                  }
+                }
+              } else {
+                // For text or shapes, just check if the center is inside
+                isInside = selectionBox!.contains(item.bounds.center);
+              }
+              
+              if (isInside || item.intersects(selectionBox!)) {
+                selectedItems.push(item);
+              }
             }
           } else if (item.children) {
             item.children.forEach(checkItem);
@@ -219,8 +265,11 @@ export async function renderAlterView(): Promise<HTMLElement> {
         paperProject.activeLayer.children.forEach(checkItem);
 
         // Highlight selected items
-        paperProject.activeLayer.getItems({ class: paper.Path }).forEach(item => {
-           item.selected = false;
+        paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
+           // We only care about leaf nodes for selection highlight
+           if (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText) {
+             item.selected = false;
+           }
         });
         
         selectedItems.forEach(item => {
