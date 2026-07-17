@@ -1,11 +1,13 @@
 import "./alter.css";
 import { state } from "@/state";
 import { el } from "@/lib/dom";
-import { renderAlterToolbar, AlterState, AlterActions } from "@/views/alter-toolbar";
+import { renderAlterToolbar, AlterState, AlterActions, SpreadStep } from "@/views/alter-toolbar";
 
 // Shared view state
 const alterState: AlterState = {
   activeTool: "select",
+  spreadStep: "none",
+  spreadAmount: 10,
 };
 
 export async function renderAlterView(): Promise<HTMLElement> {
@@ -31,8 +33,10 @@ export async function renderAlterView(): Promise<HTMLElement> {
   const actions: AlterActions = {
     setTool: (tool) => {
       alterState.activeTool = tool;
+      if (tool !== "spread") {
+        alterState.spreadStep = "none";
+      }
       refreshToolbar();
-      // Setup paper.js tool behavior here
       activateTool(tool);
     },
     isolateSelection: () => {
@@ -66,7 +70,28 @@ export async function renderAlterView(): Promise<HTMLElement> {
       refreshToolbar();
     },
     done: () => {
-      state.view = "load"; // Or maybe "prep"
+      state.view = "load";
+    },
+    applySpread: (amountMm: number) => {
+      if (!pivotPoint || !spreadPoint || splitSideB.length === 0) return;
+      alterState.spreadAmount = amountMm;
+
+      // Arm length = distance between pivot and spread point
+      const armLength = spreadPoint.position.subtract(pivotPoint.position).length;
+      if (armLength < 1) return;
+
+      // Convert mm to angle. SVG units are mm for our patterns.
+      // Positive amount = spread (open), negative = overlap (close).
+      const angleRad = amountMm / armLength;
+      const angleDeg = (angleRad * 180) / Math.PI;
+
+      for (const item of splitSideB) {
+        item.rotate(angleDeg, pivotPoint.position);
+      }
+      // Also rotate the spread point marker itself so it stays on the pattern
+      spreadPoint.rotate(angleDeg, pivotPoint.position);
+
+      refreshToolbar();
     },
   };
 
@@ -231,30 +256,31 @@ export async function renderAlterView(): Promise<HTMLElement> {
     tool.onMouseUp = (event: paper.ToolEvent) => {
       if (selectionBox && paperProject) {
         selectionBox.closed = true;
-        // Optionally simplify the path to reduce segment count for intersection math
         selectionBox.simplify(2);
         
         const selectedItems: paper.Item[] = [];
+        let checkedCount = 0;
         
         const checkItem = (item: paper.Item) => {
           if (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText) {
             if (item !== selectionBox) {
+              checkedCount++;
               let isInside = false;
               
               if (item instanceof paper.Path) {
-                // If any segment point is inside the lasso, consider it selected
                 for (const segment of item.segments) {
-                  if (selectionBox!.contains(segment.point)) {
+                  const projectPoint = item.localToGlobal(segment.point);
+                  if (selectionBox!.contains(projectPoint)) {
                     isInside = true;
                     break;
                   }
                 }
               } else {
-                // For text or shapes, just check if the center is inside
                 isInside = selectionBox!.contains(item.bounds.center);
               }
               
-              if (isInside || item.intersects(selectionBox!)) {
+              const doesIntersect = item.intersects(selectionBox!);
+              if (isInside || doesIntersect) {
                 selectedItems.push(item);
               }
             }
@@ -264,10 +290,16 @@ export async function renderAlterView(): Promise<HTMLElement> {
         };
 
         paperProject.activeLayer.children.forEach(checkItem);
+        console.log("[lasso] checked", checkedCount, "items, selected", selectedItems.length);
+        if (checkedCount > 0) {
+          const sample = paperProject.activeLayer.getItems({ match: (i: paper.Item) => i instanceof paper.Path })[0] as paper.Path | undefined;
+          if (sample) {
+            const seg0 = sample.segments[0]?.point;
+            console.log("[lasso] sample path seg[0] raw:", seg0, "localToGlobal:", seg0 ? sample.localToGlobal(seg0) : null, "bounds.center:", sample.bounds.center, "globalMatrix:", sample.globalMatrix.toString());
+          }
+        }
 
-        // Highlight selected items
         paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
-           // We only care about leaf nodes for selection highlight
            if (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText) {
              item.selected = false;
            }
@@ -313,7 +345,7 @@ export async function renderAlterView(): Promise<HTMLElement> {
       let targetItems = getSelectedItems();
       if (targetItems.length === 0) {
         targetItems = paperProject.activeLayer.getItems({ 
-          match: (item: paper.Item) => item.visible && !(item instanceof paper.Layer) && (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText || item instanceof paper.Raster) 
+          match: (item: paper.Item) => item.visible && item !== slashLine && !(item instanceof paper.Layer) && (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText || item instanceof paper.Raster) 
         });
       }
       
@@ -353,18 +385,13 @@ export async function renderAlterView(): Promise<HTMLElement> {
 
       // Process each path in-place (no re-parenting, no matrix manipulation)
       const processPath = (path: paper.Path) => {
-        // Get intersections. The path's segments are in local space but extendedSlash is in global space.
-        // We need a version of extendedSlash in the path's local space for getIntersections.
-        const localSlash = extendedSlash.clone({ insert: false });
-        localSlash.transform(path.globalMatrix.inverted());
-
-        const intersections = path.getIntersections(localSlash);
-        localSlash.remove();
+        // Paper.js getIntersections accounts for parent transforms internally —
+        // pass extendedSlash directly in project space
+        const intersections = path.getIntersections(extendedSlash);
 
         if (intersections.length === 0) {
-          // No intersection — classify by center in global space
-          const globalCenter = path.localToGlobal(path.bounds.center);
-          if (getSide(globalCenter) >= 0) {
+          // bounds.center is already in project space in Paper.js
+          if (getSide(path.bounds.center) >= 0) {
             sideAItems.push(path);
           } else {
             sideBItems.push(path);
@@ -372,7 +399,7 @@ export async function renderAlterView(): Promise<HTMLElement> {
           return;
         }
 
-        // Sort intersections from end to start so offsets don't shift
+        // Sort intersections from end to start so offsets don't shift when splitting
         intersections.sort((a, b) => b.offset - a.offset);
 
         let remaining: paper.Path = path;
@@ -388,8 +415,7 @@ export async function renderAlterView(): Promise<HTMLElement> {
 
         for (const piece of pieces) {
           newPaths.push(piece);
-          const globalCenter = piece.localToGlobal(piece.bounds.center);
-          if (getSide(globalCenter) >= 0) {
+          if (getSide(piece.bounds.center) >= 0) {
             sideAItems.push(piece);
           } else {
             sideBItems.push(piece);
@@ -397,14 +423,14 @@ export async function renderAlterView(): Promise<HTMLElement> {
         }
       };
 
+
       // Split all target paths
       for (const item of targetItems) {
         if (item instanceof paper.Path) {
           processPath(item);
         } else {
-          // Non-path items (text, raster): classify by their global bounds center
-          const globalCenter = item.localToGlobal(item.bounds.center);
-          if (getSide(globalCenter) >= 0) {
+          // Non-path items (text, raster): bounds.center is already in project space
+          if (getSide(item.bounds.center) >= 0) {
             sideAItems.push(item);
           } else {
             sideBItems.push(item);
@@ -440,58 +466,46 @@ export async function renderAlterView(): Promise<HTMLElement> {
   }
 
 
+  let pivotPoint: paper.Path.Circle | null = null;
+  let spreadPoint: paper.Path.Circle | null = null;
+
   function setupSpreadTool(tool: paper.Tool) {
-     let pivotPoint: paper.Path.Circle | null = null;
-     let isDragging = false;
-     let startVector: paper.Point | null = null;
-     let cumulativeAngle = 0;
+    tool.onMouseDown = (event: paper.ToolEvent) => {
+      console.log("[spread] click", { splitSideBLen: splitSideB.length, slashLine: !!slashLine, spreadStep: alterState.spreadStep, point: event.point });
+      if (splitSideB.length === 0) { console.log("[spread] bail: no splitSideB"); return; }
+      if (!slashLine) { console.log("[spread] bail: no slashLine"); return; }
 
-     tool.onMouseDown = (event: paper.ToolEvent) => {
-        // If we don't have a split yet, or no slash line, do nothing
-        if (splitSideB.length === 0 || !slashLine) return;
+      const nearestPoint = slashLine.getNearestPoint(event.point);
+      console.log("[spread] nearestPoint", nearestPoint);
+      if (!nearestPoint) { console.log("[spread] bail: nearestPoint null"); return; }
 
-        // Check if user clicked near the slash line to set/move the pivot
-        const hitResult = slashLine.hitTest(event.point, { tolerance: 10 / paper.view.zoom, segments: true, stroke: true });
-        
-        if (hitResult) {
-           // User clicked on the line, set pivot
-           if (pivotPoint) pivotPoint.remove();
-           cumulativeAngle = 0; // reset spread angle when pivot changes
-           pivotPoint = new paper.Path.Circle({
-             center: hitResult.point,
-             radius: 5 / paper.view.zoom,
-             fillColor: "red"
-           });
-           return;
-        }
-
-        // If we have a pivot, and user clicked elsewhere, start spreading (rotating) Side B
-        if (pivotPoint) {
-           isDragging = true;
-           startVector = event.point.subtract(pivotPoint.position);
-        }
-     };
-
-     tool.onMouseDrag = (event: paper.ToolEvent) => {
-        if (isDragging && pivotPoint && startVector && splitSideB.length > 0) {
-           const currentVector = event.point.subtract(pivotPoint.position);
-           const angleDiff = currentVector.angle - startVector.angle;
-           
-           // Rotate each Side B item around the pivot
-           for (const item of splitSideB) {
-             item.rotate(angleDiff, pivotPoint.position);
-           }
-           cumulativeAngle += angleDiff;
-           startVector = currentVector;
-        }
-     };
-
-     tool.onMouseUp = (event: paper.ToolEvent) => {
-        if (isDragging) {
-           isDragging = false;
-           startVector = null;
-        }
-     };
+      if (alterState.spreadStep === "none" || alterState.spreadStep === "spread") {
+        console.log("[spread] setting pivot at", nearestPoint);
+        if (pivotPoint) pivotPoint.remove();
+        if (spreadPoint) { spreadPoint.remove(); spreadPoint = null; }
+        pivotPoint = new paper.Path.Circle({
+          center: nearestPoint,
+          radius: 6 / paper.view.zoom,
+          fillColor: new paper.Color("orange"),
+          strokeColor: new paper.Color("white"),
+          strokeWidth: 1.5 / paper.view.zoom,
+        });
+        alterState.spreadStep = "pivot";
+        refreshToolbar();
+      } else if (alterState.spreadStep === "pivot") {
+        console.log("[spread] setting spread point at", nearestPoint);
+        if (spreadPoint) spreadPoint.remove();
+        spreadPoint = new paper.Path.Circle({
+          center: nearestPoint,
+          radius: 6 / paper.view.zoom,
+          fillColor: new paper.Color("dodgerblue"),
+          strokeColor: new paper.Color("white"),
+          strokeWidth: 1.5 / paper.view.zoom,
+        });
+        alterState.spreadStep = "spread";
+        refreshToolbar();
+      }
+    };
   }
 
   return container;
