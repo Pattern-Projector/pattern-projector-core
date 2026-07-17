@@ -353,8 +353,8 @@ export function renderPrepView() {
       const svgWrapper = p.querySelector(".page-svg-wrapper") as HTMLElement;
 
       // Update SVG content only if it has changed and refreshContent is true
-      if (refreshContent && p.dataset.svgHash !== svg) {
-        p.dataset.svgHash = svg;
+      if (refreshContent && (p as any)._svgContent !== svg) {
+        (p as any)._svgContent = svg;
         if (svg.trim().startsWith("%PDF") || (!svg.includes("<svg") && svg.trim() !== "")) {
           svgWrapper.innerHTML = `<svg viewBox="0 0 1000 1000"><text x="500" y="500" text-anchor="middle" fill="red">Error: Rendered raw file data instead of SVG</text></svg>`;
           console.error("[PrepView] Attempted to render non-SVG content:", svg.substring(0, 100));
@@ -368,25 +368,29 @@ export function renderPrepView() {
           svgEl.style.width = "100%";
           svgEl.style.height = "100%";
 
-          const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-          hitTargetsGroup.setAttribute("class", "hit-targets-group");
-          hitTargetsGroup.style.pointerEvents = "auto";
-
           const interactiveElements = svgEl.querySelectorAll("[data-style-group-id]");
-          interactiveElements.forEach((el) => {
-            const clone = el.cloneNode(true) as SVGElement;
-            clone.removeAttribute("id");
-            clone.style.stroke = "rgba(0, 0, 0, 0)";
-            clone.style.fill = "rgba(0, 0, 0, 0)";
-            const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
-            const isPath = el.tagName.toLowerCase() === "path";
-            if (hasStroke || isPath) {
-              clone.style.strokeWidth = "24px";
-            }
-            clone.style.pointerEvents = "all";
-            hitTargetsGroup.appendChild(clone);
-          });
-          svgEl.appendChild(hitTargetsGroup);
+          
+          // For extremely complex patterns, skip creating invisible hit targets to prevent memory crashes
+          if (interactiveElements.length < 10000) {
+            const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+            hitTargetsGroup.setAttribute("class", "hit-targets-group");
+            hitTargetsGroup.style.pointerEvents = "auto";
+
+            interactiveElements.forEach((el) => {
+              const clone = el.cloneNode(true) as SVGElement;
+              clone.removeAttribute("id");
+              clone.style.stroke = "rgba(0, 0, 0, 0)";
+              clone.style.fill = "rgba(0, 0, 0, 0)";
+              const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
+              const isPath = el.tagName.toLowerCase() === "path";
+              if (hasStroke || isPath) {
+                clone.style.strokeWidth = "24px";
+              }
+              clone.style.pointerEvents = "all";
+              hitTargetsGroup.appendChild(clone);
+            });
+            svgEl.appendChild(hitTargetsGroup);
+          }
         }
       }
 
@@ -821,6 +825,7 @@ export function renderPrepView() {
     } else if (type === "STYLES") {
       // The Engine now handles the merging of hydrated visibility state
       if (currentUpdateLineStyleList) currentUpdateLineStyleList();
+      triggerRender(); // Ensure the pattern is re-rendered to respect default style visibilities
       Engine.debouncedPersist(); // Save styles to IDB as soon as they are extracted
     } else if (type === "RESULT") {
       const isFirst = !Engine.cachedPrepData?.viewTransform || (panX === 0 && panY === 0 && zoomScale === 1);

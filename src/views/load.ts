@@ -114,6 +114,13 @@ function renderCard(file: any | "open") {
             { class: "btn-ghost", onclick: () => (state.view = "trace") },
             [t("Core.traceLines")],
           ),
+          (isPDF || file.name.toLowerCase().endsWith(".svg"))
+            ? el(
+                "button",
+                { class: "btn-ghost", onclick: () => (state.view = "alter") },
+                ["Alter Pieces"],
+              )
+            : null,
           el(
             "button",
             { class: "btn-ghost", onclick: () => {

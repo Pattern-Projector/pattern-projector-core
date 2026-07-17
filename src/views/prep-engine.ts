@@ -433,6 +433,9 @@ export function preRenderPDF(file: File) {
       }
     }
 
+    // Force a UI refresh now that settings are hydrated, ensuring the toolbar inputs (like page range) are accurate.
+    state.triggerNotify();
+
     if (file.type === "image/svg+xml") {
       const text = new TextDecoder().decode(buf);
       mainWorker?.postMessage({ type: "GET_SVG_METADATA", svgString: text, mimeType: file.type });

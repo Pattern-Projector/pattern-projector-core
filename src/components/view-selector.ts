@@ -17,6 +17,12 @@ export function renderViewSelector() {
       title: (!isPDF && !fileName.endsWith(".svg")) || !hasFile ? t("Core.noFileTooltip") : "",
     },
     {
+      value: "alter",
+      label: "Alter", // TODO: Add to i18n
+      disabled: (!isPDF && !fileName.endsWith(".svg")) || !hasFile,
+      title: (!isPDF && !fileName.endsWith(".svg")) || !hasFile ? t("Core.noFileTooltip") : "",
+    },
+    {
       value: "trace",
       label: t("Core.viewTrace"),
       disabled: !hasFile,

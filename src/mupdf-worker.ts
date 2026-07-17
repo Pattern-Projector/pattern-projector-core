@@ -264,7 +264,7 @@ function extractElementStyles(svg: string): any[] {
         styleGroups.set(key, {
           id: key,
           type: "image",
-          visible: true,
+          visible: false,
           variants: new Set(["image", "use"]),
         });
       } else {
@@ -344,11 +344,21 @@ function filterSvgByStyles(svg: string, disabledStyleIds: string[]): string {
       .map((id) => (id.includes(":::") ? id.split(":::")[0] : id).replace("#", ""))
   ));
 
+  let filteredSvg = svg;
+
+  // Physically remove large tags like <image> to save memory and prevent parsing crashes
+  if (uniqueGroupIds.includes("images")) {
+    filteredSvg = filteredSvg.replace(/<image[\s\S]*?<\/image>/gi, "");
+    filteredSvg = filteredSvg.replace(/<image[^>]*?\/>/gi, "");
+    filteredSvg = filteredSvg.replace(/<use[\s\S]*?<\/use>/gi, "");
+    filteredSvg = filteredSvg.replace(/<use[^>]*?\/>/gi, "");
+  }
+
   const css = uniqueGroupIds
     .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"], image[data-style-group-id="${gid}"], use[data-style-group-id="${gid}"] { display: none !important; }`)
     .join("\n");
 
-  return svg.replace(/<svg([^>]*)>/, (match, attrs) => {
+  return filteredSvg.replace(/<svg([^>]*)>/, (match, attrs) => {
     const xmlns = attrs.includes("xmlns=") ? "" : ' xmlns="http://www.w3.org/2000/svg"';
     const xlink = attrs.includes("xmlns:xlink=") ? "" : ' xmlns:xlink="http://www.w3.org/1999/xlink"';
     return `<svg${xmlns}${xlink}${attrs}><style>${css}</style>`;
