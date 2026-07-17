@@ -103,7 +103,8 @@ export async function renderAlterView(): Promise<HTMLElement> {
       const styleTags = Array.from(root.querySelectorAll("style"));
       const cssText = styleTags.map(s => s.textContent).join(" ");
       const hiddenIds = new Set<string>();
-      const regex = /data-style-group-id="([^"]+)"\]\s*\{\s*display:\s*none/gi;
+      // Use a more robust regex that allows for other selectors before the { display: none
+      const regex = /data-style-group-id="([^"]+)"[^\{]*\{\s*display:\s*none/gi;
       let match;
       while ((match = regex.exec(cssText)) !== null) {
         hiddenIds.add(match[1]);
@@ -283,8 +284,8 @@ export async function renderAlterView(): Promise<HTMLElement> {
   }
 
   let slashLine: paper.Path.Line | null = null;
-  let splitGroupA: paper.Group | null = null;
-  let splitGroupB: paper.Group | null = null;
+  let splitSideA: paper.Item[] = [];
+  let splitSideB: paper.Item[] = [];
   let selectedPieceGroup: paper.Group | null = null;
 
   function getSelectedItems(): paper.Item[] {
@@ -309,109 +310,145 @@ export async function renderAlterView(): Promise<HTMLElement> {
     tool.onMouseUp = (event: paper.ToolEvent) => {
       if (!slashLine || !paperProject) return;
       
-      const selectedItems = getSelectedItems();
-      if (selectedItems.length === 0) {
+      let targetItems = getSelectedItems();
+      if (targetItems.length === 0) {
+        targetItems = paperProject.activeLayer.getItems({ 
+          match: (item: paper.Item) => item.visible && !(item instanceof paper.Layer) && (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText || item instanceof paper.Raster) 
+        });
+      }
+      
+      if (targetItems.length === 0) {
         slashLine.remove();
         slashLine = null;
         return;
       }
 
-      // Group them temporarily if not already grouped
-      if (selectedPieceGroup) selectedPieceGroup.remove();
-      selectedPieceGroup = new paper.Group(selectedItems);
+      // Convert any Shape items to Path items so getIntersections works
+      targetItems = targetItems.map(item => {
+        if (item instanceof paper.Shape) {
+          return item.toPath(true);
+        }
+        return item;
+      });
 
-      // Create an infinite line for intersection math
+      // Create an extended slash line in global (view) coordinate space
       const p1 = slashLine.firstSegment.point;
       const p2 = slashLine.lastSegment.point;
       const lineVector = p2.subtract(p1);
-      
-      // Extend the slash line far beyond bounds to ensure it cuts everything
       const extendedSlash = new paper.Path.Line(
         p1.subtract(lineVector.normalize(10000)),
         p2.add(lineVector.normalize(10000))
       );
 
+      // Helper: classify a point in GLOBAL space against the slash line
+      const getSide = (globalPoint: paper.Point): number => {
+        const v1 = p2.subtract(p1);
+        const v2 = globalPoint.subtract(p1);
+        return v1.x * v2.y - v1.y * v2.x;
+      };
+
       const sideAItems: paper.Item[] = [];
       const sideBItems: paper.Item[] = [];
+      const newPaths: paper.Path[] = [];
 
-      // Recursive function to split paths
-      const processItem = (item: paper.Item) => {
-        if (item instanceof paper.Path) {
-          const intersections = item.getIntersections(extendedSlash);
-          
-          if (intersections.length > 0) {
-            // Sort intersections from start to end of path
-            intersections.sort((a, b) => a.offset - b.offset);
-            
-            let currentPath = item;
-            // Iterate backwards to not mess up offsets
-            for (let i = intersections.length - 1; i >= 0; i--) {
-               const splitResult = currentPath.splitAt(intersections[i].offset);
-               if (splitResult) {
-                 // splitResult is the newly created path from offset to end
-                 currentPath = splitResult.previousSibling as paper.Path; // The original path is now from 0 to offset
-               }
-            }
+      // Process each path in-place (no re-parenting, no matrix manipulation)
+      const processPath = (path: paper.Path) => {
+        // Get intersections. The path's segments are in local space but extendedSlash is in global space.
+        // We need a version of extendedSlash in the path's local space for getIntersections.
+        const localSlash = extendedSlash.clone({ insert: false });
+        localSlash.transform(path.globalMatrix.inverted());
+
+        const intersections = path.getIntersections(localSlash);
+        localSlash.remove();
+
+        if (intersections.length === 0) {
+          // No intersection — classify by center in global space
+          const globalCenter = path.localToGlobal(path.bounds.center);
+          if (getSide(globalCenter) >= 0) {
+            sideAItems.push(path);
+          } else {
+            sideBItems.push(path);
           }
-        } else if (item.children) {
-           // We have to use a copy of children array because splitting modifies it
-           const children = [...item.children];
-           children.forEach(processItem);
+          return;
+        }
+
+        // Sort intersections from end to start so offsets don't shift
+        intersections.sort((a, b) => b.offset - a.offset);
+
+        let remaining: paper.Path = path;
+        const pieces: paper.Path[] = [];
+
+        for (const ix of intersections) {
+          const split = remaining.splitAt(ix.offset);
+          if (split) {
+            pieces.push(split);
+          }
+        }
+        pieces.push(remaining);
+
+        for (const piece of pieces) {
+          newPaths.push(piece);
+          const globalCenter = piece.localToGlobal(piece.bounds.center);
+          if (getSide(globalCenter) >= 0) {
+            sideAItems.push(piece);
+          } else {
+            sideBItems.push(piece);
+          }
         }
       };
 
-      // 1. Split all paths
-      processItem(selectedPieceGroup);
-
-      // 2. Classify all resulting paths into Side A or B
-      const classifyItem = (item: paper.Item) => {
-        if (item instanceof paper.Path || item instanceof paper.Shape) {
-          // Check which side of the line the center of the bounding box is on
-          const center = item.bounds.center;
-          // Cross product to determine side
-          const v1 = p2.subtract(p1);
-          const v2 = center.subtract(p1);
-          const cross = v1.x * v2.y - v1.y * v2.x;
-          
-          if (cross > 0) {
+      // Split all target paths
+      for (const item of targetItems) {
+        if (item instanceof paper.Path) {
+          processPath(item);
+        } else {
+          // Non-path items (text, raster): classify by their global bounds center
+          const globalCenter = item.localToGlobal(item.bounds.center);
+          if (getSide(globalCenter) >= 0) {
             sideAItems.push(item);
           } else {
             sideBItems.push(item);
           }
-        } else if (item.children) {
-          item.children.forEach(classifyItem);
         }
-      };
-
-      classifyItem(selectedPieceGroup);
-
-      // 3. Create groups for each side
-      if (splitGroupA) splitGroupA.remove();
-      if (splitGroupB) splitGroupB.remove();
-      
-      splitGroupA = new paper.Group(sideAItems);
-      splitGroupB = new paper.Group(sideBItems);
-      
-      // Color them slightly differently so the user sees the split
-      splitGroupA.strokeColor = new paper.Color("blue");
-      splitGroupB.strokeColor = new paper.Color("green");
+      }
 
       extendedSlash.remove();
-      
-      // Automatically switch to spread tool
+
+      // Clear previous sides
+      splitSideA = [];
+      splitSideB = [];
+
+      // Color each item directly in-place — no re-parenting into groups
+      for (const item of sideAItems) {
+        item.strokeColor = new paper.Color("blue");
+        splitSideA.push(item);
+      }
+      for (const item of sideBItems) {
+        item.strokeColor = new paper.Color("green");
+        splitSideB.push(item);
+      }
+
+      // Debug text
+      const debugText = new paper.PointText(p1);
+      debugText.content = `A: ${sideAItems.length} | B: ${sideBItems.length}`;
+      debugText.fillColor = new paper.Color("red");
+      debugText.fontSize = 24 / paper.view.zoom;
+
+      // Switch to spread tool
       actions.setTool("spread");
     };
   }
+
 
   function setupSpreadTool(tool: paper.Tool) {
      let pivotPoint: paper.Path.Circle | null = null;
      let isDragging = false;
      let startVector: paper.Point | null = null;
-     let startRotation = 0;
+     let cumulativeAngle = 0;
 
      tool.onMouseDown = (event: paper.ToolEvent) => {
         // If we don't have a split yet, or no slash line, do nothing
-        if (!splitGroupB || !slashLine) return;
+        if (splitSideB.length === 0 || !slashLine) return;
 
         // Check if user clicked near the slash line to set/move the pivot
         const hitResult = slashLine.hitTest(event.point, { tolerance: 10 / paper.view.zoom, segments: true, stroke: true });
@@ -419,6 +456,7 @@ export async function renderAlterView(): Promise<HTMLElement> {
         if (hitResult) {
            // User clicked on the line, set pivot
            if (pivotPoint) pivotPoint.remove();
+           cumulativeAngle = 0; // reset spread angle when pivot changes
            pivotPoint = new paper.Path.Circle({
              center: hitResult.point,
              radius: 5 / paper.view.zoom,
@@ -431,26 +469,27 @@ export async function renderAlterView(): Promise<HTMLElement> {
         if (pivotPoint) {
            isDragging = true;
            startVector = event.point.subtract(pivotPoint.position);
-           startRotation = splitGroupB.rotation;
         }
      };
 
      tool.onMouseDrag = (event: paper.ToolEvent) => {
-        if (isDragging && pivotPoint && startVector && splitGroupB) {
+        if (isDragging && pivotPoint && startVector && splitSideB.length > 0) {
            const currentVector = event.point.subtract(pivotPoint.position);
            const angleDiff = currentVector.angle - startVector.angle;
            
-           // Rotate Side B around the pivot point
-           // Paper.js rotation is absolute, so we reset to 0, then apply new rotation
-           splitGroupB.rotation = 0;
-           splitGroupB.rotate(startRotation + angleDiff, pivotPoint.position);
+           // Rotate each Side B item around the pivot
+           for (const item of splitSideB) {
+             item.rotate(angleDiff, pivotPoint.position);
+           }
+           cumulativeAngle += angleDiff;
+           startVector = currentVector;
         }
      };
 
      tool.onMouseUp = (event: paper.ToolEvent) => {
-        if (isDragging && splitGroupB) {
+        if (isDragging) {
            isDragging = false;
-           startRotation = splitGroupB.rotation;
+           startVector = null;
         }
      };
   }
