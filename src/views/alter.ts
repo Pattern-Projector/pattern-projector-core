@@ -125,61 +125,85 @@ export async function renderAlterView(): Promise<HTMLElement> {
       
       // Remove any debug PointText and Rasters (which we explicitly don't want exported)
       paperProject.activeLayer.getItems({ class: paper.PointText }).forEach(t => t.remove());
-      paperProject.activeLayer.getItems({ class: paper.Raster }).forEach(r => r.remove());
-
-      // Hide all invisible items from the project completely so we get exact bounds
-      const hiddenItems: paper.Item[] = [];
-      paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
-        // Only target top-level hidden items to preserve group structures
-        if (!item.visible && item.parent === paperProject.activeLayer) {
-          hiddenItems.push(item);
-          item.remove();
-        }
-      });
+      // Completely purge all invisible items (even deep inside groups) so they aren't exported as display="none"
+      const hiddenItems: { item: paper.Item; parent: paper.Item | null; index: number }[] = [];
+      const visibleItems: paper.Item[] = [];
       
-      // Save original stroke widths and make lines thick for export
-      const oldStrokeWidths = new Map<paper.Item, number>();
-      paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
-        if (item instanceof paper.Path || item instanceof paper.CompoundPath) {
-          oldStrokeWidths.set(item, item.strokeWidth);
-          item.strokeWidth = 2; // Make it thick for export
+      const purgeInvisible = (item: paper.Item) => {
+        if (!item.visible) {
+          hiddenItems.push({
+            item,
+            parent: item.parent,
+            index: item.parent ? item.parent.children.indexOf(item) : -1
+          });
+          item.remove();
+        } else if (item.children) {
+          // Iterate backwards because we are modifying the array
+          for (let i = item.children.length - 1; i >= 0; i--) {
+            purgeInvisible(item.children[i]);
+          }
+          visibleItems.push(item);
+        } else {
+          visibleItems.push(item);
         }
-      });
+      };
+      
+      // We must operate on a clone of the children array since we are removing items
+      const topLevelChildren = [...paperProject.activeLayer.children];
+      topLevelChildren.forEach(purgeInvisible);
       
       // Calculate perfect bounds of the remaining (visible) items
       const bounds = paperProject.activeLayer.bounds;
+      const offset = new paper.Point(-bounds.x, -bounds.y);
       
-      // Export to raw SVG node without applying the view zoom matrix
-      const svgNode = paperProject.exportSVG({ bounds: 'content' }) as SVGElement;
+      // Physically shift the visible items to the 0,0 origin to fix Inkscape offset bugs and browser viewBox bugs
+      visibleItems.forEach(item => item.translate(offset));
       
-      // Restore stroke widths in the live project
-      oldStrokeWidths.forEach((width, item) => {
-        item.strokeWidth = width;
+      // Save original stroke widths and colors, and make lines black/thick for export
+      const oldStyles = new Map<paper.Item, { width: number, color: paper.Color | null }>();
+      paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
+        if (item instanceof paper.Path || item instanceof paper.CompoundPath) {
+          oldStyles.set(item, { width: item.strokeWidth, color: item.strokeColor });
+          item.strokeWidth = 2; // Make it thick for export
+          item.strokeColor = new paper.Color("black"); // Explicitly set black stroke for browsers
+        }
       });
+      
+      // Export using built-in Paper.js bounds fitting which perfectly calculates viewBox from 0,0
+      let finalSvg = paperProject.exportSVG({ asString: true, bounds: 'content' }) as string;
+      
+      // Restore stroke widths and colors in the live project
+      oldStyles.forEach((style, item) => {
+        item.strokeWidth = style.width;
+        item.strokeColor = style.color;
+      });
+      
+      // Shift items back to their original position
+      visibleItems.forEach(item => item.translate(new paper.Point(-offset.x, -offset.y)));
       
       // Restore invisible items
-      hiddenItems.forEach(item => {
-        paperProject.activeLayer.addChild(item);
+      hiddenItems.forEach(record => {
+        if (record.parent) {
+          if (record.index !== -1 && record.index <= record.parent.children.length) {
+            record.parent.insertChild(record.index, record.item);
+          } else {
+            record.parent.addChild(record.item);
+          }
+        } else {
+          paperProject.activeLayer.addChild(record.item);
+        }
       });
       
-      // Physically shift all elements to the 0,0 origin to fix Inkscape offset bugs
-      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
-      g.setAttribute("transform", `translate(${-bounds.x}, ${-bounds.y})`);
-      while (svgNode.firstChild) {
-        g.appendChild(svgNode.firstChild);
+      // Add XML namespace if missing
+      if (!finalSvg.includes('xmlns=')) {
+        finalSvg = finalSvg.replace(/<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
       }
-      svgNode.appendChild(g);
-
-      // Force viewBox to match the new 0,0 origin
-      svgNode.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
       
-      // Set explicit real-world dimensions (use pt to match the internal PDF.js/Paper.js coordinate system)
-      svgNode.setAttribute("width", `${bounds.width}pt`);
-      svgNode.setAttribute("height", `${bounds.height}pt`);
-      svgNode.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+      // Set explicit real-world dimensions to 100% so browsers auto-scale to fill the screen,
+      // while Inkscape natively falls back to interpreting the viewBox units.
+      finalSvg = finalSvg.replace(/width="([^"]+)"/, 'width="100%"');
+      finalSvg = finalSvg.replace(/height="([^"]+)"/, 'height="100%"');
 
-      const serializer = new XMLSerializer();
-      const finalSvg = serializer.serializeToString(svgNode);
       const blob = new Blob([finalSvg], { type: "image/svg+xml" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
