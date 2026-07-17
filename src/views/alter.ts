@@ -199,10 +199,10 @@ export async function renderAlterView(): Promise<HTMLElement> {
         finalSvg = finalSvg.replace(/<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
       }
       
-      // Set explicit real-world dimensions to 100% so browsers auto-scale to fill the screen,
-      // while Inkscape natively falls back to interpreting the viewBox units.
-      finalSvg = finalSvg.replace(/width="([^"]+)"/, 'width="100%"');
-      finalSvg = finalSvg.replace(/height="([^"]+)"/, 'height="100%"');
+      // Set explicit real-world dimensions (use pt to match the internal PDF.js/Paper.js coordinate system)
+      // This ensures Inkscape natively applies the correct 1:1 scale, while the browser correctly parses the physical dimensions.
+      finalSvg = finalSvg.replace(/width="([^"p]+)"/, (_, w) => `width="${w}pt"`);
+      finalSvg = finalSvg.replace(/height="([^"p]+)"/, (_, h) => `height="${h}pt"`);
 
       const blob = new Blob([finalSvg], { type: "image/svg+xml" });
       const url = URL.createObjectURL(blob);
