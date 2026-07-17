@@ -484,6 +484,7 @@ export function renderProjectView() {
       if (s.showGuideline) {
         const rect = workspace.getBoundingClientRect();
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        const { totalW, totalH, isSVG } = getStitchedDimensions();
         const pdfToCss = isSVG ? 1 : 96/72;
         invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
         const matPt = Engine.transformPoint(client, invCal);

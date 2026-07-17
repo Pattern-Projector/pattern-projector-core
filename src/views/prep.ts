@@ -873,7 +873,7 @@ export function renderPrepView() {
 
       if (loadPendingExport) {
         loadPendingExport = false;
-        Engine.setPdfBuffer(null);
+        Engine.setPdfBuffer(undefined as any);
         Engine.updateCurrentSVGs([]);
         
         handleFileSelection(file, () => {

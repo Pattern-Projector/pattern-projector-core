@@ -1,13 +1,15 @@
 import "./alter.css";
 import { state } from "@/state";
 import { el } from "@/lib/dom";
-import { renderAlterToolbar, AlterState, AlterActions, SpreadStep } from "@/views/alter-toolbar";
+import { renderAlterToolbar, AlterState, AlterActions, SpreadStep, SpreadUnit, SpreadDirection } from "@/views/alter-toolbar";
 
 // Shared view state
 const alterState: AlterState = {
   activeTool: "select",
   spreadStep: "none",
-  spreadAmount: 10,
+  spreadAmount: parseFloat(localStorage.getItem("spreadAmount") || "1"),
+  spreadUnit: (localStorage.getItem("spreadUnit") as SpreadUnit) || "in",
+  spreadDirection: (localStorage.getItem("spreadDirection") as SpreadDirection) || "add",
 };
 
 export async function renderAlterView(): Promise<HTMLElement> {
@@ -51,12 +53,13 @@ export async function renderAlterView(): Promise<HTMLElement> {
       if (!hasSelection) return;
 
       const hideUnselected = (item: paper.Item) => {
-        if (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText) {
+        if (item.children && item.className !== 'CompoundPath') {
+          item.children.forEach(hideUnselected);
+        } else {
+          // It's a leaf node (Path, CompoundPath, Raster, PointText, etc)
           if (!item.selected) {
             item.visible = false;
           }
-        } else if (item.children) {
-          item.children.forEach(hideUnselected);
         }
       };
       
@@ -72,26 +75,118 @@ export async function renderAlterView(): Promise<HTMLElement> {
     done: () => {
       state.view = "load";
     },
-    applySpread: (amountMm: number) => {
+    applySpread: (amount: number, unit: SpreadUnit, direction: SpreadDirection) => {
       if (!pivotPoint || !spreadPoint || splitSideB.length === 0) return;
-      alterState.spreadAmount = amountMm;
+      alterState.spreadAmount = amount;
+      alterState.spreadUnit = unit;
+      alterState.spreadDirection = direction;
+      localStorage.setItem("spreadAmount", String(amount));
+      localStorage.setItem("spreadUnit", unit);
+      localStorage.setItem("spreadDirection", direction);
 
-      // Arm length = distance between pivot and spread point
+      // Convert amount to SVG units (mm)
+      const amountMm = unit === "cm" ? amount * 10 : amount * 25.4;
+      // Negate for add (since they were swapped)
+      const signedMm = direction === "add" ? -amountMm : amountMm;
+
       const armLength = spreadPoint.position.subtract(pivotPoint.position).length;
       if (armLength < 1) return;
 
-      // Convert mm to angle. SVG units are mm for our patterns.
-      // Positive amount = spread (open), negative = overlap (close).
-      const angleRad = amountMm / armLength;
+      const angleRad = signedMm / armLength;
       const angleDeg = (angleRad * 180) / Math.PI;
 
       for (const item of splitSideB) {
         item.rotate(angleDeg, pivotPoint.position);
       }
-      // Also rotate the spread point marker itself so it stays on the pattern
       spreadPoint.rotate(angleDeg, pivotPoint.position);
 
       refreshToolbar();
+    },
+    exportSvg: () => {
+      if (!paperProject) return;
+      // Restore original stroke colours and remove slash/pivot/spread markers
+      for (const item of splitSideA) {
+        if (item.data.originalStrokeColor) {
+          item.strokeColor = item.data.originalStrokeColor;
+        } else {
+          item.strokeColor = new paper.Color("black");
+        }
+      }
+      for (const item of splitSideB) {
+        if (item.data.originalStrokeColor) {
+          item.strokeColor = item.data.originalStrokeColor;
+        } else {
+          item.strokeColor = new paper.Color("black");
+        }
+      }
+      if (slashLine) { slashLine.remove(); slashLine = null; }
+      if (pivotPoint) { pivotPoint.remove(); pivotPoint = null; }
+      if (spreadPoint) { spreadPoint.remove(); spreadPoint = null; }
+      
+      // Remove any debug PointText and Rasters (which we explicitly don't want exported)
+      paperProject.activeLayer.getItems({ class: paper.PointText }).forEach(t => t.remove());
+      paperProject.activeLayer.getItems({ class: paper.Raster }).forEach(r => r.remove());
+
+      // Hide all invisible items from the project completely so we get exact bounds
+      const hiddenItems: paper.Item[] = [];
+      paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
+        // Only target top-level hidden items to preserve group structures
+        if (!item.visible && item.parent === paperProject.activeLayer) {
+          hiddenItems.push(item);
+          item.remove();
+        }
+      });
+      
+      // Save original stroke widths and make lines thick for export
+      const oldStrokeWidths = new Map<paper.Item, number>();
+      paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
+        if (item instanceof paper.Path || item instanceof paper.CompoundPath) {
+          oldStrokeWidths.set(item, item.strokeWidth);
+          item.strokeWidth = 2; // Make it thick for export
+        }
+      });
+      
+      // Calculate perfect bounds of the remaining (visible) items
+      const bounds = paperProject.activeLayer.bounds;
+      
+      // Export to raw SVG node without applying the view zoom matrix
+      const svgNode = paperProject.exportSVG({ bounds: 'content' }) as SVGElement;
+      
+      // Restore stroke widths in the live project
+      oldStrokeWidths.forEach((width, item) => {
+        item.strokeWidth = width;
+      });
+      
+      // Restore invisible items
+      hiddenItems.forEach(item => {
+        paperProject.activeLayer.addChild(item);
+      });
+      
+      // Physically shift all elements to the 0,0 origin to fix Inkscape offset bugs
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("transform", `translate(${-bounds.x}, ${-bounds.y})`);
+      while (svgNode.firstChild) {
+        g.appendChild(svgNode.firstChild);
+      }
+      svgNode.appendChild(g);
+
+      // Force viewBox to match the new 0,0 origin
+      svgNode.setAttribute("viewBox", `0 0 ${bounds.width} ${bounds.height}`);
+      
+      // Set explicit real-world dimensions (use pt to match the internal PDF.js/Paper.js coordinate system)
+      svgNode.setAttribute("width", `${bounds.width}pt`);
+      svgNode.setAttribute("height", `${bounds.height}pt`);
+      svgNode.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+
+      const serializer = new XMLSerializer();
+      const finalSvg = serializer.serializeToString(svgNode);
+      const blob = new Blob([finalSvg], { type: "image/svg+xml" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = (state.currentFileName.replace(/\.[^.]+$/, "") || "pattern") + "-altered.svg";
+      a.click();
+      URL.revokeObjectURL(url);
     },
   };
 
@@ -259,27 +354,37 @@ export async function renderAlterView(): Promise<HTMLElement> {
         selectionBox.simplify(2);
         
         const selectedItems: paper.Item[] = [];
-        let checkedCount = 0;
         
         const checkItem = (item: paper.Item) => {
-          if (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText) {
+          if (item instanceof paper.Path || item instanceof paper.CompoundPath || item instanceof paper.Shape || item instanceof paper.PointText) {
             if (item !== selectionBox) {
-              checkedCount++;
               let isInside = false;
+              let doesIntersect = false;
               
-              if (item instanceof paper.Path) {
-                for (const segment of item.segments) {
-                  const projectPoint = item.localToGlobal(segment.point);
-                  if (selectionBox!.contains(projectPoint)) {
-                    isInside = true;
-                    break;
+              if (item instanceof paper.Path || item instanceof paper.CompoundPath) {
+                const paths = item instanceof paper.CompoundPath ? item.children as paper.Path[] : [item];
+                for (const p of paths) {
+                  // Check containment
+                  if (p.segments) {
+                    for (const segment of p.segments) {
+                      const projectPoint = p.localToGlobal(segment.point);
+                      if (selectionBox!.contains(projectPoint)) {
+                        isInside = true;
+                        break;
+                      }
+                    }
                   }
+                  // Check intersection to avoid CompoundPath intersection bugs in Paper.js
+                  if (p.intersects(selectionBox!)) {
+                    doesIntersect = true;
+                  }
+                  if (isInside || doesIntersect) break;
                 }
               } else {
                 isInside = selectionBox!.contains(item.bounds.center);
+                doesIntersect = item.intersects(selectionBox!);
               }
               
-              const doesIntersect = item.intersects(selectionBox!);
               if (isInside || doesIntersect) {
                 selectedItems.push(item);
               }
@@ -290,17 +395,9 @@ export async function renderAlterView(): Promise<HTMLElement> {
         };
 
         paperProject.activeLayer.children.forEach(checkItem);
-        console.log("[lasso] checked", checkedCount, "items, selected", selectedItems.length);
-        if (checkedCount > 0) {
-          const sample = paperProject.activeLayer.getItems({ match: (i: paper.Item) => i instanceof paper.Path })[0] as paper.Path | undefined;
-          if (sample) {
-            const seg0 = sample.segments[0]?.point;
-            console.log("[lasso] sample path seg[0] raw:", seg0, "localToGlobal:", seg0 ? sample.localToGlobal(seg0) : null, "bounds.center:", sample.bounds.center, "globalMatrix:", sample.globalMatrix.toString());
-          }
-        }
 
         paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
-           if (item instanceof paper.Path || item instanceof paper.Shape || item instanceof paper.PointText) {
+           if (item instanceof paper.Path || item instanceof paper.CompoundPath || item instanceof paper.Shape || item instanceof paper.PointText) {
              item.selected = false;
            }
         });
@@ -311,6 +408,9 @@ export async function renderAlterView(): Promise<HTMLElement> {
 
         selectionBox.remove();
         selectionBox = null;
+        
+        // Force view update to ensure selection highlights render
+        paper.view.update();
       }
     };
   }
@@ -444,21 +544,20 @@ export async function renderAlterView(): Promise<HTMLElement> {
       splitSideA = [];
       splitSideB = [];
 
-      // Color each item directly in-place — no re-parenting into groups
       for (const item of sideAItems) {
-        item.strokeColor = new paper.Color("blue");
+        item.data.originalStrokeColor = item.strokeColor;
+        if (item instanceof paper.Path || item instanceof paper.Shape) {
+          item.strokeColor = new paper.Color("blue");
+        }
         splitSideA.push(item);
       }
       for (const item of sideBItems) {
-        item.strokeColor = new paper.Color("green");
+        item.data.originalStrokeColor = item.strokeColor;
+        if (item instanceof paper.Path || item instanceof paper.Shape) {
+          item.strokeColor = new paper.Color("green");
+        }
         splitSideB.push(item);
       }
-
-      // Debug text
-      const debugText = new paper.PointText(p1);
-      debugText.content = `A: ${sideAItems.length} | B: ${sideBItems.length}`;
-      debugText.fillColor = new paper.Color("red");
-      debugText.fontSize = 24 / paper.view.zoom;
 
       // Switch to spread tool
       actions.setTool("spread");
@@ -471,16 +570,12 @@ export async function renderAlterView(): Promise<HTMLElement> {
 
   function setupSpreadTool(tool: paper.Tool) {
     tool.onMouseDown = (event: paper.ToolEvent) => {
-      console.log("[spread] click", { splitSideBLen: splitSideB.length, slashLine: !!slashLine, spreadStep: alterState.spreadStep, point: event.point });
-      if (splitSideB.length === 0) { console.log("[spread] bail: no splitSideB"); return; }
-      if (!slashLine) { console.log("[spread] bail: no slashLine"); return; }
+      if (splitSideB.length === 0 || !slashLine) return;
 
       const nearestPoint = slashLine.getNearestPoint(event.point);
-      console.log("[spread] nearestPoint", nearestPoint);
-      if (!nearestPoint) { console.log("[spread] bail: nearestPoint null"); return; }
+      if (!nearestPoint) return;
 
       if (alterState.spreadStep === "none" || alterState.spreadStep === "spread") {
-        console.log("[spread] setting pivot at", nearestPoint);
         if (pivotPoint) pivotPoint.remove();
         if (spreadPoint) { spreadPoint.remove(); spreadPoint = null; }
         pivotPoint = new paper.Path.Circle({
@@ -493,7 +588,6 @@ export async function renderAlterView(): Promise<HTMLElement> {
         alterState.spreadStep = "pivot";
         refreshToolbar();
       } else if (alterState.spreadStep === "pivot") {
-        console.log("[spread] setting spread point at", nearestPoint);
         if (spreadPoint) spreadPoint.remove();
         spreadPoint = new paper.Path.Circle({
           center: nearestPoint,

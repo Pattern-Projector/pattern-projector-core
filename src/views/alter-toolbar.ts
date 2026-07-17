@@ -4,17 +4,22 @@ import { renderTabbedToolbar, ToolbarTab } from "@/components/toolbar";
 
 export type AlterToolMode = "select" | "slash" | "spread";
 export type SpreadStep = "none" | "pivot" | "spread";
+export type SpreadUnit = "cm" | "in";
+export type SpreadDirection = "add" | "remove";
 
 export interface AlterState {
   activeTool: AlterToolMode;
   spreadStep: SpreadStep;
   spreadAmount: number;
+  spreadUnit: SpreadUnit;
+  spreadDirection: SpreadDirection;
 }
 
 export interface AlterActions {
   setTool: (tool: AlterToolMode) => void;
   isolateSelection: () => void;
-  applySpread: (amountMm: number) => void;
+  applySpread: (amount: number, unit: SpreadUnit, direction: SpreadDirection) => void;
+  exportSvg: () => void;
   done: () => void;
 }
 
@@ -55,7 +60,7 @@ export function renderAlterToolbar(
       ? "Click anywhere on the slash line to set the pivot point."
       : state.spreadStep === "pivot"
       ? "Click elsewhere on the slash line to set the spread point."
-      : "Enter an amount and click Apply. Positive = spread, negative = overlap.";
+      : "Enter an amount and click Apply.";
 
   const contentItems: (HTMLElement | string)[] = [
     el("div", { class: "tool-instructions", style: "padding: 0.5rem 1rem; color: var(--text-secondary);" }, [instructions]),
@@ -73,22 +78,76 @@ export function renderAlterToolbar(
       ])
     );
   } else if (state.activeTool === "spread" && state.spreadStep === "spread") {
-    const input = el("input", {
+    const amountInput = el("input", {
       id: "spread-amount-input",
       type: "number",
       value: String(state.spreadAmount),
-      step: "1",
-      style: "width: 80px; height: 36px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 1rem;",
+      min: "0",
+      step: "0.1",
+      class: "technical-input toolbar-input",
+      style: "width: 70px;",
+      oninput: (e: Event) => {
+        const val = parseFloat((e.target as HTMLInputElement).value) || 0;
+        state.spreadAmount = val;
+        localStorage.setItem("spreadAmount", String(val));
+      }
     }, []) as HTMLInputElement;
+
+    const unitSelect = el("select", {
+      class: "technical-input toolbar-input",
+      style: "width: 64px;",
+      onchange: (e: Event) => {
+        const val = (e.target as HTMLSelectElement).value as SpreadUnit;
+        state.spreadUnit = val;
+        localStorage.setItem("spreadUnit", val);
+      }
+    }, [
+      el("option", { value: "cm", ...(state.spreadUnit === "cm" ? { selected: true } : {}) }, ["cm"]),
+      el("option", { value: "in", ...(state.spreadUnit === "in" ? { selected: true } : {}) }, ["in"]),
+    ]) as HTMLSelectElement;
+
+    const dirSelect = el("select", {
+      class: "technical-input toolbar-input",
+      style: "width: 100px;",
+      onchange: (e: Event) => {
+        const val = (e.target as HTMLSelectElement).value as SpreadDirection;
+        state.spreadDirection = val;
+        localStorage.setItem("spreadDirection", val);
+      }
+    }, [
+      el("option", { value: "add", ...(state.spreadDirection === "add" ? { selected: true } : {}) }, ["Add"]),
+      el("option", { value: "remove", ...(state.spreadDirection === "remove" ? { selected: true } : {}) }, ["Remove"]),
+    ]) as HTMLSelectElement;
+
     contentItems.push(
-      el("div", { style: "display: flex; align-items: center; gap: 8px; padding: 0 1rem 0.5rem;" }, [
-        el("label", { for: "spread-amount-input", style: "color: var(--text-secondary); white-space: nowrap;" }, ["Spread (mm)"]),
-        input,
+      el("div", { style: "display: flex; align-items: center; gap: 8px; padding: 0 1rem 0.75rem; flex-wrap: wrap;" }, [
+        amountInput,
+        unitSelect,
+        dirSelect,
         el("button", {
           class: "md-btn primary",
           style: "height: 36px; padding: 0 16px;",
-          onclick: () => actions.applySpread(parseFloat(input.value) || 0),
+          onclick: () => actions.applySpread(
+            parseFloat(amountInput.value) || 0,
+            unitSelect.value as SpreadUnit,
+            dirSelect.value as SpreadDirection,
+          ),
         }, ["Apply"]),
+      ])
+    );
+  }
+
+  if (state.activeTool === "spread") {
+    contentItems.push(
+      el("div", { style: "padding: 0 1rem 0.75rem;" }, [
+        el("button", {
+          class: "md-btn",
+          style: "height: 36px; padding: 0 16px; gap: 6px;",
+          onclick: () => actions.exportSvg(),
+        }, [
+          el("span", { class: "material-symbols-rounded", style: "font-size: 1.1rem;" }, ["download"]),
+          "Export SVG",
+        ]),
       ])
     );
   }
