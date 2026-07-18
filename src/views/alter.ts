@@ -1,12 +1,13 @@
 import "./alter.css";
 import { state } from "@/state";
 import { el } from "@/lib/dom";
-import { renderAlterToolbar, AlterState, AlterActions, SpreadStep, SpreadUnit, SpreadDirection } from "@/views/alter-toolbar";
+import { renderAlterToolbar, AlterState, AlterActions, SpreadUnit, SpreadDirection, AlterationMode, SlashSpreadStep, JoinStep } from "@/views/alter-toolbar";
 
 // Shared view state
 const alterState: AlterState = {
-  activeTool: "select",
-  spreadStep: "none",
+  mode: "none",
+  slashSpreadStep: "select",
+  joinStep: "select",
   spreadAmount: parseFloat(localStorage.getItem("spreadAmount") || "1"),
   spreadUnit: (localStorage.getItem("spreadUnit") as SpreadUnit) || "in",
   spreadDirection: (localStorage.getItem("spreadDirection") as SpreadDirection) || "add",
@@ -22,7 +23,43 @@ export async function renderAlterView(): Promise<HTMLElement> {
   canvas.style.width = "100%";
   canvas.style.height = "100%";
   
-  const svgContainer = el("div", { class: "alter-svg-container" }, [canvas]);
+  const loupeCanvas = el("canvas", { 
+    class: "alter-loupe-canvas", 
+    width: "200",
+    height: "200",
+    style: "position: absolute; width: 200px; height: 200px; border-radius: 50%; border: 2px solid #0099ff; box-shadow: 0 4px 12px rgba(0,0,0,0.3); pointer-events: none; display: none; z-index: 100; image-rendering: pixelated; background: white;" 
+  }) as HTMLCanvasElement;
+  const loupeCtx = loupeCanvas.getContext("2d")!;
+  
+  function drawLoupe(offsetX: number, offsetY: number) {
+    if (loupeCanvas.style.display === "none") return;
+    loupeCtx.clearRect(0, 0, 200, 200);
+    const dpr = window.devicePixelRatio || 1;
+    const zoom = 3;
+    const srcSize = 200 / zoom; 
+    const sx = (offsetX * dpr) - (srcSize / 2);
+    const sy = (offsetY * dpr) - (srcSize / 2);
+    
+    loupeCtx.save();
+    loupeCtx.beginPath();
+    loupeCtx.arc(100, 100, 100, 0, Math.PI * 2);
+    loupeCtx.clip();
+    
+    loupeCtx.fillStyle = "white";
+    loupeCtx.fillRect(0, 0, 200, 200);
+    
+    loupeCtx.drawImage(canvas, sx, sy, srcSize, srcSize, 0, 0, 200, 200);
+    
+    loupeCtx.strokeStyle = "rgba(255, 0, 0, 0.8)";
+    loupeCtx.lineWidth = 1;
+    loupeCtx.beginPath();
+    loupeCtx.moveTo(100, 85); loupeCtx.lineTo(100, 115);
+    loupeCtx.moveTo(85, 100); loupeCtx.lineTo(115, 100);
+    loupeCtx.stroke();
+    loupeCtx.restore();
+  }
+
+  const svgContainer = el("div", { class: "alter-svg-container", style: "position: relative; flex-grow: 1; overflow: hidden;" }, [canvas, loupeCanvas]);
   
   // Create a wrapper to hold the toolbar and the canvas
   const contentWrapper = el("div", { style: "display: flex; flex-direction: column; height: 100%;" });
@@ -32,16 +69,70 @@ export async function renderAlterView(): Promise<HTMLElement> {
     toolbarContainer.replaceChildren(newToolbar);
   };
 
-  const actions: AlterActions = {
-    setTool: (tool) => {
-      alterState.activeTool = tool;
-      if (tool !== "spread") {
-        alterState.spreadStep = "none";
+  const recenterView = () => {
+    if (!paperProject) return;
+    
+    let visibleBounds: paper.Rectangle | null = null;
+    const includeBounds = (item: paper.Item) => {
+      if (!item.visible) return;
+      if (item.children && item.className !== 'CompoundPath') {
+        item.children.forEach(includeBounds);
+      } else {
+        if (!visibleBounds) {
+          visibleBounds = item.bounds.clone();
+        } else {
+          visibleBounds = visibleBounds.unite(item.bounds);
+        }
       }
+    };
+    
+    paperProject.activeLayer.children.forEach(includeBounds);
+    if (!visibleBounds || visibleBounds.width === 0 || visibleBounds.height === 0) return;
+    
+    paper.view.center = visibleBounds.center;
+    const ratio = Math.min(
+      paper.view.bounds.width / visibleBounds.width,
+      paper.view.bounds.height / visibleBounds.height
+    ) * 0.9;
+    paper.view.zoom = ratio;
+  };
+
+  let joinLine1: paper.Path.Line | null = null;
+  let joinLine2: paper.Path.Line | null = null;
+  let piece1Items: paper.Item[] = [];
+  let piece2Items: paper.Item[] = [];
+
+  const actions: AlterActions = {
+    setMode: (mode) => {
+      alterState.mode = mode;
+      alterState.slashSpreadStep = "select";
+      alterState.joinStep = "select1";
+      loupeCanvas.style.display = "none";
       refreshToolbar();
-      activateTool(tool);
+      activateTool();
     },
-    isolateSelection: () => {
+    cancel: () => {
+      if (slashLine) { slashLine.remove(); slashLine = null; }
+      if (pivotPoint) { pivotPoint.remove(); pivotPoint = null; }
+      if (spreadPoint) { spreadPoint.remove(); spreadPoint = null; }
+      if (joinLine1) { joinLine1.remove(); joinLine1 = null; }
+      if (joinLine2) { joinLine2.remove(); joinLine2 = null; }
+      // restore colors if canceled during join
+      for (const item of [...piece1Items, ...piece2Items]) {
+        if (item.data.originalStrokeColor) {
+           item.strokeColor = item.data.originalStrokeColor;
+        } else {
+           item.strokeColor = new paper.Color("black");
+        }
+      }
+      piece1Items = [];
+      piece2Items = [];
+      alterState.mode = "none";
+      loupeCanvas.style.display = "none";
+      refreshToolbar();
+      activateTool();
+    },
+    confirmSelection: () => {
       if (!paperProject) return;
       let hasSelection = false;
       
@@ -52,28 +143,99 @@ export async function renderAlterView(): Promise<HTMLElement> {
       
       if (!hasSelection) return;
 
-      const hideUnselected = (item: paper.Item) => {
-        if (item.children && item.className !== 'CompoundPath') {
-          item.children.forEach(hideUnselected);
-        } else {
-          // It's a leaf node (Path, CompoundPath, Raster, PointText, etc)
-          if (!item.selected) {
-            item.visible = false;
+      if (alterState.mode === "slash_spread") {
+        const hideUnselected = (item: paper.Item) => {
+          if (item.children && item.className !== 'CompoundPath') {
+            item.children.forEach(hideUnselected);
+          } else {
+            if (!item.selected) item.visible = false;
           }
+        };
+        paperProject.activeLayer.children.forEach(hideUnselected);
+        
+        // Deselect all
+        paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
+          item.selected = false;
+        });
+        
+        alterState.slashSpreadStep = "slash";
+      } else if (alterState.mode === "join") {
+        if (alterState.joinStep === "select1") {
+          piece1Items = [];
+          const gatherSelected = (item: paper.Item) => {
+            if (item.children && item.className !== 'CompoundPath') {
+               item.children.forEach(gatherSelected);
+            } else if (item.selected) {
+               piece1Items.push(item);
+               item.selected = false;
+               if (!item.data.originalStrokeColor) item.data.originalStrokeColor = item.strokeColor;
+               item.strokeColor = new paper.Color("magenta");
+            }
+          };
+          paperProject.activeLayer.children.forEach(gatherSelected);
+          alterState.joinStep = "select2";
+        } else if (alterState.joinStep === "select2") {
+          piece2Items = [];
+          const gatherSelected = (item: paper.Item) => {
+            if (item.children && item.className !== 'CompoundPath') {
+               item.children.forEach(gatherSelected);
+            } else if (item.selected) {
+               piece2Items.push(item);
+               item.selected = false;
+               if (!item.data.originalStrokeColor) item.data.originalStrokeColor = item.strokeColor;
+               item.strokeColor = new paper.Color("cyan");
+            }
+          };
+          paperProject.activeLayer.children.forEach(gatherSelected);
+          
+          // Isolate pieces
+          const hideUnselected = (item: paper.Item) => {
+             if (item.children && item.className !== 'CompoundPath') {
+               item.children.forEach(hideUnselected);
+             } else if (!piece1Items.includes(item) && !piece2Items.includes(item)) {
+               item.visible = false;
+             }
+          };
+          paperProject.activeLayer.children.forEach(hideUnselected);
+          
+          alterState.joinStep = "line1";
         }
-      };
-      
-      paperProject.activeLayer.children.forEach(hideUnselected);
-      
-      // Deselect all
-      paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
-        item.selected = false;
-      });
+      }
       
       refreshToolbar();
+      activateTool();
     },
     done: () => {
       state.view = "load";
+    },
+    applyJoin: () => {
+      if (!joinLine1 || !joinLine2 || !paperProject) return;
+
+      const p1Start = joinLine1.firstSegment.point;
+      const p1End = joinLine1.lastSegment.point;
+      const p2Start = joinLine2.firstSegment.point;
+      const p2End = joinLine2.lastSegment.point;
+
+      const v1 = p1End.subtract(p1Start);
+      const v2 = p2End.subtract(p2Start);
+
+      const angle1 = v1.angle;
+      const angle2 = v2.angle;
+      const rotationAngle = angle1 - angle2;
+      const translation = p1Start.subtract(p2Start);
+
+      piece2Items.forEach(item => {
+        item.translate(translation);
+        item.rotate(rotationAngle, p1Start);
+      });
+
+      joinLine1.remove(); joinLine1 = null;
+      joinLine2.remove(); joinLine2 = null;
+      alterState.joinStep = "apply";
+      
+      recenterView();
+      refreshToolbar();
+      activateTool();
     },
     applySpread: (amount: number, unit: SpreadUnit, direction: SpreadDirection) => {
       if (!pivotPoint || !spreadPoint || splitSideB.length === 0) return;
@@ -100,19 +262,12 @@ export async function renderAlterView(): Promise<HTMLElement> {
       }
       spreadPoint.rotate(angleDeg, pivotPoint.position);
 
+      recenterView();
       refreshToolbar();
     },
     exportSvg: () => {
       if (!paperProject) return;
-      // Restore original stroke colours and remove slash/pivot/spread markers
-      for (const item of splitSideA) {
-        if (item.data.originalStrokeColor) {
-          item.strokeColor = item.data.originalStrokeColor;
-        } else {
-          item.strokeColor = new paper.Color("black");
-        }
-      }
-      for (const item of splitSideB) {
+      for (const item of [...splitSideA, ...splitSideB, ...piece1Items, ...piece2Items]) {
         if (item.data.originalStrokeColor) {
           item.strokeColor = item.data.originalStrokeColor;
         } else {
@@ -122,6 +277,8 @@ export async function renderAlterView(): Promise<HTMLElement> {
       if (slashLine) { slashLine.remove(); slashLine = null; }
       if (pivotPoint) { pivotPoint.remove(); pivotPoint = null; }
       if (spreadPoint) { spreadPoint.remove(); spreadPoint = null; }
+      if (joinLine1) { joinLine1.remove(); joinLine1 = null; }
+      if (joinLine2) { joinLine2.remove(); joinLine2 = null; }
       
       // Remove any Raster images (like logos) which we explicitly don't want exported
       paperProject.activeLayer.getItems({ class: paper.Raster }).forEach(r => r.remove());
@@ -211,6 +368,58 @@ export async function renderAlterView(): Promise<HTMLElement> {
   // Setup paper.js
   let paperProject: paper.Project | null = null;
   
+  // View interaction logic
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (!paperProject) return;
+    
+    const oldZoom = paper.view.zoom;
+    const zoomDelta = e.deltaY > 0 ? 0.9 : 1.1;
+    const newZoom = oldZoom * zoomDelta;
+    
+    const mousePos = new paper.Point(e.offsetX, e.offsetY);
+    const viewPos = paper.view.viewToProject(mousePos);
+    
+    paper.view.zoom = newZoom;
+    
+    const newViewPos = paper.view.viewToProject(mousePos);
+    const offset = viewPos.subtract(newViewPos);
+    paper.view.center = paper.view.center.add(offset);
+  });
+
+  let isPanning = false;
+  let lastPanPoint: paper.Point | null = null;
+
+  canvas.addEventListener('mousedown', (e) => {
+    // Middle click or Space/Shift + Left click
+    if (e.button === 1 || (e.button === 0 && (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey))) {
+      if (!paperProject) return;
+      isPanning = true;
+      lastPanPoint = new paper.Point(e.clientX, e.clientY);
+      canvas.style.cursor = 'grabbing';
+      e.stopPropagation(); // Prevent paper tools from firing
+    }
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (isPanning && paperProject && lastPanPoint) {
+      const currentPoint = new paper.Point(e.clientX, e.clientY);
+      const delta = lastPanPoint.subtract(currentPoint);
+      lastPanPoint = currentPoint;
+      
+      const projectDelta = delta.divide(paper.view.zoom);
+      paper.view.center = paper.view.center.add(projectDelta);
+    }
+  });
+
+  window.addEventListener('mouseup', (e) => {
+    if (isPanning) {
+      isPanning = false;
+      lastPanPoint = null;
+      canvas.style.cursor = 'default';
+    }
+  });
+
   // We use setTimeout to ensure canvas is in DOM before setup
   setTimeout(async () => {
     paper.setup(canvas);
@@ -309,33 +518,68 @@ export async function renderAlterView(): Promise<HTMLElement> {
           
           item.strokeColor = new paper.Color("black");
           item.strokeWidth = 1 / paper.view.zoom; // Keep lines thin regardless of zoom
+
+          // Remove all clipping masks to prevent pieces from disappearing when moved
+          const clipItems = item.getItems({ match: (i: paper.Item) => i.clipMask });
+          clipItems.forEach(c => {
+            if (c.parent && c.parent.className === 'Group') {
+              (c.parent as paper.Group).clipped = false;
+            }
+            c.remove();
+          });
         }
       });
     }
 
     // Initialize default tool
-    activateTool(alterState.activeTool);
+    activateTool();
   }, 0);
 
   let currentPaperTool: paper.Tool | null = null;
 
-  function activateTool(mode: "select" | "slash" | "spread") {
+  function activateTool() {
     if (currentPaperTool) {
       currentPaperTool.remove();
     }
     
     currentPaperTool = new paper.Tool();
     
-    if (mode === "select") {
-      setupSelectTool(currentPaperTool);
-    } else if (mode === "slash") {
-      setupSlashTool(currentPaperTool);
-    } else if (mode === "spread") {
-      setupSpreadTool(currentPaperTool);
+    if (alterState.mode === "slash_spread") {
+      canvas.style.cursor = 'crosshair';
+      if (alterState.slashSpreadStep === "select") setupSelectTool(currentPaperTool);
+      else if (alterState.slashSpreadStep === "slash") setupSlashTool(currentPaperTool);
+      else if (alterState.slashSpreadStep === "pivot" || alterState.slashSpreadStep === "spread") setupSpreadTool(currentPaperTool);
+    } else if (alterState.mode === "join") {
+      canvas.style.cursor = 'crosshair';
+      if (alterState.joinStep === "select1" || alterState.joinStep === "select2") setupSelectTool(currentPaperTool);
+      else if (alterState.joinStep === "line1" || alterState.joinStep === "line2") setupJoinTool(currentPaperTool);
+    } else {
+      setupPanTool(currentPaperTool);
     }
   }
 
-  // ---- Tool Implementations (Placeholders for now) ----
+  // ---- Tool Implementations ----
+
+  function setupPanTool(tool: paper.Tool) {
+    let panStart: paper.Point | null = null;
+    tool.onMouseDown = (event: paper.ToolEvent) => {
+      panStart = event.point;
+      canvas.style.cursor = 'grabbing';
+    };
+    tool.onMouseDrag = (event: paper.ToolEvent) => {
+      if (panStart && paper.view) {
+        const e = event.event as MouseEvent;
+        const delta = new paper.Point(e.movementX, e.movementY);
+        const projectDelta = delta.divide(paper.view.zoom);
+        paper.view.center = paper.view.center.subtract(projectDelta);
+      }
+    };
+    tool.onMouseUp = () => {
+      panStart = null;
+      canvas.style.cursor = 'grab';
+    };
+    canvas.style.cursor = 'grab';
+  }
 
   let selectionBox: paper.Path | null = null;
   let startPoint: paper.Point | null = null;
@@ -571,7 +815,9 @@ export async function renderAlterView(): Promise<HTMLElement> {
       }
 
       // Switch to spread tool
-      actions.setTool("spread");
+      alterState.slashSpreadStep = "pivot";
+      refreshToolbar();
+      activateTool();
     };
   }
 
@@ -586,7 +832,7 @@ export async function renderAlterView(): Promise<HTMLElement> {
       const nearestPoint = slashLine.getNearestPoint(event.point);
       if (!nearestPoint) return;
 
-      if (alterState.spreadStep === "none" || alterState.spreadStep === "spread") {
+      if (alterState.slashSpreadStep === "pivot") {
         if (pivotPoint) pivotPoint.remove();
         if (spreadPoint) { spreadPoint.remove(); spreadPoint = null; }
         pivotPoint = new paper.Path.Circle({
@@ -596,9 +842,9 @@ export async function renderAlterView(): Promise<HTMLElement> {
           strokeColor: new paper.Color("white"),
           strokeWidth: 1.5 / paper.view.zoom,
         });
-        alterState.spreadStep = "pivot";
+        alterState.slashSpreadStep = "spread";
         refreshToolbar();
-      } else if (alterState.spreadStep === "pivot") {
+      } else if (alterState.slashSpreadStep === "spread") {
         if (spreadPoint) spreadPoint.remove();
         spreadPoint = new paper.Path.Circle({
           center: nearestPoint,
@@ -607,9 +853,66 @@ export async function renderAlterView(): Promise<HTMLElement> {
           strokeColor: new paper.Color("white"),
           strokeWidth: 1.5 / paper.view.zoom,
         });
-        alterState.spreadStep = "spread";
+        alterState.slashSpreadStep = "apply";
         refreshToolbar();
+        activateTool();
       }
+    };
+  }
+
+  let currentJoinLine: paper.Path.Line | null = null;
+
+  function setupJoinTool(tool: paper.Tool) {
+    loupeCanvas.style.display = "block";
+
+    tool.onMouseMove = (event: paper.ToolEvent) => {
+      const e = event.event as MouseEvent;
+      loupeCanvas.style.left = `${e.offsetX - 100}px`;
+      loupeCanvas.style.top = `${e.offsetY - 100}px`;
+      drawLoupe(e.offsetX, e.offsetY);
+    };
+
+    tool.onMouseDown = (event: paper.ToolEvent) => {
+      if (currentJoinLine) currentJoinLine.remove();
+      currentJoinLine = new paper.Path.Line(event.point, event.point);
+      currentJoinLine.strokeColor = new paper.Color(alterState.joinStep === "line1" ? "magenta" : "cyan");
+      currentJoinLine.strokeWidth = 2 / paper.view.zoom;
+      
+      const e = event.event as MouseEvent;
+      drawLoupe(e.offsetX, e.offsetY);
+    };
+    
+    tool.onMouseDrag = (event: paper.ToolEvent) => {
+      if (currentJoinLine) {
+        currentJoinLine.lastSegment.point = event.point;
+      }
+      const e = event.event as MouseEvent;
+      loupeCanvas.style.left = `${e.offsetX - 100}px`;
+      loupeCanvas.style.top = `${e.offsetY - 100}px`;
+      drawLoupe(e.offsetX, e.offsetY);
+    };
+
+    tool.onMouseUp = (event: paper.ToolEvent) => {
+      if (!currentJoinLine) return;
+      
+      if (currentJoinLine.length < 5 / paper.view.zoom) {
+        currentJoinLine.remove();
+        currentJoinLine = null;
+        return;
+      }
+
+      if (alterState.joinStep === "line1") {
+        joinLine1 = currentJoinLine;
+        alterState.joinStep = "line2";
+      } else if (alterState.joinStep === "line2") {
+        joinLine2 = currentJoinLine;
+        alterState.joinStep = "apply";
+        loupeCanvas.style.display = "none";
+      }
+      currentJoinLine = null;
+      
+      refreshToolbar();
+      activateTool();
     };
   }
 
