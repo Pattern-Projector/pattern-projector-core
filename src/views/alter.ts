@@ -123,8 +123,8 @@ export async function renderAlterView(): Promise<HTMLElement> {
       if (pivotPoint) { pivotPoint.remove(); pivotPoint = null; }
       if (spreadPoint) { spreadPoint.remove(); spreadPoint = null; }
       
-      // Remove any debug PointText and Rasters (which we explicitly don't want exported)
-      paperProject.activeLayer.getItems({ class: paper.PointText }).forEach(t => t.remove());
+      // Remove any Raster images (like logos) which we explicitly don't want exported
+      paperProject.activeLayer.getItems({ class: paper.Raster }).forEach(r => r.remove());
       // Completely purge all invisible items (even deep inside groups) so they aren't exported as display="none"
       const hiddenItems: { item: paper.Item; parent: paper.Item | null; index: number }[] = [];
       const visibleItems: paper.Item[] = [];
@@ -159,24 +159,11 @@ export async function renderAlterView(): Promise<HTMLElement> {
       // Physically shift the visible items to the 0,0 origin to fix Inkscape offset bugs and browser viewBox bugs
       visibleItems.forEach(item => item.translate(offset));
       
-      // Save original stroke widths and colors, and make lines black/thick for export
-      const oldStyles = new Map<paper.Item, { width: number, color: paper.Color | null }>();
-      paperProject.activeLayer.getItems({ class: paper.Item }).forEach(item => {
-        if (item instanceof paper.Path || item instanceof paper.CompoundPath) {
-          oldStyles.set(item, { width: item.strokeWidth, color: item.strokeColor });
-          item.strokeWidth = 2; // Make it thick for export
-          item.strokeColor = new paper.Color("black"); // Explicitly set black stroke for browsers
-        }
-      });
+      // We no longer force strokeWidth or strokeColor, allowing the exported SVG 
+      // to retain its exact original appearance and line thickness from the PDF.
       
       // Export using built-in Paper.js bounds fitting which perfectly calculates viewBox from 0,0
       let finalSvg = paperProject.exportSVG({ asString: true, bounds: 'content' }) as string;
-      
-      // Restore stroke widths and colors in the live project
-      oldStyles.forEach((style, item) => {
-        item.strokeWidth = style.width;
-        item.strokeColor = style.color;
-      });
       
       // Shift items back to their original position
       visibleItems.forEach(item => item.translate(new paper.Point(-offset.x, -offset.y)));
