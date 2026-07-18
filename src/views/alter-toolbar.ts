@@ -1,30 +1,8 @@
 import { el } from "@/lib/dom";
-
-export type AlterationMode = "none" | "slash_spread" | "join";
-export type SlashSpreadStep = "select" | "slash" | "pivot" | "spread" | "apply";
-export type JoinStep = "select1" | "select2" | "line1" | "line2" | "apply";
-
-export type SpreadUnit = "cm" | "in";
-export type SpreadDirection = "add" | "remove";
-
-export interface AlterState {
-  mode: AlterationMode;
-  slashSpreadStep: SlashSpreadStep;
-  joinStep: JoinStep;
-  spreadAmount: number;
-  spreadUnit: SpreadUnit;
-  spreadDirection: SpreadDirection;
-}
-
-export interface AlterActions {
-  setMode: (mode: AlterationMode) => void;
-  cancel: () => void;
-  confirmSelection: () => void;
-  applySpread: (amount: number, unit: SpreadUnit, direction: SpreadDirection) => void;
-  applyJoin: () => void;
-  exportSvg: () => void;
-  done: () => void;
-}
+import type { 
+  AlterState, AlterActions, AlterationMode, 
+  SlashSpreadStep, JoinStep, SpreadUnit, SpreadDirection 
+} from "@/views/alter-engine";
 
 export function renderAlterToolbar(
   state: AlterState,
