@@ -37,17 +37,16 @@ test.describe("Load View Integration", () => {
     });
 
     // 2. Verify the UI updated to show the "Selected" section
-    const actionHeader = page.locator("h3");
-    await expect(actionHeader).toContainText("my-quilt-pattern.pdf");
+    const actionHeader = page.locator(".name-area .name").filter({ hasText: "my-quilt-pattern.pdf" });
+    await expect(actionHeader).toBeVisible();
 
     // 3. Verify the correct buttons for a PDF appear
-    const prepButton = page.locator("#go-prep");
+    const prepButton = page.locator('button', { hasText: 'Prep Pattern' });
     await expect(prepButton).toBeVisible();
-    await expect(prepButton).toContainText("Edit/Prep PDF");
 
     // 4. Verify thumbnail is generated
-    const thumbnailSvg = page.locator("#current-thumbnail svg");
-    await expect(thumbnailSvg).toBeVisible({ timeout: 10000 });
+    const thumbnailImg = page.locator(".thumbnail img");
+    await expect(thumbnailImg).toBeVisible({ timeout: 10000 });
 
     // 5. Visual Snapshot
     // Mask the 'recently viewed' section because it's dynamic (dates/order)
@@ -89,17 +88,15 @@ test.describe("Load View Integration", () => {
     });
 
     // 2. Click the UI button to transition to 'prep' view
-    const prepButton = page.locator("#go-prep");
+    const prepButton = page.locator('button', { hasText: 'Prep Pattern' });
     await expect(prepButton).toBeVisible();
     await prepButton.click();
 
     // 3. Verify navigation worked
-    await expect(page.locator("h1")).toContainText("Prep View");
+    await expect(page.locator(".view-prep")).toBeVisible();
 
     // 4. Test the browser's back button
     await page.goBack();
-    await expect(
-      page.getByRole("heading", { name: "Recently Viewed" }),
-    ).toBeVisible();
+    await expect(page.locator(".open-card .name")).toContainText("Open");
   });
 });

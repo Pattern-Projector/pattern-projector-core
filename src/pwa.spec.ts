@@ -50,8 +50,6 @@ test.describe("PWA Offline Support", () => {
     await page.reload({ waitUntil: "domcontentloaded" });
     // Verify the app renders its content by checking for the brand name
     await expect(page.locator(".app-header")).toBeVisible();
-    await expect(
-      page.getByRole("heading", { name: "Recently Viewed" }),
-    ).toBeVisible();
+    await expect(page.locator(".open-card .name")).toContainText("Open");
   });
 });

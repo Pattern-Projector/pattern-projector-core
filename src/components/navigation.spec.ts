@@ -18,7 +18,7 @@ test.describe("Navigation & Sidebar", () => {
     await expect(menu).toBeVisible();
 
     // Initially (no file), tools should be disabled
-    const prepOption = page.locator(".dropdown-item", { hasText: "Prep PDF" });
+    const prepOption = page.locator(".dropdown-item", { hasText: "Prep" });
     await expect(prepOption).toHaveClass(/disabled/);
     await expect(prepOption).toHaveAttribute("title", /Open a PDF pattern/);
   });
@@ -45,7 +45,7 @@ test.describe("Navigation & Sidebar", () => {
     // Sidebar implementation closes on selection.
     // Verify the UI translated (Home -> Inicio in es.json)
     await expect(drawer).not.toBeVisible();
-    await expect(page.locator(".btn-text")).toContainText("Abrir");
+    await expect(page.locator(".open-card .name")).toContainText("Abrir PDF");
   });
 
   test("Sidebar back button should return to main menu", async ({ page }) => {
@@ -54,7 +54,7 @@ test.describe("Navigation & Sidebar", () => {
       .click();
     await page.locator('.menu-item:has-text("Language")').click();
 
-    await page.locator(".sidebar-header .btn-ghost").click();
+    await page.locator('.sidebar-header button:has-text("arrow_back")').click();
     await expect(page.locator(".sidebar-header h2")).toHaveText("Menu");
     await expect(page.locator('.menu-item:has-text("Language")')).toBeVisible();
   });
