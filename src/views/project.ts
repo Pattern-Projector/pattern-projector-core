@@ -6,7 +6,7 @@ import * as PrepEngine from "@/views/prep-engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderProjectToolbar } from "@/views/project-toolbar";
 import { renderStepper } from "@/components/stepper";
-import { initMupdfWorker, getPdfBuffer, getCachedPrepData } from "@/views/prep-engine";
+import { initEngine, currentPdfBuffer, cachedPrepData } from "@/views/prep-engine";
 import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import { setupGestures } from "@/lib/gestures";
 import "@/views/project.css";

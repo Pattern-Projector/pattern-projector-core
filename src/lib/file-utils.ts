@@ -3,6 +3,20 @@ import { saveFileToIDB } from "@/lib/storage";
 import MupdfWorker from "@/mupdf-worker.ts?worker";
 import { preRenderPDF, resetSession } from "@/views/prep-engine";
 
+export function sniffMimeType(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf.slice(0, 12));
+  const sig = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
+  if (sig.startsWith("25504446")) {
+    return "application/pdf";
+  } else {
+    const textPrefix = new TextDecoder().decode(new Uint8Array(buf.slice(0, 2048)));
+    if (!textPrefix.includes("%PDF-") && /<svg/i.test(textPrefix)) {
+      return "image/svg+xml";
+    }
+  }
+  return "application/pdf";
+}
+
 export async function getPDFThumbnail(file: File): Promise<string> {
   return new Promise((resolve) => {
     const tempWorker = new MupdfWorker();

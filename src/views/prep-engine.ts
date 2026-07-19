@@ -262,6 +262,71 @@ const initialSettings = { ...settings };
 let mainWorker: Worker | null = null;
 let externalHandler: ((data: any) => void) | null = null;
 let workerInitialized = false;
+let renderTimeout: number | null = null;
+
+export function requestRender(
+  runMime: string,
+  disabledStyleIds: string[],
+  onPlaceholders: (svgs: string[]) => void
+) {
+  if (renderTimeout) clearTimeout(renderTimeout);
+  renderTimeout = window.setTimeout(async () => {
+    if (!currentPdfBuffer || !cachedPrepData) return;
+    
+    const layers = cachedPrepData?.layers || [];
+    const enabledLayers = layers.length > 0 
+      ? layers.filter((l: any) => l.visible !== false).map((l: any) => l.id)
+      : null;
+      
+    const getStyleOverrides = () => {
+      const overrides: Record<string, { fontSize?: number, strokeWidth?: number }> = {};
+      if (cachedPrepData?.lineStyles) {
+        cachedPrepData.lineStyles.forEach((s: any) => {
+          const styleGroupId = s.id.split(":::")[0].replace("#", "");
+          if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
+            overrides[styleGroupId] = {
+              fontSize: s.fontSizeOverride,
+              strokeWidth: s.strokeWidthOverride
+            };
+          }
+        });
+      }
+      return overrides;
+    };
+
+    incrementSession();
+
+    const pagesToRender = getPageNumbers(settings.currentPageRange, cachedPrepData.pageCount, settings.currentLineCount);
+    const { pageWidth, pageHeight } = settings;
+    const results = new Array(pagesToRender.length).fill("");
+    let completedCount = 0;
+    pagesToRender.forEach((idx, resultIdx) => {
+      if (idx === -1) { results[resultIdx] = `<svg></svg>`; completedCount++; }
+      else { results[resultIdx] = `<svg viewBox="0 0 ${pageWidth} ${pageHeight}"><rect width="100%" height="100%" fill="white"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" fill="#999" font-family="sans-serif">Loading...</text></svg>`; }
+    });
+
+    if (runMime !== "image/svg+xml") onPlaceholders([...results]);
+    if (completedCount === pagesToRender.length) return;
+
+    const taskId = currentSessionId;
+    try {
+      const data = await runTask(currentPdfBuffer!, runMime, {
+        type: "RENDER", enabledLayers, disabledStyleIds, pageRange: settings.currentPageRange,
+        renderIndividual: true, gridDimensions: cachedPrepData!.dimensions, pageCount: cachedPrepData!.pageCount, mimeType: runMime,
+        styleOverrides: getStyleOverrides()
+      });
+      
+      if (taskId !== currentSessionId) {
+        const hasPlaceholders = currentPageSVGs.length === 0 || currentPageSVGs.some(svg => svg.includes("Loading..."));
+        if (!hasPlaceholders) return;
+      }
+      
+      if (externalHandler) externalHandler({ type: "RESULT", svgs: data.svgs });
+    } catch (err) {
+      console.error(`[Engine] Render failed for session ${taskId}:`, err);
+    }
+  }, 300);
+}
 
 /**
  * Background prefetch of large PDF libraries to ensure they are available offline
