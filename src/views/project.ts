@@ -7,6 +7,7 @@ import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderProjectToolbar } from "@/views/project-toolbar";
 import { renderStepper } from "@/components/stepper";
 import { adjustMultilineTextSpacing } from "@/views/prep";
+import { setupGestures } from "@/lib/gestures";
 import "@/views/project.css";
 
 let renderingFile = "";
@@ -447,9 +448,13 @@ export function renderProjectView() {
   };
 
   const workspace = el("div", { 
-    class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""} ${Engine.settings.isMagnifying ? "magnifying" : ""} ${Engine.settings.showGuideline && !Engine.settings.isDrawing ? "guideline-active" : ""} ${Engine.settings.isDrawing ? "drawing" : ""}`,
-    onpointerdown: (e: PointerEvent) => {
-      if (!e.isPrimary) return;
+    class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""} ${Engine.settings.isMagnifying ? "magnifying" : ""} ${Engine.settings.showGuideline && !Engine.settings.isDrawing ? "guideline-active" : ""} ${Engine.settings.isDrawing ? "drawing" : ""}`
+  }, [calWrapper, viewportRect, magnifier, guidelinesSvg]);
+
+  setupGestures({
+    element: workspace,
+    onPointerDown: (e: PointerEvent) => {
+      if (!e.isPrimary) return false;
       const s = Engine.settings;
       const target = e.target as SVGElement;
       
@@ -464,9 +469,8 @@ export function renderProjectView() {
         workspace.classList.add("dragging-handle");
         document.documentElement.classList.add("dragging-handle-active");
         invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         refreshView();
-        return;
+        return false;
       }
 
       const lineIndexAttr = target.getAttribute("data-line-index");
@@ -477,7 +481,7 @@ export function renderProjectView() {
           s.showGuideline = true;
           s.isMagnifying = true;
           refreshView();
-          return;
+          return false;
         }
       }
 
@@ -498,15 +502,14 @@ export function renderProjectView() {
         dragHandleIndex = 1;
         s.isDrawing = true;
         isDrawingNewLine = true;
-        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
         refreshView();
-        return;
+        return false;
       }
 
       if (s.isMagnifying) {
         s.isMagnifying = false;
         refreshView();
-        return;
+        return false;
       }
 
       if (s.isZoomedOut) {
@@ -533,7 +536,7 @@ export function renderProjectView() {
         s.zoom = s.savedZoom;
         s.isZoomedOut = false;
         refreshView();
-        return;
+        return false;
       }
 
       isPanning = true;
@@ -541,10 +544,10 @@ export function renderProjectView() {
       invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true); // Inverse calibration matrix for transforming screen coords to calibrated space
       const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, invCal);
       startPan = { x: pt.x - s.panX, y: pt.y - s.panY };
-      (e.target as HTMLElement).setPointerCapture(e.pointerId);
+      return true;
     },
-    onpointermove: (e: PointerEvent) => {
-      if (!e.isPrimary) return;
+    onDrag: (e: PointerEvent, dx: number, dy: number) => {
+      if (!e.isPrimary) return false;
       const s = Engine.settings;
       const rect = workspace.getBoundingClientRect();
 
@@ -560,10 +563,10 @@ export function renderProjectView() {
         const line = s.lines[dragLineIndex];
         if (isShiftKey) {
           const p0 = line.points[0];
-          const dx = patternPt.x - p0.x;
-          const dy = patternPt.y - p0.y;
-          const distVal = Math.hypot(dx, dy);
-          let a = Math.atan2(-dy, dx);
+          const dx2 = patternPt.x - p0.x;
+          const dy2 = patternPt.y - p0.y;
+          const distVal = Math.hypot(dx2, dy2);
+          let a = Math.atan2(-dy2, dx2);
           const degrees = (a * 180) / Math.PI;
           const snappedDegrees = Math.round(degrees / 45) * 45;
           const snappedRad = (snappedDegrees * Math.PI) / 180;
@@ -577,7 +580,6 @@ export function renderProjectView() {
         s.lines[dragLineIndex] = Engine.updateLineMeasurements(line, isShiftKey);
         updateGuidelines();
 
-        // Update loupe (magnifier) at drawing/drag position, offset 180px above the pointer
         magnifier.style.display = "block";
         magnifier.style.left = `${e.clientX - 125}px`;
         magnifier.style.top = `${e.clientY - 125 - 180}px`;
@@ -587,8 +589,7 @@ export function renderProjectView() {
           const localY = e.clientY - rect.top;
           magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
         }
-
-        return;
+        return false;
       }
 
       if (isPanning) {
@@ -601,6 +602,7 @@ export function renderProjectView() {
             panRequestRef = null;
           });
         }
+        return false; // we handled panning manually
       }
 
       if (s.isMagnifying && !s.isZoomedOut) {
@@ -613,8 +615,10 @@ export function renderProjectView() {
           magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
         }
       } else if (!s.isDrawing) { magnifier.style.display = "none"; }
+      
+      return false;
     },
-    onpointerup: (e: PointerEvent) => {
+    onPointerUp: (e: PointerEvent) => {
       const s = Engine.settings;
       if (s.showGuideline && s.isDrawing) {
         s.isDrawing = false;
@@ -641,65 +645,8 @@ export function renderProjectView() {
         panRequestRef = null;
       }
       updateTransform();
-    },
-    onpointercancel: () => {
-      const s = Engine.settings;
-      if (s.showGuideline && s.isDrawing) {
-        s.isDrawing = false;
-        dragLineIndex = -1;
-        dragHandleIndex = -1;
-        magnifier.style.display = "none";
-        workspace.classList.remove("dragging-handle");
-        document.documentElement.classList.remove("dragging-handle-active");
-        if (isDrawingNewLine) {
-          isDrawingNewLine = false;
-          if (s.lines.length === 1) {
-            s.showGuideline = false;
-            s.isMagnifying = false;
-          }
-        }
-        Engine.saveSettings();
-        refreshView();
-        return;
-      }
-      isPanning = false;
-      workspace.classList.remove("is-panning");
-      if (panRequestRef !== null) {
-        cancelAnimationFrame(panRequestRef);
-        panRequestRef = null;
-      }
-      updateTransform();
-    },
-    onlostpointercapture: () => {
-      const s = Engine.settings;
-      if (s.showGuideline && s.isDrawing) {
-        s.isDrawing = false;
-        dragLineIndex = -1;
-        dragHandleIndex = -1;
-        magnifier.style.display = "none";
-        workspace.classList.remove("dragging-handle");
-        document.documentElement.classList.remove("dragging-handle-active");
-        if (isDrawingNewLine) {
-          isDrawingNewLine = false;
-          if (s.lines.length === 1) {
-            s.showGuideline = false;
-            s.isMagnifying = false;
-          }
-        }
-        Engine.saveSettings();
-        refreshView();
-        return;
-      }
-      isPanning = false;
-      workspace.classList.remove("is-panning");
-      if (panRequestRef !== null) {
-        cancelAnimationFrame(panRequestRef);
-        panRequestRef = null;
-      }
-      updateTransform();
-    },
-    onwheel: (e: WheelEvent) => { e.preventDefault(); }
-  }, [calWrapper, viewportRect, magnifier, guidelinesSvg]);
+    }
+  });
 
   calWrapper.append(patternLayer);
 

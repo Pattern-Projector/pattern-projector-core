@@ -7,6 +7,7 @@ import {
   renderPrepToolbar, ToolbarActions
 } from "@/views/prep-toolbar";
 import { handleFileSelection } from "@/lib/file-utils";
+import { setupGestures } from "@/lib/gestures";
 import { invalidateLoadViewCache } from "@/views/load";
 import { saveFileToIDB } from "@/lib/storage";
 
@@ -918,98 +919,89 @@ export function renderPrepView() {
   };
   updateCursor();
 
-  preview.addEventListener("wheel", (e) => { e.preventDefault(); const rect = preview.getBoundingClientRect(); applyZoom(zoomScale * (e.deltaY < 0 ? 1.1 : 1 / 1.1), e.clientX - rect.left, e.clientY - rect.top); });
-  preview.addEventListener("pointerdown", (e) => { 
-    if (e.button !== 0 && e.pointerType === "mouse") return;
-    pointerDownPos = { x: e.clientX, y: e.clientY };
-    preview.setPointerCapture(e.pointerId); 
-    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); 
-    if (settings.isDraggingOverlap && activePointers.size === 1) {
-      overlapDragStart = { 
-        x: e.clientX, 
-        y: e.clientY, 
-        h: Math.round(settings.currentHorizontalMargin), 
-        v: Math.round(settings.currentVerticalMargin), 
-        o: Math.round(settings.currentOverlap) 
-      };
-      isPanning = false;
-    } else if (activePointers.size === 1) { 
-      isPanning = true; panStart = { x: e.clientX - panX, y: e.clientY - panY }; 
-    } else if (activePointers.size === 2) { 
-      isPanning = false; const [a, b] = [...activePointers.values()]; const rect = preview.getBoundingClientRect(); lastPinchDist = Math.hypot(b.x - a.x, b.y - a.y); lastPinchMidX = (a.x + b.x) / 2 - rect.left; lastPinchMidY = (a.y + b.y) / 2 - rect.top; 
-    }
-    updateCursor();
-  });
-  preview.addEventListener("pointermove", (e) => { 
-    if (!activePointers.has(e.pointerId)) return; 
-    activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY }); 
-    if (settings.isDraggingOverlap && activePointers.size === 1) {
-      const dx = (overlapDragStart.x - e.clientX) / zoomScale;
-      const dy = (overlapDragStart.y - e.clientY) / zoomScale;
-      
-      // Use the dominant drag axis to determine the uniform delta
-      const delta = Math.abs(dx) > Math.abs(dy) ? dx : dy;
-      const newVal = Math.max(0, Math.round(overlapDragStart.o + delta));
+  const cleanupGestures = setupGestures({
+    element: preview,
+    onZoom: (zoomDelta, midX, midY) => {
+      applyZoom(zoomScale * zoomDelta, midX, midY);
+    },
+    onPan: (dx, dy) => {
+      panX += dx;
+      panY += dy;
+      updateTransform();
+    },
+    onPointerDown: (e) => {
+      if (settings.isDraggingOverlap) {
+        overlapDragStart = { 
+          x: e.clientX, 
+          y: e.clientY, 
+          h: Math.round(settings.currentHorizontalMargin), 
+          v: Math.round(settings.currentVerticalMargin), 
+          o: Math.round(settings.currentOverlap) 
+        };
+        isPanning = false;
+      } else {
+        isPanning = true;
+      }
+      updateCursor();
+    },
+    onDrag: (e, dx, dy) => {
+      if (settings.isDraggingOverlap) {
+        // Use total displacement relative to start position instead of delta for smoother dragging
+        const totalDx = (overlapDragStart.x - e.clientX) / zoomScale;
+        const totalDy = (overlapDragStart.y - e.clientY) / zoomScale;
+        const delta = Math.abs(totalDx) > Math.abs(totalDy) ? totalDx : totalDy;
+        const newVal = Math.max(0, Math.round(overlapDragStart.o + delta));
 
-      settings.currentHorizontalMargin = newVal;
-      settings.currentVerticalMargin = newVal;
-      settings.currentOverlap = newVal;
+        settings.currentHorizontalMargin = newVal;
+        settings.currentVerticalMargin = newVal;
+        settings.currentOverlap = newVal;
 
-      actions.updateGridLayout(false);
+        actions.updateGridLayout(false);
 
-      // Update toolbar inputs directly for immediate feedback without re-rendering the whole toolbar
-      const hInput = document.querySelector(".h-margin-group .stepper-input") as HTMLInputElement;
-      const vInput = document.querySelector(".v-margin-group .stepper-input") as HTMLInputElement;
-      const oInput = document.querySelector(".overlap-group .stepper-input") as HTMLInputElement;
-      
-      if (hInput) hInput.value = newVal.toString();
-      if (vInput) vInput.value = newVal.toString();
-      if (oInput) oInput.value = newVal.toString();
-    } else if (activePointers.size === 1 && isPanning) { 
-      panX = e.clientX - panStart.x; panY = e.clientY - panStart.y; updateTransform(); 
-    } else if (activePointers.size === 2) { 
-      const [a, b] = [...activePointers.values()]; const rect = preview.getBoundingClientRect(); const dist = Math.hypot(b.x - a.x, b.y - a.y); const midX = (a.x + b.x) / 2 - rect.left; const midY = (a.y + b.y) / 2 - rect.top; if (lastPinchDist > 0) applyZoom(zoomScale * (dist / lastPinchDist), midX, midY); panX += midX - lastPinchMidX; panY += midY - lastPinchMidY; updateTransform(); lastPinchDist = dist; lastPinchMidX = midX; lastPinchMidY = midY; 
-    } 
-  });
-  const release = (e: PointerEvent) => { 
-    activePointers.delete(e.pointerId); 
-    const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
-    if (dist < 5 && activePrepTab === "styles") {
-      const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement;
-      const targetElement = el?.closest("[data-style-group-id]") as HTMLElement;
-      const styleGroupId = targetElement?.getAttribute("data-style-group-id")?.replace("#", "");
-      if (styleGroupId) {
-        const styles = Engine.cachedPrepData?.lineStyles || [];
-        const groupStyles = styles.filter((s: any) => s.id.split(":::")[0].replace("#", "") === styleGroupId);
-        if (groupStyles.length > 0) {
-          const anyBookmarked = groupStyles.some((s: any) => s.bookmarked);
-          groupStyles.forEach((s: any) => {
-            s.bookmarked = !anyBookmarked;
-            if (s.bookmarked) s.visible = true; // Bookmarked visible by default
-          });
-          updateLineStyleList();
-          actions.triggerRender();
-          setTimeout(() => {
-            const chip = lineStyleList.querySelector(`.element-style-chip[data-style-group-id="${styleGroupId}"]`) as HTMLElement;
-            if (chip) {
-              chip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-            }
-          }, 50);
+        // Update toolbar inputs directly
+        const hInput = document.querySelector(".h-margin-group .stepper-input") as HTMLInputElement;
+        const vInput = document.querySelector(".v-margin-group .stepper-input") as HTMLInputElement;
+        const oInput = document.querySelector(".overlap-group .stepper-input") as HTMLInputElement;
+        
+        if (hInput) hInput.value = newVal.toString();
+        if (vInput) vInput.value = newVal.toString();
+        if (oInput) oInput.value = newVal.toString();
+        return false; // Prevent panning
+      }
+    },
+    onPointerUp: (e, clickDist) => {
+      if (clickDist < 5 && activePrepTab === "styles") {
+        const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement;
+        const targetElement = el?.closest("[data-style-group-id]") as HTMLElement;
+        const styleGroupId = targetElement?.getAttribute("data-style-group-id")?.replace("#", "");
+        if (styleGroupId) {
+          const styles = Engine.cachedPrepData?.lineStyles || [];
+          const groupStyles = styles.filter((s: any) => s.id.split(":::")[0].replace("#", "") === styleGroupId);
+          if (groupStyles.length > 0) {
+            const anyBookmarked = groupStyles.some((s: any) => s.bookmarked);
+            groupStyles.forEach((s: any) => {
+              s.bookmarked = !anyBookmarked;
+              if (s.bookmarked) s.visible = true; // Bookmarked visible by default
+            });
+            updateLineStyleList();
+            actions.triggerRender();
+            setTimeout(() => {
+              const chip = lineStyleList.querySelector(`.element-style-chip[data-style-group-id="${styleGroupId}"]`) as HTMLElement;
+              if (chip) {
+                chip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+              }
+            }, 50);
+          }
         }
       }
+      isPanning = !settings.isDraggingOverlap;
+      updateCursor();
+      if (settings.isDraggingOverlap) {
+        settings.isDraggingOverlap = false; // Reset mode after release
+        actions.refreshView();
+      }
     }
-    if (activePointers.size === 1) { 
-      const [rem] = activePointers.values(); 
-      panStart = { x: rem.x - panX, y: rem.y - panY }; 
-      isPanning = !settings.isDraggingOverlap; 
-    } 
-    updateCursor(); 
-    if (settings.isDraggingOverlap) {
-      settings.isDraggingOverlap = false; // Reset mode after release
-      actions.refreshView();
-    }
-  };
-  preview.addEventListener("pointerup", release); preview.addEventListener("pointercancel", release);
+  });
 
   // Initialize worker listener once
   Engine.initEngine(handleWorkerData);

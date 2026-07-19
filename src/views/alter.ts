@@ -2,6 +2,8 @@ import "./alter.css";
 import { state } from "@/state";
 import { el } from "@/lib/dom";
 import { renderAlterToolbar } from "@/views/alter-toolbar";
+import * as paper from "paper";
+import { setupGestures } from "@/lib/gestures";
 import { 
   alterState, 
   AlterActions, 
@@ -237,53 +239,42 @@ export async function renderAlterView(): Promise<HTMLElement> {
   let paperProject: paper.Project | null = null;
   
   // View interaction logic
-  canvas.addEventListener('wheel', (e) => {
-    e.preventDefault();
-    if (!paperProject) return;
-    
-    const oldZoom = paper.view.zoom;
-    const zoomDelta = e.deltaY > 0 ? 0.9 : 1.1;
-    const newZoom = oldZoom * zoomDelta;
-    
-    const mousePos = new paper.Point(e.offsetX, e.offsetY);
-    const viewPos = paper.view.viewToProject(mousePos);
-    
-    paper.view.zoom = newZoom;
-    
-    const newViewPos = paper.view.viewToProject(mousePos);
-    const offset = viewPos.subtract(newViewPos);
-    paper.view.center = paper.view.center.add(offset);
-  });
-
-  let isPanning = false;
-  let lastPanPoint: paper.Point | null = null;
-
-  canvas.addEventListener('mousedown', (e) => {
-    // Middle click or Space/Shift + Left click
-    if (e.button === 1 || (e.button === 0 && (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey))) {
+  setupGestures({
+    element: canvas,
+    onZoom: (zoomDelta, midX, midY) => {
       if (!paperProject) return;
-      isPanning = true;
-      lastPanPoint = new paper.Point(e.clientX, e.clientY);
-      canvas.style.cursor = 'grabbing';
-      e.stopPropagation(); // Prevent paper tools from firing
-    }
-  });
-
-  window.addEventListener('mousemove', (e) => {
-    if (isPanning && paperProject && lastPanPoint) {
-      const currentPoint = new paper.Point(e.clientX, e.clientY);
-      const delta = lastPanPoint.subtract(currentPoint);
-      lastPanPoint = currentPoint;
+      const oldZoom = paper.view.zoom;
+      const newZoom = oldZoom * zoomDelta;
+      const mousePos = new paper.Point(midX, midY);
+      const viewPos = paper.view.viewToProject(mousePos);
       
-      const projectDelta = delta.divide(paper.view.zoom);
-      paper.view.center = paper.view.center.add(projectDelta);
-    }
-  });
-
-  window.addEventListener('mouseup', (e) => {
-    if (isPanning) {
-      isPanning = false;
-      lastPanPoint = null;
+      paper.view.zoom = newZoom;
+      
+      const newViewPos = paper.view.viewToProject(mousePos);
+      const offset = viewPos.subtract(newViewPos);
+      paper.view.center = paper.view.center.add(offset);
+    },
+    onPointerDown: (e) => {
+      if (e.button === 1 || (e.button === 0 && (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey))) {
+        canvas.style.cursor = 'grabbing';
+      }
+    },
+    onDrag: (e) => {
+      if (e.pointerType === 'mouse') {
+        if (e.button === 1 || (e.button === 0 && (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey))) {
+          return true;
+        }
+      }
+      return false; // Let single finger/normal click handle paper.js tools
+    },
+    onPan: (dx, dy) => {
+      if (paperProject) {
+        const delta = new paper.Point(-dx, -dy);
+        const projectDelta = delta.divide(paper.view.zoom);
+        paper.view.center = paper.view.center.add(projectDelta);
+      }
+    },
+    onPointerUp: () => {
       canvas.style.cursor = 'default';
     }
   });
