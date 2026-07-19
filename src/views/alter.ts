@@ -126,10 +126,8 @@ export async function renderAlterView(): Promise<HTMLElement> {
       if (alterState.joinLine2) { alterState.joinLine2.remove(); alterState.joinLine2 = null; }
       // restore colors if canceled during join
       for (const item of [...alterState.piece1Items, ...alterState.piece2Items]) {
-        if (item.data.originalStrokeColor) {
+        if ('originalStrokeColor' in item.data) {
            item.strokeColor = item.data.originalStrokeColor;
-        } else {
-           item.strokeColor = new paper.Color("black");
         }
       }
       alterState.piece1Items = [];
@@ -175,7 +173,7 @@ export async function renderAlterView(): Promise<HTMLElement> {
             } else if (item.selected) {
                alterState.piece1Items.push(item);
                item.selected = false;
-               if (!item.data.originalStrokeColor) item.data.originalStrokeColor = item.strokeColor;
+               if (!('originalStrokeColor' in item.data)) item.data.originalStrokeColor = item.strokeColor;
                item.strokeColor = new paper.Color("magenta");
             }
           };
@@ -189,7 +187,7 @@ export async function renderAlterView(): Promise<HTMLElement> {
             } else if (item.selected) {
                alterState.piece2Items.push(item);
                item.selected = false;
-               if (!item.data.originalStrokeColor) item.data.originalStrokeColor = item.strokeColor;
+               if (!('originalStrokeColor' in item.data)) item.data.originalStrokeColor = item.strokeColor;
                item.strokeColor = new paper.Color("cyan");
             }
           };

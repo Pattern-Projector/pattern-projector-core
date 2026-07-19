@@ -123,10 +123,8 @@ export function exportSvgEngine(paperCore: any, paperProject: paper.Project) {
   
   for (const item of [...alterState.splitSideA, ...alterState.splitSideB, ...alterState.piece1Items, ...alterState.piece2Items]) {
     originalColors.set(item, item.strokeColor); // store temporary colored state just in case
-    if (item.data.originalStrokeColor) {
+    if ('originalStrokeColor' in item.data) {
       item.strokeColor = item.data.originalStrokeColor;
-    } else {
-      item.strokeColor = new paperCore.Color("black");
     }
   }
   
@@ -282,9 +280,7 @@ export async function importSvgEngine(paperCore: any, paperProject: paper.Projec
           paperCore.view.bounds.height / item.bounds.height
         ) * 0.9;
         paperCore.view.zoom = ratio;
-        
-        item.strokeColor = new paperCore.Color("black");
-        item.strokeWidth = 1 / paperCore.view.zoom;
+
 
         // Remove all clipping masks to prevent pieces from disappearing when moved
         const clipItems = item.getItems({ match: (i: paper.Item) => i.clipMask });

@@ -1,0 +1,3 @@
+<RULE[ui_styles]>
+Always use the shared CSS classes "btn-primary", "btn-ghost", and "technical-input" from style.css for UI components, and never invent new button classes or use hardcoded styles.
+</RULE[ui_styles]>

@@ -253,14 +253,14 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
     alterState.splitSideB = [];
 
     for (const item of sideAItems) {
-      item.data.originalStrokeColor = item.strokeColor;
+      if (!('originalStrokeColor' in item.data)) item.data.originalStrokeColor = item.strokeColor;
       if (item.className === 'Path' || item.className === 'Shape') {
         item.strokeColor = new deps.paperCore.Color("blue");
       }
       alterState.splitSideA.push(item);
     }
     for (const item of sideBItems) {
-      item.data.originalStrokeColor = item.strokeColor;
+      if (!('originalStrokeColor' in item.data)) item.data.originalStrokeColor = item.strokeColor;
       if (item.className === 'Path' || item.className === 'Shape') {
         item.strokeColor = new deps.paperCore.Color("green");
       }
@@ -314,7 +314,7 @@ function setupJoinTool(tool: paper.Tool, deps: ToolDependencies) {
   tool.onMouseMove = (event: paper.ToolEvent) => {
     const e = (event as any).event as MouseEvent;
     deps.loupeCanvas.style.left = `${e.offsetX - 100}px`;
-    deps.loupeCanvas.style.top = `${e.offsetY - 100}px`;
+    deps.loupeCanvas.style.top = `${e.offsetY - 220}px`;
     deps.drawLoupe(e.offsetX, e.offsetY);
   };
 
@@ -331,11 +331,22 @@ function setupJoinTool(tool: paper.Tool, deps: ToolDependencies) {
   
   tool.onMouseDrag = (event: paper.ToolEvent) => {
     if (currentJoinLine) {
-      currentJoinLine.lastSegment.point = event.point;
+      let snapPoint = event.point;
+      if (event.modifiers.shift) {
+        const p1 = currentJoinLine.firstSegment.point;
+        const dx = Math.abs(event.point.x - p1.x);
+        const dy = Math.abs(event.point.y - p1.y);
+        if (dx > dy) {
+          snapPoint = new deps.paperCore.Point(event.point.x, p1.y);
+        } else {
+          snapPoint = new deps.paperCore.Point(p1.x, event.point.y);
+        }
+      }
+      currentJoinLine.lastSegment.point = snapPoint;
     }
     const e = (event as any).event as MouseEvent;
     deps.loupeCanvas.style.left = `${e.offsetX - 100}px`;
-    deps.loupeCanvas.style.top = `${e.offsetY - 100}px`;
+    deps.loupeCanvas.style.top = `${e.offsetY - 220}px`;
     deps.drawLoupe(e.offsetX, e.offsetY);
   };
 

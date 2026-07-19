@@ -15,12 +15,12 @@ export function renderAlterToolbar(
       el("div", { class: "tool-instructions", style: "padding: 0.5rem 1rem; color: var(--text-secondary); font-weight: 500;" }, ["Choose an alteration type:"]),
       el("div", { style: "display: flex; gap: 8px; padding: 0 1rem 0.5rem;" }, [
         el("button", {
-          class: "md-btn primary",
+          class: "btn-primary",
           onclick: () => actions.setMode("slash_spread"),
           style: "height: 36px; padding: 0 16px;"
         }, ["Slash & Spread"]),
         el("button", {
-          class: "md-btn primary",
+          class: "btn-primary",
           onclick: () => actions.setMode("join"),
           style: "height: 36px; padding: 0 16px;"
         }, ["Join Pieces"])
@@ -42,7 +42,7 @@ export function renderAlterToolbar(
     
     actionRow.appendChild(
       el("button", {
-        class: "md-btn",
+        class: "btn-ghost",
         onclick: () => actions.cancel(),
         style: "height: 36px; padding: 0 16px;",
       }, ["Cancel"])
@@ -51,7 +51,7 @@ export function renderAlterToolbar(
     if (state.slashSpreadStep === "select") {
       actionRow.appendChild(
         el("button", {
-          class: "md-btn primary",
+          class: "btn-primary",
           onclick: () => actions.confirmSelection(),
           style: "height: 36px; padding: 0 16px;",
         }, [
@@ -107,7 +107,7 @@ export function renderAlterToolbar(
       
       actionRow.appendChild(
         el("button", {
-          class: "md-btn primary",
+          class: "btn-primary",
           style: "height: 36px; padding: 0 16px;",
           onclick: () => actions.applySpread(
             parseFloat(amountInput.value) || 0,
@@ -121,7 +121,7 @@ export function renderAlterToolbar(
     if (state.slashSpreadStep === "apply") {
        actionRow.appendChild(
           el("button", {
-            class: "md-btn",
+            class: "btn-ghost",
             style: "height: 36px; padding: 0 16px; gap: 6px; margin-left: auto;",
             onclick: () => actions.exportSvg(),
           }, [
@@ -147,7 +147,7 @@ export function renderAlterToolbar(
     
     actionRow.appendChild(
       el("button", {
-        class: "md-btn",
+        class: "btn-ghost",
         onclick: () => actions.cancel(),
         style: "height: 36px; padding: 0 16px;",
       }, ["Cancel"])
@@ -156,7 +156,7 @@ export function renderAlterToolbar(
     if (state.joinStep === "select1") {
       actionRow.appendChild(
         el("button", {
-          class: "md-btn primary",
+          class: "btn-primary",
           onclick: () => actions.confirmSelection(),
           style: "height: 36px; padding: 0 16px;",
         }, ["Confirm First Piece"])
@@ -164,7 +164,7 @@ export function renderAlterToolbar(
     } else if (state.joinStep === "select2") {
       actionRow.appendChild(
         el("button", {
-          class: "md-btn primary",
+          class: "btn-primary",
           onclick: () => actions.confirmSelection(),
           style: "height: 36px; padding: 0 16px;",
         }, [
@@ -175,7 +175,7 @@ export function renderAlterToolbar(
     } else if (state.joinStep === "apply") {
       actionRow.appendChild(
         el("button", {
-          class: "md-btn primary",
+          class: "btn-primary",
           onclick: () => actions.applyJoin(),
           style: "height: 36px; padding: 0 16px;",
         }, ["Join Pieces"])
@@ -183,7 +183,7 @@ export function renderAlterToolbar(
       
       actionRow.appendChild(
           el("button", {
-            class: "md-btn",
+            class: "btn-ghost",
             style: "height: 36px; padding: 0 16px; gap: 6px; margin-left: auto;",
             onclick: () => actions.exportSvg(),
           }, [
