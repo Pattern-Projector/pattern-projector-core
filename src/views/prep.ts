@@ -10,6 +10,10 @@ import { handleFileSelection } from "@/lib/file-utils";
 import { setupGestures } from "@/lib/gestures";
 import { invalidateLoadViewCache } from "@/views/load";
 import { saveFileToIDB } from "@/lib/storage";
+import { createLayerList } from "@/components/layer-list";
+import { createStyleList } from "@/components/style-list";
+import { createPageGrid } from "@/components/page-grid";
+import { getFlatRangeArray, compressRangeArray } from "@/lib/pagination";
 
 let activePrepTab: "stitch" | "layers" | "styles" = "stitch";
 
@@ -44,66 +48,53 @@ export function renderPrepView() {
 
   const refreshView = () => state.triggerNotify();
   const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
-  const layerList = el("div", { class: "layer-list toolbar-menu-content" }),
-        lineStyleContainer = el("div", { class: "style-tab-container" }),
-        lineStyleList = el("div", { class: "layer-list toolbar-menu-content style-list-scrollable" });
-  const pageGrid = el("div", { class: "page-grid" }), zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
+  const layerListComponent = createLayerList(
+    () => Engine.cachedPrepData?.layers || [],
+    () => { actions.triggerRender(); }
+  );
+  const layerList = layerListComponent.element;
+  const pageGridComponent = createPageGrid({
+    onShowPageMenu: (pageIdx, e) => showPageMenu(pageIdx, e),
+    onHighlightStyle: (styleGroupId) => {
+      highlightedStyleGroupId = styleGroupId;
+      applyHighlightToSVGs();
+    },
+    onReapplyHighlight: () => applyHighlightToSVGs(),
+    onUpdateTransform: () => updateTransform()
+  });
+  const pageGrid = pageGridComponent.element;
+  const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
+  const styleListComponent = createStyleList(
+    () => Engine.cachedPrepData?.lineStyles || [],
+    {
+      onStyleChange: () => actions.triggerRender(),
+      onHighlightStyle: (styleGroupId) => {
+        highlightedStyleGroupId = styleGroupId;
+        applyHighlightToSVGs();
+      },
+      onLiveUpdateStyle: (styleGroupId, isText, val) => {
+        const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
+        allSvgElements.forEach(svgEl => {
+          const elements = svgEl.querySelectorAll(`[data-style-group-id="${styleGroupId}"]`);
+          elements.forEach(el => {
+            if (el.closest(".hit-targets-group")) return;
+            if (isText) {
+              (el as SVGElement).style.fontSize = `${val}px`;
+              el.querySelectorAll("tspan").forEach(t => (t as SVGElement).style.fontSize = `${val}px`);
+            } else {
+              (el as SVGElement).style.strokeWidth = `${val}px`;
+            }
+          });
+        });
+        adjustMultilineTextSpacing(pageGrid as HTMLElement, Engine.cachedPrepData?.lineStyles || []);
+      }
+    }
+  );
+  const lineStyleContainer = styleListComponent.container;
+  const lineStyleList = styleListComponent.list;
   const preview = el("div", { class: "output-preview" }, [zoomWrapper]);
 
-  /** Expands a range string (1-3,0) into a flat array of page strings (1,2,3,0) */
-  const getFlatRangeArray = (range: string, total: number, cols: number): string[] => {
-    const commaParts = (range || `1-${total}`).split(",");
-    const result: string[] = [];
-    commaParts.forEach(commaPart => {
-      const parts = commaPart.split(/([>])/).map(p => p.trim()).filter(Boolean);
-      parts.forEach(p => {
-        if (p === ">") {
-          const fillCount = (cols - (result.length % cols)) % cols;
-          for (let i = 0; i < fillCount; i++) result.push("0");
-        } else if (p.includes("-")) {
-          const [s, e] = p.split("-");
-          const start = parseInt(s) || 1, end = e === "" ? total : parseInt(e) || total;
-          for (let i = start; i <= end; i++) result.push(i.toString());
-        } else if (p !== "") {
-          result.push(p);
-        }
-      });
-    });
-    return result;
-  };
 
-  /** Compresses a flat array of page strings back into range format (e.g. 1,2,3 -> 1-3) */
-  const compressRangeArray = (flat: string[]): string => {
-    if (flat.length === 0) return "";
-    const result: string[] = [];
-    let i = 0;
-    while (i < flat.length) {
-      const val = flat[i];
-      const num = parseInt(val);
-
-      // Treat blank pages (0) or non-numeric entries as sequence breaks
-      if (val === "0" || isNaN(num)) {
-        result.push(val);
-        i++;
-        continue;
-      }
-
-      let start = num;
-      let last = num;
-      let j = i + 1;
-      while (j < flat.length) {
-        const nextVal = flat[j];
-        const nextNum = parseInt(nextVal);
-        if (!isNaN(nextNum) && nextVal !== "0" && nextNum === last + 1) {
-          last = nextNum;
-          j++;
-        } else { break; }
-      }
-      result.push(start === last ? start.toString() : `${start}-${last}`);
-      i = j;
-    }
-    return result.join(",");
-  };
 
   const handlePageAction = (index: number, action: "delete" | "insert" | "fillLine", offset: number = 0) => {
     const flat = getFlatRangeArray(settings.currentPageRange, settings.pageCount, settings.currentLineCount);
@@ -277,432 +268,17 @@ export function renderPrepView() {
     adjustMultilineTextSpacing(pageGrid, styles);
   };
 
-  // Helper to attach SVG event listeners once per page-svg-wrapper
-  const attachSvgListeners = (svgWrapper: HTMLElement, pageIndex: number) => {
-    if (svgWrapper.dataset.listenersAttached) return; // Already attached
-    svgWrapper.dataset.listenersAttached = "true";
-
-    svgWrapper.addEventListener("mouseover", (e) => {
-      const target = e.target as HTMLElement;
-      const styleGroupId = target.closest("[data-style-group-id]")?.getAttribute("data-style-group-id");
-      if (styleGroupId) {
-        highlightedStyleGroupId = styleGroupId;
-        applyHighlightToSVGs();
-      }
-    });
-    svgWrapper.addEventListener("mouseout", (e) => {
-      const target = e.target as HTMLElement;
-      const relatedTarget = e.relatedTarget as HTMLElement;
-      if (target.closest("[data-style-group-id]") && (!relatedTarget || !relatedTarget.closest("[data-style-group-id]"))) {
-         highlightedStyleGroupId = null;
-         applyHighlightToSVGs();
-      }
-    });
-  };
-
   const updateGridLayout = (refreshContent = true) => {
-    const { pageWidth, pageHeight, currentHorizontalMargin, currentVerticalMargin } = settings;
-    const trackWidth = `${pageWidth - currentHorizontalMargin}pt`, trackHeight = `${pageHeight - currentVerticalMargin}pt`;
-    pageGrid.style.gridAutoFlow = settings.currentLineDirection === "column" ? "row" : "column";
-    pageGrid.classList.toggle("active-tab-stitch", activePrepTab === "stitch");
-    pageGrid.classList.toggle("active-tab-styles", activePrepTab === "styles");
-    if (settings.currentLineDirection === "column") {
-      pageGrid.style.gridTemplateColumns = `repeat(${settings.currentLineCount}, ${trackWidth})`;
-      pageGrid.style.gridAutoRows = trackHeight;
-    } else {
-      pageGrid.style.gridTemplateRows = `repeat(${settings.currentLineCount}, ${trackHeight})`;
-      pageGrid.style.gridAutoColumns = trackWidth;
-    }
-    pageGrid.style.transform = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
-
-    // Step 1: Adjust the number of page-item elements in the grid
-    const currentItemCount = pageGrid.children.length;
-    const targetItemCount = Engine.currentPageSVGs.length;
-
-    // Add new page-items if needed
-    for (let i = currentItemCount; i < targetItemCount; i++) {
-      const newPageItem = el("div", { class: "page-item" });
-      const svgWrapper = el("div", { class: "page-svg-wrapper" });
-      const pageIdx = i;
-      const moreBtn = el("button", { 
-        class: "page-more-btn",
-        onclick: (e: MouseEvent) => showPageMenu(pageIdx, e),
-        // Isolate button events from pattern-level drag/pan/release logic
-        onpointerdown: (e: PointerEvent) => e.stopPropagation(),
-        onpointerup: (e: PointerEvent) => e.stopPropagation(),
-        onpointercancel: (e: PointerEvent) => e.stopPropagation()
-      }, [
-        el("span", { class: "material-symbols-rounded" }, ["description"])
-      ]);
-
-      attachSvgListeners(svgWrapper, i); // Attach listeners once
-
-      newPageItem.append(svgWrapper, moreBtn);
-      pageGrid.appendChild(newPageItem);
-    }
-
-    // Remove excess page-items if needed
-    while (pageGrid.children.length > targetItemCount) {
-      pageGrid.lastChild?.remove();
-    }
-
-    // Step 2: Update content and styles for each existing page-item
-    Array.from(pageGrid.children).forEach((child, i) => {
-      const p = child as HTMLElement;
-      const svg = Engine.currentPageSVGs[i];
-      if (!svg) return; // Prevent crash if svgs array is short
-      const svgWrapper = p.querySelector(".page-svg-wrapper") as HTMLElement;
-
-      // Update SVG content only if it has changed and refreshContent is true
-      if (refreshContent && (p as any)._svgContent !== svg) {
-        (p as any)._svgContent = svg;
-        if (svg.trim().startsWith("%PDF") || (!svg.includes("<svg") && svg.trim() !== "")) {
-          svgWrapper.innerHTML = `<svg viewBox="0 0 1000 1000"><text x="500" y="500" text-anchor="middle" fill="red">Error: Rendered raw file data instead of SVG</text></svg>`;
-          console.error("[PrepView] Attempted to render non-SVG content:", svg.substring(0, 100));
-        } else {
-          // Using innerHTML here is safer for the diverse SVG output from MuPDF
-          svgWrapper.innerHTML = svg;
-        }
-
-        const svgEl = svgWrapper.querySelector("svg");
-        if (svgEl) {
-          svgEl.style.width = "100%";
-          svgEl.style.height = "100%";
-
-          const interactiveElements = svgEl.querySelectorAll("[data-style-group-id]");
-          
-          // For extremely complex patterns, skip creating invisible hit targets to prevent memory crashes
-          if (interactiveElements.length < 10000) {
-            const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
-            hitTargetsGroup.setAttribute("class", "hit-targets-group");
-            hitTargetsGroup.style.pointerEvents = "auto";
-
-            interactiveElements.forEach((el) => {
-              const clone = el.cloneNode(true) as SVGElement;
-              clone.removeAttribute("id");
-              clone.style.stroke = "rgba(0, 0, 0, 0)";
-              clone.style.fill = "rgba(0, 0, 0, 0)";
-              const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
-              const isPath = el.tagName.toLowerCase() === "path";
-              if (hasStroke || isPath) {
-                clone.style.strokeWidth = "24px";
-              }
-              clone.style.pointerEvents = "all";
-              hitTargetsGroup.appendChild(clone);
-            });
-            svgEl.appendChild(hitTargetsGroup);
-          }
-        }
-      }
-
-      p.style.width = `${pageWidth}pt`;
-      p.style.height = `${pageHeight}pt`;
-      p.style.transform = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
-    });
-
-    applyHighlightToSVGs();
-    updateTransform(); // Ensure buttons are correctly scaled after grid changes
+    pageGridComponent.update({
+      settings,
+      activePrepTab,
+      svgs: Engine.currentPageSVGs
+    }, refreshContent);
   };
 
-  // ... (existing updateLayerList function)
-  const updateLayerList = () => {
-    const layers = Engine.cachedPrepData?.layers || [];
-    layerList.innerHTML = "";
-    if (layers.length === 0) {
-      layerList.appendChild(el("div", { 
-        style: "padding: 0.5rem; color: var(--text-muted); font-style: italic; font-size: 0.85rem;" 
-      }, [t("LayerMenu.noLayers")]));
-      return;
-    }
-    const anyVisible = layers.some((l: any) => l.visible !== false);
-    layerList.appendChild(el("button", { 
-      class: "layer-chip toggle-all",
-      onclick: () => { 
-        const target = !anyVisible;
-        layers.forEach((l: any) => (l.visible = target)); 
-        updateLayerList(); actions.triggerRender();
-      } 
-    }, [anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll")]));
-    
-    layers.forEach((l: any) => {
-      const chip = el("button", { 
-        class: `layer-chip ${l.visible ? "active" : ""}`, 
-        onclick: () => { l.visible = !l.visible; updateLayerList(); actions.triggerRender(); } 
-      }, [l.name]);
-      
-      chip.dataset.layerId = l.id.toString();
-      layerList.appendChild(chip);
-    });
-  };
+  const updateLayerList = layerListComponent.update;
 
-  const updateLineStyleList = () => {
-    const savedScrollLeft = lineStyleList.scrollLeft;
-    const savedScrollTop = lineStyleList.scrollTop;
-    lineStyleContainer.className = `style-tab-container ${showStylesAsGrid ? "grid-layout" : ""}`;
-    lineStyleList.className = `layer-list toolbar-menu-content ${showStylesAsGrid ? "grid-layout" : "style-list-scrollable"}`;
-    lineStyleContainer.innerHTML = "";
-    lineStyleList.innerHTML = "";
-    const styles = Engine.cachedPrepData?.lineStyles || [];
-    if (styles.length === 0) return;
-
-    const anyVisible = styles.some((s: any) => s.visible !== false);
-    
-    const toggleAllBtn = el("button", { 
-      class: "layer-chip icon-only",
-      title: anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll"),
-      onclick: () => { 
-        highlightedStyleGroupId = null;
-        applyHighlightToSVGs();
-
-        const target = !anyVisible;
-        styles.forEach((s: any) => (s.visible = target)); 
-        updateLineStyleList(); actions.triggerRender();
-      } 
-    }, [el("span", { class: "material-symbols-rounded" }, [anyVisible ? "visibility_off" : "visibility"])]);
-
-    const isolatePinnedBtn = el("button", {
-      class: "layer-chip icon-only",
-      title: "Show Bookmarked",
-      onclick: () => {
-        highlightedStyleGroupId = null;
-        applyHighlightToSVGs();
-
-        styles.forEach((s: any) => {
-          s.visible = !!s.bookmarked;
-        });
-        updateLineStyleList();
-        actions.triggerRender();
-      }
-    }, [el("span", { class: "material-symbols-rounded" }, ["bookmark_added"])]);
-
-    const toggleGridBtn = el("button", {
-      class: `layer-chip icon-only ${showStylesAsGrid ? "active" : ""}`,
-      title: showStylesAsGrid ? "Scroll Row" : "Grid View",
-      onclick: () => {
-        showStylesAsGrid = !showStylesAsGrid;
-        updateLineStyleList();
-      }
-    }, [el("span", { class: "material-symbols-rounded" }, [showStylesAsGrid ? "view_carousel" : "grid_view"])]);
-
-    const stickyControls = el("div", { class: "style-sticky-controls" }, [
-      toggleAllBtn,
-      isolatePinnedBtn,
-      toggleGridBtn
-    ]);
-
-    lineStyleContainer.appendChild(stickyControls);
-    lineStyleContainer.appendChild(lineStyleList);
-    
-    // Sort styles: images first, then by ID
-    styles.sort((a: any, b: any) => {
-      if (a.type === "image") return -1;
-      if (b.type === "image") return 1;
-      return a.id.localeCompare(b.id);
-    });
-
-    const openSettingsPopup = (s: any, triggerBtn: HTMLElement) => {
-      document.querySelectorAll(".style-chip-popup").forEach(p => p.remove());
-
-      const isText = s.type === "text";
-      const currentValue = isText 
-        ? (s.fontSizeOverride !== undefined ? s.fontSizeOverride : (s.fontSize || 12)) 
-        : (s.strokeWidthOverride !== undefined ? s.strokeWidthOverride : (s.width || 2));
-      const minVal = isText ? 4 : 0.5;
-      const maxVal = isText ? 72 : 15;
-      const stepVal = isText ? 1 : 0.5;
-      const labelText = isText ? "Font Size" : "Line Thickness";
-      const unitText = "px";
-
-      const valueDisplay = el("span", { class: "popup-value-display" }, [`${currentValue}${unitText}`]);
-      const slider = el("input", {
-        type: "range",
-        min: minVal.toString(),
-        max: maxVal.toString(),
-        step: stepVal.toString(),
-        value: currentValue.toString(),
-        class: "popup-slider"
-      }) as HTMLInputElement;
-
-      const triggerLiveUpdate = () => {
-        const val = parseFloat(slider.value);
-        if (isText) {
-          s.fontSizeOverride = val;
-        } else {
-          s.strokeWidthOverride = val;
-        }
-        
-        // Update DOM instantly for smooth slider dragging
-        const styleGroupId = s.id.split(":::")[0].replace("#", "");
-        const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
-        allSvgElements.forEach(svgEl => {
-          const elements = svgEl.querySelectorAll(`[data-style-group-id="${styleGroupId}"]`);
-          elements.forEach(el => {
-            if (el.closest(".hit-targets-group")) return;
-            if (isText) {
-              (el as SVGElement).style.fontSize = `${val}px`;
-              el.querySelectorAll("tspan").forEach(t => t.style.fontSize = `${val}px`);
-            } else {
-              (el as SVGElement).style.strokeWidth = `${val}px`;
-            }
-          });
-        });
-
-        adjustMultilineTextSpacing(pageGrid, Engine.cachedPrepData?.lineStyles || []);
-
-        // Update sample icon on the chip
-        const sampleDiv = triggerBtn.closest(".element-style-chip")?.querySelector(".line-sample") as HTMLElement;
-        if (sampleDiv) {
-          if (isText) {
-            let displaySize = "0.7rem";
-            if (val > 24) displaySize = "1.2rem";
-            else if (val > 14) displaySize = "0.9rem";
-            const color = s.fill === 'currentColor' ? 'black' : s.fill;
-            sampleDiv.innerHTML = `<span style="font-size: ${displaySize}; font-weight: 800; color: ${color};">ABC</span>`;
-          } else {
-            sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="${val}" stroke-dasharray="${s.dash}" /></svg>`;
-          }
-        }
-      };
-
-      const resetBtn = el("button", {
-        class: "popup-reset-btn",
-        onclick: () => {
-          const defaultValue = isText ? (s.fontSize || 12) : (s.width || 2);
-          slider.value = defaultValue.toString();
-          valueDisplay.textContent = `${defaultValue}${unitText}`;
-          if (isText) {
-            s.fontSizeOverride = undefined;
-          } else {
-            s.strokeWidthOverride = undefined;
-          }
-          triggerLiveUpdate();
-          actions.triggerRender();
-        }
-      }, ["Reset"]);
-
-      const popupContent = el("div", { class: "style-chip-popup-content" }, [
-        el("div", { class: "popup-header" }, [
-          el("span", { class: "popup-label" }, [labelText]),
-          valueDisplay
-        ]),
-        el("div", { class: "popup-slider-container" }, [
-          slider,
-          resetBtn
-        ])
-      ]);
-
-      const popup = el("div", { class: "style-chip-popup" }, [popupContent]);
-      document.body.appendChild(popup);
-      triggerBtn.classList.add("popup-open");
-
-      // Position the popup
-      const rect = triggerBtn.getBoundingClientRect();
-      popup.style.top = `${rect.bottom + window.scrollY + 8}px`;
-      popup.style.left = `${Math.max(10, rect.left + window.scrollX - 80)}px`;
-
-      slider.oninput = () => {
-        valueDisplay.textContent = `${slider.value}${unitText}`;
-        triggerLiveUpdate();
-      };
-
-      slider.onchange = () => {
-        actions.triggerRender();
-      };
-
-      // Close handler
-      const closePopup = (e: MouseEvent) => {
-        if (!popup.contains(e.target as Node) && !triggerBtn.contains(e.target as Node)) {
-          popup.remove();
-          triggerBtn.classList.remove("popup-open");
-          document.removeEventListener("mousedown", closePopup);
-        }
-      };
-      setTimeout(() => document.addEventListener("mousedown", closePopup), 10);
-    };
-
-    styles.forEach((s: any) => {
-      const chip = el("button", { 
-        class: `layer-chip element-style-chip ${s.visible ? "active" : ""} ${s.bookmarked ? "bookmarked" : ""}`, 
-        onclick: (e: MouseEvent) => { 
-          e.stopPropagation();
-          s.visible = !s.visible; 
-          updateLineStyleList(); 
-          actions.triggerRender(); 
-        } 
-      }, [el("div", { class: "line-sample" })]);
-
-      const bookmarkBtn = el("span", {
-        class: `material-symbols-rounded style-bookmark-btn ${s.bookmarked ? "bookmarked" : ""}`,
-        title: s.bookmarked ? "Unbookmark Style" : "Bookmark Style",
-        onclick: (e: MouseEvent) => {
-          e.stopPropagation();
-          s.bookmarked = !s.bookmarked;
-          if (s.bookmarked) s.visible = true;
-          updateLineStyleList();
-          actions.triggerRender();
-        }
-      }, [s.bookmarked ? "bookmark" : "bookmark_border"]);
-      chip.appendChild(bookmarkBtn);
-
-      if (s.visible && (s.type === "text" || s.type === "path")) {
-        const iconName = s.type === "text" ? "format_size" : "line_weight";
-        const titleText = s.type === "text" ? "Change Font Size" : "Change Line Thickness";
-        const settingsBtn = el("span", {
-          class: "material-symbols-rounded style-settings-btn",
-          title: titleText,
-          onclick: (e: MouseEvent) => {
-            e.stopPropagation();
-            openSettingsPopup(s, settingsBtn);
-          }
-        }, [iconName]);
-        chip.appendChild(settingsBtn);
-      }
-
-      const sampleDiv = chip.querySelector(".line-sample") as HTMLElement;
-      if (sampleDiv) {
-        if (s.type === "path") {
-          if (s.fill && (!s.stroke || s.stroke === "none")) {
-            sampleDiv.innerHTML = `<svg width="30" height="20"><rect x="3" y="3" width="24" height="14" fill="${s.fill}" rx="2" /></svg>`;
-          } else {
-            const strokeWidth = s.strokeWidthOverride !== undefined ? s.strokeWidthOverride : (s.width || 2);
-            sampleDiv.innerHTML = `<svg width="30" height="20"><line x1="0" y1="10" x2="30" y2="10" stroke="${s.stroke}" stroke-width="${strokeWidth}" stroke-dasharray="${s.dash}" /></svg>`;
-          }
-        } else if (s.type === "text") {
-          const fontSize = s.fontSizeOverride !== undefined ? s.fontSizeOverride : (s.fontSize || 12);
-          let displaySize = "0.7rem"; // Small
-          if (fontSize > 24) displaySize = "1.2rem"; // Large
-          else if (fontSize > 14) displaySize = "0.9rem"; // Medium
-          
-          const color = s.fill === 'currentColor' ? 'black' : s.fill;
-          sampleDiv.innerHTML = `<span style="font-size: ${displaySize}; font-weight: 800; color: ${color};">ABC</span>`;
-        } else if (s.type === "image") {
-          sampleDiv.innerHTML = `<span class="material-symbols-rounded" style="font-size: 1.2rem; color: #475569;">image</span>`;
-          chip.insertBefore(el("span", {}, ["Images"]), bookmarkBtn);
-        }
-      }
-
-      // Extract the base key for data-style-group-id
-      const styleGroupId = s.id.split(":::")[0].replace("#", "");
-      chip.setAttribute("data-style-group-id", styleGroupId);
-
-      chip.addEventListener("mouseover", () => {
-        highlightedStyleGroupId = styleGroupId;
-        applyHighlightToSVGs();
-      });
-      chip.addEventListener("mouseout", () => {
-        highlightedStyleGroupId = null;
-        applyHighlightToSVGs();
-      });
-      chip.dataset.styleId = s.id;
-      lineStyleList.appendChild(chip);
-    });
-
-    if (!showStylesAsGrid) {
-      lineStyleList.scrollLeft = savedScrollLeft;
-    } else {
-      lineStyleList.scrollTop = savedScrollTop;
-    }
-  };
+  const updateLineStyleList = styleListComponent.update;
 
   const applyZoom = (newScale: number, originX: number, originY: number) => {
     const clamped = Math.max(0.1, Math.min(20, newScale)), ratio = clamped / zoomScale;
@@ -724,9 +300,9 @@ export function renderPrepView() {
       applyHighlightToSVGs();
       status.textContent = t("Core.loading");
       
-      const layerChips = layerList.querySelectorAll(".layer-chip");
-      const enabledLayers = layerChips.length > 0 
-        ? Array.from(layerList.querySelectorAll(".layer-chip.active")).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"))
+      const layers = Engine.cachedPrepData?.layers || [];
+      const enabledLayers = layers.length > 0 
+        ? layers.filter((l: any) => l.visible !== false).map((l: any) => l.id)
         : null;
       const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
       const getStyleOverrides = () => {
@@ -901,9 +477,9 @@ export function renderPrepView() {
     refreshView: () => { refreshView(); Engine.debouncedPersist(); },
     triggerExport: (format, stitch, fileName, loadAfterExport) => {
       loadPendingExport = !!loadAfterExport;
-      const layerChips = layerList.querySelectorAll(".layer-chip");
-      const enabledLayers = layerChips.length > 0 
-        ? Array.from(layerList.querySelectorAll(".layer-chip.active")).map((chip) => parseInt((chip as HTMLElement).dataset.layerId || "0"))
+      const layers = Engine.cachedPrepData?.layers || [];
+      const enabledLayers = layers.length > 0 
+        ? layers.filter((l: any) => l.visible !== false).map((l: any) => l.id)
         : null;
       const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
       Engine.triggerExport(enabledLayers, disabledStyleIds, format, stitch, fileName);

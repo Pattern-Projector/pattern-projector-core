@@ -1,0 +1,144 @@
+import { el } from "@/lib/dom";
+
+export interface PageGridState {
+  settings: {
+    pageWidth: number;
+    pageHeight: number;
+    currentHorizontalMargin: number;
+    currentVerticalMargin: number;
+    currentLineDirection: "row" | "column";
+    currentLineCount: number;
+    currentVerticalAlignment: "top" | "center" | "bottom";
+  };
+  activePrepTab: "stitch" | "layers" | "styles";
+  svgs: string[];
+}
+
+export interface PageGridCallbacks {
+  onShowPageMenu: (pageIdx: number, e: MouseEvent) => void;
+  onHighlightStyle: (styleGroupId: string | null) => void;
+  onReapplyHighlight: () => void;
+  onUpdateTransform: () => void;
+}
+
+export function createPageGrid(callbacks: PageGridCallbacks) {
+  const element = el("div", { class: "page-grid" });
+
+  const attachSvgListeners = (svgWrapper: HTMLElement, pageIndex: number) => {
+    if (svgWrapper.dataset.listenersAttached) return;
+    svgWrapper.dataset.listenersAttached = "true";
+
+    svgWrapper.addEventListener("mouseover", (e) => {
+      const target = e.target as HTMLElement;
+      const styleGroupId = target.closest("[data-style-group-id]")?.getAttribute("data-style-group-id");
+      if (styleGroupId) {
+        callbacks.onHighlightStyle(styleGroupId);
+      }
+    });
+    svgWrapper.addEventListener("mouseout", (e) => {
+      const target = e.target as HTMLElement;
+      const relatedTarget = e.relatedTarget as HTMLElement;
+      if (target.closest("[data-style-group-id]") && (!relatedTarget || !relatedTarget.closest("[data-style-group-id]"))) {
+         callbacks.onHighlightStyle(null);
+      }
+    });
+  };
+
+  function update(state: PageGridState, refreshContent = true) {
+    const { settings, activePrepTab, svgs } = state;
+    const { pageWidth, pageHeight, currentHorizontalMargin, currentVerticalMargin } = settings;
+    const trackWidth = `${pageWidth - currentHorizontalMargin}pt`, trackHeight = `${pageHeight - currentVerticalMargin}pt`;
+    element.style.gridAutoFlow = settings.currentLineDirection === "column" ? "row" : "column";
+    element.classList.toggle("active-tab-stitch", activePrepTab === "stitch");
+    element.classList.toggle("active-tab-styles", activePrepTab === "styles");
+    
+    if (settings.currentLineDirection === "column") {
+      element.style.gridTemplateColumns = `repeat(${settings.currentLineCount}, ${trackWidth})`;
+      element.style.gridAutoRows = trackHeight;
+    } else {
+      element.style.gridTemplateRows = `repeat(${settings.currentLineCount}, ${trackHeight})`;
+      element.style.gridAutoColumns = trackWidth;
+    }
+    element.style.transform = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
+
+    const currentItemCount = element.children.length;
+    const targetItemCount = svgs.length;
+
+    for (let i = currentItemCount; i < targetItemCount; i++) {
+      const newPageItem = el("div", { class: "page-item" });
+      const svgWrapper = el("div", { class: "page-svg-wrapper" });
+      const pageIdx = i;
+      const moreBtn = el("button", { 
+        class: "page-more-btn",
+        onclick: (e: MouseEvent) => callbacks.onShowPageMenu(pageIdx, e),
+        onpointerdown: (e: PointerEvent) => e.stopPropagation(),
+        onpointerup: (e: PointerEvent) => e.stopPropagation(),
+        onpointercancel: (e: PointerEvent) => e.stopPropagation()
+      }, [
+        el("span", { class: "material-symbols-rounded" }, ["description"])
+      ]);
+
+      attachSvgListeners(svgWrapper, i);
+      newPageItem.append(svgWrapper, moreBtn);
+      element.appendChild(newPageItem);
+    }
+
+    while (element.children.length > targetItemCount) {
+      element.lastChild?.remove();
+    }
+
+    Array.from(element.children).forEach((child, i) => {
+      const p = child as HTMLElement;
+      const svg = svgs[i];
+      if (!svg) return;
+      const svgWrapper = p.querySelector(".page-svg-wrapper") as HTMLElement;
+
+      if (refreshContent && (p as any)._svgContent !== svg) {
+        (p as any)._svgContent = svg;
+        if (svg.trim().startsWith("%PDF") || (!svg.includes("<svg") && svg.trim() !== "")) {
+          svgWrapper.innerHTML = `<svg viewBox="0 0 1000 1000"><text x="500" y="500" text-anchor="middle" fill="red">Error: Rendered raw file data instead of SVG</text></svg>`;
+          console.error("[PrepView] Attempted to render non-SVG content:", svg.substring(0, 100));
+        } else {
+          svgWrapper.innerHTML = svg;
+        }
+
+        const svgEl = svgWrapper.querySelector("svg");
+        if (svgEl) {
+          svgEl.style.width = "100%";
+          svgEl.style.height = "100%";
+
+          const interactiveElements = svgEl.querySelectorAll("[data-style-group-id]");
+          if (interactiveElements.length < 10000) {
+            const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+            hitTargetsGroup.setAttribute("class", "hit-targets-group");
+            hitTargetsGroup.style.pointerEvents = "auto";
+
+            interactiveElements.forEach((el) => {
+              const clone = el.cloneNode(true) as SVGElement;
+              clone.removeAttribute("id");
+              clone.style.stroke = "rgba(0, 0, 0, 0)";
+              clone.style.fill = "rgba(0, 0, 0, 0)";
+              const hasStroke = el.getAttribute("stroke") && el.getAttribute("stroke") !== "none";
+              const isPath = el.tagName.toLowerCase() === "path";
+              if (hasStroke || isPath) {
+                clone.style.strokeWidth = "24px";
+              }
+              clone.style.pointerEvents = "all";
+              hitTargetsGroup.appendChild(clone);
+            });
+            svgEl.appendChild(hitTargetsGroup);
+          }
+        }
+      }
+
+      p.style.width = `${pageWidth}pt`;
+      p.style.height = `${pageHeight}pt`;
+      p.style.transform = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
+    });
+
+    callbacks.onReapplyHighlight();
+    callbacks.onUpdateTransform();
+  }
+
+  return { element, update };
+}
