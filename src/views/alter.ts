@@ -12,7 +12,7 @@ import {
   exportSvgEngine,
   importSvgEngine
 } from "@/views/alter-engine";
-import { activateTool } from "@/views/alter-tools";
+import { activateTool } from "@/views/alter-interaction";
 
 export async function renderAlterView(): Promise<HTMLElement> {
   const paper = (await import("paper")).default;
