@@ -124,13 +124,14 @@ html, body {
   pointer-events: none;
   white-space: nowrap;
   will-change: transform;
-  background-color: #ffffff; /* Required for the recolor filter to map white background to black */
   color: #000000; /* Ensures currentColor lines are black for consistent color mapping */
 }
 
-.pattern-layer svg {
+.pattern-layer > svg, .magnifier-content > svg {
   display: block; margin: 0; padding: 0;
   overflow: visible !important;
+  background-color: #ffffff; /* Moved here to be under the theme filter */
+  filter: var(--theme-filter, none); /* Apply filter to the 2D inner svg */
 }
 
 .pattern-layer svg path, 

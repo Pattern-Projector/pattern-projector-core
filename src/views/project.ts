@@ -541,7 +541,11 @@ export function renderProjectView() {
         magnifier.style.display = "block";
         magnifier.style.left = `${e.clientX - 125}px`;
         magnifier.style.top = `${e.clientY - 125 - 180}px`;
-        const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, pdfToCss);
+        const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, pdfToCss, true);
+        const patternW_px = totalW * pdfToCss;
+        const patternH_px = totalH * pdfToCss;
+        magContent.style.width = `${patternW_px}px`;
+        magContent.style.height = `${patternH_px}px`;
         if (finalMatrix !== "none") {
           const localX = e.clientX - rect.left;
           const localY = e.clientY - rect.top;
@@ -667,19 +671,22 @@ export function renderProjectView() {
     }
 
     const newThemeFilter = Engine.getThemeFilter(recolourHex);
-    if (patternLayer.style.filter !== newThemeFilter) {
-      patternLayer.style.filter = newThemeFilter; // Apply theme filter
-      magContent.style.filter = newThemeFilter; // Magnifier only needs theme filter, not quality filter
+    if (patternLayer.style.getPropertyValue("--theme-filter") !== newThemeFilter) {
+      patternLayer.style.setProperty("--theme-filter", newThemeFilter); // Apply theme filter to child SVG
+      magContent.style.setProperty("--theme-filter", newThemeFilter); // Magnifier only needs theme filter
     }
     const { totalW, totalH, isSVG } = getStitchedDimensions();
     const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
+    const patternW_px = totalW * PDF_TO_CSS_UNITS;
+    const patternH_px = totalH * PDF_TO_CSS_UNITS;
     
     if (s.isZoomedOut) {
       calWrapper.style.transform = "none";
-      const patternW_px = totalW * PDF_TO_CSS_UNITS;
-      const patternH_px = totalH * PDF_TO_CSS_UNITS;
       const fitScale = Math.min((rect.width - 60) / patternW_px, (rect.height - 160) / patternH_px);
       patternLayer.style.transform = `translate(${rect.width / 2}px, ${rect.height / 2 + 40}px) scale(${fitScale}) translate(${-patternW_px / 2}px, ${-patternH_px / 2}px)`;
+      patternLayer.style.width = `${patternW_px}px`;
+      patternLayer.style.height = `${patternH_px}px`;
+      calWrapper.style.transform = `translate(${rect.width / 2}px, ${rect.height / 2 + 40}px) scale(${fitScale}) translate(${-patternW_px / 2}px, ${-patternH_px / 2}px)`;
 
       const unitFactor = s.unit === "in" ? 1 : 2.54, pxToUnits = unitFactor / 96;
       const matW_screen = (s.width / pxToUnits) * fitScale / s.zoom, matH_screen = (s.height / pxToUnits) * fitScale / s.zoom;
@@ -707,6 +714,10 @@ export function renderProjectView() {
     }
 
     const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS, true);
+    calWrapper.style.transform = "none";
+    patternLayer.style.transform = finalMatrix;
+    patternLayer.style.width = `${patternW_px}px`;
+    patternLayer.style.height = `${patternH_px}px`;
     
     if (!s.isZoomedOut && vs.cachedPages.length > 0) {
       const invCalForCull = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
@@ -803,7 +814,7 @@ export function renderProjectView() {
         
         const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
         const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
-        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
+        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, "column", "top", true);
         patternLayer.innerHTML = stitchedSvg;
         updateCachedPages();
         if (magnifier.firstChild) (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
@@ -831,7 +842,7 @@ export function renderProjectView() {
         } else {
           const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
           const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
-          const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin);
+          const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, "column", "top", true);
           patternLayer.innerHTML = stitchedSvg;
           updateCachedPages();
           (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
@@ -918,7 +929,12 @@ export function renderProjectView() {
       magnifier.style.display = "block";
       magnifier.style.left = `${e.clientX - 125}px`; magnifier.style.top = `${e.clientY - 125}px`;
       const { totalW, totalH, isSVG } = getStitchedDimensions();
-      const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, isSVG ? 1 : 96/72);
+      const pdfToCss = isSVG ? 1 : 96/72;
+      const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, pdfToCss, true);
+      const patternW_px = totalW * pdfToCss;
+      const patternH_px = totalH * pdfToCss;
+      magContent.style.width = `${patternW_px}px`;
+      magContent.style.height = `${patternH_px}px`;
       if (finalMatrix !== "none") {
         const rect = workspace.getBoundingClientRect();
         const localX = e.clientX - rect.left, localY = e.clientY - rect.top;

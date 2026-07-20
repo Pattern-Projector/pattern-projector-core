@@ -91,6 +91,7 @@ export function stitchSVGs(
   marginPt: number,
   lineDirection: "column" | "row" = "column",
   verticalAlignment: "top" | "bottom" = "top",
+  htmlMode: boolean = false
 ): string {
   const rows = Math.ceil(svgs.length / cols);
   const totalW = cols * pageWidthPt - (cols - 1) * marginPt;
@@ -136,7 +137,9 @@ export function stitchSVGs(
     pieces.push(`<svg class="pattern-page" data-x="${xTranslate}" data-y="${yTranslate}" data-w="${pageWidthPt}" data-h="${pageHeightPt}" x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="0 0 ${pageWidthPt} ${pageHeightPt}">${inner}</svg>`);
   }
   const nsString = Array.from(namespaces).join(" ");
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${nsString} width="${totalW}pt" height="${totalH}pt" viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;
+  const widthAttr = htmlMode ? 'width="100%"' : `width="${totalW}pt"`;
+  const heightAttr = htmlMode ? 'height="100%"' : `height="${totalH}pt"`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${nsString} ${widthAttr} ${heightAttr} viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;
 }
 
 /** Parses range strings like "1-3,0,5" into 0-based indices. -1 represents a blank page. */
