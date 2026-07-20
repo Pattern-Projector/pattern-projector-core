@@ -23,6 +23,7 @@
   justify-content: center;
   z-index: 1000;
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   transition:
     opacity 0.2s ease,
@@ -33,6 +34,7 @@
 
 .view-load.drag-active .drop-overlay {
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
   transform: scale(1);
 }

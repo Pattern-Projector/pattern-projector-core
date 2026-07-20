@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: "html",
   use: {
     baseURL: "http://localhost:4173",
-    trace: "on-first-retry",
+    trace: "on",
   },
   // This starts your Vite preview server (production build) before tests run
   webServer: {
@@ -30,6 +30,6 @@ export default defineConfig({
   ],
   expect: {
     // Allow for a 2% difference in pixels to account for OS rendering
-    toHaveScreenshot: { maxDiffPixelRatio: 0.02 },
+    toHaveScreenshot: { maxDiffPixelRatio: 0.02, animations: "allow" },
   },
 });

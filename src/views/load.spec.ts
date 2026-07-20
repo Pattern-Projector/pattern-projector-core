@@ -1,4 +1,10 @@
 import { test, expect } from "@playwright/test";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 test.describe("Load View Integration", () => {
   test("should show action buttons after a PDF is uploaded", async ({
@@ -6,38 +12,19 @@ test.describe("Load View Integration", () => {
   }) => {
     await page.goto("/");
 
-    // 1. Mock the file upload
-    // We use a minimal valid PDF with a visible rectangle (0 0 50 50 re f)
-    const minimalPdf = Buffer.from(
-      "%PDF-1.1\n" +
-        "1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n" +
-        "2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n" +
-        "3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >> endobj\n" +
-        "4 0 obj << /Length 11 >> stream\n" +
-        "0 0 50 50 re f\n" +
-        "endstream\n" +
-        "endobj\n" +
-        "xref\n" +
-        "0 5\n" +
-        "0000000000 65535 f\n" +
-        "0000000010 00000 n\n" +
-        "0000000059 00000 n\n" +
-        "0000000116 00000 n\n" +
-        "0000000212 00000 n\n" +
-        "trailer << /Size 5 /Root 1 0 R >>\n" +
-        "startxref\n" +
-        "273\n" +
-        "%%EOF",
+    // 1. Mock the file upload with the complex PDF fixture
+    const complexPdf = fs.readFileSync(
+      path.resolve(__dirname, "../../tests/fixtures/complex-pattern.pdf")
     );
 
     await page.setInputFiles("#header-file-input", {
-      name: "my-quilt-pattern.pdf",
+      name: "complex-pattern.pdf",
       mimeType: "application/pdf",
-      buffer: minimalPdf,
+      buffer: complexPdf,
     });
 
     // 2. Verify the UI updated to show the "Selected" section
-    const actionHeader = page.locator(".name-area .name").filter({ hasText: "my-quilt-pattern.pdf" });
+    const actionHeader = page.locator(".name-area .name").filter({ hasText: "complex-pattern.pdf" });
     await expect(actionHeader).toBeVisible();
 
     // 3. Verify the correct buttons for a PDF appear
@@ -49,9 +36,54 @@ test.describe("Load View Integration", () => {
     await expect(thumbnailImg).toBeVisible({ timeout: 10000 });
 
     // 5. Visual Snapshot
-    // Mask the 'recently viewed' section because it's dynamic (dates/order)
+    await page.waitForTimeout(500); // Allow render to settle
     await expect(page).toHaveScreenshot("after-upload-actions.png", {
-      mask: [page.locator(".recent-projects")],
+      fullPage: true,
+    });
+
+    // 6. Verify View Selector is enabled
+    const trigger = page.locator(".dropdown-trigger").filter({ hasText: "Home" });
+    await trigger.click();
+    
+    const menu = page.locator(".dropdown-menu");
+    await expect(menu).toBeVisible();
+
+    const prepOption = page.locator(".dropdown-item", { hasText: "Prep" });
+    await expect(prepOption).not.toHaveClass(/disabled/);
+
+    await page.waitForTimeout(100);
+    await expect(page).toHaveScreenshot("view-selector-enabled.png", {
+      fullPage: true,
+    });
+  });
+
+  test("should show action buttons after an SVG is uploaded", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const complexSvg = fs.readFileSync(
+      path.resolve(__dirname, "../../tests/fixtures/complex-pattern.svg")
+    );
+
+    await page.setInputFiles("#header-file-input", {
+      name: "complex-pattern.svg",
+      mimeType: "image/svg+xml",
+      buffer: complexSvg,
+    });
+
+    const actionHeader = page.locator(".name-area .name").filter({ hasText: "complex-pattern.svg" });
+    await expect(actionHeader).toBeVisible();
+
+    const prepButton = page.locator('button', { hasText: 'Prep Pattern' });
+    await expect(prepButton).toBeVisible();
+
+    const thumbnailImg = page.locator(".thumbnail img");
+    await expect(thumbnailImg).toBeVisible({ timeout: 10000 });
+
+    await page.waitForTimeout(500); // Allow render to settle
+    await expect(page).toHaveScreenshot("after-svg-upload-actions.png", {
+      fullPage: true,
     });
   });
 

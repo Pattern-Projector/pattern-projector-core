@@ -21,6 +21,11 @@ test.describe("Navigation & Sidebar", () => {
     const prepOption = page.locator(".dropdown-item", { hasText: "Prep" });
     await expect(prepOption).toHaveClass(/disabled/);
     await expect(prepOption).toHaveAttribute("title", /Open a PDF pattern/);
+
+    await page.waitForTimeout(100); // Allow render to settle
+    await expect(page).toHaveScreenshot("view-selector-disabled.png", {
+      fullPage: true,
+    });
   });
 
   test("Sidebar should open and handle language switching", async ({
