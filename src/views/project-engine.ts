@@ -52,6 +52,7 @@ export interface ProjectSettings extends CalibrateSettings {
   lines: Line[];
   selectedLineIndex: number;
   isDrawing: boolean;
+  isWaitingToDrawNewLine: boolean;
 }
 
 /** 3x3 Row-major matrix [c00, c01, c02, c10, c11, c12, c20, c21, c22] */
@@ -95,6 +96,7 @@ export const settings: ProjectSettings = {
   lines: [],
   selectedLineIndex: -1,
   isDrawing: false,
+  isWaitingToDrawNewLine: false,
 };
 
 
@@ -128,6 +130,11 @@ export async function loadSettings() {
   if (local) {
     try { 
       Object.assign(settings, JSON.parse(local));
+      // Reset tool states that should not persist across reloads
+      settings.showGuideline = false;
+      settings.isMagnifying = false;
+      settings.isDrawing = false;
+      settings.isWaitingToDrawNewLine = false;
     } catch (e) {}
   }
 
@@ -144,6 +151,11 @@ export async function loadSettings() {
       getReq.onsuccess = () => {
         if (getReq.result) {
           Object.assign(settings, getReq.result);
+          // Reset tool states that should not persist across reloads
+          settings.showGuideline = false;
+          settings.isMagnifying = false;
+          settings.isDrawing = false;
+          settings.isWaitingToDrawNewLine = false;
         }
         settingsLoaded = true;
         resolve();

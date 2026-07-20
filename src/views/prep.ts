@@ -35,6 +35,21 @@ export interface PrepViewState {
   renderTimeout: number | null;
 }
 
+
+export interface PrepViewState {
+  activeTab: "stitch" | "layers" | "styles";
+  highlightedStyleGroupId: string | null;
+  showStylesAsGrid: boolean;
+  loadPendingExport: boolean;
+  mime: string;
+  zoomScale: number;
+  panX: number;
+  panY: number;
+  isPanning: boolean;
+  overlapDragStart: { x: number, y: number, h: number, v: number, o: number };
+  renderTimeout: number | null;
+}
+
 let activePrepTab: "stitch" | "layers" | "styles" = "stitch";
 
 // Proxy functions to ensure background tasks update the active DOM elements, 
@@ -219,15 +234,15 @@ export function renderPrepView() {
     updateTransform();
   };
 
-  /** Applies or removes the highlight class based on highlightedStyleGroupId state. */
+  /** Applies or removes the highlight class based on vs.highlightedStyleGroupId state. */
   const applyHighlightToSVGs = () => {
     const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
     // Only apply highlights if the "Styles" tab is active
-    if (activePrepTab !== "styles") {
+    if (vs.activeTab !== "styles") {
       vs.highlightedStyleGroupId = null; // Clear any active highlight
     }
     const styles = Engine.cachedPrepData?.lineStyles || [];
-    const bookmarkedGroupIds = activePrepTab === "styles"
+    const bookmarkedGroupIds = vs.activeTab === "styles"
       ? new Set(
           styles.filter((s: any) => s.bookmarked).map((s: any) => s.id.split(":::")[0].replace("#", ""))
         )
@@ -298,7 +313,7 @@ export function renderPrepView() {
   const updateGridLayout = (refreshContent = true) => {
     pageGridComponent.update({
       settings,
-      activePrepTab,
+      activeTab: vs.activeTab,
       svgs: Engine.currentPageSVGs
     }, refreshContent);
   };
@@ -518,7 +533,7 @@ export function renderPrepView() {
       }
     },
     onPointerUp: (e, clickDist) => {
-      if (clickDist < 5 && activePrepTab === "styles") {
+      if (clickDist < 5 && vs.activeTab === "styles") {
         const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement;
         const targetElement = el?.closest("[data-style-group-id]") as HTMLElement;
         const styleGroupId = targetElement?.getAttribute("data-style-group-id")?.replace("#", "");
@@ -572,10 +587,10 @@ export function renderPrepView() {
       });
     }
 
-    // Always determine the correct mime type from the buffer signature to avoid worker crashes
+    // Always determine the correct vs.mime type from the buffer signature to avoid worker crashes
     let actualMime = sniffMimeType(buf);
     
-    vs.mime = actualMime; // Ensure subsequent tasks like RENDER use the corrected mime type
+    vs.mime = actualMime; // Ensure subsequent tasks like RENDER use the corrected vs.mime type
 
     if (actualMime === "image/svg+xml") {
       const text = new TextDecoder().decode(buf);
@@ -594,7 +609,7 @@ export function renderPrepView() {
       
       let actualMime = sniffMimeType(buf);
       
-      vs.mime = actualMime; // Update local mime for any subsequent checks
+      vs.mime = actualMime; // Update local vs.mime for any subsequent checks
 
       Engine.resetSession(state.currentFileName);
       
@@ -631,12 +646,12 @@ export function renderPrepView() {
   const toolbar = renderPrepToolbar(
     settings,
     actions,
-    activePrepTab,
+    vs.activeTab,
     (tab) => {
-      activePrepTab = tab as any;
+      vs.activeTab = tab as any;
       if (tab === "layers") Engine.fetchLayers(refreshView);
       if (tab === "styles") Engine.fetchStyles(refreshView);
-      const isStyleTab = activePrepTab === "styles";
+      const isStyleTab = vs.activeTab === "styles";
       vs.highlightedStyleGroupId = isStyleTab ? vs.highlightedStyleGroupId : null;
       applyHighlightToSVGs();
       refreshView();
