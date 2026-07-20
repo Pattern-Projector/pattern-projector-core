@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { stitchSVGs } from "./prep-engine";
+import { stitchSVGs } from "@/lib/svg-stitching";
 
 describe("prep-engine stitchSVGs", () => {
   it("should stitch SVGs and propagate custom namespaces to root element", () => {

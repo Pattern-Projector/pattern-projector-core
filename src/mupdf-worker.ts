@@ -1,11 +1,8 @@
 /// <reference lib="webworker" />
 
-import {
-  getLayers,
-  renderWithLayers,
-  stitchSVGs,
-  getPageNumbers,
-} from "@/views/prep-engine";
+import { getLayers, renderWithLayers } from "@/lib/pdf-utils";
+import { stitchSVGs } from "@/lib/svg-stitching";
+import { getPageNumbers } from "@/lib/pagination";
 
 /**
  * Converts class-based styles from MuPDF into inline attributes.
