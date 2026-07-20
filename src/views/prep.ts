@@ -7,13 +7,12 @@ import {
   renderPrepToolbar, ToolbarActions
 } from "@/views/prep-toolbar";
 import { handleFileSelection, sniffMimeType } from "@/lib/file-utils";
-import { setupGestures } from "@/lib/gestures";
 import { invalidateLoadViewCache } from "@/views/load";
 import { saveFileToIDB } from "@/lib/storage";
 import { createLayerList } from "@/components/layer-list";
 import { createStyleList } from "@/components/style-list";
 import { createPageGrid } from "@/components/page-grid";
-import { getFlatRangeArray, compressRangeArray } from "@/lib/pagination";
+import * as Interaction from "@/views/prep-interaction";
 import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/lib/svg-text-spacing";
 
 export interface PrepViewState {
@@ -35,20 +34,6 @@ export interface PrepViewState {
   renderTimeout: number | null;
 }
 
-
-export interface PrepViewState {
-  activeTab: "stitch" | "layers" | "styles";
-  highlightedStyleGroupId: string | null;
-  showStylesAsGrid: boolean;
-  loadPendingExport: boolean;
-  mime: string;
-  zoomScale: number;
-  panX: number;
-  panY: number;
-  isPanning: boolean;
-  overlapDragStart: { x: number, y: number, h: number, v: number, o: number };
-  renderTimeout: number | null;
-}
 
 let activePrepTab: "stitch" | "layers" | "styles" = "stitch";
 
@@ -95,8 +80,10 @@ export function renderPrepView() {
     () => { actions.triggerRender(); }
   );
   const layerList = layerListComponent.element;
-  const pageGridComponent = createPageGrid({
-    onShowPageMenu: (pageIdx, e) => showPageMenu(pageIdx, e),
+  
+  let deps: Interaction.PrepInteractionDeps;
+const pageGridComponent = createPageGrid({
+    onShowPageMenu: (pageIdx, e) => Interaction.showPageMenu(deps, pageIdx, e),
     onHighlightStyle: (styleGroupId) => {
       vs.highlightedStyleGroupId = styleGroupId;
       applyHighlightToSVGs();
@@ -138,71 +125,7 @@ export function renderPrepView() {
 
 
 
-  const handlePageAction = (index: number, action: "delete" | "insert" | "fillLine", offset: number = 0) => {
-    const flat = getFlatRangeArray(settings.currentPageRange, settings.pageCount, settings.currentLineCount);
-    if (action === "delete") {
-      flat.splice(index, 1);
-    } else {
-      if (action === "fillLine") {
-        flat.splice(index + 1, 0, ">");
-      } else { // "insert" action
-      const insertPos = Math.max(0, Math.min(flat.length, index + offset));
-      flat.splice(insertPos, 0, "0");
-      }
-    }
-    settings.currentPageRange = compressRangeArray(flat);
-    // Manually update the toolbar input to reflect the changes
-    const rangeInput = document.querySelector(".technical-input") as HTMLInputElement;
-    if (rangeInput) rangeInput.value = settings.currentPageRange;
-    actions.triggerRender();
-  };
 
-  const showPageMenu = (index: number, e: MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const existing = document.querySelector(".page-context-menu");
-    if (existing) existing.remove();
-
-    const isColFlow = settings.currentLineDirection === "column";
-    const lineCount = settings.currentLineCount;
-
-    const menu = el("div", { 
-      class: "page-context-menu",
-      style: `left: ${e.clientX}px; top: ${e.clientY}px;`
-    }, [
-      el("button", { class: "menu-item danger", onclick: () => handlePageAction(index, "delete") }, [
-        el("span", { class: "material-symbols-rounded" }, ["delete"]), "Delete Page"
-      ]),
-      el("div", { class: "page-divider" }),
-      // Relative to visual grid
-      el("button", { class: "menu-item", onclick: () => handlePageAction(index, "insert", 0) }, [
-        el("span", { class: "material-symbols-rounded" }, ["keyboard_tab_rtl"]), "Insert Blank Left/Before"
-      ]),
-      el("button", { class: "menu-item", onclick: () => handlePageAction(index, "insert", 1) }, [
-        el("span", { class: "material-symbols-rounded" }, ["keyboard_tab"]), "Insert Blank Right/After"
-      ]),
-      el("button", { class: "menu-item", onclick: () => {
-        const offset = isColFlow ? -lineCount : -1;
-        handlePageAction(index, "insert", offset);
-      } }, [
-        el("span", { class: "material-symbols-rounded" }, ["arrow_upward"]), "Insert Blank Up"
-      ]),
-      el("button", { class: "menu-item", onclick: () => {
-        const offset = isColFlow ? lineCount : 1;
-        handlePageAction(index, "insert", offset + 1);
-      } }, [
-        el("span", { class: "material-symbols-rounded" }, ["arrow_downward"]), "Insert Blank Down"
-      ]),
-      el("div", { class: "page-divider" }),
-      el("button", { class: "menu-item", onclick: () => handlePageAction(index, "fillLine") }, [
-        el("span", { class: "material-symbols-rounded" }, ["last_page"]), t(`StitchMenu.fillLine.${settings.currentLineDirection}`)
-      ]),
-    ]);
-
-    document.body.appendChild(menu);
-    const close = () => { menu.remove(); document.removeEventListener("click", close); };
-    setTimeout(() => document.addEventListener("click", close), 10);
-  };
 
   const updateTransform = () => {
     zoomWrapper.style.transform = `translate(${vs.panX}px, ${vs.panY}px) scale(${vs.zoomScale})`;
@@ -216,23 +139,7 @@ export function renderPrepView() {
     }
   };
 
-  const fitToScreen = () => {
-    const rect = preview.getBoundingClientRect();
-    const gridW = pageGrid.scrollWidth, gridH = pageGrid.scrollHeight;
-    if (gridW <= 0 || gridH <= 0 || rect.width <= 0 || rect.height <= 0) {
-      requestAnimationFrame(fitToScreen);
-      return;
-    }
-    const padding = 40;
-    let scale = Math.min((rect.width - padding) / gridW, (rect.height - padding) / gridH);
-    
-    // Ensure the pattern is at least 1/3 of the screen width even if it's very tall
-    const minWidthScale = (rect.width * 0.33) / gridW;
-    vs.zoomScale = Math.max(scale, minWidthScale, 0.05);
-
-    vs.panX = (rect.width - gridW * vs.zoomScale) / 2; vs.panY = (rect.height - gridH * vs.zoomScale) / 2;
-    updateTransform();
-  };
+  
 
   /** Applies or removes the highlight class based on vs.highlightedStyleGroupId state. */
   const applyHighlightToSVGs = () => {
@@ -322,11 +229,7 @@ export function renderPrepView() {
 
   const updateLineStyleList = styleListComponent.update;
 
-  const applyZoom = (newScale: number, originX: number, originY: number) => {
-    const clamped = Math.max(0.1, Math.min(20, newScale)), ratio = clamped / vs.zoomScale;
-    vs.panX = originX - ratio * (originX - vs.panX); vs.panY = originY - ratio * (originY - vs.panY); vs.zoomScale = clamped;
-    updateTransform();
-  };
+  
 
   /** 
    * Throttles rendering to prevent excessive worker tasks during layout adjustments.
@@ -460,7 +363,7 @@ export function renderPrepView() {
   const actions: ToolbarActions = {
     triggerRender: () => { triggerRender(); Engine.debouncedPersist(); }, 
     updateGridLayout: (refresh) => { updateGridLayout(refresh); Engine.debouncedPersist(); },
-    fitToScreen: () => fitToScreen(), 
+    fitToScreen: () => Interaction.fitToScreen(deps), 
     refreshView: () => { refreshView(); Engine.debouncedPersist(); },
     triggerExport: (format, stitch, fileName, loadAfterExport) => {
       vs.loadPendingExport = !!loadAfterExport;
@@ -473,98 +376,18 @@ export function renderPrepView() {
     },
   };
 
-  const updateCursor = () => {
-    if (settings.isDraggingOverlap) {
-      preview.style.cursor = "move";
-    } else {
-      preview.style.cursor = vs.isPanning ? "grabbing" : "grab";
-    }
+
+  deps = {
+    vs, preview, pageGrid, lineStyleList: styleListComponent.list, 
+    actions, updateTransform, updateLineStyleList: styleListComponent.update
   };
-  updateCursor();
+  Interaction.updateCursor(deps);
+  const cleanupGestures = Interaction.setupPrepInteractions(deps);
 
-  const cleanupGestures = setupGestures({
-    element: preview,
-    onZoom: (zoomDelta, midX, midY) => {
-      applyZoom(vs.zoomScale * zoomDelta, midX, midY);
-    },
-    onPan: (dx, dy) => {
-      vs.panX += dx;
-      vs.panY += dy;
-      updateTransform();
-    },
-    onPointerDown: (e) => {
-      if (settings.isDraggingOverlap) {
-        vs.overlapDragStart = { 
-          x: e.clientX, 
-          y: e.clientY, 
-          h: Math.round(settings.currentHorizontalMargin), 
-          v: Math.round(settings.currentVerticalMargin), 
-          o: Math.round(settings.currentOverlap) 
-        };
-        vs.isPanning = false;
-      } else {
-        vs.isPanning = true;
-      }
-      updateCursor();
-    },
-    onDrag: (e, dx, dy) => {
-      if (settings.isDraggingOverlap) {
-        // Use total displacement relative to start position instead of delta for smoother dragging
-        const totalDx = (vs.overlapDragStart.x - e.clientX) / vs.zoomScale;
-        const totalDy = (vs.overlapDragStart.y - e.clientY) / vs.zoomScale;
-        const delta = Math.abs(totalDx) > Math.abs(totalDy) ? totalDx : totalDy;
-        const newVal = Math.max(0, Math.round(vs.overlapDragStart.o + delta));
+  
 
-        settings.currentHorizontalMargin = newVal;
-        settings.currentVerticalMargin = newVal;
-        settings.currentOverlap = newVal;
+  
 
-        actions.updateGridLayout(false);
-
-        // Update toolbar inputs directly
-        const hInput = document.querySelector(".h-margin-group .stepper-input") as HTMLInputElement;
-        const vInput = document.querySelector(".v-margin-group .stepper-input") as HTMLInputElement;
-        const oInput = document.querySelector(".overlap-group .stepper-input") as HTMLInputElement;
-        
-        if (hInput) hInput.value = newVal.toString();
-        if (vInput) vInput.value = newVal.toString();
-        if (oInput) oInput.value = newVal.toString();
-        return false; // Prevent panning
-      }
-    },
-    onPointerUp: (e, clickDist) => {
-      if (clickDist < 5 && vs.activeTab === "styles") {
-        const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement;
-        const targetElement = el?.closest("[data-style-group-id]") as HTMLElement;
-        const styleGroupId = targetElement?.getAttribute("data-style-group-id")?.replace("#", "");
-        if (styleGroupId) {
-          const styles = Engine.cachedPrepData?.lineStyles || [];
-          const groupStyles = styles.filter((s: any) => s.id.split(":::")[0].replace("#", "") === styleGroupId);
-          if (groupStyles.length > 0) {
-            const anyBookmarked = groupStyles.some((s: any) => s.bookmarked);
-            groupStyles.forEach((s: any) => {
-              s.bookmarked = !anyBookmarked;
-              if (s.bookmarked) s.visible = true; // Bookmarked visible by default
-            });
-            updateLineStyleList();
-            actions.triggerRender();
-            setTimeout(() => {
-              const chip = lineStyleList.querySelector(`.element-style-chip[data-style-group-id="${styleGroupId}"]`) as HTMLElement;
-              if (chip) {
-                chip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
-              }
-            }, 50);
-          }
-        }
-      }
-      vs.isPanning = !settings.isDraggingOverlap;
-      updateCursor();
-      if (settings.isDraggingOverlap) {
-        settings.isDraggingOverlap = false; // Reset mode after release
-        actions.refreshView();
-      }
-    }
-  });
 
   // Initialize worker listener once
   Engine.initEngine(handleWorkerData);
@@ -572,7 +395,7 @@ export function renderPrepView() {
   currentUpdateGridLayout = updateGridLayout;
   currentApplyHighlight = applyHighlightToSVGs;
   currentUpdateTransform = updateTransform;
-  currentFitToScreen = fitToScreen;
+  currentFitToScreen = () => Interaction.fitToScreen(deps);
   currentUpdateLayerList = updateLayerList;
   currentUpdateLineStyleList = updateLineStyleList;
   currentSetStatus = (text: string) => { status.textContent = text; };
@@ -619,7 +442,7 @@ export function renderPrepView() {
         const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
         if (svgEl && Engine.cachedPrepData) Engine.cachedPrepData.dimensions = { width: svgEl.viewBox.baseVal.width || 1000, height: svgEl.viewBox.baseVal.height || 1000 };
         Engine.updateCurrentSVGs([text]);
-        updateGridLayout(true); fitToScreen();
+        updateGridLayout(true); Interaction.fitToScreen(deps);
         Engine.setPdfBuffer(buf);
         startWorkerTasks(buf);
       } else {
@@ -648,6 +471,7 @@ export function renderPrepView() {
     actions,
     vs.activeTab,
     (tab) => {
+      activePrepTab = tab as any;
       vs.activeTab = tab as any;
       if (tab === "layers") Engine.fetchLayers(refreshView);
       if (tab === "styles") Engine.fetchStyles(refreshView);
@@ -662,7 +486,7 @@ export function renderPrepView() {
 
   if (Engine.currentPageSVGs.length > 0) {
     updateGridLayout();
-    Engine.cachedPrepData?.viewTransform ? updateTransform() : fitToScreen();
+    Engine.cachedPrepData?.viewTransform ? updateTransform() : Interaction.fitToScreen(deps);
   }
   return el("div", { class: "view-prep" }, [toolbar, preview, status]);
 }
