@@ -563,16 +563,7 @@ export function renderProjectView() {
         return false; // we handled panning manually
       }
 
-      if (s.isMagnifying && !s.isZoomedOut) {
-        magnifier.style.display = "block";
-        magnifier.style.left = `${e.clientX - 125}px`; magnifier.style.top = `${e.clientY - 125}px`;
-        const { totalW, totalH, isSVG } = getStitchedDimensions();
-        const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, isSVG ? 1 : 96/72);
-        if (finalMatrix !== "none") {
-          const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
-          magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
-        }
-      } else if (!s.isDrawing) { magnifier.style.display = "none"; }
+      // Magnifier is now handled by workspace pointermove
       
       return false;
     },
@@ -726,7 +717,7 @@ export function renderProjectView() {
       const p3 = Engine.transformPoint(Engine.transformPoint({ x: rect.right, y: rect.bottom }, invCalForCull), matToPattern);
       const p4 = Engine.transformPoint(Engine.transformPoint({ x: rect.left, y: rect.bottom }, invCalForCull), matToPattern);
   
-      const buffer = 1000; // Overscan buffer (approx 10-15 inches) to prevent early cutoffs
+      const buffer = 10000; // Increased Overscan buffer to prevent cutoffs when rotated
       const minX = Math.min(p1.x, p2.x, p3.x, p4.x) / PDF_TO_CSS_UNITS - buffer;
       const maxX = Math.max(p1.x, p2.x, p3.x, p4.x) / PDF_TO_CSS_UNITS + buffer;
       const minY = Math.min(p1.y, p2.y, p3.y, p4.y) / PDF_TO_CSS_UNITS - buffer;
@@ -920,6 +911,23 @@ export function renderProjectView() {
     updateLineAngle
   });
   toolbar.classList.add("calibrate-toolbar");
+
+  workspace.addEventListener("pointermove", (e: PointerEvent) => {
+    const s = Engine.settings;
+    if (s.isMagnifying && !s.isZoomedOut && !s.isDrawing) {
+      magnifier.style.display = "block";
+      magnifier.style.left = `${e.clientX - 125}px`; magnifier.style.top = `${e.clientY - 125}px`;
+      const { totalW, totalH, isSVG } = getStitchedDimensions();
+      const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, isSVG ? 1 : 96/72);
+      if (finalMatrix !== "none") {
+        const rect = workspace.getBoundingClientRect();
+        const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
+        magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+      }
+    } else if (!s.isDrawing) {
+      magnifier.style.display = "none";
+    }
+  });
 
   // Initial content setup for patternLayer and magContent
   // This initial content is now set by updateTransform or worker callbacks
