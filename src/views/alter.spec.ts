@@ -10,8 +10,8 @@ test.describe('Alter View', () => {
     const fileChooserPromise = page.waitForEvent('filechooser');
     await page.click('.open-card');
     const fileChooser = await fileChooserPromise;
-    await fileChooser.setFiles('tests/fixtures/test.svg');
-    await page.waitForSelector('.recent-card:has-text("test.svg")');
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     // Go to Alter view using the dropdown
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();

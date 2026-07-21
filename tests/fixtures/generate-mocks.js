@@ -74,6 +74,7 @@ doc.text("Size L (Bottom Half)", 325, 225);
 doc.addPage();
 doc.text("Page 3 - Blank for testing", 50, 50);
 
-const outPath = path.resolve("./tests/fixtures/complex-pattern.pdf");
+const outPath = path.resolve("./tests/fixtures/multipage-grid-pattern.pdf");
 fs.writeFileSync(outPath, Buffer.from(doc.output('arraybuffer')));
-console.log(`Generated complex PDF at ${outPath}`);
+console.log(`Generated multipage-grid-pattern.pdf at ${outPath}`);
+

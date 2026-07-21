@@ -220,7 +220,7 @@ const pageGridComponent = createPageGrid({
   const updateGridLayout = (refreshContent = true) => {
     pageGridComponent.update({
       settings,
-      activeTab: vs.activeTab,
+      activePrepTab: vs.activeTab,
       svgs: Engine.currentPageSVGs
     }, refreshContent);
   };

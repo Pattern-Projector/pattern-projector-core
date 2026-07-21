@@ -18,6 +18,12 @@ import "@/views/project.css";
 // Track the last view to detect fresh navigation into the project view
 let lastView = "";
 
+state.onViewChange((v) => {
+  if (v !== "project") {
+    lastView = "";
+  }
+});
+
 // Module-level singletons for filters, ResizeObserver, and panning state
 let filtersSvg: SVGElement | null = null;
 let lastFilterTheme = "";
@@ -319,7 +325,7 @@ export function renderProjectView() {
     document.body.appendChild(overlay);
   };
 
-  const hasRealContent = () => PrepEngine.currentPageSVGs.length > 0 && PrepEngine.currentPageSVGs.some(s => s.length > 50);
+  const hasRealContent = () => PrepEngine.cachedPrepData?.fileName === state.currentFileName && PrepEngine.currentPageSVGs.length > 0 && PrepEngine.currentPageSVGs.some(s => s.length > 50);
 
   const initPattern = async () => {
     const mime = state.fileData instanceof File ? state.fileData.type : "application/pdf";
@@ -410,13 +416,13 @@ export function renderProjectView() {
       adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
       if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
       vs.renderingFile = ""; updateTransform(); refreshView();
-    } else if (state.fileData && !PrepEngine.currentPdfBuffer) {
+    } else if (state.fileData && (!PrepEngine.currentPdfBuffer || PrepEngine.cachedPrepData?.fileName !== state.currentFileName)) {
       const buf = await state.fileData.arrayBuffer(); 
       PrepEngine.resetSession(state.currentFileName);
       PrepEngine.setPdfBuffer(buf); 
       PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: buf, layers: null, pageCount: 0, lineStyles: null, dimensions: null, svgs: null, viewTransform: null });
       PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
-    } else if (PrepEngine.currentPdfBuffer) {
+    } else if (PrepEngine.currentPdfBuffer && PrepEngine.cachedPrepData?.fileName === state.currentFileName) {
       if (!PrepEngine.cachedPrepData?.pageCount) PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
       else {
         const isMultiPage = PrepEngine.cachedPrepData.pageCount > 1;

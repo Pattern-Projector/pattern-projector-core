@@ -35,10 +35,10 @@ test.describe("Accessibility (A11y) Checks", () => {
 
       // Upload a pattern to see how the theme affects the pattern rendering
       const complexSvg = fs.readFileSync(
-        path.resolve(__dirname, "../tests/fixtures/complex-pattern.svg")
+        path.resolve(__dirname, "../tests/fixtures/layered-pattern.svg")
       );
       await page.setInputFiles("#header-file-input", {
-        name: "complex-pattern.svg",
+        name: "layered-pattern.svg",
         mimeType: "image/svg+xml",
         buffer: complexSvg,
       });

@@ -14,17 +14,17 @@ test.describe("Load View Integration", () => {
 
     // 1. Mock the file upload with the complex PDF fixture
     const complexPdf = fs.readFileSync(
-      path.resolve(__dirname, "../../tests/fixtures/complex-pattern.pdf")
+      path.resolve(__dirname, "../../tests/fixtures/multipage-grid-pattern.pdf")
     );
 
     await page.setInputFiles("#header-file-input", {
-      name: "complex-pattern.pdf",
+      name: "multipage-grid-pattern.pdf",
       mimeType: "application/pdf",
       buffer: complexPdf,
     });
 
     // 2. Verify the UI updated to show the "Selected" section
-    const actionHeader = page.locator(".name-area .name").filter({ hasText: "complex-pattern.pdf" });
+    const actionHeader = page.locator(".name-area .name").filter({ hasText: "multipage-grid-pattern.pdf" });
     await expect(actionHeader).toBeVisible();
 
     // 3. Verify the correct buttons for a PDF appear
@@ -63,16 +63,16 @@ test.describe("Load View Integration", () => {
     await page.goto("/");
 
     const complexSvg = fs.readFileSync(
-      path.resolve(__dirname, "../../tests/fixtures/complex-pattern.svg")
+      path.resolve(__dirname, "../../tests/fixtures/layered-pattern.svg")
     );
 
     await page.setInputFiles("#header-file-input", {
-      name: "complex-pattern.svg",
+      name: "layered-pattern.svg",
       mimeType: "image/svg+xml",
       buffer: complexSvg,
     });
 
-    const actionHeader = page.locator(".name-area .name").filter({ hasText: "complex-pattern.svg" });
+    const actionHeader = page.locator(".name-area .name").filter({ hasText: "layered-pattern.svg" });
     await expect(actionHeader).toBeVisible();
 
     const prepButton = page.locator('button', { hasText: 'Prep Pattern' });

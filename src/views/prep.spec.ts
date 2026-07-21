@@ -10,15 +10,14 @@ test.describe('Prep View', () => {
     await page.waitForSelector('.open-card');
 
     // Simulate clicking the open card to trigger the file input
-    // and provide the fixture file.
     const fileChooserPromise = page.waitForEvent('filechooser');
     await page.click('.open-card');
     const fileChooser = await fileChooserPromise;
-    await fileChooser.setFiles('tests/fixtures/complex-pattern.pdf');
+    await fileChooser.setFiles('tests/fixtures/multipage-grid-pattern.pdf');
 
     // Wait for the file to be processed and the file card to appear in the recent list
-    // The card should have the name "complex-pattern.pdf"
-    await page.waitForSelector('.recent-card:has-text("complex-pattern.pdf")');
+    // The card should have the name "multipage-grid-pattern.pdf"
+    await page.waitForSelector('.recent-card:has-text("multipage-grid-pattern.pdf")');
 
     // Click the "Prep PDF" button inside the selected card
     await page.click('.btn-ghost:has-text("Prep")');
@@ -132,17 +131,17 @@ test.describe('Prep View', () => {
   });
 
   test('should toggle layers correctly after loading an SVG', async ({ page }) => {
-    // Navigate and load test.svg
+    // Navigate and load layered-pattern.svg
     await page.goto('/');
     await page.waitForSelector('.open-card');
     const fileChooserPromise = page.waitForEvent('filechooser');
     await page.click('.open-card');
     const fileChooser = await fileChooserPromise;
-    await fileChooser.setFiles('tests/fixtures/complex-pattern.svg');
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
 
     // Wait for the file to be processed
-    await page.waitForSelector('.recent-card:has-text("complex-pattern.svg")');
-    await page.click('.recent-card:has-text("complex-pattern.svg") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+    await page.click('.recent-card:has-text("layered-pattern.svg") .btn-ghost:has-text("Prep")');
     await page.waitForSelector('.view-prep');
     await page.waitForSelector('.page-item svg');
     await page.waitForTimeout(500);
@@ -161,4 +160,25 @@ test.describe('Prep View', () => {
       maxDiffPixelRatio: 0.05
     });
   });
+
+  test('should surface initial load rendering bug snapshot when opening complex pattern', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/obfuscated-complex-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("obfuscated-complex-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("obfuscated-complex-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+
+    // Capture snapshot of the initial loading state on Pages tab
+    await page.waitForTimeout(300);
+    await expect(page).toHaveScreenshot('prep-view-complex-loading-state.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
 });
+

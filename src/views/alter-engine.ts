@@ -221,6 +221,10 @@ export async function importSvgEngine(paperCore: any, paperProject: paper.Projec
       els.forEach(el => el.remove());
     });
 
+    // Remove any background rects with url pattern fills because Paper.js renders them as solid black blocks
+    const patternRects = Array.from(root.querySelectorAll("rect[fill^='url(']"));
+    patternRects.forEach(rect => rect.remove());
+
     // 2. Flatten <tspan> tags into <text> tags to fix Paper.js coordinate addition bugs
     const texts = Array.from(root.querySelectorAll("text"));
     texts.forEach(textEl => {

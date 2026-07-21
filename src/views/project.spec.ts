@@ -10,8 +10,8 @@ test.describe('Project View', () => {
     const fileChooserPromise = page.waitForEvent('filechooser');
     await page.click('.open-card');
     const fileChooser = await fileChooserPromise;
-    await fileChooser.setFiles('tests/fixtures/complex-pattern.svg');
-    await page.waitForSelector('.recent-card:has-text("complex-pattern.svg")');
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     // Go to Project view using the dropdown
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
@@ -125,6 +125,50 @@ test.describe('Project View', () => {
     await page.click('button:has(.material-symbols-rounded:has-text("gesture"))');
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('project-view-draft.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
+
+  test('should load new pattern when navigating back to load and selecting another pattern', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    // Load first pattern
+    const fileChooserPromise1 = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser1 = await fileChooserPromise1;
+    await fileChooser1.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    // Go to Project view
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.waitForSelector('.pattern-layer svg');
+
+    // Navigate back to Load (Home)
+    await page.locator('.dropdown-trigger').click();
+    await page.click('.dropdown-item:has-text("Home")');
+    await page.waitForSelector('.open-card');
+
+    // Load second pattern
+    const fileChooserPromise2 = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser2 = await fileChooserPromise2;
+    await fileChooser2.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    // Calibrate -> Project
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('project-view-new-pattern-loaded.png', {
       fullPage: true,
       maxDiffPixelRatio: 0.05
     });
