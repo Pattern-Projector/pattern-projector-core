@@ -100,7 +100,7 @@ export function fitToScreen(deps: PrepInteractionDeps) {
   const minWidthScale = (rect.width * 0.33) / gridW;
   vs.zoomScale = Math.max(scale, minWidthScale, 0.05);
 
-  vs.panX = (rect.width - gridW * vs.zoomScale) / 2; vs.panY = (rect.height - gridH * vs.zoomScale) / 2;
+  vs.panX = padding / 2; vs.panY = padding / 2;
   updateTransform();
 }
 
