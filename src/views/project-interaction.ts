@@ -495,6 +495,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
       const s = Engine.settings;
       if (s.showGuideline && s.isDrawing) {
         s.isDrawing = false;
+        s.showGuideline = false;
         vs.dragLineIndex = -1;
         vs.dragHandleIndex = -1;
         magnifier.style.display = "none";
@@ -519,9 +520,11 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
 
   workspace.addEventListener("pointermove", (e: PointerEvent) => {
     const s = Engine.settings;
-    if (s.isMagnifying && !s.isZoomedOut && !s.isDrawing) {
+    if ((s.isMagnifying || s.showGuideline) && !s.isZoomedOut && !s.isDrawing) {
       magnifier.style.display = "block";
-      magnifier.style.left = `${e.clientX - 125}px`; magnifier.style.top = `${e.clientY - 125}px`;
+      const offsetY = s.showGuideline ? 180 : 0;
+      magnifier.style.left = `${e.clientX - 125}px`;
+      magnifier.style.top = `${e.clientY - 125 - offsetY}px`;
       const { totalW, totalH, isSVG } = getStitchedDimensions();
       const pdfToCss = isSVG ? 1 : 96/72;
       const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, pdfToCss, true);

@@ -182,7 +182,7 @@ html, body {
 .magnifier-crosshair::after {
   content: "";
   position: absolute;
-  background: #ef4444;
+  background: var(--primary-contrast, #7e22ce);
 }
 
 .magnifier-crosshair::before {

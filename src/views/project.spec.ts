@@ -96,10 +96,27 @@ test.describe('Project View', () => {
 
     // Test Guideline
     await page.click('button:has(.material-symbols-rounded:has-text("square_foot"))');
+    const wsBox = await page.locator('.project-workspace').boundingBox();
+    if (wsBox) {
+      const targetX = wsBox.x + wsBox.width / 2;
+      const targetY = wsBox.y + wsBox.height / 2;
+      await page.mouse.move(targetX, targetY);
+      await page.evaluate(({ x, y }) => {
+        let cursor = document.getElementById('test-cursor');
+        if (!cursor) {
+          cursor = document.createElement('div');
+          cursor.id = 'test-cursor';
+          cursor.style.cssText = 'position:fixed;width:14px;height:14px;background:#7e22ce;border:2px solid #ffffff;border-radius:50%;z-index:99999;pointer-events:none;transform:translate(-50%,-50%);box-shadow:0 0 6px rgba(0,0,0,0.6);';
+          document.body.appendChild(cursor);
+        }
+        cursor.style.left = `${x}px`;
+        cursor.style.top = `${y}px`;
+      }, { x: targetX, y: targetY });
+    }
     await page.waitForTimeout(500);
-    await expect(page).toHaveScreenshot('project-view-guideline.png', {
+    await expect(page).toHaveScreenshot('project-view-guideline-loupe.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
+      maxDiffPixelRatio: 0
     });
     // Turn off guideline
     await page.click('button:has(.material-symbols-rounded:has-text("square_foot"))');
