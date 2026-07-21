@@ -23,8 +23,9 @@ test.describe('Prep View', () => {
     // Click the "Prep PDF" button inside the selected card
     await page.click('.btn-ghost:has-text("Prep")');
 
-    // Wait for the prep workspace to render
+    // Wait for the prep workspace to render and SVG content to be loaded
     await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item svg');
 
     // Wait for any animations to settle
     await page.waitForTimeout(500);
@@ -137,12 +138,13 @@ test.describe('Prep View', () => {
     const fileChooserPromise = page.waitForEvent('filechooser');
     await page.click('.open-card');
     const fileChooser = await fileChooserPromise;
-    await fileChooser.setFiles('tests/fixtures/test.svg');
+    await fileChooser.setFiles('tests/fixtures/complex-pattern.svg');
 
     // Wait for the file to be processed
-    await page.waitForSelector('.recent-card:has-text("test.svg")');
-    await page.click('.recent-card:has-text("test.svg") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.recent-card:has-text("complex-pattern.svg")');
+    await page.click('.recent-card:has-text("complex-pattern.svg") .btn-ghost:has-text("Prep")');
     await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item svg');
     await page.waitForTimeout(500);
 
     // Test: Layers Tab Toggle

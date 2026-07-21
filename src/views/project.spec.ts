@@ -10,8 +10,8 @@ test.describe('Project View', () => {
     const fileChooserPromise = page.waitForEvent('filechooser');
     await page.click('.open-card');
     const fileChooser = await fileChooserPromise;
-    await fileChooser.setFiles('tests/fixtures/test.svg');
-    await page.waitForSelector('.recent-card:has-text("test.svg")');
+    await fileChooser.setFiles('tests/fixtures/complex-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("complex-pattern.svg")');
 
     // Go to Project view using the dropdown
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
@@ -28,6 +28,7 @@ test.describe('Project View', () => {
     
     // Start projecting to enter the default view
     await page.click('button:has-text("Project")'); 
+    await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
     
     await expect(page).toHaveScreenshot('project-view-default.png', {
