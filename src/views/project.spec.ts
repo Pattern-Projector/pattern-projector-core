@@ -173,4 +173,40 @@ test.describe('Project View', () => {
       maxDiffPixelRatio: 0.05
     });
   });
+
+  test('should change calibrate grid size to 12x9', async ({ page }) => {
+    await page.goto('/');
+    
+    await page.waitForSelector('.open-card');
+    
+    // Load file
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    // Go directly to Calibrate view
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.waitForSelector('.view-project');
+    
+    // First, select Custom Grid mode
+    await page.locator('.dropdown-trigger').filter({ hasText: '2 in' }).click();
+    await page.click('.dropdown-item:has-text("Custom Grid")');
+    await page.waitForTimeout(500);
+
+    // Then fill the width and height
+    await page.locator('.width-stepper input').fill('12');
+    await page.locator('.width-stepper input').press('Enter');
+    await page.locator('.height-stepper input').fill('9');
+    await page.locator('.height-stepper input').press('Enter');
+    await page.waitForTimeout(500);
+
+    // Take snapshot of just the grid
+    await expect(page).toHaveScreenshot('project-view-calibrate-grid-12x9.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
 });
