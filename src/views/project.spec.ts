@@ -263,4 +263,72 @@ test.describe('Project View', () => {
       fullPage: true,
     });
   });
+
+  test('should load pdf directly in project page using the 1 in grid pattern', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('project-view-pdf-1inch-grid.png', {
+      fullPage: true,
+    });
+  });
+
+  test('should export to pdf then load in project page using the 1 in grid pattern', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await page.waitForTimeout(500);
+
+    // Open export modal
+    await page.click('button:has(.material-symbols-rounded:has-text("download"))');
+    await page.waitForSelector('.modal-content');
+
+    // Change export format to PDF
+    await page.locator('.dropdown-trigger').filter({ hasText: 'SVG' }).click();
+    await page.click('.dropdown-item:has-text("PDF")');
+    await page.waitForTimeout(100);
+
+    // Enable "Load after export"
+    await page.locator('label:has-text("Load after export") input').check();
+
+    // Trigger export
+    await page.click('.modal-actions button.btn-primary');
+
+    // Wait for the exported pattern to load back in prep view
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await page.waitForTimeout(500);
+
+    // Navigate to Project view to see the scale
+    await page.locator('.dropdown-trigger').click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('project-view-exported-pdf-1inch-grid.png', {
+      fullPage: true,
+    });
+  });
 });

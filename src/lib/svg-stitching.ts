@@ -62,7 +62,7 @@ export function stitchSVGs(
     pieces.push(`<svg class="pattern-page" data-x="${xTranslate}" data-y="${yTranslate}" data-w="${pageWidthPt}" data-h="${pageHeightPt}" x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="0 0 ${pageWidthPt} ${pageHeightPt}">${inner}</svg>`);
   }
   const nsString = Array.from(namespaces).join(" ");
-  const widthAttr = htmlMode ? 'width="100%"' : `width="${totalW}pt"`;
-  const heightAttr = htmlMode ? 'height="100%"' : `height="${totalH}pt"`;
+  const widthAttr = htmlMode ? 'width="100%"' : `width="${totalW / 72}in"`;
+  const heightAttr = htmlMode ? 'height="100%"' : `height="${totalH / 72}in"`;
   return `<svg xmlns="http://www.w3.org/2000/svg" ${nsString} ${widthAttr} ${heightAttr} viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;
 }

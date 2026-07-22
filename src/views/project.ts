@@ -197,7 +197,7 @@ export function renderProjectView() {
     const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
 
     const { totalW, totalH, isSVG } = getStitchedDimensions();
-    const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
+    const PDF_TO_CSS_UNITS = 96 / 72;
     const patternW_px = totalW * PDF_TO_CSS_UNITS;
     const patternH_px = totalH * PDF_TO_CSS_UNITS;
     
