@@ -4,7 +4,7 @@ import {
   getFileById,
   deleteFileFromIDB,
 } from "@/lib/storage";
-import { handleFileSelection } from "@/lib/file-utils";
+import { handleFileSelection, isViewSupported } from "@/lib/file-utils";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/project-engine";
@@ -102,33 +102,37 @@ function renderCard(file: any | "open") {
   const buttons = isSelected
     ? el("div", { class: "button-overlay selected-overlay" }, [
         el("div", { class: "button-group" }, [
-          isPDF || file.name.toLowerCase().endsWith(".svg") // Allow SVGs to go to Prep view
+          isViewSupported("prep", file.name, file.mimeType)
             ? el(
                 "button",
                 { class: "btn-ghost", onclick: () => (state.view = "prep") },
                 [t("Core.prepPDF")],
               )
             : null, // Use null instead of empty string for el()
-          el(
-            "button",
-            { class: "btn-ghost", onclick: () => (state.view = "trace") },
-            [t("Core.traceLines")],
-          ),
-          (isPDF || file.name.toLowerCase().endsWith(".svg"))
+          isViewSupported("trace", file.name, file.mimeType)
+            ? el(
+                "button",
+                { class: "btn-ghost", onclick: () => (state.view = "trace") },
+                [t("Core.traceLines")],
+              )
+            : null,
+          isViewSupported("alter", file.name, file.mimeType)
             ? el(
                 "button",
                 { class: "btn-ghost", onclick: () => (state.view = "alter") },
                 ["Alter Pieces"],
               )
             : null,
-          el(
-            "button",
-            { class: "btn-ghost", onclick: () => {
-              Engine.settings.isCalibrating = true;
-              state.view = "project";
-            } },
-            [t("Core.startCalibrating")],
-          ),
+          isViewSupported("calibrate", file.name, file.mimeType)
+            ? el(
+                "button",
+                { class: "btn-ghost", onclick: () => {
+                  Engine.settings.isCalibrating = true;
+                  state.view = "project";
+                } },
+                [t("Core.startCalibrating")],
+              )
+            : null,
         ]),
       ])
     : "";

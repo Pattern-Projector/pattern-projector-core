@@ -2,37 +2,39 @@ import { state } from "@/state";
 import { t } from "@/lib/i18n";
 import { renderDropdown, DropdownOption } from "@/components/dropdown";
 import * as Engine from "@/views/project-engine";
+import { isViewSupported } from "@/lib/file-utils";
 
 export function renderViewSelector() {
   const hasFile = state.currentFileName !== "";
-  const fileName = state.currentFileName.toLowerCase();
-  const isPDF = fileName.endsWith(".pdf");
+  const fileName = state.currentFileName;
+
+  const mimeType = state.fileData?.type;
 
   const views: DropdownOption[] = [
     { value: "load", label: t("Core.viewLoad"), disabled: false },
     {
       value: "prep",
       label: t("Core.viewPrep"),
-      disabled: (!isPDF && !fileName.endsWith(".svg")) || !hasFile,
-      title: (!isPDF && !fileName.endsWith(".svg")) || !hasFile ? t("Core.noFileTooltip") : "",
+      disabled: !isViewSupported("prep", fileName, mimeType),
+      title: !isViewSupported("prep", fileName, mimeType) ? t("Core.noFileTooltip") : "",
     },
     {
       value: "alter",
       label: "Alter", // TODO: Add to i18n
-      disabled: (!isPDF && !fileName.endsWith(".svg")) || !hasFile,
-      title: (!isPDF && !fileName.endsWith(".svg")) || !hasFile ? t("Core.noFileTooltip") : "",
+      disabled: !isViewSupported("alter", fileName, mimeType),
+      title: !isViewSupported("alter", fileName, mimeType) ? t("Core.noFileTooltip") : "",
     },
     {
       value: "trace",
       label: t("Core.viewTrace"),
-      disabled: !hasFile,
-      title: !hasFile ? t("Core.noFileTooltip") : "",
+      disabled: !isViewSupported("trace", fileName, mimeType),
+      title: !isViewSupported("trace", fileName, mimeType) ? t("Core.noFileTooltip") : "",
     },
     {
       value: "calibrate",
       label: t("Core.viewCalibrate"),
-      disabled: !hasFile,
-      title: !hasFile ? t("Core.noFileTooltip") : "",
+      disabled: !isViewSupported("calibrate", fileName, mimeType),
+      title: !isViewSupported("calibrate", fileName, mimeType) ? t("Core.noFileTooltip") : "",
     },
   ];
 
@@ -41,8 +43,8 @@ export function renderViewSelector() {
     views.push({
       value: "project",
       label: t("Header.project"),
-      disabled: !hasFile,
-      title: !hasFile ? t("Core.noFileTooltip") : "",
+      disabled: !isViewSupported("project", fileName, mimeType),
+      title: !isViewSupported("project", fileName, mimeType) ? t("Core.noFileTooltip") : "",
     });
   }
 

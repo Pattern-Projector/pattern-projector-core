@@ -87,8 +87,13 @@ export async function handleFileSelection(
   // Reset the engine's session data for the previous file
   resetSession(file.name);
 
+  // Sniff the actual file type using the first 2048 bytes
+  const headerBuf = await file.slice(0, 2048).arrayBuffer();
+  const realMimeType = sniffMimeType(headerBuf);
+  const trueFile = new File([file], file.name, { type: realMimeType, lastModified: file.lastModified });
+
   // 1. Save to IDB immediately (without waiting for thumbnail)
-  const savedFile = await saveFileToIDB(file);
+  const savedFile = await saveFileToIDB(trueFile);
 
   // 2. Update state so buttons/tools are available right away
   state.fileData = savedFile.data;
@@ -107,25 +112,52 @@ export async function handleFileSelection(
     reRenderCallback();
 
     let thumbnail = "";
-    if (file.type.includes("pdf")) {
-      thumbnail = await getPDFThumbnail(file);
-    } else if (file.type.includes("svg")) {
-      thumbnail = await file.text();
-    } else if (file.type.startsWith("image/")) {
-      thumbnail = await getImageThumbnail(file);
+    if (trueFile.type.includes("pdf")) {
+      thumbnail = await getPDFThumbnail(trueFile);
+    } else if (trueFile.type.includes("svg")) {
+      thumbnail = await trueFile.text();
+    } else if (trueFile.type.startsWith("image/")) {
+      thumbnail = await getImageThumbnail(trueFile);
     }
 
     // Only update if the user hasn't switched files in the meantime
-    if (state.currentFileName === file.name) {
+    if (state.currentFileName === trueFile.name) {
       state.thumbnail = thumbnail;
       state.isThumbnailLoading = false;
-      await saveFileToIDB(file, thumbnail);
+      await saveFileToIDB(trueFile, thumbnail);
       reRenderCallback();
     }
   }
 
   // 4. Trigger background rendering for Prep view if it's a PDF
-  if (file.type.includes("pdf")) {
-    preRenderPDF(file);
+  if (trueFile.type.includes("pdf")) {
+    preRenderPDF(trueFile);
+  }
+}
+
+import type { ViewMode } from "@/state";
+
+/**
+ * Determines whether a given view is supported for a specific file name.
+ */
+export function isViewSupported(view: ViewMode | "calibrate", fileName?: string, mimeType?: string): boolean {
+  if (view === "load" || view === "info") return true;
+  
+  if (!fileName && !mimeType) return false;
+  
+  const isPDF = mimeType ? mimeType.includes("pdf") : fileName?.toLowerCase().endsWith(".pdf");
+  const isSVG = mimeType ? mimeType.includes("svg") : fileName?.toLowerCase().endsWith(".svg");
+
+  switch (view) {
+    case "prep":
+      return isPDF || isSVG;
+    case "alter":
+      return isSVG;
+    case "trace":
+    case "project":
+    case "calibrate":
+      return true;
+    default:
+      return false;
   }
 }

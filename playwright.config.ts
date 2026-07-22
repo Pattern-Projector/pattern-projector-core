@@ -29,7 +29,6 @@ export default defineConfig({
     },
   ],
   expect: {
-    // Allow for a 0% difference in pixels to account for OS rendering
-    toHaveScreenshot: { maxDiffPixelRatio: 0.0, animations: "allow" },
+    toHaveScreenshot: { animations: "allow" },
   },
 });
