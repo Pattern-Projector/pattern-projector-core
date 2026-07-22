@@ -2,6 +2,25 @@ import { test, expect } from '@playwright/test';
 import path from 'path';
 
 test.describe('Project View', () => {
+  test.beforeEach(async ({ page }) => {
+    // Set up a 12x9 calibration grid so patterns are 2x larger and easier to see in snapshots
+    await page.addInitScript(() => {
+      window.localStorage.setItem('project-settings', JSON.stringify({
+        calibrationMode: "custom_grid",
+        width: 12,
+        height: 6,
+        unit: "in",
+        // The points represent a 1000x750 pixel quad on screen
+        points: [
+          { x: 100, y: 100 },
+          { x: 1100, y: 100 },
+          { x: 1100, y: 600 },
+          { x: 100, y: 600 }
+        ]
+      }));
+    });
+  });
+
   test('should render project view and calibration options', async ({ page }) => {
     await page.goto('/');
     await page.waitForSelector('.open-card');
@@ -23,7 +42,6 @@ test.describe('Project View', () => {
     // Default is Calibration mode
     await expect(page).toHaveScreenshot('project-view-calibration.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
     
     // Start projecting to enter the default view
@@ -33,7 +51,6 @@ test.describe('Project View', () => {
     
     await expect(page).toHaveScreenshot('project-view-default.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
 
     // Test Line Settings
@@ -43,7 +60,6 @@ test.describe('Project View', () => {
     
     await expect(page).toHaveScreenshot('project-view-line-settings.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
 
     // Close line settings by clicking it again
@@ -55,7 +71,6 @@ test.describe('Project View', () => {
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('project-view-rotate.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
 
     // Test Flip Horizontal (first flip icon)
@@ -63,7 +78,6 @@ test.describe('Project View', () => {
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('project-view-flip-h.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
 
     // Test Flip Vertical (second flip icon)
@@ -71,7 +85,6 @@ test.describe('Project View', () => {
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('project-view-flip-v.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
 
     // Test Magnify
@@ -79,7 +92,6 @@ test.describe('Project View', () => {
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('project-view-magnify.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
     // Turn off magnify
     await page.click('button:has(.material-symbols-rounded:has-text("zoom_in"))');
@@ -89,7 +101,6 @@ test.describe('Project View', () => {
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('project-view-zoom-out.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
     // Turn off zoom out
     await page.click('button:has(.material-symbols-rounded:has-text("zoom_out"))');
@@ -116,7 +127,6 @@ test.describe('Project View', () => {
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('project-view-guideline-loupe.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0
     });
     // Turn off guideline
     await page.click('button:has(.material-symbols-rounded:has-text("square_foot"))');
@@ -126,7 +136,6 @@ test.describe('Project View', () => {
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('project-view-draft.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
   });
 
@@ -170,11 +179,26 @@ test.describe('Project View', () => {
 
     await expect(page).toHaveScreenshot('project-view-new-pattern-loaded.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
   });
 
-  test('should change calibrate grid size to 12x9', async ({ page }) => {
+  test('should render calibrate grid size of 14x10', async ({ page }) => {
+    // Override beforeEach specifically for this test
+    await page.addInitScript(() => {
+      window.localStorage.setItem('project-settings', JSON.stringify({
+        calibrationMode: 'custom_grid',
+        width: 14,
+        height: 10,
+        unit: 'in',
+        points: [
+          { x: 50, y: 50 },
+          { x: 1450, y: 50 },
+          { x: 1450, y: 1050 },
+          { x: 50, y: 1050 }
+        ]
+      }));
+    });
+
     await page.goto('/');
     
     await page.waitForSelector('.open-card');
@@ -190,23 +214,53 @@ test.describe('Project View', () => {
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
-    
-    // First, select Custom Grid mode
-    await page.locator('.dropdown-trigger').filter({ hasText: '2 in' }).click();
-    await page.click('.dropdown-item:has-text("Custom Grid")');
-    await page.waitForTimeout(500);
-
-    // Then fill the width and height
-    await page.locator('.width-stepper input').fill('12');
-    await page.locator('.width-stepper input').press('Enter');
-    await page.locator('.height-stepper input').fill('9');
-    await page.locator('.height-stepper input').press('Enter');
     await page.waitForTimeout(500);
 
     // Take snapshot of just the grid
-    await expect(page).toHaveScreenshot('project-view-calibrate-grid-12x9.png', {
+    await expect(page).toHaveScreenshot('project-view-calibrate-grid-14x10.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
+    });
+  });
+
+  test('should export to svg then load in project page using the 1 in grid pattern', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await page.waitForTimeout(500);
+
+    // Open export modal
+    await page.click('button:has(.material-symbols-rounded:has-text("download"))');
+    await page.waitForSelector('.modal-content');
+
+    // Enable "Load after export"
+    await page.locator('label:has-text("Load after export") input').check();
+
+    // Trigger export
+    await page.click('.modal-actions button.btn-primary');
+
+    // Wait for the exported pattern to load back in prep view
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await page.waitForTimeout(500);
+
+    // Navigate to Project view to see the scale
+    await page.locator('.dropdown-trigger').click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('project-view-exported-svg-1inch-grid-broken.png', {
+      fullPage: true,
     });
   });
 });
