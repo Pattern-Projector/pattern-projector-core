@@ -85,6 +85,79 @@ test.describe("Load View Integration", () => {
     await expect(page).toHaveScreenshot("after-svg-upload-actions.png", {
       fullPage: true,
     });
+
+    // Verify View Selector is enabled
+    const trigger = page.locator(".dropdown-trigger").filter({ hasText: "Home" });
+    await trigger.click();
+    
+    const menu = page.locator(".dropdown-menu");
+    await expect(menu).toBeVisible();
+
+    const prepOption = page.locator(".dropdown-item", { hasText: "Prep" });
+    await expect(prepOption).not.toHaveClass(/disabled/);
+
+    const alterOption = page.locator(".dropdown-item", { hasText: "Alter" });
+    await expect(alterOption).not.toHaveClass(/disabled/);
+
+    await page.waitForTimeout(100);
+    await expect(page).toHaveScreenshot("svg-view-selector-enabled.png", {
+      fullPage: true,
+    });
+  });
+
+  test("should show action buttons after an image is uploaded", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const minimalPng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==",
+      "base64"
+    );
+
+    await page.setInputFiles("#header-file-input", {
+      name: "test.png",
+      mimeType: "image/png",
+      buffer: minimalPng,
+    });
+
+    const actionHeader = page.locator(".name-area .name").filter({ hasText: "test.png" });
+    await expect(actionHeader).toBeVisible();
+
+    const traceButton = page.locator('button', { hasText: 'Trace Lines' });
+    await expect(traceButton).toBeVisible();
+
+    const prepButton = page.locator('button', { hasText: 'Prep Pattern' });
+    await expect(prepButton).not.toBeVisible();
+
+    const alterButton = page.locator('button', { hasText: 'Alter Pieces' });
+    await expect(alterButton).not.toBeVisible();
+
+    await page.waitForTimeout(500); // Allow render to settle
+    await expect(page).toHaveScreenshot("after-image-upload-actions.png", {
+      fullPage: true,
+    });
+
+    // Verify View Selector is enabled for Trace and disabled for Prep and Alter
+    const trigger = page.locator(".dropdown-trigger").filter({ hasText: "Home" });
+    await trigger.click();
+    
+    const menu = page.locator(".dropdown-menu");
+    await expect(menu).toBeVisible();
+
+    const traceOption = page.locator(".dropdown-item", { hasText: "Trace" });
+    await expect(traceOption).not.toHaveClass(/disabled/);
+
+    const prepOption = page.locator(".dropdown-item", { hasText: "Prep" });
+    await expect(prepOption).toHaveClass(/disabled/);
+
+    const alterOption = page.locator(".dropdown-item", { hasText: "Alter" });
+    await expect(alterOption).toHaveClass(/disabled/);
+
+    await page.waitForTimeout(100);
+    await expect(page).toHaveScreenshot("image-view-selector-enabled.png", {
+      fullPage: true,
+    });
   });
 
   test("should toggle the drag overlay when a file is dragged over", async ({

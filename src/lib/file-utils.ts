@@ -3,7 +3,7 @@ import { saveFileToIDB } from "@/lib/storage";
 import MupdfWorker from "@/mupdf-worker.ts?worker";
 import { preRenderPDF, resetSession } from "@/views/prep-engine";
 
-export function sniffMimeType(buf: ArrayBuffer): string {
+export function sniffMimeType(buf: ArrayBuffer): string | null {
   const bytes = new Uint8Array(buf.slice(0, 12));
   const sig = Array.from(bytes).map(b => b.toString(16).padStart(2, "0")).join("");
   if (sig.startsWith("25504446")) {
@@ -14,7 +14,7 @@ export function sniffMimeType(buf: ArrayBuffer): string {
       return "image/svg+xml";
     }
   }
-  return "application/pdf";
+  return null;
 }
 
 export async function getPDFThumbnail(file: File): Promise<string> {
@@ -89,7 +89,7 @@ export async function handleFileSelection(
 
   // Sniff the actual file type using the first 2048 bytes
   const headerBuf = await file.slice(0, 2048).arrayBuffer();
-  const realMimeType = sniffMimeType(headerBuf);
+  const realMimeType = sniffMimeType(headerBuf) || file.type;
   const trueFile = new File([file], file.name, { type: realMimeType, lastModified: file.lastModified });
 
   // 1. Save to IDB immediately (without waiting for thumbnail)
@@ -145,8 +145,12 @@ export function isViewSupported(view: ViewMode | "calibrate", fileName?: string,
   
   if (!fileName && !mimeType) return false;
   
-  const isPDF = mimeType ? mimeType.includes("pdf") : fileName?.toLowerCase().endsWith(".pdf");
-  const isSVG = mimeType ? mimeType.includes("svg") : fileName?.toLowerCase().endsWith(".svg");
+  const lowerName = fileName?.toLowerCase() || "";
+  const isPDF = mimeType ? mimeType.includes("pdf") : lowerName.endsWith(".pdf");
+  const isSVG = mimeType ? mimeType.includes("svg") : lowerName.endsWith(".svg");
+  const isImage = mimeType 
+    ? (mimeType === "image/png" || mimeType === "image/jpeg" || mimeType === "image/jpg")
+    : (lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg"));
 
   switch (view) {
     case "prep":
@@ -154,9 +158,10 @@ export function isViewSupported(view: ViewMode | "calibrate", fileName?: string,
     case "alter":
       return isSVG;
     case "trace":
+      return isPDF || isImage;
     case "project":
     case "calibrate":
-      return true;
+      return isPDF || isSVG || isImage;
     default:
       return false;
   }
