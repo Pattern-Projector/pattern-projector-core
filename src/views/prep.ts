@@ -284,11 +284,20 @@ const pageGridComponent = createPageGrid({
     
     if (currentApplyHighlight) currentApplyHighlight();
     if (currentUpdateGridLayout) currentUpdateGridLayout(true);
-    
+
     if (isFirst || (vs.panX === 0 && vs.panY === 0)) {
       if (currentFitToScreen) currentFitToScreen();
     } else {
       if (currentUpdateTransform) currentUpdateTransform();
+    }
+    
+    // Workaround for Chromium SVG rendering bug:
+    // Forcing `GET_STYLES` + DOM recreation fixes the initial paint on the stitch tab
+    // because it forces Chromium to rebuild the layout after heavy worker activity.
+    if (vs.activeTab === "stitch" && Engine.cachedPrepData && Engine.cachedPrepData.lineStyles === null) {
+      setTimeout(() => {
+        Engine.fetchStyles(refreshView);
+      }, 500);
     }
   };
 

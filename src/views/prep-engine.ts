@@ -107,7 +107,9 @@ export function requestRender(
 ) {
   if (renderTimeout) clearTimeout(renderTimeout);
   renderTimeout = window.setTimeout(async () => {
-    if (!currentPdfBuffer || !cachedPrepData) return;
+    if (!currentPdfBuffer || !cachedPrepData || !cachedPrepData.pageCount || !cachedPrepData.layers) {
+      return;
+    }
     
     const layers = cachedPrepData?.layers || [];
     const enabledLayers = layers.length > 0 
