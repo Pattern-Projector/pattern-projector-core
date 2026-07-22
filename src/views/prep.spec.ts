@@ -37,4 +37,64 @@ test.describe('Prep View', () => {
       maxDiffPixelRatio: 0.05
     });
   });
+
+  test('snapshot SVG export scale bug with 1-inch grid and load after export', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Open export modal
+    await page.click('button:has(.material-symbols-rounded:has-text("download"))');
+    await page.waitForSelector('.modal-content');
+
+    // Enable "Load after export"
+    await page.locator('label:has-text("Load after export") input').check();
+
+    // Trigger export
+    await page.click('.modal-actions button.btn-primary');
+
+    // Wait for the exported pattern to load back in prep view
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Verify state.currentFileName is updated to the exported SVG filename ending in -prepped.svg
+    const currentFileName = await page.evaluate(() => (window as any).state?.currentFileName);
+    expect(currentFileName).toBe('1inch-grid-pattern-prepped.svg');
+
+    // Verify active card on Home view
+    await page.locator('.dropdown-trigger').click();
+    await page.locator('.dropdown-item', { hasText: 'Home' }).click();
+    await page.waitForSelector('.recent-card.active-card');
+    await expect(page.locator('.recent-card.active-card .name')).toHaveText('1inch-grid-pattern-prepped.svg');
+
+    // Return to Prep view
+    await page.locator('.dropdown-trigger').click();
+    await page.locator('.dropdown-item', { hasText: 'Prep' }).click();
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Take snapshot of broken scale export in prep view
+    await expect(page).toHaveScreenshot('prep-view-exported-svg-1inch-grid-broken.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
 });
+
+
+

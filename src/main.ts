@@ -21,6 +21,9 @@ window.addEventListener("beforeinstallprompt", (e) => {
   state.triggerNotify(); // Re-render to show install button
 });
 
+(window as any).state = state;
+
+
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
   wasInstalled = true;

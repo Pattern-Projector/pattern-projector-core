@@ -78,3 +78,28 @@ const outPath = path.resolve("./tests/fixtures/multipage-grid-pattern.pdf");
 fs.writeFileSync(outPath, Buffer.from(doc.output('arraybuffer')));
 console.log(`Generated multipage-grid-pattern.pdf at ${outPath}`);
 
+// Generate 1-inch Grid PDF
+const gridDoc = new jsPDF({
+  orientation: "portrait",
+  unit: "in",
+  format: [5, 5]
+});
+
+gridDoc.setDrawColor(180, 180, 180);
+gridDoc.setLineWidth(0.01);
+for (let i = 0; i <= 5; i++) {
+  gridDoc.line(i, 0, i, 5);
+  gridDoc.line(0, i, 5, i);
+}
+
+gridDoc.setDrawColor(0, 0, 0);
+gridDoc.setLineWidth(0.02);
+gridDoc.rect(2, 2, 1, 1);
+gridDoc.setFontSize(10);
+gridDoc.text("1in Box", 2.5, 2.5, { align: "center", baseline: "middle" });
+
+const gridOutPath = path.resolve("./tests/fixtures/1inch-grid-pattern.pdf");
+fs.writeFileSync(gridOutPath, Buffer.from(gridDoc.output('arraybuffer')));
+console.log(`Generated 1inch-grid-pattern.pdf at ${gridOutPath}`);
+
+
