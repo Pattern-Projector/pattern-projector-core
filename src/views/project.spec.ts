@@ -331,4 +331,40 @@ test.describe('Project View', () => {
       fullPage: true,
     });
   });
+
+  test('should pan the pattern when using arrow keys', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    // Focus the container so it receives keyboard events
+    await page.focus('.view-project');
+
+    // Move pattern right by 2 inches (16 * 1/8 inch)
+    for (let i = 0; i < 16; i++) {
+      await page.keyboard.press('ArrowRight');
+    }
+    
+    // Move pattern down by 1 inch (8 * 1/8 inch)
+    for (let i = 0; i < 8; i++) {
+      await page.keyboard.press('ArrowDown');
+    }
+
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('project-view-pan-arrow-keys.png', {
+      fullPage: true,
+    });
+  });
 });

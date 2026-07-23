@@ -180,12 +180,12 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
       for (let i = 1; i < cols; i++) {
         const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: 0 }, { x: i, y: s.height }], calMatrix3x3);
         const isMajor = i % majorLine === 0;
-        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" shape-rendering="crispEdges" opacity="${globalAlpha}" />`;
+        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
       }
       for (let i = 1; i < rows; i++) {
         const [p1, p2] = Engine.transformSimpleLine([{ x: 0, y: i }, { x: s.width, y: i }], calMatrix3x3);
         const isMajor = i % majorLine === 0;
-        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" shape-rendering="crispEdges" opacity="${globalAlpha}" />`;
+        paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
       }
 
       // Marker perpendiculars

@@ -104,7 +104,16 @@ export const settings: ProjectSettings = {
  * Persists the current projection and calibration settings to localStorage and IndexedDB.
  */
 export async function saveSettings() {
-  localStorage.setItem("project-settings", JSON.stringify(settings));
+  // Create a copy to avoid side effects on the live settings object
+  const toSave = JSON.parse(JSON.stringify(settings));
+  // Remove ephemeral states we don't want to persist
+  delete toSave.showLineSettings;
+  delete toSave.showGuideline;
+  delete toSave.isMagnifying;
+  delete toSave.isDrawing;
+  delete toSave.isWaitingToDrawNewLine;
+
+  localStorage.setItem("project-settings", JSON.stringify(toSave));
   try {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open("pattern-projector");
@@ -115,8 +124,6 @@ export async function saveSettings() {
       req.onerror = () => reject(req.error);
     });
     const tx = db.transaction("config", "readwrite");
-    // Create a copy to avoid side effects on the live settings object
-    const toSave = JSON.parse(JSON.stringify(settings));
     tx.objectStore("config").put(toSave, "projector-settings");
   } catch (e) {
     console.error("Failed to save settings to IndexedDB", e);
@@ -130,11 +137,6 @@ export async function loadSettings() {
   if (local) {
     try { 
       Object.assign(settings, JSON.parse(local));
-      // Reset tool states that should not persist across reloads
-      settings.showGuideline = false;
-      settings.isMagnifying = false;
-      settings.isDrawing = false;
-      settings.isWaitingToDrawNewLine = false;
     } catch (e) {}
   }
 
@@ -151,11 +153,6 @@ export async function loadSettings() {
       getReq.onsuccess = () => {
         if (getReq.result) {
           Object.assign(settings, getReq.result);
-          // Reset tool states that should not persist across reloads
-          settings.showGuideline = false;
-          settings.isMagnifying = false;
-          settings.isDrawing = false;
-          settings.isWaitingToDrawNewLine = false;
         }
         settingsLoaded = true;
         resolve();

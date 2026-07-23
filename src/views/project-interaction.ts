@@ -277,6 +277,25 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     if (key === "l") toggleGuideline();
     if (key === "m") toggleMagnify();
     if (key === "z") toggleZoomOut();
+
+    const moveAmount = Engine.settings.unit === "in" ? 1 / 8 : (1 / 8) * 2.54; // 1/8 inch converted to current units
+    if (key === "arrowup") {
+      Engine.settings.panY -= moveAmount;
+      updateTransform();
+      e.preventDefault();
+    } else if (key === "arrowdown") {
+      Engine.settings.panY += moveAmount;
+      updateTransform();
+      e.preventDefault();
+    } else if (key === "arrowleft") {
+      Engine.settings.panX -= moveAmount;
+      updateTransform();
+      e.preventDefault();
+    } else if (key === "arrowright") {
+      Engine.settings.panX += moveAmount;
+      updateTransform();
+      e.preventDefault();
+    }
   };
 
   const onKeyUp = (e: KeyboardEvent) => {
