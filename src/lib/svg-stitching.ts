@@ -1,11 +1,26 @@
 export function stripSVGTags(svg: string): string {
-  // Find the content between the first <svg> and the last </svg>
-  const startMatch = svg.match(/<svg[^>]*>/);
-  const endMatch = svg.lastIndexOf("</svg>");
-  if (startMatch && endMatch !== -1) {
-    return svg.substring(startMatch[0].length, endMatch);
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(svg, "image/svg+xml");
+    const root = doc.documentElement;
+    if (root.tagName.toLowerCase() !== "svg") return svg;
+    
+    let innerContent = "";
+    const serializer = new XMLSerializer();
+    for (let i = 0; i < root.childNodes.length; i++) {
+      innerContent += serializer.serializeToString(root.childNodes[i]);
+    }
+    return innerContent;
+  } catch (e) {
+    console.error("DOMParser error in stripSVGTags", e);
+    // fallback if DOMParser fails
+    const startMatch = svg.match(/<svg[^>]*>/);
+    const endMatch = svg.lastIndexOf("</svg>");
+    if (startMatch && endMatch !== -1) {
+      return svg.substring(startMatch[0].length, endMatch);
+    }
+    return svg.replace(/<\/?svg[^>]*>/g, "");
   }
-  return svg.replace(/<\/?svg[^>]*>/g, "");
 }
 
 export function stitchSVGs(
@@ -24,9 +39,12 @@ export function stitchSVGs(
   const defs: string[] = [];
   const pieces: string[] = [];
 
-  const namespaces = new Set<string>();
+  const namespaces = new Map<string, string>();
   // Default xlink namespace
-  namespaces.add('xmlns:xlink="http://www.w3.org/1999/xlink"');
+  namespaces.set("xmlns:xlink", "http://www.w3.org/1999/xlink");
+
+  const parser = new DOMParser();
+  const serializer = new XMLSerializer();
 
   for (let i = 0; i < svgs.length; i++) {
     const svg = svgs[i];
@@ -46,23 +64,41 @@ export function stitchSVGs(
     }
 
     const xTranslate = col * (pageWidthPt - marginPt), yTranslate = finalRow * (pageHeightPt - marginPt);
-    const inner = stripSVGTags(svg);
-    const safeId = Math.random().toString(36).slice(2, 7), clipId = `clip-${i}-${safeId}`;
-
-    // Extract any custom namespace attributes (like xmlns:inkscape, xmlns:sodipodi, etc.)
-    const startTagMatch = svg.match(/<svg([^>]*)>/i);
-    if (startTagMatch) {
-      const attrs = startTagMatch[1];
-      const nsMatches = attrs.match(/xmlns:[a-zA-Z0-9_-]+=(?:"[^"]*"|'[^']*')/g);
-      if (nsMatches) {
-        nsMatches.forEach((ns) => namespaces.add(ns));
+    
+    try {
+      const doc = parser.parseFromString(svg, "image/svg+xml");
+      const root = doc.documentElement;
+      
+      if (root && root.tagName.toLowerCase() === "svg") {
+        // Extract any custom namespace attributes
+        for (let j = 0; j < root.attributes.length; j++) {
+          const attr = root.attributes[j];
+          if (attr.name.startsWith("xmlns:")) {
+            namespaces.set(attr.name, attr.value);
+          }
+        }
+        
+        let innerContent = "";
+        for (let j = 0; j < root.childNodes.length; j++) {
+          innerContent += serializer.serializeToString(root.childNodes[j]);
+        }
+        
+        pieces.push(`<svg class="pattern-page" data-x="${xTranslate}" data-y="${yTranslate}" data-w="${pageWidthPt}" data-h="${pageHeightPt}" x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="0 0 ${pageWidthPt} ${pageHeightPt}">${innerContent}</svg>`);
       }
+    } catch (e) {
+      console.error("DOMParser error in stitchSVGs", e);
+      // Fallback
+      const inner = stripSVGTags(svg);
+      pieces.push(`<svg class="pattern-page" data-x="${xTranslate}" data-y="${yTranslate}" data-w="${pageWidthPt}" data-h="${pageHeightPt}" x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="0 0 ${pageWidthPt} ${pageHeightPt}">${inner}</svg>`);
     }
-
-    pieces.push(`<svg class="pattern-page" data-x="${xTranslate}" data-y="${yTranslate}" data-w="${pageWidthPt}" data-h="${pageHeightPt}" x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="0 0 ${pageWidthPt} ${pageHeightPt}">${inner}</svg>`);
   }
-  const nsString = Array.from(namespaces).join(" ");
+
+  let nsString = "";
+  namespaces.forEach((value, key) => {
+    nsString += `${key}="${value}" `;
+  });
+  
   const widthAttr = htmlMode ? 'width="100%"' : `width="${totalW / 72}in"`;
   const heightAttr = htmlMode ? 'height="100%"' : `height="${totalH / 72}in"`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${nsString} ${widthAttr} ${heightAttr} viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${nsString.trim()} ${widthAttr} ${heightAttr} viewBox="0 0 ${totalW} ${totalH}"><defs>${defs.join("")}</defs>${pieces.join("")}</svg>`;
 }

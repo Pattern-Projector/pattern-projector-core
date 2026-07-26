@@ -53,12 +53,42 @@ export async function saveFileToIDB(
     metadata: existing?.metadata,
   };
 
-  const saved = await new Promise<RecentFile>((resolve, reject) => {
-    const transaction = db.transaction(STORE_NAME, "readwrite");
-    transaction.objectStore(STORE_NAME).put(recentFile);
-    transaction.oncomplete = () => resolve(recentFile);
-    transaction.onerror = () => reject(transaction.error);
-  });
+  let saved: RecentFile;
+  try {
+    saved = await new Promise<RecentFile>((resolve, reject) => {
+      const transaction = db.transaction(STORE_NAME, "readwrite");
+      transaction.objectStore(STORE_NAME).put(recentFile);
+      transaction.oncomplete = () => resolve(recentFile);
+      transaction.onerror = () => {
+        if (transaction.error?.name === "QuotaExceededError") {
+          reject(new Error("QuotaExceededError"));
+        } else {
+          reject(transaction.error);
+        }
+      };
+    });
+  } catch (error: any) {
+    if (error.message === "QuotaExceededError" || error.name === "QuotaExceededError") {
+      // If we hit quota, try to delete the oldest file and retry once
+      const allFiles = await getAllRecentFiles();
+      if (allFiles.length > 0) {
+        // Sort ascending by lastOpened to get the oldest
+        const sorted = [...allFiles].sort((a, b) => a.lastOpened - b.lastOpened);
+        await deleteFileFromIDB(sorted[0].id);
+        
+        saved = await new Promise<RecentFile>((resolve, reject) => {
+          const transaction = db.transaction(STORE_NAME, "readwrite");
+          transaction.objectStore(STORE_NAME).put(recentFile);
+          transaction.oncomplete = () => resolve(recentFile);
+          transaction.onerror = () => reject(transaction.error);
+        });
+      } else {
+        throw new Error("Cannot save file: Insufficient storage quota.");
+      }
+    } else {
+      throw error;
+    }
+  }
 
   // Enforce limit: remove oldest files if we exceed MAX_RECENT_FILES
   const allFiles = await getAllRecentFiles();

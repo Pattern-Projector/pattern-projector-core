@@ -20,14 +20,25 @@ export function sniffMimeType(buf: ArrayBuffer): string | null {
 export async function getPDFThumbnail(file: File): Promise<string> {
   return new Promise((resolve) => {
     const tempWorker = new MupdfWorker();
-    tempWorker.onmessage = (e) => {
-      if (e.data.type === "THUMBNAIL") resolve(e.data.svg);
-      if (e.data.type === "ERROR") resolve("");
+    let timeoutId: number | null = null;
+    
+    const cleanup = (result: string) => {
+      if (timeoutId) clearTimeout(timeoutId);
       tempWorker.terminate();
+      resolve(result);
     };
+
+    timeoutId = window.setTimeout(() => {
+      cleanup("");
+    }, 10000); // 10 second timeout
+
+    tempWorker.onmessage = (e) => {
+      if (e.data.type === "THUMBNAIL") cleanup(e.data.svg);
+      else if (e.data.type === "ERROR") cleanup("");
+    };
+    
     tempWorker.onerror = () => {
-      resolve("");
-      tempWorker.terminate();
+      cleanup("");
     };
 
     file
@@ -35,7 +46,7 @@ export async function getPDFThumbnail(file: File): Promise<string> {
       .then((buf) => {
         tempWorker.postMessage({ type: "GET_THUMBNAIL", pdfBuffer: buf });
       })
-      .catch(() => resolve(""));
+      .catch(() => cleanup(""));
   });
 }
 
