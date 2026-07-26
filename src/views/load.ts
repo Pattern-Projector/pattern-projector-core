@@ -67,7 +67,17 @@ function renderCard(file: any | "open") {
     cardThumb.appendChild(img);
   } else if (file.thumbnail) {
     const img = document.createElement("img");
-    img.src = `data:image/svg+xml;utf8,${encodeURIComponent(file.thumbnail)}`;
+    let svgThumbnail = file.thumbnail;
+    
+    // Inject vector styles for crisp, thicker lines without raster blurriness
+    if (svgThumbnail.includes("<svg")) {
+      svgThumbnail = svgThumbnail.replace(
+        /<svg([^>]*)>/i,
+        `<svg$1><style>path, line, polyline, polygon, rect, circle, ellipse { stroke-width: 2px !important; stroke: black !important; vector-effect: non-scaling-stroke !important; }</style>`
+      );
+    }
+    
+    img.src = `data:image/svg+xml;utf8,${encodeURIComponent(svgThumbnail)}`;
     img.alt = file.name;
     cardThumb.appendChild(img);
   } else {
