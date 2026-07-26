@@ -12,7 +12,7 @@ test.describe('Project View', () => {
         unit: "in",
         // The points represent a 1000x750 pixel quad on screen
         points: [
-          { x: 100, y: 100 },
+          { x: 200, y: 200 },
           { x: 1100, y: 100 },
           { x: 1100, y: 600 },
           { x: 100, y: 600 }
@@ -89,6 +89,25 @@ test.describe('Project View', () => {
 
     // Test Magnify
     await page.click('button:has(.material-symbols-rounded:has-text("zoom_in"))');
+    
+    const wsBoxMag = await page.locator('.project-workspace').boundingBox();
+    if (wsBoxMag) {
+      const targetX = wsBoxMag.x + wsBoxMag.width / 3;
+      const targetY = wsBoxMag.y + wsBoxMag.height / 2;
+      await page.mouse.move(targetX, targetY);
+      await page.evaluate(({ x, y }) => {
+        let cursor = document.getElementById('test-cursor');
+        if (!cursor) {
+          cursor = document.createElement('div');
+          cursor.id = 'test-cursor';
+          cursor.style.cssText = 'position:fixed;width:14px;height:14px;background:#7e22ce;border:2px solid #ffffff;border-radius:50%;z-index:99999;pointer-events:none;transform:translate(-50%,-50%);box-shadow:0 0 6px rgba(0,0,0,0.6);';
+          document.body.appendChild(cursor);
+        }
+        cursor.style.left = `${x}px`;
+        cursor.style.top = `${y}px`;
+      }, { x: targetX, y: targetY });
+    }
+
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('project-view-magnify.png', {
       fullPage: true,
@@ -191,7 +210,7 @@ test.describe('Project View', () => {
         height: 10,
         unit: 'in',
         points: [
-          { x: 50, y: 50 },
+          { x: 150, y: 150 },
           { x: 1450, y: 50 },
           { x: 1450, y: 1050 },
           { x: 50, y: 1050 }
