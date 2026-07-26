@@ -40,6 +40,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     s.panY = oldPanX;
     s.rotation = (s.rotation + 90) % 360;
     updateTransform();
+    Engine.saveSettings();
     refreshView();
   };
 
@@ -50,6 +51,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     s.flipH = !s.flipH;
     s.panX = -s.panX;
     updateTransform();
+    Engine.saveSettings();
     refreshView();
   };
 
@@ -60,6 +62,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     s.flipV = !s.flipV;
     s.panY = -s.panY;
     updateTransform();
+    Engine.saveSettings();
     refreshView();
   };
 
@@ -72,6 +75,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     Engine.settings.panX = 0;
     Engine.settings.panY = 0;
     updateTransform();
+    Engine.saveSettings();
     refreshView();
   };
 

@@ -17,6 +17,7 @@ import "@/views/project.css";
 
 // Track the last view to detect fresh navigation into the project view
 let lastView = "";
+let lastFileName = "";
 
 state.onViewChange((v) => {
   if (v !== "project") {
@@ -84,9 +85,10 @@ export function renderProjectView() {
     isShiftKey: false,
     isDrawingNewLine: false
   };
-  const isFreshEntry = lastView !== "project";
+  const isFreshEntry = lastView !== "project" || lastFileName !== state.currentFileName;
   // Default to calibration mode whenever we "get to" this view from another view
   lastView = "project";
+  lastFileName = state.currentFileName;
 
   const refreshView = () => state.triggerNotify();
 
@@ -185,6 +187,9 @@ export function renderProjectView() {
     // console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height, "isCalibrating:", s.isCalibrating);
     if (patternLayer.style.display !== (s.isCalibrating ? "none" : "block")) {
       patternLayer.style.display = s.isCalibrating ? "none" : "block";
+    }
+    if (magContent.style.display !== (s.isCalibrating ? "none" : "block")) {
+      magContent.style.display = s.isCalibrating ? "none" : "block";
     }
     
     const showGridOverlay = s.isCalibrating || s.showGrid || s.showBorder || s.showPaper || s.showFlipLines || s.showWrongSide;
@@ -396,38 +401,47 @@ export function renderProjectView() {
     }
     vs.renderingFile = state.currentFileName;
 
-    if (state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
-      const text = await state.fileData.text();
-      PrepEngine.resetSession(state.currentFileName);
-      PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 800 }, svgs: [text], viewTransform: null });
-      const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
-      if (svgEl && PrepEngine.cachedPrepData) {
-        const vb = svgEl.viewBox.baseVal;
-        let w = vb.width, h = vb.height;
-        if (!w || !h) {
-          const wAttr = svgEl.getAttribute("width"), hAttr = svgEl.getAttribute("height");
-          w = wAttr ? parseFloat(wAttr) : 1000;
-          h = hAttr ? parseFloat(hAttr) : 800;
+    try {
+      if (state.fileData && state.currentFileName.toLowerCase().endsWith(".svg")) {
+        const text = await state.fileData.text();
+        PrepEngine.resetSession(state.currentFileName);
+        PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 800 }, svgs: [text], viewTransform: null });
+        const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
+        if (svgEl && PrepEngine.cachedPrepData) {
+          const vb = svgEl.viewBox.baseVal;
+          let w = vb.width, h = vb.height;
+          if (!w || !h) {
+            const wAttr = svgEl.getAttribute("width"), hAttr = svgEl.getAttribute("height");
+            w = wAttr ? parseFloat(wAttr) : 1000;
+            h = hAttr ? parseFloat(hAttr) : 800;
+          }
+          PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
         }
-        PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
+        PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text; // Update content immediately for SVG
+        updateCachedPages();
+        adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
+        if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
+        vs.renderingFile = ""; updateTransform(); refreshView();
+      } else if (state.fileData && (!PrepEngine.currentPdfBuffer || PrepEngine.cachedPrepData?.fileName !== state.currentFileName)) {
+        const buf = await state.fileData.arrayBuffer(); 
+        PrepEngine.resetSession(state.currentFileName);
+        PrepEngine.setPdfBuffer(buf); 
+        PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: buf, layers: null, pageCount: 0, lineStyles: null, dimensions: null, svgs: null, viewTransform: null });
+        PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
+      } else if (PrepEngine.currentPdfBuffer && PrepEngine.cachedPrepData?.fileName === state.currentFileName) {
+        if (!PrepEngine.cachedPrepData?.pageCount) PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
+        else {
+          const isMultiPage = PrepEngine.cachedPrepData.pageCount > 1;
+          const range = isMultiPage ? "1" : "1-";
+          PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() });
+        }
       }
-      PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text; // Update content immediately for SVG
-      updateCachedPages();
-      adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
-      if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
-      vs.renderingFile = ""; updateTransform(); refreshView();
-    } else if (state.fileData && (!PrepEngine.currentPdfBuffer || PrepEngine.cachedPrepData?.fileName !== state.currentFileName)) {
-      const buf = await state.fileData.arrayBuffer(); 
-      PrepEngine.resetSession(state.currentFileName);
-      PrepEngine.setPdfBuffer(buf); 
-      PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: buf, layers: null, pageCount: 0, lineStyles: null, dimensions: null, svgs: null, viewTransform: null });
-      PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: mime });
-    } else if (PrepEngine.currentPdfBuffer && PrepEngine.cachedPrepData?.fileName === state.currentFileName) {
-      if (!PrepEngine.cachedPrepData?.pageCount) PrepEngine.postToWorker({ type: "GET_METADATA", pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime });
-      else {
-        const isMultiPage = PrepEngine.cachedPrepData.pageCount > 1;
-        const range = isMultiPage ? "1" : "1-";
-        PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() });
+    } catch (e: any) {
+      if (e instanceof DOMException && e.name === "AbortError" || e?.message?.includes("aborted")) {
+        console.warn("File reading aborted:", e);
+        vs.renderingFile = "";
+      } else {
+        throw e;
       }
     }
   };
@@ -534,6 +548,10 @@ export function renderProjectView() {
     if (workspace.isConnected) {
       container.focus();
       Engine.loadSettings().then(() => {
+        if (isFreshEntry) {
+          return Engine.loadPatternSettings(state.currentFileName);
+        }
+      }).then(() => {
         // Only force calibration mode if we are entering the view fresh
         if (isFreshEntry) {
           Engine.settings.isCalibrating = true;

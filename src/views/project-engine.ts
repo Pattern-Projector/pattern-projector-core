@@ -112,6 +112,7 @@ export async function saveSettings() {
   delete toSave.isMagnifying;
   delete toSave.isDrawing;
   delete toSave.isWaitingToDrawNewLine;
+  delete toSave.isCalibrating;
 
   localStorage.setItem("project-settings", JSON.stringify(toSave));
   try {
@@ -128,39 +129,86 @@ export async function saveSettings() {
   } catch (e) {
     console.error("Failed to save settings to IndexedDB", e);
   }
+
+  if (state.currentFileName) {
+    import("@/lib/storage").then(({ updateFileMetadata }) => {
+      updateFileMetadata(state.currentFileName, {
+        projectSettings: {
+          rotation: settings.rotation,
+          flipH: settings.flipH,
+          flipV: settings.flipV,
+          zoom: settings.zoom,
+          panX: settings.panX,
+          panY: settings.panY,
+        }
+      });
+    });
+  }
+}
+
+export async function loadPatternSettings(fileName: string) {
+  const { getAllRecentFiles } = await import("@/lib/storage");
+  const files = await getAllRecentFiles();
+  const file = files.find(f => f.name === fileName);
+  if (file && file.metadata && (file.metadata as any).projectSettings) {
+    const ps = (file.metadata as any).projectSettings;
+    settings.rotation = ps.rotation ?? 0;
+    settings.flipH = ps.flipH ?? false;
+    settings.flipV = ps.flipV ?? false;
+    settings.zoom = ps.zoom ?? 1;
+    settings.panX = ps.panX ?? 0;
+    settings.panY = ps.panY ?? 0;
+  } else {
+    settings.rotation = 0;
+    settings.flipH = false;
+    settings.flipV = false;
+    settings.zoom = 1;
+    settings.panX = 0;
+    settings.panY = 0;
+  }
 }
 
 let settingsLoaded = false;
+let loadSettingsPromise: Promise<void> | null = null;
 export async function loadSettings() {
   if (settingsLoaded) return;
-  const local = localStorage.getItem("project-settings");
-  if (local) {
-    try { 
-      Object.assign(settings, JSON.parse(local));
-    } catch (e) {}
-  }
+  if (loadSettingsPromise) return loadSettingsPromise;
 
-  return new Promise<void>((resolve) => {
-    const req = indexedDB.open("pattern-projector");
-    req.onupgradeneeded = () => {
-      if (!req.result.objectStoreNames.contains("config")) req.result.createObjectStore("config");
-    };
-    req.onsuccess = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains("config")) { resolve(); return; }
-      const tx = db.transaction("config", "readonly");
-      const getReq = tx.objectStore("config").get("projector-settings");
-      getReq.onsuccess = () => {
-        if (getReq.result) {
-          Object.assign(settings, getReq.result);
-        }
-        settingsLoaded = true;
-        resolve();
+  loadSettingsPromise = (async () => {
+    const local = localStorage.getItem("project-settings");
+    if (local) {
+      try { 
+        const parsed = JSON.parse(local);
+        delete parsed.isCalibrating;
+        Object.assign(settings, parsed);
+      } catch (e) {}
+    }
+
+    await new Promise<void>((resolve) => {
+      const req = indexedDB.open("pattern-projector");
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains("config")) req.result.createObjectStore("config");
       };
-      getReq.onerror = () => resolve();
-    };
-    req.onerror = () => resolve();
-  });
+      req.onsuccess = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("config")) { resolve(); return; }
+        const tx = db.transaction("config", "readonly");
+        const getReq = tx.objectStore("config").get("projector-settings");
+        getReq.onsuccess = () => {
+          if (getReq.result) {
+            const res = getReq.result;
+            delete res.isCalibrating;
+            Object.assign(settings, res);
+          }
+          settingsLoaded = true;
+          resolve();
+        };
+        getReq.onerror = () => resolve();
+      };
+      req.onerror = () => resolve();
+    });
+  })();
+  return loadSettingsPromise;
 }
 
 /**
