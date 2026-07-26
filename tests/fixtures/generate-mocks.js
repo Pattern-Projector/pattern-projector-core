@@ -102,4 +102,20 @@ const gridOutPath = path.resolve("./tests/fixtures/1inch-grid-pattern.pdf");
 fs.writeFileSync(gridOutPath, Buffer.from(gridDoc.output('arraybuffer')));
 console.log(`Generated 1inch-grid-pattern.pdf at ${gridOutPath}`);
 
+// Generate 1-inch Grid SVG
+const svgLines = [];
+for (let i = 0; i <= 5; i++) {
+  svgLines.push(`<line x1="${i}" y1="0" x2="${i}" y2="5" />`);
+  svgLines.push(`<line x1="0" y1="${i}" x2="5" y2="${i}" />`);
+}
+const svgContent = `<svg width="5in" height="5in" viewBox="0 0 5 5" xmlns="http://www.w3.org/2000/svg">
+  <g stroke="#b4b4b4" stroke-width="0.01">
+    ${svgLines.join('\n    ')}
+  </g>
+  <rect x="2" y="2" width="1" height="1" stroke="black" stroke-width="0.02" fill="none" />
+  <text x="2.5" y="2.5" font-size="0.15" text-anchor="middle" dominant-baseline="middle">1in Box</text>
+</svg>`;
 
+const svgOutPath = path.resolve("./tests/fixtures/1inch-grid-pattern.svg");
+fs.writeFileSync(svgOutPath, svgContent);
+console.log(`Generated 1inch-grid-pattern.svg at ${svgOutPath}`);
