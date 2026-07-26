@@ -1,4 +1,9 @@
 import { state } from "@/state";
+import * as storage from "@/lib/storage";
+import { getLanguage, t } from "@/lib/i18n";
+import { defaultCalibrationSettings } from "./calibrate-defaults";
+
+export const PDF_TO_CSS_UNITS = 96 / 72;
 
 export interface Point {
   x: number;
@@ -80,7 +85,7 @@ export const settings: ProjectSettings = {
   isMagnifying: false,
   showLineSettings: false,
   activePointIndex: null,
-  showGrid: true,
+  showGrid: false,
   showBorder: false,
   showPaper: false,
   showFlipLines: false,
@@ -328,15 +333,15 @@ export function toMatrix3dString(m: Matrix3x3): string {
   return `matrix3d(${m[0]}, ${m[3]}, 0, ${m[6]}, ${m[1]}, ${m[4]}, 0, ${m[7]}, 0, 0, 1, 0, ${m[2]}, ${m[5]}, 0, ${m[8]})`;
 }
 
-export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number, includePerspective = true): string {
+export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true): string {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
 
   const calMatrix = includePerspective ? getPerspectiveMatrix(s.points, s.width, s.height) : [1, 0, 0, 0, 1, 0, 0, 0, 1];
   
   const pxToUnits = unitFactor / matDPI;
-  const pdfW_units = pdfW * pdfToCss * pxToUnits;
-  const pdfH_units = pdfH * pdfToCss * pxToUnits;
+  const pdfW_units = pdfW * PDF_TO_CSS_UNITS * pxToUnits;
+  const pdfH_units = pdfH * PDF_TO_CSS_UNITS * pxToUnits;
 
   const T_pan = matTranslate(s.panX, s.panY);
   const T_mat_center = matTranslate(mcx, mcy);
@@ -414,12 +419,12 @@ export function resetPoints(width: number, height: number, customSettings = sett
   }
 }
 
-export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number, useInversePan = false): Matrix3x3 {
+export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: number, useInversePan = false): Matrix3x3 {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
   const pxToUnits = unitFactor / matDPI;
-  const pdfW_units = pdfW * pdfToCss * pxToUnits;
-  const pdfH_units = pdfH * pdfToCss * pxToUnits;
+  const pdfW_units = pdfW * PDF_TO_CSS_UNITS * pxToUnits;
+  const pdfH_units = pdfH * PDF_TO_CSS_UNITS * pxToUnits;
 
   const T_pan = matTranslate(s.panX, s.panY);
   const T_mat_center = matTranslate(mcx, mcy);
@@ -431,12 +436,12 @@ export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: nu
   return mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(T_origin, S_to_units))))));
 }
 
-export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: number, pdfToCss: number): Matrix3x3 {
+export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: number): Matrix3x3 {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
   const pxToUnits = unitFactor / matDPI;
-  const pdfW_units = pdfW * pdfToCss * pxToUnits;
-  const pdfH_units = pdfH * pdfToCss * pxToUnits;
+  const pdfW_units = pdfW * PDF_TO_CSS_UNITS * pxToUnits;
+  const pdfH_units = pdfH * PDF_TO_CSS_UNITS * pxToUnits;
 
   const invT_pan = matTranslate(-s.panX, -s.panY);
   const invT_mat_center = matTranslate(-mcx, -mcy);
@@ -449,12 +454,12 @@ export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: nu
   return mmul(invS_to_units, mmul(invT_origin, mmul(invF, mmul(invR, mmul(invS_zoom, mmul(invT_mat_center, invT_pan))))));
 }
 
-export function decomposeUserMatrix(s: ProjectSettings, U: Matrix3x3, pdfW: number, pdfH: number, pdfToCss: number) {
+export function decomposeUserMatrix(s: ProjectSettings, U: Matrix3x3, pdfW: number, pdfH: number) {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
   const pxToUnits = unitFactor / matDPI;
-  const pdfW_units = pdfW * pdfToCss * pxToUnits;
-  const pdfH_units = pdfH * pdfToCss * pxToUnits;
+  const pdfW_units = pdfW * PDF_TO_CSS_UNITS * pxToUnits;
+  const pdfH_units = pdfH * PDF_TO_CSS_UNITS * pxToUnits;
 
   const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
   const S_to_units = matScale(pxToUnits, pxToUnits);

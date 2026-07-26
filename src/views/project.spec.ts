@@ -494,4 +494,97 @@ test.describe('Project View', () => {
     
     await page.mouse.up();
   });
+
+  test('should render overlays accurately in project view', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    
+    // Load 1 inch grid pattern
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    const overlays = [
+      { icon: 'grid_on', name: 'grid' },
+      { icon: 'frame_inspect', name: 'border' },
+      { icon: 'description', name: 'paper' },
+      { icon: 'Center_Focus_Strong', name: 'fliplines' },
+      { icon: 'texture', name: 'wrongside' }
+    ];
+
+    // First, explicitly turn OFF all overlays so they don't bleed into each other's snapshots
+    await page.click('button:has(.material-symbols-rounded:has-text("menu"))');
+    await page.waitForSelector('.sidebar-drawer');
+    await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("grid_on"))');
+    await page.waitForTimeout(200);
+    
+    for (const overlay of overlays) {
+      const btnSelector = `.sidebar-content button:has(.material-symbols-rounded:has-text("${overlay.icon}"))`;
+      const isActive = await page.locator(btnSelector).evaluate((node) => node.classList.contains('active')).catch(() => false);
+      if (isActive) {
+        await page.click(btnSelector);
+      }
+    }
+    // Close sidebar
+    await page.click('.sidebar-overlay', { position: { x: 10, y: 10 } });
+    await page.waitForTimeout(500);
+
+    for (const overlay of overlays) {
+      // Open sidebar
+      await page.click('button:has(.material-symbols-rounded:has-text("menu"))');
+      await page.waitForSelector('.sidebar-drawer');
+      
+      // Go to overlays
+      await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("grid_on"))');
+      await page.waitForTimeout(200);
+      
+      // Toggle overlay ON
+      const btnSelector = `.sidebar-content button:has(.material-symbols-rounded:has-text("${overlay.icon}"))`;
+      await page.click(btnSelector); // We know it's OFF, so this turns it ON
+      
+      // Close sidebar
+      await page.click('.sidebar-overlay', { position: { x: 10, y: 10 } });
+      await page.waitForTimeout(500);
+      
+      await expect(page).toHaveScreenshot(`project-view-overlay-${overlay.name}.png`, {
+        fullPage: true,
+      });
+
+      if (overlay.name === 'wrongside') {
+        // Flip horizontal to see the overlay
+        await page.locator('button:has(.material-symbols-rounded:has-text("flip"))').nth(0).click();
+        await page.waitForTimeout(500);
+        await expect(page).toHaveScreenshot(`project-view-overlay-${overlay.name}-flipped.png`, {
+          fullPage: true,
+        });
+        // Flip back
+        await page.locator('button:has(.material-symbols-rounded:has-text("flip"))').nth(0).click();
+        await page.waitForTimeout(500);
+      }
+
+      // Open sidebar again
+      await page.click('button:has(.material-symbols-rounded:has-text("menu"))');
+      await page.waitForSelector('.sidebar-drawer');
+      
+      // Go to overlays
+      await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("grid_on"))');
+      await page.waitForTimeout(200);
+      
+      // Toggle overlay OFF
+      await page.click(btnSelector);
+      
+      // Close sidebar
+      await page.click('.sidebar-overlay', { position: { x: 10, y: 10 } });
+      await page.waitForTimeout(200);
+    }
+  });
 });

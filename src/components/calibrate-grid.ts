@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
+import { state } from "@/state";
 import { renderDropdown, DropdownOption } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import * as Engine from "@/views/project-engine";
@@ -168,14 +169,63 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
     const calMatrix3x3 = Engine.getPerspectiveMatrix(pts, s.width, s.height);
     let paths = "";
-    // Draw Quad Outline
-    paths += `<path d="M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y} L${pts[2].x},${pts[2].y} L${pts[3].x},${pts[3].y} Z" fill="none" stroke="${gridColor}" stroke-width="3" opacity="${globalAlpha}" />`;
+    
+    const quadD = `M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y} L${pts[2].x},${pts[2].y} L${pts[3].x},${pts[3].y} Z`;
+    const sEng = Engine.settings;
+    
+    // showWrongSide overlay (dot grid over canvas if flipped)
+    if (!sEng.isCalibrating && sEng.showWrongSide && (sEng.flipH || sEng.flipV)) {
+      const patternId = 'wrongSidePattern';
+      paths += `
+        <defs>
+          <pattern id="${patternId}" x="0" y="0" width="72" height="72" patternUnits="userSpaceOnUse">
+            <circle cx="2" cy="2" r="2" fill="#FF4500" />
+          </pattern>
+        </defs>
+        <rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#${patternId})" opacity="${globalAlpha}" pointer-events="none" />
+      `;
+    }
 
-    if (!options.hideGrid) {
+    // Quad Outline / showBorder
+    if (sEng.isCalibrating || sEng.showBorder || (!options.isOverlay)) {
+      paths += `<path d="${quadD}" fill="none" stroke="${gridColor}" stroke-width="5" opacity="${globalAlpha}" />`;
+      const dashColor = theme === 'dark' ? '#000000' : (theme === 'green' ? '#000000' : '#ffffff');
+      paths += `<path d="${quadD}" fill="none" stroke="${dashColor}" stroke-width="1" stroke-dasharray="4,4" opacity="${globalAlpha}" />`;
+    }
+
+    // showPaper overlay (A4 or 11x8.5 reference sheet)
+    if (!sEng.isCalibrating && sEng.showPaper) {
+      const [text, paperW, paperH] = s.unit === "cm" ? ["A4", 29.7, 21] : ["11x8.5", 11, 8.5];
+      const offsetX = (s.width - paperW) / 2;
+      const offsetY = (s.height - paperH) / 2;
+      const [pTL, pTR, pBR, pBL] = [
+        Engine.transformPoint({ x: offsetX, y: offsetY }, calMatrix3x3),
+        Engine.transformPoint({ x: offsetX + paperW, y: offsetY }, calMatrix3x3),
+        Engine.transformPoint({ x: offsetX + paperW, y: offsetY + paperH }, calMatrix3x3),
+        Engine.transformPoint({ x: offsetX, y: offsetY + paperH }, calMatrix3x3)
+      ];
+      const paperQuad = `M${pTL.x},${pTL.y} L${pTR.x},${pTR.y} L${pBR.x},${pBR.y} L${pBL.x},${pBL.y} Z`;
+      paths += `<path d="${paperQuad}" fill="none" stroke="${gridColor}" stroke-width="4" stroke-dasharray="4,2" opacity="${globalAlpha}" />`;
+      
+      const pC = Engine.transformPoint({ x: s.width / 2, y: s.height / 2 }, calMatrix3x3);
+      paths += `<text x="${pC.x}" y="${pC.y}" fill="${gridColor}" font-weight="bold" font-size="32" font-family="monospace" text-anchor="middle" dominant-baseline="middle" opacity="${globalAlpha}">${text}</text>`;
+    }
+
+    // showFlipLines (vertical and horizontal center lines)
+    if (!sEng.isCalibrating && sEng.showFlipLines) {
+      const pL = Engine.transformPoint({ x: 0, y: s.height / 2 }, calMatrix3x3);
+      const pR = Engine.transformPoint({ x: s.width, y: s.height / 2 }, calMatrix3x3);
+      const pT = Engine.transformPoint({ x: s.width / 2, y: 0 }, calMatrix3x3);
+      const pB = Engine.transformPoint({ x: s.width / 2, y: s.height }, calMatrix3x3);
+      paths += `<line x1="${pL.x}" y1="${pL.y}" x2="${pR.x}" y2="${pR.y}" stroke="#FF4500" stroke-width="2" opacity="${globalAlpha}" />`;
+      paths += `<line x1="${pT.x}" y1="${pT.y}" x2="${pB.x}" y2="${pB.y}" stroke="#FF4500" stroke-width="2" opacity="${globalAlpha}" />`;
+    }
+
+    const shouldHideGrid = options.isOverlay ? (!sEng.showGrid) : false;
+    if (!shouldHideGrid) {
       const rows = Math.round(s.height);
       const cols = Math.round(s.width);
       const majorLine = 5; // For thicker lines every 5 units
-      const accentColor = "#FF4500"; // For flip lines, etc.
 
       for (let i = 1; i < cols; i++) {
         const [p1, p2] = Engine.transformSimpleLine([{ x: i, y: 0 }, { x: i, y: s.height }], calMatrix3x3);
@@ -272,6 +322,17 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
   };
 
   ro.observe(container); // Start observing immediately
+  
+  const unsub = state.onViewChange(() => {
+    if (!document.body.contains(container)) {
+      unsub();
+      ro.disconnect();
+      return;
+    }
+    updateUI();
+    updateHandlesVisibility();
+  });
+  
   updateUI(); updateHandlesVisibility();
 
   canvas.onpointerdown = (e) => {

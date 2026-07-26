@@ -50,6 +50,9 @@ export class AppState {
 
   onViewChange(callback: (view: ViewMode) => void) {
     this.listeners.push(callback);
+    return () => {
+      this.listeners = this.listeners.filter(cb => cb !== callback);
+    };
   }
 }
 

@@ -1,5 +1,6 @@
 import { state } from "@/state";
 import { t } from "@/lib/i18n";
+import { sniffMimeType, parseSvgLengthToPoints } from "@/lib/file-utils";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/project-engine";
 import * as PrepEngine from "@/views/prep-engine";
@@ -202,9 +203,9 @@ export function renderProjectView() {
     const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
 
     const { totalW, totalH, isSVG } = getStitchedDimensions();
-    const PDF_TO_CSS_UNITS = 96 / 72;
-    const patternW_px = totalW * PDF_TO_CSS_UNITS;
-    const patternH_px = totalH * PDF_TO_CSS_UNITS;
+    
+    const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
+    const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
     
     let fitScale = 1;
     if (s.isZoomedOut) {
@@ -259,7 +260,7 @@ export function renderProjectView() {
       return;
     }
 
-    const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS, true);
+    const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
     calWrapper.style.transform = "none";
     patternLayer.style.transform = finalMatrix;
     patternLayer.style.width = `${patternW_px}px`;
@@ -267,7 +268,7 @@ export function renderProjectView() {
     
     if (!s.isZoomedOut && vs.cachedPages.length > 0) {
       const invCalForCull = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
-      const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH, PDF_TO_CSS_UNITS);
+      const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
       
       const p1 = Engine.transformPoint(Engine.transformPoint({ x: rect.left, y: rect.top }, invCalForCull), matToPattern);
       const p2 = Engine.transformPoint(Engine.transformPoint({ x: rect.right, y: rect.top }, invCalForCull), matToPattern);
@@ -275,10 +276,10 @@ export function renderProjectView() {
       const p4 = Engine.transformPoint(Engine.transformPoint({ x: rect.left, y: rect.bottom }, invCalForCull), matToPattern);
   
       const buffer = 10000; // Increased Overscan buffer to prevent cutoffs when rotated
-      const minX = Math.min(p1.x, p2.x, p3.x, p4.x) / PDF_TO_CSS_UNITS - buffer;
-      const maxX = Math.max(p1.x, p2.x, p3.x, p4.x) / PDF_TO_CSS_UNITS + buffer;
-      const minY = Math.min(p1.y, p2.y, p3.y, p4.y) / PDF_TO_CSS_UNITS - buffer;
-      const maxY = Math.max(p1.y, p2.y, p3.y, p4.y) / PDF_TO_CSS_UNITS + buffer;
+      const minX = Math.min(p1.x, p2.x, p3.x, p4.x) / Engine.PDF_TO_CSS_UNITS - buffer;
+      const maxX = Math.max(p1.x, p2.x, p3.x, p4.x) / Engine.PDF_TO_CSS_UNITS + buffer;
+      const minY = Math.min(p1.y, p2.y, p3.y, p4.y) / Engine.PDF_TO_CSS_UNITS - buffer;
+      const maxY = Math.max(p1.y, p2.y, p3.y, p4.y) / Engine.PDF_TO_CSS_UNITS + buffer;
   
       for (const page of vs.cachedPages) {
         const isVisible = !(page.x + page.w < minX || page.x > maxX || page.y + page.h < minY || page.y > maxY);
@@ -409,12 +410,10 @@ export function renderProjectView() {
         const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
         if (svgEl && PrepEngine.cachedPrepData) {
           const vb = svgEl.viewBox.baseVal;
-          let w = vb.width, h = vb.height;
-          if (!w || !h) {
-            const wAttr = svgEl.getAttribute("width"), hAttr = svgEl.getAttribute("height");
-            w = wAttr ? parseFloat(wAttr) : 1000;
-            h = hAttr ? parseFloat(hAttr) : 800;
-          }
+          let w = vb.width || 1000;
+          let h = vb.height || 800;
+          w = parseSvgLengthToPoints(svgEl.getAttribute("width"), w);
+          h = parseSvgLengthToPoints(svgEl.getAttribute("height"), h);
           PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
         }
         PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text; // Update content immediately for SVG
@@ -447,16 +446,17 @@ export function renderProjectView() {
   };
   initPattern();
 
-  const showGridOverlayInitial = Engine.settings.isCalibrating || Engine.settings.showGrid || Engine.settings.showBorder || Engine.settings.showPaper || Engine.settings.showFlipLines || Engine.settings.showWrongSide;
-
-  const gridOverlay = el("div", { class: "project-grid-overlay", style: `display: ${showGridOverlayInitial ? "block" : "none"}; pointer-events: ${Engine.settings.isCalibrating ? "auto" : "none"};` }, [
-    renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light", hideGrid: !Engine.settings.isCalibrating })
+  const gridOverlay = el("div", { class: "project-grid-overlay", style: `display: block; pointer-events: ${Engine.settings.isCalibrating ? "auto" : "none"};` }, [
+    renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light" })
   ]);
   
   const interactions = setupProjectInteractions({
     elements: { container, workspace, magnifier, magContent, guidelinesSvg },
     state: vs,
     callbacks: { updateTransform, refreshView, getStitchedDimensions }
+  });
+  state.onViewChange(() => {
+    vs.currentUpdateTransform?.();
   });
 
   const toolbar = renderProjectToolbar(Engine.settings, { 

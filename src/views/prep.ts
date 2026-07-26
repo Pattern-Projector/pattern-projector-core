@@ -6,7 +6,7 @@ import "@/views/prep.css";
 import {
   renderPrepToolbar, ToolbarActions
 } from "@/views/prep-toolbar";
-import { handleFileSelection, sniffMimeType } from "@/lib/file-utils";
+import { handleFileSelection, sniffMimeType, parseSvgLengthToPoints } from "@/lib/file-utils";
 import { invalidateLoadViewCache } from "@/views/load";
 import { saveFileToIDB } from "@/lib/storage";
 import { createLayerList } from "@/components/layer-list";
@@ -449,7 +449,14 @@ const pageGridComponent = createPageGrid({
         const text = new TextDecoder().decode(buf);
         Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: new ArrayBuffer(0), layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: transform });
         const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
-        if (svgEl && Engine.cachedPrepData) Engine.cachedPrepData.dimensions = { width: svgEl.viewBox.baseVal.width || 1000, height: svgEl.viewBox.baseVal.height || 1000 };
+        if (svgEl && Engine.cachedPrepData) {
+          const vb = svgEl.viewBox.baseVal;
+          let w = vb.width || 1000;
+          let h = vb.height || 1000;
+          w = parseSvgLengthToPoints(svgEl.getAttribute("width"), w);
+          h = parseSvgLengthToPoints(svgEl.getAttribute("height"), h);
+          Engine.cachedPrepData.dimensions = { width: w, height: h };
+        }
         Engine.updateCurrentSVGs([text]);
         updateGridLayout(true); Interaction.fitToScreen(deps);
         Engine.setPdfBuffer(buf);

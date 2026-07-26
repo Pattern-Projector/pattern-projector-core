@@ -2,6 +2,8 @@ import * as Engine from "@/views/project-engine";
 import { setupGestures } from "@/lib/gestures";
 import { renderGuidelinesOverlay, getTransformedLineAngle } from "@/components/guideline-overlay";
 
+
+
 export interface ProjectInteractionContext {
   elements: {
     container: HTMLElement;
@@ -127,8 +129,8 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     const U_new = Engine.mmul(T_mat_center, Engine.mmul(S_zoom, Engine.mmul(F, Engine.mmul(R_neg_angle, Engine.mmul(S_to_units, T_origin_p0)))));
 
     const { totalW, totalH, isSVG } = getStitchedDimensions();
-    const pdfToCss = isSVG ? 1 : 96/72;
-    Engine.decomposeUserMatrix(s, U_new, totalW, totalH, pdfToCss);
+
+    Engine.decomposeUserMatrix(s, U_new, totalW, totalH);
     Engine.saveSettings();
     updateTransform();
     refreshView();
@@ -140,13 +142,13 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     const line = s.lines[s.selectedLineIndex];
 
     const { totalW, totalH, isSVG } = getStitchedDimensions();
-    const pdfToCss = isSVG ? 1 : 96/72;
 
-    const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH, pdfToCss);
+
+    const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH);
     const F_pattern = Engine.getFlipAlongLineMatrix(line.points);
     const U_new = Engine.mmul(U_old, F_pattern);
 
-    Engine.decomposeUserMatrix(s, U_new, totalW, totalH, pdfToCss);
+    Engine.decomposeUserMatrix(s, U_new, totalW, totalH);
     Engine.saveSettings();
     updateTransform();
     refreshView();
@@ -159,9 +161,9 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     const [p0, p1] = line.points;
 
     const { totalW, totalH, isSVG } = getStitchedDimensions();
-    const pdfToCss = isSVG ? 1 : 96/72;
 
-    const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH, pdfToCss);
+
+    const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH);
     const matP0 = Engine.transformPoint(p0, U_old);
     const matP1 = Engine.transformPoint(p1, U_old);
 
@@ -211,15 +213,15 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     const num = parseFloat(val);
     if (!isNaN(num) && num >= 0 && num <= 360) {
       const { totalW, totalH, isSVG } = getStitchedDimensions();
-      const pdfToCss = isSVG ? 1 : 96/72;
+  
 
-      const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH, pdfToCss);
+      const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH);
 
       const p0_mat = Engine.transformPoint(line.points[0], U_old);
       const rad = (num * Math.PI) / 180;
       const p1_mat = { x: p0_mat.x + 100 * Math.cos(rad), y: p0_mat.y - 100 * Math.sin(rad) };
 
-      const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH, pdfToCss);
+      const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
       const p1_pat = Engine.transformPoint(p1_mat, matToPattern);
 
       const v = { x: p1_pat.x - line.points[0].x, y: p1_pat.y - line.points[0].y };
@@ -364,10 +366,10 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
         const rect = workspace.getBoundingClientRect();
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const { totalW, totalH, isSVG } = getStitchedDimensions();
-        const pdfToCss = isSVG ? 1 : 96/72;
+    
         vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
         const matPt = Engine.transformPoint(client, vs.invCal);
-        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH, pdfToCss);
+        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
         const patternPt = Engine.transformPoint(matPt, matToPattern);
 
         const newLine = Engine.createLine(patternPt, patternPt, s.unit);
@@ -399,10 +401,11 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
 
       if (s.isZoomedOut) {
         const { totalW, totalH, isSVG } = getStitchedDimensions();
-        const PDF_TO_CSS_UNITS = isSVG ? 1 : 96 / 72;
+
+        
         const rect = workspace.getBoundingClientRect();
-        const patternW_px = totalW * PDF_TO_CSS_UNITS;
-        const patternH_px = totalH * PDF_TO_CSS_UNITS;
+        const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
+        const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
         const fitScale = Math.min((rect.width - 60) / patternW_px, (rect.height - 160) / patternH_px);
         const px = (e.clientX - rect.left - rect.width / 2) / fitScale;
         const py = (e.clientY - rect.top - (rect.height / 2 + 40)) / fitScale;
@@ -450,10 +453,10 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
       if (s.showGuideline && s.isDrawing && vs.dragLineIndex >= 0 && vs.dragHandleIndex >= 0) {
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const { totalW, totalH, isSVG } = getStitchedDimensions();
-        const pdfToCss = isSVG ? 1 : 96/72;
+    
 
         const matPt = Engine.transformPoint(client, vs.invCal);
-        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH, pdfToCss);
+        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
         let patternPt = Engine.transformPoint(matPt, matToPattern);
 
         const line = s.lines[vs.dragLineIndex];
@@ -488,12 +491,15 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
         magnifier.style.display = "block";
         magnifier.style.left = `${e.clientX - 125}px`;
         magnifier.style.top = `${e.clientY - 125 - 180}px`;
-        const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, pdfToCss, true);
-        const patternW_px = totalW * pdfToCss;
-        const patternH_px = totalH * pdfToCss;
+
+        
+        const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
+        const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
+        const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
         magContent.style.width = `${patternW_px}px`;
         magContent.style.height = `${patternH_px}px`;
         if (finalMatrix !== "none") {
+          const rect = workspace.getBoundingClientRect();
           const localX = e.clientX - rect.left;
           const localY = e.clientY - rect.top;
           magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
@@ -550,12 +556,13 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
       magnifier.style.left = `${e.clientX - 125}px`;
       magnifier.style.top = `${e.clientY - 125 - offsetY}px`;
       const { totalW, totalH, isSVG } = getStitchedDimensions();
-      const pdfToCss = isSVG ? 1 : 96/72;
-      const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, pdfToCss, true);
-      const patternW_px = totalW * pdfToCss;
-      const patternH_px = totalH * pdfToCss;
+  
+      
+      const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
+      const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
       magContent.style.width = `${patternW_px}px`;
       magContent.style.height = `${patternH_px}px`;
+      const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
       if (finalMatrix !== "none") {
         const rect = workspace.getBoundingClientRect();
         const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
