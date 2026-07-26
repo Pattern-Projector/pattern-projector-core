@@ -10,6 +10,17 @@ export default mergeConfig(
       globals: true,
       setupFiles: ["./tests/setup.ts"],
       exclude: ["**/node_modules/**", "**/dist/**", "**/*.spec.ts"],
+      coverage: {
+        provider: "v8",
+        reporter: ["text", "html"],
+        include: ["src/**/*.ts"],
+        exclude: [
+          "src/**/*.spec.ts",
+          "src/**/*.test.ts",
+          "src/env.d.ts",
+          "src/mupdf-worker.ts",
+        ],
+      },
     },
   }),
 );
