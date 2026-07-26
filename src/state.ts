@@ -1,5 +1,14 @@
 export type ViewMode = "load" | "prep" | "trace" | "project" | "alter" | "info";
 
+/**
+ * Returned by each view's render function.
+ * `destroy` is called when navigating away to clean up listeners, timers, observers, etc.
+ */
+export interface ViewResult {
+  element: HTMLElement;
+  destroy: () => void;
+}
+
 export class AppState {
   private _view: ViewMode = "load";
   private listeners: Array<(view: ViewMode) => void> = [];

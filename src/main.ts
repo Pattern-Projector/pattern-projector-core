@@ -1,5 +1,5 @@
 import "@/style.css";
-import { state } from "@/state";
+import { state, type ViewResult } from "@/state";
 import { renderLoadView } from "@/views/load";
 import { renderPrepView } from "@/views/prep";
 import { renderTraceView } from "@/views/trace";
@@ -71,44 +71,53 @@ async function bootstrap() {
   // Atomic update of app structure to prevent duplication if bootstrap runs multiple times
   appRoot.replaceChildren(headerContainer, viewContainer);
 
+  let activeViewDestroy: (() => void) | null = null;
+
   const route = async () => {
-    let viewNode: Node | string;
+    // Destroy the previous view before rendering the new one
+    if (activeViewDestroy) {
+      activeViewDestroy();
+      activeViewDestroy = null;
+    }
+
+    let viewResult: HTMLElement | ViewResult;
     let showFooter = false;
 
     switch (state.view) {
       case "load":
-        viewNode = await renderLoadView();
+        viewResult = await renderLoadView();
         showFooter = true;
         break;
       case "prep":
-        viewNode = await renderPrepView();
+        viewResult = await renderPrepView();
         break;
       case "trace":
-        viewNode = await renderTraceView();
+        viewResult = await renderTraceView();
         break;
       case "project":
-        viewNode = await renderProjectView();
+        viewResult = await renderProjectView();
         break;
       case "alter":
-        viewNode = await renderAlterView();
+        viewResult = await renderAlterView();
         break;
       default:
-        viewNode = await renderLoadView();
+        viewResult = await renderLoadView();
         showFooter = true;
+    }
+
+    // Extract element and destroy from ViewResult, or treat as plain element
+    let viewNode: HTMLElement;
+    if (viewResult && typeof viewResult === "object" && "destroy" in viewResult) {
+      viewNode = viewResult.element;
+      activeViewDestroy = viewResult.destroy;
+    } else {
+      viewNode = viewResult as HTMLElement;
     }
 
     // replaceChildren is an atomic way to update content and prevent layout flickering.
     headerContainer.replaceChildren(renderHeader());
 
-    const nodes: (Node | string)[] = [];
-    
-    if (typeof viewNode === "string") {
-      const temp = document.createElement("div");
-      temp.innerHTML = viewNode;
-      nodes.push(...Array.from(temp.childNodes));
-    } else {
-      nodes.push(viewNode);
-    }
+    const nodes: (Node | string)[] = [viewNode];
 
     if (showFooter) {
       nodes.push(renderFooter());

@@ -1,4 +1,4 @@
-import { state } from "@/state";
+import { state, type ViewResult } from "@/state";
 import {
   getAllRecentFiles,
   getFileById,
@@ -222,7 +222,7 @@ async function loadRecentsLazy() {
   }
 }
 
-export function renderLoadView() {
+export function renderLoadView(): ViewResult {
   const viewLoad = el(
     "div",
     {
@@ -306,9 +306,15 @@ export function renderLoadView() {
 
   viewLoad.append(recentGridContainer, dropOverlay);
 
-  requestAnimationFrame(() => {
+  const scrollRaf = requestAnimationFrame(() => {
     viewLoad.scrollTop = lastScrollTop;
   });
 
-  return viewLoad;
+  return {
+    element: viewLoad,
+    destroy: () => {
+      cancelAnimationFrame(scrollRaf);
+      lastScrollTop = viewLoad.scrollTop;
+    },
+  };
 }

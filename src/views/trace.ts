@@ -1,4 +1,4 @@
-import { state } from "@/state";
+import { state, type ViewResult } from "@/state";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import "@/views/trace.css";
@@ -10,7 +10,7 @@ import { renderStepper } from "@/components/stepper";
 type TraceTab = "setup" | "trace";
 let activeTab: TraceTab = "setup";
 
-export async function renderTraceView() {
+export async function renderTraceView(): Promise<ViewResult> {
   const paper = (await import("paper")).default;
   const refreshView = () => state.triggerNotify();
   const imageUrl = Engine.getImageUrl();
@@ -60,7 +60,7 @@ export async function renderTraceView() {
   };
 
   // Handle canvas mounting
-  setTimeout(() => {
+  const initTimeout = setTimeout(() => {
     if (activeTab === "trace") initPaper(canvas);
   }, 0);
 
@@ -74,11 +74,17 @@ export async function renderTraceView() {
     }
   );
 
-  return el("div", { class: "view-trace" }, [
+  const element = el("div", { class: "view-trace" }, [
     toolbar,
     activeTab === "setup" ? setupLayer! : canvas,
     el("div", { class: "prep-status" }, [
       activeTab === "setup" ? "Drag pattern corners to match the grid" : "Trace the pattern lines"
     ])
-  ]);
+  ]) as HTMLElement;
+  return {
+    element,
+    destroy: () => {
+      clearTimeout(initTimeout);
+    },
+  };
 }

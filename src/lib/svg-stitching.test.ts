@@ -18,9 +18,9 @@ describe("prep-engine stitchSVGs", () => {
     // Should also include default xlink namespace
     expect(stitched).toContain('xmlns:xlink="http://www.w3.org/1999/xlink"');
 
-    // Total width should be 200, total height 200
-    expect(stitched).toContain('width="200pt"');
-    expect(stitched).toContain('height="200pt"');
+    // Total width should be 200, total height 200 (in inches)
+    expect(stitched).toContain('width="2.7777777777777777in"');
+    expect(stitched).toContain('height="2.7777777777777777in"');
     expect(stitched).toContain('viewBox="0 0 200 200"');
   });
 });

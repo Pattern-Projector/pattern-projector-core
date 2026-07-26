@@ -1,4 +1,4 @@
-import { state } from "@/state";
+import { state, type ViewResult } from "@/state";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/prep-engine";
@@ -47,7 +47,7 @@ let currentSetStatus: ((text: string) => void) | null = null;
 let currentUpdateLayerList: (() => void) | null = null;
 let currentUpdateLineStyleList: (() => void) | null = null;
 
-export function renderPrepView() {
+export function renderPrepView(): ViewResult {
   const transform = Engine.cachedPrepData?.viewTransform || { zoom: 1, x: 0, y: 0 };
   const vs: PrepViewState = {
     activeTab: activePrepTab,
@@ -504,7 +504,20 @@ const pageGridComponent = createPageGrid({
     updateGridLayout();
     Engine.cachedPrepData?.viewTransform ? updateTransform() : Interaction.fitToScreen(deps);
   }
-  return el("div", { class: "view-prep" }, [toolbar, preview, status]);
+  const element = el("div", { class: "view-prep" }, [toolbar, preview, status]) as HTMLElement;
+  return {
+    element,
+    destroy: () => {
+      cleanupGestures();
+      currentUpdateGridLayout = null;
+      currentApplyHighlight = null;
+      currentUpdateTransform = null;
+      currentFitToScreen = null;
+      currentSetStatus = null;
+      currentUpdateLayerList = null;
+      currentUpdateLineStyleList = null;
+    },
+  };
 }
 
 

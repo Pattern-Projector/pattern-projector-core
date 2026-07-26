@@ -1,4 +1,4 @@
-import { state } from "@/state";
+import { state, type ViewResult } from "@/state";
 import { t } from "@/lib/i18n";
 import { sniffMimeType, parseSvgLengthToPoints } from "@/lib/file-utils";
 import { el } from "@/lib/dom";
@@ -68,7 +68,7 @@ interface ProjectViewState {
   isDrawingNewLine: boolean;
 }
 
-export function renderProjectView() {
+export function renderProjectView(): ViewResult {
   const vs: ProjectViewState = {
     renderingFile: "",
     warnedFile: "",
@@ -455,7 +455,7 @@ export function renderProjectView() {
     state: vs,
     callbacks: { updateTransform, refreshView, getStitchedDimensions }
   });
-  state.onViewChange(() => {
+  const unsubViewChange = state.onViewChange(() => {
     vs.currentUpdateTransform?.();
   });
 
@@ -566,5 +566,22 @@ export function renderProjectView() {
     }
   });
 
-  return container;
+  return {
+    element: container,
+    destroy: () => {
+      unsubViewChange();
+      if (vs.resizeObserver) {
+        vs.resizeObserver.disconnect();
+        vs.resizeObserver = null;
+      }
+      if (vs.panRequestRef !== null) {
+        cancelAnimationFrame(vs.panRequestRef);
+        vs.panRequestRef = null;
+      }
+      if (vs.resizeDebounceTimer !== null) {
+        clearTimeout(vs.resizeDebounceTimer);
+        vs.resizeDebounceTimer = null;
+      }
+    },
+  };
 }

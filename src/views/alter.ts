@@ -1,5 +1,5 @@
 import "./alter.css";
-import { state } from "@/state";
+import { state, type ViewResult } from "@/state";
 import { el } from "@/lib/dom";
 import { renderAlterToolbar } from "@/views/alter-toolbar";
 import * as paper from "paper";
@@ -14,7 +14,7 @@ import {
 } from "@/views/alter-engine";
 import { activateTool } from "@/views/alter-interaction";
 
-export async function renderAlterView(): Promise<HTMLElement> {
+export async function renderAlterView(): Promise<ViewResult> {
   const paper = (await import("paper")).default;
   const container = document.createElement("div");
   container.className = "alter-container";
@@ -239,7 +239,7 @@ export async function renderAlterView(): Promise<HTMLElement> {
   let paperProject: paper.Project | null = null;
   
   // View interaction logic
-  setupGestures({
+  const cleanupGestures = setupGestures({
     element: canvas,
     onZoom: (zoomDelta, midX, midY) => {
       if (!paperProject) return;
@@ -299,5 +299,10 @@ export async function renderAlterView(): Promise<HTMLElement> {
     triggerTool();
   }, 0);
 
-  return container;
+  return {
+    element: container,
+    destroy: () => {
+      cleanupGestures();
+    },
+  };
 }

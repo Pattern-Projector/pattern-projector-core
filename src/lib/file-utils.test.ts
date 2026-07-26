@@ -13,7 +13,7 @@ test("sniffMimeType identifies SVG from text content", () => {
   expect(sniffMimeType(svgBytes.buffer)).toBe("image/svg+xml");
 });
 
-test("sniffMimeType defaults to application/pdf for unknown content", () => {
+test("sniffMimeType returns null for unknown content", () => {
   const unknownBytes = new Uint8Array([0x00, 0x01, 0x02, 0x03]);
-  expect(sniffMimeType(unknownBytes.buffer)).toBe("application/pdf");
+  expect(sniffMimeType(unknownBytes.buffer)).toBeNull();
 });
