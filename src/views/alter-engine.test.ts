@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import paper from "paper";
 import { alterState, applyJoinEngine, applySpreadEngine } from "./alter-engine";
 
-describe.skip("alter-engine", () => {
+describe("alter-engine", () => {
   beforeEach(() => {
     if (!paper.project) {
       paper.setup(new paper.Size(1000, 1000));
