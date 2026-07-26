@@ -34,7 +34,11 @@ export function renderDropdown(
         onclick: (e) => {
           e.stopPropagation();
           const isOpen = dropdownNode.classList.toggle("open");
-          if (isOpen) document.addEventListener("click", closeHandler);
+          if (isOpen) {
+            document.addEventListener("click", closeHandler);
+          } else {
+            document.removeEventListener("click", closeHandler);
+          }
         },
       },
       [

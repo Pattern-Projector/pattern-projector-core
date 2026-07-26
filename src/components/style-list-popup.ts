@@ -1,12 +1,20 @@
 import { el } from "@/lib/dom";
 import { LineStyle, StyleListCallbacks } from "./style-list";
 
+// Track the previous popup's cleanup function to prevent listener leaks
+let activePopupCleanup: (() => void) | null = null;
+
 export function openSettingsPopup(
   s: LineStyle,
   triggerBtn: HTMLElement,
   callbacks: StyleListCallbacks,
   onStyleChangeInternal: () => void
 ) {
+  // Clean up previous popup's listener before removing DOM
+  if (activePopupCleanup) {
+    activePopupCleanup();
+    activePopupCleanup = null;
+  }
   document.querySelectorAll(".style-chip-popup").forEach(p => p.remove());
 
   const isText = s.type === "text";
@@ -106,7 +114,12 @@ export function openSettingsPopup(
       popup.remove();
       triggerBtn.classList.remove("popup-open");
       document.removeEventListener("mousedown", closePopup);
+      activePopupCleanup = null;
     }
+  };
+  activePopupCleanup = () => {
+    document.removeEventListener("mousedown", closePopup);
+    triggerBtn.classList.remove("popup-open");
   };
   setTimeout(() => document.addEventListener("mousedown", closePopup), 10);
 }

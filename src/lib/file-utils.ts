@@ -10,7 +10,10 @@ export function sniffMimeType(buf: ArrayBuffer): string | null {
     return "application/pdf";
   } else {
     const textPrefix = new TextDecoder().decode(new Uint8Array(buf.slice(0, 2048)));
-    if (!textPrefix.includes("%PDF-") && /<svg/i.test(textPrefix)) {
+    if (textPrefix.includes("%PDF-")) {
+      return "application/pdf";
+    }
+    if (/<svg/i.test(textPrefix)) {
       return "image/svg+xml";
     }
   }

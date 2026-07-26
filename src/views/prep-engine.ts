@@ -29,6 +29,7 @@ function getWorkerFromPool() {
   }
   return null;
 }
+const WORKER_TASK_TIMEOUT_MS = 30000;
 
 function processQueue() {
   if (taskQueue.length === 0) return;
@@ -36,12 +37,29 @@ function processQueue() {
   if (!slot) return;
 
   const { pdfBuffer, mimeType, message, sessionId, resolve, reject } = taskQueue.shift()!;
+  let settled = false;
+  
+  const timeoutId = window.setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    slot.busy = false;
+    console.warn("[Engine] Worker task timed out after", WORKER_TASK_TIMEOUT_MS, "ms");
+    reject(new Error("Worker task timed out"));
+    processQueue();
+  }, WORKER_TASK_TIMEOUT_MS);
+
   slot.w.onmessage = (e) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timeoutId);
     slot.busy = false;
     resolve(e.data);
     processQueue();
   };
   slot.w.onerror = (e) => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timeoutId);
     slot.busy = false;
     reject(e);
     processQueue();
