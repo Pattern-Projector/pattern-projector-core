@@ -1,8 +1,4 @@
 import { state } from "@/state";
-import * as storage from "@/lib/storage";
-import { getLanguage, t } from "@/lib/i18n";
-import { defaultCalibrationSettings } from "./calibrate-defaults";
-
 export const PDF_TO_CSS_UNITS = 96 / 72;
 
 export interface Point {

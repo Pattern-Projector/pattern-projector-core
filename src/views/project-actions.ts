@@ -1,0 +1,233 @@
+import * as Engine from "@/views/project-engine";
+import type { ProjectInteractionContext } from "./project-interaction";
+
+export function rotate(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  s.showGuideline = false;
+  const oldPanX = s.panX;
+  s.panX = -s.panY;
+  s.panY = oldPanX;
+  s.rotation = (s.rotation + 90) % 360;
+  ctx.callbacks.updateTransform();
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+}
+
+export function flipH(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  s.showGuideline = false;
+  s.rotation = (360 - s.rotation) % 360;
+  s.flipH = !s.flipH;
+  s.panX = -s.panX;
+  ctx.callbacks.updateTransform();
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+}
+
+export function flipV(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  s.showGuideline = false;
+  s.rotation = (360 - s.rotation) % 360;
+  s.flipV = !s.flipV;
+  s.panY = -s.panY;
+  ctx.callbacks.updateTransform();
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+}
+
+export function recenter(ctx: ProjectInteractionContext) {
+  Engine.settings.showGuideline = false;
+  Engine.settings.rotation = 0;
+  Engine.settings.flipH = false;
+  Engine.settings.flipV = false;
+  Engine.settings.zoom = 1;
+  Engine.settings.panX = 0;
+  Engine.settings.panY = 0;
+  ctx.callbacks.updateTransform();
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+}
+
+export function toggleGuideline(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  s.showGuideline = !s.showGuideline;
+  if (s.showGuideline) {
+    s.isZoomedOut = false;
+    s.isMagnifying = false;
+    s.isWaitingToDrawNewLine = true;
+  } else {
+    s.isWaitingToDrawNewLine = false;
+  }
+  ctx.callbacks.refreshView();
+}
+
+export function deleteLine(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  if (s.selectedLineIndex >= 0) {
+    s.lines.splice(s.selectedLineIndex, 1);
+    s.selectedLineIndex = s.lines.length - 1;
+    Engine.saveSettings();
+    ctx.callbacks.refreshView();
+  }
+}
+
+export function alignToCenter(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  if (s.selectedLineIndex < 0) return;
+  const line = s.lines[s.selectedLineIndex];
+  const [p0, p1] = line.points;
+  const dx = p1.x - p0.x;
+  const dy = p1.y - p0.y;
+  const patternAngleRad = Math.atan2(dy, dx);
+  const patternAngleDeg = (patternAngleRad * 180) / Math.PI;
+
+  const unitFactor = s.unit === "in" ? 1 : 2.54;
+  const pxToUnits = unitFactor / 96;
+
+  const T_origin_p0 = [1, 0, -p0.x, 0, 1, -p0.y, 0, 0, 1] as Engine.Matrix3x3;
+  const rad = (-patternAngleDeg * Math.PI) / 180;
+  const c = Math.cos(rad), sinVal = Math.sin(rad);
+  const R_neg_angle = [c, -sinVal, 0, sinVal, c, 0, 0, 0, 1] as Engine.Matrix3x3;
+  const F = [s.flipH ? -1 : 1, 0, 0, 0, s.flipV ? -1 : 1, 0, 0, 0, 1] as Engine.Matrix3x3;
+  const S_zoom = [s.zoom, 0, 0, 0, s.zoom, 0, 0, 0, 1] as Engine.Matrix3x3;
+  const S_to_units = [pxToUnits, 0, 0, 0, pxToUnits, 0, 0, 0, 1] as Engine.Matrix3x3;
+  const T_mat_center = [1, 0, s.width / 2, 0, 1, s.height / 2, 0, 0, 1] as Engine.Matrix3x3;
+
+  const U_new = Engine.mmul(T_mat_center, Engine.mmul(S_zoom, Engine.mmul(F, Engine.mmul(R_neg_angle, Engine.mmul(S_to_units, T_origin_p0)))));
+
+  const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
+
+  Engine.decomposeUserMatrix(s, U_new, totalW, totalH);
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+  ctx.callbacks.refreshView();
+}
+
+export function flipAlong(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  if (s.selectedLineIndex < 0) return;
+  const line = s.lines[s.selectedLineIndex];
+
+  const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
+
+  const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH);
+  const F_pattern = Engine.getFlipAlongLineMatrix(line.points);
+  const U_new = Engine.mmul(U_old, F_pattern);
+
+  Engine.decomposeUserMatrix(s, U_new, totalW, totalH);
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+  ctx.callbacks.refreshView();
+}
+
+export function translatePatternByLine(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  if (s.selectedLineIndex < 0) return;
+  const line = s.lines[s.selectedLineIndex];
+  const [p0, p1] = line.points;
+
+  const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
+
+  const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH);
+  const matP0 = Engine.transformPoint(p0, U_old);
+  const matP1 = Engine.transformPoint(p1, U_old);
+
+  const dx = matP1.x - matP0.x;
+  const dy = matP1.y - matP0.y;
+
+  s.panX += dx;
+  s.panY += dy;
+
+  line.points = [p1, p0];
+  line.arrowEndIndex = line.arrowEndIndex === 0 ? 1 : 0;
+  s.lines[s.selectedLineIndex] = Engine.updateLineMeasurements(line);
+
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+  ctx.callbacks.refreshView();
+}
+
+export function updateLineDistance(ctx: ProjectInteractionContext, val: string) {
+  const s = Engine.settings;
+  if (s.selectedLineIndex < 0) return;
+  const line = s.lines[s.selectedLineIndex];
+  line.distance = val;
+  const num = parseFloat(val);
+  if (!isNaN(num)) {
+    const p0 = line.points[0];
+    const dx = line.points[1].x - p0.x;
+    const dy = line.points[1].y - p0.y;
+    const len = Math.hypot(dx, dy);
+    if (len > 0) {
+      const distInPixels = num * 96 * (line.unit === "cm" ? 1 / 2.54 : 1);
+      line.points[1] = {
+        x: p0.x + (dx / len) * distInPixels,
+        y: p0.y + (dy / len) * distInPixels
+      };
+    }
+  }
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+  ctx.callbacks.refreshView();
+}
+
+export function updateLineAngle(ctx: ProjectInteractionContext, val: string) {
+  const s = Engine.settings;
+  if (s.selectedLineIndex < 0) return;
+  const line = s.lines[s.selectedLineIndex];
+  const num = parseFloat(val);
+  if (!isNaN(num) && num >= 0 && num <= 360) {
+    const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
+
+    const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH);
+
+    const p0_mat = Engine.transformPoint(line.points[0], U_old);
+    const rad = (num * Math.PI) / 180;
+    const p1_mat = { x: p0_mat.x + 100 * Math.cos(rad), y: p0_mat.y - 100 * Math.sin(rad) };
+
+    const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
+    const p1_pat = Engine.transformPoint(p1_mat, matToPattern);
+
+    const v = { x: p1_pat.x - line.points[0].x, y: p1_pat.y - line.points[0].y };
+    const len = Math.hypot(v.x, v.y);
+    if (len > 0) {
+      v.x /= len;
+      v.y /= len;
+      const distVal = Engine.calculateLineDistance(line);
+      const distInPixels = distVal * 96 * (line.unit === "cm" ? 1 / 2.54 : 1);
+      line.points[1] = {
+        x: line.points[0].x + v.x * distInPixels,
+        y: line.points[0].y + v.y * distInPixels
+      };
+    }
+  }
+  line.angle = val;
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+  ctx.callbacks.refreshView();
+}
+
+export function toggleDraft(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  s.showGuideline = false;
+  ctx.callbacks.refreshView();
+}
+
+export function toggleMagnify(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  s.isMagnifying = !s.isMagnifying;
+  if (s.isMagnifying) s.isZoomedOut = false;
+  ctx.callbacks.refreshView();
+}
+
+export function toggleZoomOut(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  s.isZoomedOut = !s.isZoomedOut;
+  if (s.isZoomedOut) {
+    s.isMagnifying = false;
+    s.savedZoom = s.zoom;
+    s.savedPanX = s.panX;
+    s.savedPanY = s.panY;
+  }
+  ctx.callbacks.refreshView();
+}

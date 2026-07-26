@@ -1,13 +1,10 @@
 import { state, type ViewResult } from "@/state";
-import { t } from "@/lib/i18n";
-import { sniffMimeType, parseSvgLengthToPoints } from "@/lib/file-utils";
+import { parseSvgLengthToPoints } from "@/lib/file-utils";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/project-engine";
 import * as PrepEngine from "@/views/prep-engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderProjectToolbar } from "@/views/project-toolbar";
-import { renderStepper } from "@/components/stepper";
-import { initEngine, currentPdfBuffer, cachedPrepData } from "@/views/prep-engine";
 import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import { setupProjectInteractions } from "./project-interaction";
 import { renderLineSettings } from "@/components/line-settings";
@@ -570,6 +567,7 @@ export function renderProjectView(): ViewResult {
     element: container,
     destroy: () => {
       unsubViewChange();
+      interactions.destroy();
       if (vs.resizeObserver) {
         vs.resizeObserver.disconnect();
         vs.resizeObserver = null;

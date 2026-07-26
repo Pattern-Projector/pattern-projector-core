@@ -1,0 +1,110 @@
+import { t } from "@/lib/i18n";
+import { el } from "@/lib/dom";
+import * as Engine from "@/views/prep-engine";
+import { ToolbarActions } from "@/views/prep-toolbar";
+import { getFlatRangeArray, compressRangeArray } from "@/lib/pagination";
+import type { PrepViewState } from "@/views/prep";
+
+export interface PrepInteractionDeps {
+  vs: PrepViewState;
+  preview: HTMLElement;
+  pageGrid: HTMLElement;
+  lineStyleList: HTMLElement;
+  actions: ToolbarActions;
+  updateTransform: () => void;
+  updateLineStyleList: () => void;
+}
+
+export function handlePageAction(deps: PrepInteractionDeps, index: number, action: "delete" | "insert" | "fillLine", offset: number = 0) {
+  const { settings } = Engine;
+  const flat = getFlatRangeArray(settings.currentPageRange, settings.pageCount, settings.currentLineCount);
+  if (action === "delete") {
+    flat.splice(index, 1);
+  } else {
+    if (action === "fillLine") {
+      flat.splice(index + 1, 0, ">");
+    } else { // "insert" action
+      const insertPos = Math.max(0, Math.min(flat.length, index + offset));
+      flat.splice(insertPos, 0, "0");
+    }
+  }
+  settings.currentPageRange = compressRangeArray(flat);
+  // Manually update the toolbar input to reflect the changes
+  const rangeInput = document.querySelector(".technical-input") as HTMLInputElement;
+  if (rangeInput) rangeInput.value = settings.currentPageRange;
+  deps.actions.triggerRender();
+}
+
+export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseEvent) {
+  e.preventDefault();
+  e.stopPropagation();
+  const existing = document.querySelector(".page-context-menu");
+  if (existing) existing.remove();
+
+  const { settings } = Engine;
+  const isColFlow = settings.currentLineDirection === "column";
+  const lineCount = settings.currentLineCount;
+
+  const menu = el("div", { 
+    class: "page-context-menu",
+    style: `left: ${e.clientX}px; top: ${e.clientY}px;`
+  }, [
+    el("button", { class: "menu-item danger", onclick: () => handlePageAction(deps, index, "delete") }, [
+      el("span", { class: "material-symbols-rounded" }, ["delete"]), "Delete Page"
+    ]),
+    el("div", { class: "page-divider" }),
+    // Relative to visual grid
+    el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "insert", 0) }, [
+      el("span", { class: "material-symbols-rounded" }, ["keyboard_tab_rtl"]), "Insert Blank Left/Before"
+    ]),
+    el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "insert", 1) }, [
+      el("span", { class: "material-symbols-rounded" }, ["keyboard_tab"]), "Insert Blank Right/After"
+    ]),
+    el("button", { class: "menu-item", onclick: () => {
+      const offset = isColFlow ? -lineCount : -1;
+      handlePageAction(deps, index, "insert", offset);
+    } }, [
+      el("span", { class: "material-symbols-rounded" }, ["arrow_upward"]), "Insert Blank Up"
+    ]),
+    el("button", { class: "menu-item", onclick: () => {
+      const offset = isColFlow ? lineCount : 1;
+      handlePageAction(deps, index, "insert", offset + 1);
+    } }, [
+      el("span", { class: "material-symbols-rounded" }, ["arrow_downward"]), "Insert Blank Down"
+    ]),
+    el("div", { class: "page-divider" }),
+    el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
+      el("span", { class: "material-symbols-rounded" }, ["last_page"]), t(`StitchMenu.fillLine.${settings.currentLineDirection}`)
+    ]),
+  ]);
+
+  document.body.appendChild(menu);
+  const close = () => { menu.remove(); document.removeEventListener("click", close); };
+  setTimeout(() => document.addEventListener("click", close), 10);
+}
+
+export function fitToScreen(deps: PrepInteractionDeps) {
+  const { preview, pageGrid, vs, updateTransform } = deps;
+  const rect = preview.getBoundingClientRect();
+  const gridW = pageGrid.scrollWidth, gridH = pageGrid.scrollHeight;
+  if (gridW <= 0 || gridH <= 0 || rect.width <= 0 || rect.height <= 0) {
+    requestAnimationFrame(() => fitToScreen(deps));
+    return;
+  }
+  const padding = 40;
+  let scale = Math.min((rect.width - padding) / gridW, (rect.height - padding) / gridH);
+  
+  // Ensure the pattern is at least 1/3 of the screen width even if it's very tall
+  const minWidthScale = (rect.width * 0.33) / gridW;
+  vs.zoomScale = Math.max(scale, minWidthScale, 0.05);
+
+  vs.panX = padding / 2; vs.panY = padding / 2;
+  updateTransform();
+}
+
+export function applyZoom(deps: PrepInteractionDeps, newScale: number, originX: number, originY: number) {
+  const { vs, updateTransform } = deps;
+  const clamped = Math.max(0.1, Math.min(20, newScale)), ratio = clamped / vs.zoomScale;
+  vs.panX = originX - ratio * (originX - vs.panX); vs.panY = originY - ratio * (originY - vs.panY); vs.zoomScale = clamped;
+  updateTransform();
+}

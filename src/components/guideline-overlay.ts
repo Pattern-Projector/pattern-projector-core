@@ -1,4 +1,4 @@
-import { ProjectSettings, Line, Matrix3x3, transformPoint, mmul, getPatternToMatMatrix, getPerspectiveMatrix } from "@/views/project-engine";
+import { ProjectSettings, Line, Matrix3x3, transformPoint, mmul, getPatternToMatMatrix, getPerspectiveMatrix, PDF_TO_CSS_UNITS } from "@/views/project-engine";
 
 export interface GuidelineContext {
   isPanning: boolean;
@@ -30,14 +30,14 @@ export function renderGuidelinesOverlay(settings: ProjectSettings, ctx: Guidelin
   
   let combinedMatrix: Matrix3x3;
   if (settings.isZoomedOut) {
-    const patternW_px = ctx.totalW * pdfToCss;
-    const patternH_px = ctx.totalH * pdfToCss;
+    const patternW_px = ctx.totalW * PDF_TO_CSS_UNITS;
+    const patternH_px = ctx.totalH * PDF_TO_CSS_UNITS;
     const fitScale = Math.min((ctx.workspaceRect.width - 60) / patternW_px, (ctx.workspaceRect.height - 160) / patternH_px);
 
     const T1: Matrix3x3 = [1, 0, ctx.workspaceRect.width / 2, 0, 1, ctx.workspaceRect.height / 2 + 40, 0, 0, 1];
     const S: Matrix3x3 = [fitScale, 0, 0, 0, fitScale, 0, 0, 0, 1];
     const T2: Matrix3x3 = [1, 0, -patternW_px / 2, 0, 1, -patternH_px / 2, 0, 0, 1];
-    const S_pdf: Matrix3x3 = [pdfToCss, 0, 0, 0, 0, 0, 0, 1];
+    const S_pdf: Matrix3x3 = [PDF_TO_CSS_UNITS, 0, 0, 0, 0, 0, 0, 1];
 
     combinedMatrix = mmul(T1, mmul(S, mmul(T2, S_pdf)));
   } else {
