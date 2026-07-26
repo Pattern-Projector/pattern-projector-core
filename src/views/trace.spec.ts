@@ -1,0 +1,57 @@
+import { test, expect } from '@playwright/test';
+
+test.describe('Trace View', () => {
+  test('should render trace view setup tab with calibration grid', async ({ page }) => {
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+
+    // Navigate to Trace view
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Trace")');
+
+    await page.waitForSelector('.view-trace');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('trace-view-setup.png', {
+      fullPage: true,
+    });
+  });
+
+  test('should switch to trace tab with drawing canvas', async ({ page }) => {
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Trace")');
+
+    await page.waitForSelector('.view-trace');
+
+    // Switch to Trace tab
+    await page.click('.tab-btn:has-text("Trace")');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('trace-view-trace-tab.png', {
+      fullPage: true,
+    });
+  });
+});

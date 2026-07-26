@@ -177,7 +177,7 @@ test.describe("Load View Integration", () => {
     await expect(overlay).toHaveCSS("opacity", "0");
   });
 
-  test("should navigate to prep view and return via back button", async ({
+  test('should navigate to prep view and return via back button', async ({
     page,
   }) => {
     await page.goto("/");
@@ -203,5 +203,21 @@ test.describe("Load View Integration", () => {
     // 4. Test the browser's back button
     await page.goBack();
     await expect(page.locator(".open-card .name")).toContainText("Open");
+  });
+
+  test('should show empty state with no recent files', async ({ page }) => {
+    // Clear all storage to ensure empty state
+    await page.addInitScript(() => {
+      window.localStorage.clear();
+      const deleteReq = window.indexedDB.deleteDatabase('pattern-projector-db');
+    });
+
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('load-view-empty-state.png', {
+      fullPage: true,
+    });
   });
 });

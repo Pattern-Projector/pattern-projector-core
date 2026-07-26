@@ -109,4 +109,17 @@ test.describe("Global Layout", () => {
       await expect(modal).toContainText("App Already Installed");
     });
   });
+
+  test('should render correctly in dark mode', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('theme', 'dark');
+    });
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('layout-dark-mode.png', {
+      fullPage: true,
+    });
+  });
 });
