@@ -127,7 +127,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     const U_new = Engine.mmul(T_mat_center, Engine.mmul(S_zoom, Engine.mmul(F, Engine.mmul(R_neg_angle, Engine.mmul(S_to_units, T_origin_p0)))));
 
     const { totalW, totalH, isSVG } = getStitchedDimensions();
-    const pdfToCss = 96/72;
+    const pdfToCss = isSVG ? 1 : 96/72;
     Engine.decomposeUserMatrix(s, U_new, totalW, totalH, pdfToCss);
     Engine.saveSettings();
     updateTransform();
@@ -140,7 +140,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     const line = s.lines[s.selectedLineIndex];
 
     const { totalW, totalH, isSVG } = getStitchedDimensions();
-    const pdfToCss = 96/72;
+    const pdfToCss = isSVG ? 1 : 96/72;
 
     const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH, pdfToCss);
     const F_pattern = Engine.getFlipAlongLineMatrix(line.points);
@@ -159,7 +159,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     const [p0, p1] = line.points;
 
     const { totalW, totalH, isSVG } = getStitchedDimensions();
-    const pdfToCss = 96/72;
+    const pdfToCss = isSVG ? 1 : 96/72;
 
     const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH, pdfToCss);
     const matP0 = Engine.transformPoint(p0, U_old);
@@ -211,7 +211,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     const num = parseFloat(val);
     if (!isNaN(num) && num >= 0 && num <= 360) {
       const { totalW, totalH, isSVG } = getStitchedDimensions();
-      const pdfToCss = 96/72;
+      const pdfToCss = isSVG ? 1 : 96/72;
 
       const U_old = Engine.getPatternToMatMatrix(s, totalW, totalH, pdfToCss);
 
@@ -364,7 +364,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
         const rect = workspace.getBoundingClientRect();
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const { totalW, totalH, isSVG } = getStitchedDimensions();
-        const pdfToCss = 96/72;
+        const pdfToCss = isSVG ? 1 : 96/72;
         vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
         const matPt = Engine.transformPoint(client, vs.invCal);
         const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH, pdfToCss);
@@ -437,7 +437,8 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
       vs.isPanning = true;
       workspace.classList.add("is-panning");
       vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
-      const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, vs.invCal);
+      const rect = workspace.getBoundingClientRect();
+      const pt = Engine.transformPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top }, vs.invCal);
       vs.startPan = { x: pt.x - s.panX, y: pt.y - s.panY };
       return true;
     },
@@ -447,9 +448,9 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
       const rect = workspace.getBoundingClientRect();
 
       if (s.showGuideline && s.isDrawing && vs.dragLineIndex >= 0 && vs.dragHandleIndex >= 0) {
-        const client = { x: e.clientX, y: e.clientY };
+        const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const { totalW, totalH, isSVG } = getStitchedDimensions();
-        const pdfToCss = 96/72;
+        const pdfToCss = isSVG ? 1 : 96/72;
 
         const matPt = Engine.transformPoint(client, vs.invCal);
         const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH, pdfToCss);
@@ -501,7 +502,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
       }
 
       if (vs.isPanning) {
-        const pt = Engine.transformPoint({ x: e.clientX, y: e.clientY }, vs.invCal);
+        const pt = Engine.transformPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top }, vs.invCal);
         s.panX = pt.x - vs.startPan.x;
         s.panY = pt.y - vs.startPan.y;
         if (vs.panRequestRef === null) {
@@ -549,7 +550,7 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
       magnifier.style.left = `${e.clientX - 125}px`;
       magnifier.style.top = `${e.clientY - 125 - offsetY}px`;
       const { totalW, totalH, isSVG } = getStitchedDimensions();
-      const pdfToCss = 96/72;
+      const pdfToCss = isSVG ? 1 : 96/72;
       const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, pdfToCss, true);
       const patternW_px = totalW * pdfToCss;
       const patternH_px = totalH * pdfToCss;

@@ -9,6 +9,7 @@ export interface RecentFile {
     settings?: any;
     layers?: any[];
     lineStyles?: any[];
+    projectSettings?: any;
   };
 }
 

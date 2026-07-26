@@ -113,6 +113,8 @@ export async function saveSettings() {
   delete toSave.isDrawing;
   delete toSave.isWaitingToDrawNewLine;
   delete toSave.isCalibrating;
+  delete toSave.lines; // Do not save lines globally
+  delete toSave.selectedLineIndex;
 
   localStorage.setItem("project-settings", JSON.stringify(toSave));
   try {
@@ -140,6 +142,7 @@ export async function saveSettings() {
           zoom: settings.zoom,
           panX: settings.panX,
           panY: settings.panY,
+          lines: settings.lines,
         }
       });
     });
@@ -158,6 +161,8 @@ export async function loadPatternSettings(fileName: string) {
     settings.zoom = ps.zoom ?? 1;
     settings.panX = ps.panX ?? 0;
     settings.panY = ps.panY ?? 0;
+    settings.lines = ps.lines ?? [];
+    settings.selectedLineIndex = -1;
   } else {
     settings.rotation = 0;
     settings.flipH = false;
@@ -165,6 +170,8 @@ export async function loadPatternSettings(fileName: string) {
     settings.zoom = 1;
     settings.panX = 0;
     settings.panY = 0;
+    settings.lines = [];
+    settings.selectedLineIndex = -1;
   }
 }
 

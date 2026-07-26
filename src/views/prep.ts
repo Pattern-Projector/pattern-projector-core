@@ -245,7 +245,7 @@ const pageGridComponent = createPageGrid({
     
     let runMime = vs.mime;
     if (Engine.currentPdfBuffer) {
-      runMime = sniffMimeType(Engine.currentPdfBuffer);
+      runMime = sniffMimeType(Engine.currentPdfBuffer) || vs.mime;
     }
 
     Engine.requestRender(runMime, disabledStyleIds, (placeholders) => {
@@ -420,7 +420,7 @@ const pageGridComponent = createPageGrid({
     }
 
     // Always determine the correct vs.mime type from the buffer signature to avoid worker crashes
-    let actualMime = sniffMimeType(buf);
+    let actualMime = sniffMimeType(buf) || "application/pdf";
     
     vs.mime = actualMime; // Ensure subsequent tasks like RENDER use the corrected vs.mime type
 
@@ -439,7 +439,7 @@ const pageGridComponent = createPageGrid({
     reader.onload = () => { 
       const buf = reader.result as ArrayBuffer;
       
-      let actualMime = sniffMimeType(buf);
+      let actualMime = sniffMimeType(buf) || "application/pdf";
       
       vs.mime = actualMime; // Update local vs.mime for any subsequent checks
 
