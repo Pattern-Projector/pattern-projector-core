@@ -130,14 +130,14 @@ const pageGridComponent = createPageGrid({
 
 
 
-  const updateTransform = () => {
+  const updateTransform = (saveToCache: boolean = true) => {
     zoomWrapper.style.transform = `translate(${vs.panX}px, ${vs.panY}px) scale(${vs.zoomScale})`;
     // Counter-scale buttons so they remain a constant size on the screen regardless of zoom
     pageGrid.querySelectorAll<HTMLElement>(".page-more-btn").forEach(btn => {
       btn.style.transform = `translate(-50%, -50%) scale(${1 / vs.zoomScale})`;
     });
 
-    if (Engine.cachedPrepData) {
+    if (saveToCache && Engine.cachedPrepData) {
       Engine.cachedPrepData.viewTransform = { zoom: vs.zoomScale, x: vs.panX, y: vs.panY };
     }
   };
@@ -522,7 +522,8 @@ const pageGridComponent = createPageGrid({
 
   if (Engine.currentPageSVGs.length > 0) {
     updateGridLayout();
-    Engine.cachedPrepData?.viewTransform ? updateTransform() : Interaction.fitToScreen(deps);
+    const isFullyLoaded = !Engine.currentPageSVGs.some(svg => svg.includes("Loading..."));
+    Engine.cachedPrepData?.viewTransform ? updateTransform() : Interaction.fitToScreen(deps, isFullyLoaded);
   }
   const element = el("div", { class: "view-prep" }, [toolbar, preview, status]) as HTMLElement;
   return {

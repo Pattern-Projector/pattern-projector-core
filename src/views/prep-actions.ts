@@ -11,7 +11,7 @@ export interface PrepInteractionDeps {
   pageGrid: HTMLElement;
   lineStyleList: HTMLElement;
   actions: ToolbarActions;
-  updateTransform: () => void;
+  updateTransform: (saveToCache?: boolean) => void;
   updateLineStyleList: () => void;
 }
 
@@ -50,27 +50,27 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
     style: `left: ${e.clientX}px; top: ${e.clientY}px;`
   }, [
     el("button", { class: "menu-item danger", onclick: () => handlePageAction(deps, index, "delete") }, [
-      el("span", { class: "material-symbols-rounded" }, ["delete"]), "Delete Page"
+      el("span", { class: "material-symbols-rounded" }, ["delete"]), t("StitchMenu.deletePage")
     ]),
     el("div", { class: "page-divider" }),
     // Relative to visual grid
     el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "insert", 0) }, [
-      el("span", { class: "material-symbols-rounded" }, ["keyboard_tab_rtl"]), "Insert Blank Left/Before"
+      el("span", { class: "material-symbols-rounded" }, ["keyboard_tab_rtl"]), t("StitchMenu.insertLeft")
     ]),
     el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "insert", 1) }, [
-      el("span", { class: "material-symbols-rounded" }, ["keyboard_tab"]), "Insert Blank Right/After"
+      el("span", { class: "material-symbols-rounded" }, ["keyboard_tab"]), t("StitchMenu.insertRight")
     ]),
     el("button", { class: "menu-item", onclick: () => {
       const offset = isColFlow ? -lineCount : -1;
       handlePageAction(deps, index, "insert", offset);
     } }, [
-      el("span", { class: "material-symbols-rounded" }, ["arrow_upward"]), "Insert Blank Up"
+      el("span", { class: "material-symbols-rounded" }, ["arrow_upward"]), t("StitchMenu.insertUp")
     ]),
     el("button", { class: "menu-item", onclick: () => {
       const offset = isColFlow ? lineCount : 1;
       handlePageAction(deps, index, "insert", offset + 1);
     } }, [
-      el("span", { class: "material-symbols-rounded" }, ["arrow_downward"]), "Insert Blank Down"
+      el("span", { class: "material-symbols-rounded" }, ["arrow_downward"]), t("StitchMenu.insertDown")
     ]),
     el("div", { class: "page-divider" }),
     el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
@@ -83,12 +83,12 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   setTimeout(() => document.addEventListener("click", close), 10);
 }
 
-export function fitToScreen(deps: PrepInteractionDeps) {
+export function fitToScreen(deps: PrepInteractionDeps, saveToCache: boolean = true) {
   const { preview, pageGrid, vs, updateTransform } = deps;
   const rect = preview.getBoundingClientRect();
   const gridW = pageGrid.scrollWidth, gridH = pageGrid.scrollHeight;
   if (gridW <= 0 || gridH <= 0 || rect.width <= 0 || rect.height <= 0) {
-    requestAnimationFrame(() => fitToScreen(deps));
+    requestAnimationFrame(() => fitToScreen(deps, saveToCache));
     return;
   }
   const padding = 40;
@@ -99,7 +99,7 @@ export function fitToScreen(deps: PrepInteractionDeps) {
   vs.zoomScale = Math.max(scale, minWidthScale, 0.05);
 
   vs.panX = padding / 2; vs.panY = padding / 2;
-  updateTransform();
+  updateTransform(saveToCache);
 }
 
 export function applyZoom(deps: PrepInteractionDeps, newScale: number, originX: number, originY: number) {

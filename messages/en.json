@@ -344,9 +344,14 @@
     "vertical": "Vertical Overlap",
     "zeros": "Use 0 for blank pages, or > to fill the rest of the row.",
     "fillLine": {
-      "row": "Fill Rest of Row",
-      "column": "Fill Rest of Column"
-    }
+      "row": "Fill Row",
+      "column": "Fill Column"
+    },
+    "deletePage": "Delete Page",
+    "insertLeft": "Insert Blank Left/Before",
+    "insertRight": "Insert Blank Right/After",
+    "insertUp": "Insert Blank Up",
+    "insertDown": "Insert Blank Down"
   },
   "SaveMenu": {
     "save": "Export",
