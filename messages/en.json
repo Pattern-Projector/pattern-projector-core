@@ -21,7 +21,7 @@
     "loading": "Loading...",
     "loadingRecent": "Loading recent patterns...",
     "dropToOpen": "Drop to Open Pattern",
-    "fileTypes": "PDF, SVG, or Images",
+    "fileTypes": "PDF, SVG, or Image",
     "noRecent": "No recent patterns found.",
     "noFileTooltip": "Open a PDF pattern to enable this tool",
     "deletePattern": "Delete pattern",
