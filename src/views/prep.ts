@@ -32,10 +32,12 @@ export interface PrepViewState {
   overlapDragStart: { x: number; y: number; h: number; v: number; o: number };
   pointerDownPos: { x: number; y: number };
   renderTimeout: number | null;
+  isReadingFile: boolean;
 }
 
 
 let activePrepTab: "stitch" | "layers" | "styles" = "stitch";
+let isReadingFile = false;
 
 // Proxy functions to ensure background tasks update the active DOM elements, 
 // even if they were started by a previous closure of renderPrepView.
@@ -58,6 +60,7 @@ export function renderPrepView(): ViewResult {
     zoomScale: Engine.cachedPrepData?.viewTransform?.zoom || 1,
     panX: Engine.cachedPrepData?.viewTransform?.x || 0,
     panY: Engine.cachedPrepData?.viewTransform?.y || 0,
+    isReadingFile: false,
     lastPinchDist: 0,
     lastPinchMidX: 0,
     lastPinchMidY: 0,
@@ -433,18 +436,29 @@ const pageGridComponent = createPageGrid({
     Engine.postToWorker({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: actualMime });
   };
 
-  if (state.fileData && !Engine.currentPdfBuffer && Engine.currentPageSVGs.length === 0) {
+  // Check if we need to load a new file
+  const isNewFile = state.fileData && Engine.cachedPrepData?.fileName !== state.currentFileName;
+  
+  if (isNewFile) {
+    if (isReadingFile) {
+       // Already reading, just show loading state
+       status.textContent = t("Core.loading");
+    } else {
+    
+    isReadingFile = true;
     const fileToProcess = state.fileData instanceof File ? state.fileData : new File([state.fileData], state.currentFileName, { type: state.fileData.type });
+    
+    // Clear old state before reading new file
+    Engine.resetSession(state.currentFileName);
+    
     const reader = new FileReader();
+    reader.onerror = () => { isReadingFile = false; };
     reader.onload = () => { 
+      isReadingFile = false;
       const buf = reader.result as ArrayBuffer;
-      
       let actualMime = sniffMimeType(buf) || "application/pdf";
-      
-      vs.mime = actualMime; // Update local vs.mime for any subsequent checks
+      vs.mime = actualMime;
 
-      Engine.resetSession(state.currentFileName);
-      
       if (actualMime === "image/svg+xml") {
         const text = new TextDecoder().decode(buf);
         Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: new ArrayBuffer(0), layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: transform });
@@ -468,6 +482,9 @@ const pageGridComponent = createPageGrid({
       }
     };
     reader.readAsArrayBuffer(fileToProcess);
+    
+    status.textContent = t("Core.loading");
+    }
   } else if (Engine.currentPdfBuffer) {
     updateLayerList(); 
     updateLineStyleList();
