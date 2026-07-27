@@ -8,6 +8,7 @@ import { invalidateLoadViewCache } from "@/views/load";
 import { toggleSidebar } from "@/components/sidebar";
 import { LOGO_SVG } from "@/components/icons";
 import { showOpenInstructions } from "@/components/install-prompt";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 import "@/components/header.css";
 
 
@@ -50,7 +51,7 @@ export function renderHeader() {
   logoIcon.innerHTML = LOGO_SVG;
 
   const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
-  const isPwaInstalled = localStorage.getItem("pwa-installed") === "true";
+  const isPwaInstalled = localStorage.getItem(STORAGE_KEYS.PWA_INSTALLED) === "true";
   const isChromeAndroid =
     /Chrome/.test(navigator.userAgent) && /Android/.test(navigator.userAgent);
 

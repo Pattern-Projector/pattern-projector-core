@@ -1,3 +1,4 @@
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 // Dynamically import all JSON files in the messages directory
 const modules = import.meta.glob("../../messages/*.json", { eager: true });
 
@@ -51,7 +52,7 @@ export const SUPPORTED_LANGS = Object.keys(translations).sort((a, b) => {
  * Detects the best language to start with based on storage or browser settings.
  */
 function deriveInitialLanguage(): string {
-  const saved = localStorage.getItem("app-language");
+  const saved = localStorage.getItem(STORAGE_KEYS.LANGUAGE);
   if (saved && SUPPORTED_LANGS.includes(saved)) return saved;
 
   const browserLang = navigator.language.split("-")[0];
@@ -67,7 +68,7 @@ export function getLanguage() {
 export function setLanguage(lang: string) {
   if (SUPPORTED_LANGS.includes(lang)) {
     currentLang = lang;
-    localStorage.setItem("app-language", lang);
+    localStorage.setItem(STORAGE_KEYS.LANGUAGE, lang);
   }
 }
 

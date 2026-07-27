@@ -10,6 +10,7 @@ import { getAllRecentFiles, getFileById } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
 import { renderAlterView } from "@/views/alter";
 import * as Engine from "@/views/project-engine";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 export let deferredInstallPrompt: any = null;
 export let wasInstalled = false;
@@ -17,7 +18,7 @@ export let wasInstalled = false;
 window.addEventListener("beforeinstallprompt", (e) => {
   e.preventDefault();
   deferredInstallPrompt = e;
-  localStorage.removeItem("pwa-installed");
+  localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
   state.triggerNotify(); // Re-render to show install button
 });
 
@@ -27,7 +28,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
   wasInstalled = true;
-  localStorage.setItem("pwa-installed", "true");
+  localStorage.setItem(STORAGE_KEYS.PWA_INSTALLED, "true");
   state.triggerNotify(); // Re-render to update or hide button
 });
 
@@ -52,7 +53,7 @@ async function bootstrap() {
   if (!appRoot) return;
 
   const savedTheme =
-    localStorage.getItem("theme") ||
+    localStorage.getItem(STORAGE_KEYS.THEME) ||
     (window.matchMedia("(prefers-color-scheme: dark)").matches
       ? "dark"
       : "light");

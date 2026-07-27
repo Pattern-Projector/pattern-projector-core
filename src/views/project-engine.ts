@@ -1,4 +1,5 @@
 import { state } from "@/state";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 export const PDF_TO_CSS_UNITS = 96 / 72;
 
 export * from "@/lib/canvas-utils";
@@ -114,7 +115,7 @@ export async function saveSettings() {
   delete toSave.lines; // Do not save lines globally
   delete toSave.selectedLineIndex;
 
-  localStorage.setItem("project-settings", JSON.stringify(toSave));
+  localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));
   try {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const req = indexedDB.open("pattern-projector");
@@ -180,7 +181,7 @@ export async function loadSettings() {
   if (loadSettingsPromise) return loadSettingsPromise;
 
   loadSettingsPromise = (async () => {
-    const local = localStorage.getItem("project-settings");
+    const local = localStorage.getItem(STORAGE_KEYS.PROJECT_SETTINGS);
     if (local) {
       try { 
         const parsed = JSON.parse(local);

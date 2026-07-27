@@ -1,8 +1,8 @@
 import { el } from "@/lib/dom";
 import type { 
-  AlterState, AlterActions, AlterationMode, 
-  SlashSpreadStep, JoinStep, SpreadUnit, SpreadDirection 
+  AlterState, AlterActions, SpreadUnit, SpreadDirection 
 } from "@/views/alter-engine";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 export function renderAlterToolbar(
   state: AlterState,
@@ -71,7 +71,7 @@ export function renderAlterToolbar(
         oninput: (e: Event) => {
           const val = parseFloat((e.target as HTMLInputElement).value) || 0;
           state.spreadAmount = val;
-          localStorage.setItem("spreadAmount", String(val));
+          localStorage.setItem(STORAGE_KEYS.SPREAD_AMOUNT, String(val));
         }
       }, []) as HTMLInputElement;
 
@@ -81,7 +81,7 @@ export function renderAlterToolbar(
         onchange: (e: Event) => {
           const val = (e.target as HTMLSelectElement).value as SpreadUnit;
           state.spreadUnit = val;
-          localStorage.setItem("spreadUnit", val);
+          localStorage.setItem(STORAGE_KEYS.SPREAD_UNIT, val);
         }
       }, [
         el("option", { value: "cm", ...(state.spreadUnit === "cm" ? { selected: true } : {}) }, ["cm"]),
@@ -94,7 +94,7 @@ export function renderAlterToolbar(
         onchange: (e: Event) => {
           const val = (e.target as HTMLSelectElement).value as SpreadDirection;
           state.spreadDirection = val;
-          localStorage.setItem("spreadDirection", val);
+          localStorage.setItem(STORAGE_KEYS.SPREAD_DIRECTION, val);
         }
       }, [
         el("option", { value: "add", ...(state.spreadDirection === "add" ? { selected: true } : {}) }, ["Add"]),

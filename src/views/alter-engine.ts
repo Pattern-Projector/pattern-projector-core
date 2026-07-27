@@ -1,5 +1,6 @@
 import { state } from "@/state";
 import type paper from "paper";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 export type AlterationMode = "none" | "slash_spread" | "join";
 export type SlashSpreadStep = "select" | "slash" | "pivot" | "spread" | "apply";
@@ -33,9 +34,9 @@ export const alterState: AlterState = {
   mode: "none",
   slashSpreadStep: "select",
   joinStep: "select1",
-  spreadAmount: parseFloat(localStorage.getItem("spreadAmount") || "1"),
-  spreadUnit: (localStorage.getItem("spreadUnit") as SpreadUnit) || "in",
-  spreadDirection: (localStorage.getItem("spreadDirection") as SpreadDirection) || "add",
+  spreadAmount: parseFloat(localStorage.getItem(STORAGE_KEYS.SPREAD_AMOUNT) || "1"),
+  spreadUnit: (localStorage.getItem(STORAGE_KEYS.SPREAD_UNIT) as SpreadUnit) || "in",
+  spreadDirection: (localStorage.getItem(STORAGE_KEYS.SPREAD_DIRECTION) as SpreadDirection) || "add",
   slashLine: null,
   pivotPoint: null,
   spreadPoint: null,
@@ -94,9 +95,9 @@ export function applySpreadEngine(amount: number, unit: SpreadUnit, direction: S
   alterState.spreadAmount = amount;
   alterState.spreadUnit = unit;
   alterState.spreadDirection = direction;
-  localStorage.setItem("spreadAmount", String(amount));
-  localStorage.setItem("spreadUnit", unit);
-  localStorage.setItem("spreadDirection", direction);
+  localStorage.setItem(STORAGE_KEYS.SPREAD_AMOUNT, String(amount));
+  localStorage.setItem(STORAGE_KEYS.SPREAD_UNIT, unit);
+  localStorage.setItem(STORAGE_KEYS.SPREAD_DIRECTION, direction);
 
   const amountMm = unit === "cm" ? amount * 10 : amount * 25.4;
   const signedMm = direction === "add" ? -amountMm : amountMm;
