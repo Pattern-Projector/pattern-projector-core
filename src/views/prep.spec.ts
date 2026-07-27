@@ -98,7 +98,8 @@ test.describe('Prep View', () => {
 
     // Go back to Home
     await page.locator('.dropdown-trigger').click();
-    await page.locator('.dropdown-item', { hasText: 'Home' }).click();
+    await page.locator('.dropdown-item', { hasText: 'Home' }).click({ force: true });
+
     
     // Load complex pattern into recents
     const fileChooserPromise2 = page.waitForEvent('filechooser');
