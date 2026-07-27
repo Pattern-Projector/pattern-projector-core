@@ -41,6 +41,45 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
           "Service Worker registered with scope:",
           registration.scope,
         );
+        
+        registration.addEventListener("updatefound", () => {
+          const newWorker = registration.installing;
+          if (!newWorker) return;
+          newWorker.addEventListener("statechange", () => {
+            if (newWorker.state === "installed" && !navigator.serviceWorker.controller) {
+              const toast = document.createElement("div");
+              toast.textContent = "App is ready to be used offline.";
+              toast.style.cssText = `
+                position: fixed;
+                bottom: 20px;
+                left: 50%;
+                transform: translateX(-50%);
+                background: var(--text-main, #333);
+                color: var(--bg-header, #fff);
+                padding: 12px 24px;
+                border-radius: 8px;
+                font-family: inherit;
+                font-weight: 500;
+                box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+                z-index: 10000;
+                opacity: 0;
+                transition: opacity 0.3s ease-in-out;
+              `;
+              document.body.appendChild(toast);
+              
+              // Fade in
+              requestAnimationFrame(() => {
+                toast.style.opacity = "1";
+              });
+              
+              // Remove after 3 seconds
+              setTimeout(() => {
+                toast.style.opacity = "0";
+                setTimeout(() => toast.remove(), 300);
+              }, 3000);
+            }
+          });
+        });
       })
       .catch((error) => {
         console.error("Service Worker registration failed:", error);
