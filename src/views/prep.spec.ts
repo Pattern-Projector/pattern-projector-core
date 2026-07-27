@@ -79,6 +79,43 @@ test.describe('Prep View', () => {
   });
 
 
+  test('should render complex pdf in prep when navigating from home after another pattern', async ({ page }) => {
+    await page.goto('/');
+    
+    // Load first pattern
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    // Open first pattern in Prep view
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+
+    // Go back to Home
+    await page.locator('.dropdown-trigger').click();
+    await page.locator('.dropdown-item', { hasText: 'Home' }).click();
+    
+    // Load complex pattern into recents
+    const fileChooserPromise2 = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser2 = await fileChooserPromise2;
+    await fileChooser2.setFiles('tests/fixtures/obfuscated-complex-pattern.pdf');
+
+    // Click Prep on complex pattern
+    await page.waitForSelector('.recent-card:has-text("obfuscated-complex-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("obfuscated-complex-pattern.pdf") .btn-ghost:has-text("Prep")');
+    
+    // Wait for it to fully load
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+  });
+
   test('snapshot SVG export scale bug with 1-inch grid and load after export', async ({ page }) => {
     await page.goto('/');
     await page.waitForSelector('.open-card');
