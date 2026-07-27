@@ -58,6 +58,7 @@ interface ProjectViewState {
   lastObservedRect: { w: number, h: number };
   resizeDebounceTimer: number | null;
   panRequestRef: number | null;
+  drawRequestRef: number | null;
   cachedPages: { el: SVGGElement, x: number, y: number, w: number, h: number }[];
   dragLineIndex: number;
   dragHandleIndex: number;

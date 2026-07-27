@@ -446,44 +446,47 @@ const pageGridComponent = createPageGrid({
     } else {
     
     isReadingFile = true;
-    const fileToProcess = state.fileData instanceof File ? state.fileData : new File([state.fileData], state.currentFileName, { type: state.fileData.type });
+    if (state.fileData) {
+      const fileToProcess = state.fileData instanceof File ? state.fileData : new File([state.fileData], state.currentFileName, { type: state.fileData.type });
+      
+      // Clear old state before reading new file
+      Engine.resetSession(state.currentFileName);
     
-    // Clear old state before reading new file
-    Engine.resetSession(state.currentFileName);
-    
-    const reader = new FileReader();
-    reader.onerror = () => { isReadingFile = false; };
-    reader.onload = () => { 
-      isReadingFile = false;
-      const buf = reader.result as ArrayBuffer;
-      let actualMime = sniffMimeType(buf) || "application/pdf";
-      vs.mime = actualMime;
+      const reader = new FileReader();
+      reader.onerror = () => { isReadingFile = false; };
+      reader.onload = () => { 
+        isReadingFile = false;
+        const buf = reader.result as ArrayBuffer;
+        let actualMime = sniffMimeType(buf) || "application/pdf";
+        vs.mime = actualMime;
 
-      if (actualMime === "image/svg+xml") {
-        const text = new TextDecoder().decode(buf);
-        Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: new ArrayBuffer(0), layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: transform });
-        const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
-        if (svgEl && Engine.cachedPrepData) {
-          const vb = svgEl.viewBox.baseVal;
-          let w = vb.width || 1000;
-          let h = vb.height || 1000;
-          w = parseSvgLengthToPoints(svgEl.getAttribute("width"), w);
-          h = parseSvgLengthToPoints(svgEl.getAttribute("height"), h);
-          Engine.cachedPrepData.dimensions = { width: w, height: h };
+        if (actualMime === "image/svg+xml") {
+          const text = new TextDecoder().decode(buf);
+          Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: new ArrayBuffer(0), layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: transform });
+          const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
+          if (svgEl && Engine.cachedPrepData) {
+            const vb = svgEl.viewBox.baseVal;
+            let w = vb.width || 1000;
+            let h = vb.height || 1000;
+            w = parseSvgLengthToPoints(svgEl.getAttribute("width"), w);
+            h = parseSvgLengthToPoints(svgEl.getAttribute("height"), h);
+            Engine.cachedPrepData.dimensions = { width: w, height: h };
+          }
+          Engine.updateCurrentSVGs([text]);
+          updateGridLayout(true); Interaction.fitToScreen(deps);
+          Engine.setPdfBuffer(buf);
+          startWorkerTasks(buf);
+        } else {
+          Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: buf, layers: null, pageCount: 0, lineStyles: null, dimensions: null, svgs: null, viewTransform: null });
+          Engine.setPdfBuffer(buf); 
+          startWorkerTasks(buf);
         }
-        Engine.updateCurrentSVGs([text]);
-        updateGridLayout(true); Interaction.fitToScreen(deps);
-        Engine.setPdfBuffer(buf);
-        startWorkerTasks(buf);
-      } else {
-        Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: buf, layers: null, pageCount: 0, lineStyles: null, dimensions: null, svgs: null, viewTransform: null });
-        Engine.setPdfBuffer(buf); 
-        startWorkerTasks(buf);
-      }
-    };
-    reader.readAsArrayBuffer(fileToProcess);
-    
-    status.textContent = t("Core.loading");
+      };
+      reader.readAsArrayBuffer(fileToProcess);
+      status.textContent = t("Core.loading");
+    } else {
+      isReadingFile = false;
+    }
     }
   } else if (Engine.currentPdfBuffer) {
     updateLayerList(); 
