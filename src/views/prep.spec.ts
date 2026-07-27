@@ -37,6 +37,47 @@ test.describe('Prep View', () => {
       maxDiffPixelRatio: 0.05
     });
   });
+  test('should render complex pdf in prep when opened after another pattern', async ({ page }) => {
+    await page.goto('/');
+    
+    // Load first pattern
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    // Open first pattern in Prep view
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+    
+    // Wait for it to fully load
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Now open a complex PDF while already in the Prep view (using header input)
+    await page.locator('#header-file-input').setInputFiles('tests/fixtures/obfuscated-complex-pattern.pdf');
+    
+    // Wait for the new complex pattern to load
+    await page.waitForSelector('.page-item');
+    // Ensure "Loading..." placeholders disappear meaning render completed
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+    
+    // Verify it actually loaded the obfuscated complex pattern by checking filename
+    const currentFileName = await page.evaluate(() => (window as any).state?.currentFileName);
+    expect(currentFileName).toBe('obfuscated-complex-pattern.pdf');
+    
+    // Check if the prep view is still active and rendered
+    await expect(page.locator('.view-prep')).toBeVisible();
+    await expect(page).toHaveScreenshot('prep-view-complex-after-another-pattern.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
+
 
   test('snapshot SVG export scale bug with 1-inch grid and load after export', async ({ page }) => {
     await page.goto('/');
