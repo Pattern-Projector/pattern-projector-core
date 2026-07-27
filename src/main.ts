@@ -47,6 +47,8 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
           if (!newWorker) return;
           newWorker.addEventListener("statechange", () => {
             if (newWorker.state === "installed" && !navigator.serviceWorker.controller) {
+              if (navigator.webdriver && !window.location.search.includes("test-toast=true")) return;
+              
               const toast = document.createElement("div");
               toast.textContent = "App is ready to be used offline.";
               toast.style.cssText = `

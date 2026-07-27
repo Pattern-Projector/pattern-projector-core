@@ -52,4 +52,25 @@ test.describe("PWA Offline Support", () => {
     await expect(page.locator(".app-header")).toBeVisible();
     await expect(page.locator(".open-card .name")).toContainText("Open");
   });
+
+  test("should show offline ready toast on first install", async ({ page }) => {
+    await page.goto("/?test-toast=true");
+    await page.evaluate(async () => {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      for (const registration of registrations) {
+        await registration.unregister();
+      }
+      const cacheKeys = await caches.keys();
+      for (const key of cacheKeys) {
+        await caches.delete(key);
+      }
+    });
+
+    await page.goto("/?test-toast=true");
+    
+    const toast = page.locator("text=App is ready to be used offline.");
+    await expect(toast).toBeVisible({ timeout: 15000 });
+    
+    await expect(page).toHaveScreenshot("pwa-offline-toast.png", { animations: "allow" });
+  });
 });
