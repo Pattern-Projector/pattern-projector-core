@@ -570,6 +570,15 @@ test.describe('Project View', () => {
     await expect(page).toHaveScreenshot('project-view-guideline-selected-no-loupe.png', {
       fullPage: true,
     });
+
+    // Case 4: Change the line length via the toolbar input
+    const distanceInput = page.locator('.guideline-toolbar .distance-input');
+    await distanceInput.fill('10');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('project-view-guideline-length-changed.png', {
+      fullPage: true,
+    });
   });
 
   test('should render overlays accurately in project view', async ({ page }) => {

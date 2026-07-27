@@ -66,7 +66,7 @@ export function renderAlterToolbar(
         value: String(state.spreadAmount),
         min: "0",
         step: "0.1",
-        class: "technical-input toolbar-input",
+        class: "technical-input",
         style: "width: 70px;",
         oninput: (e: Event) => {
           const val = parseFloat((e.target as HTMLInputElement).value) || 0;
@@ -76,7 +76,7 @@ export function renderAlterToolbar(
       }, []) as HTMLInputElement;
 
       const unitSelect = el("select", {
-        class: "technical-input toolbar-input",
+        class: "technical-input",
         style: "width: 64px;",
         onchange: (e: Event) => {
           const val = (e.target as HTMLSelectElement).value as SpreadUnit;
@@ -89,7 +89,7 @@ export function renderAlterToolbar(
       ]) as HTMLSelectElement;
 
       const dirSelect = el("select", {
-        class: "technical-input toolbar-input",
+        class: "technical-input",
         style: "width: 100px;",
         onchange: (e: Event) => {
           const val = (e.target as HTMLSelectElement).value as SpreadDirection;

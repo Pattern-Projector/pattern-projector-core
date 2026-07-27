@@ -172,7 +172,6 @@ export function updateLineDistance(ctx: ProjectInteractionContext, val: string) 
   }
   Engine.saveSettings();
   ctx.callbacks.updateTransform();
-  ctx.callbacks.refreshView();
 }
 
 export function updateLineAngle(ctx: ProjectInteractionContext, val: string) {
@@ -208,7 +207,6 @@ export function updateLineAngle(ctx: ProjectInteractionContext, val: string) {
   line.angle = val;
   Engine.saveSettings();
   ctx.callbacks.updateTransform();
-  ctx.callbacks.refreshView();
 }
 
 export function toggleDraft(ctx: ProjectInteractionContext) {

@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { ProjectSettings, Line } from "@/views/project-engine";
+import "@/components/guideline-toolbar.css";
 
 export interface GuidelineToolbarActions {
   onDeleteLine: () => void;
@@ -24,9 +25,8 @@ export function renderGuidelineToolbar(
   const distanceInput = el("input", {
     type: "text",
     value: selectedLine.distance,
-    class: "toolbar-input distance-input",
-    style: "width: 70px; margin-left: 0.5rem; text-align: center; border: 1px solid var(--border-main); background: var(--bg-main); color: var(--text-main); border-radius: 4px;",
-    onchange: (e: Event) => {
+    class: "technical-input distance-input",
+    oninput: (e: Event) => {
       const val = (e.target as HTMLInputElement).value;
       actions.onUpdateLineDistance(val);
     }
@@ -35,17 +35,16 @@ export function renderGuidelineToolbar(
   const angleInput = el("input", {
     type: "text",
     value: actions.getTransformedLineAngle(selectedLine).toString(),
-    class: "toolbar-input angle-input",
-    style: "width: 50px; margin-left: 0.5rem; text-align: center; border: 1px solid var(--border-main); background: var(--bg-main); color: var(--text-main); border-radius: 4px;",
-    onchange: (e: Event) => {
+    class: "technical-input angle-input",
+    oninput: (e: Event) => {
       const val = (e.target as HTMLInputElement).value;
       actions.onUpdateLineAngle(val);
     }
   }) as HTMLInputElement;
 
   return el("div", { class: "line-settings-toolbar guideline-toolbar" }, [
-    el("div", { class: "toolbar-text", style: "display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 0.8rem; line-height: 1; margin-right: 0.5rem;" }, [
-      el("span", { style: "font-weight: bold;" }, [settings.lines.length.toString()]),
+    el("div", { class: "toolbar-text" }, [
+      el("span", {}, [settings.lines.length.toString()]),
       el("span", {}, [settings.lines.length === 1 ? "line" : "lines"]),
     ]),
     el("button", {
@@ -65,7 +64,7 @@ export function renderGuidelineToolbar(
       class: "btn-ghost",
       title: "Flip Pattern Along Line",
       onclick: () => actions.onFlipAlong()
-    }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(45deg);" }, ["flip"])]),
+    }, [el("span", { class: "material-symbols-rounded flip-icon" }, ["flip"])]),
     el("button", {
       class: "btn-ghost",
       title: "Move Pattern by Line Length",
@@ -73,11 +72,11 @@ export function renderGuidelineToolbar(
     }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
       el("path", { d: "m700-300-57-56 84-84H120v-80h607l-83-84 57-56 179 180-180 180Z" })
     ])]),
-    el("div", { style: "display: flex; align-items: center; gap: 0.25rem; font-size: 0.9rem;" }, [
+    el("div", { class: "input-group" }, [
       distanceInput,
       el("span", {}, [selectedLine.unit]),
     ]),
-    el("div", { style: "display: flex; align-items: center; gap: 0.25rem; font-size: 0.9rem;" }, [
+    el("div", { class: "input-group" }, [
       angleInput,
       el("span", {}, ["°"]),
     ])
