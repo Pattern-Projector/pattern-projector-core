@@ -50,13 +50,17 @@ export function recenter(ctx: ProjectInteractionContext) {
 
 export function toggleGuideline(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
-  s.showGuideline = !s.showGuideline;
-  if (s.showGuideline) {
+  const isActive = s.isWaitingToDrawNewLine || (s.showGuideline && s.selectedLineIndex >= 0);
+  
+  if (isActive) {
+    s.showGuideline = false;
+    s.isWaitingToDrawNewLine = false;
+    s.selectedLineIndex = -1;
+  } else {
+    s.showGuideline = true;
     s.isZoomedOut = false;
     s.isMagnifying = false;
     s.isWaitingToDrawNewLine = true;
-  } else {
-    s.isWaitingToDrawNewLine = false;
   }
   ctx.callbacks.refreshView();
 }

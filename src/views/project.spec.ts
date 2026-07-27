@@ -495,6 +495,83 @@ test.describe('Project View', () => {
     await page.mouse.up();
   });
 
+  test('should handle guideline interactions accurately', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.svg');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    // Turn on guideline and draw a line
+    await page.click('button:has(.material-symbols-rounded:has-text("square_foot"))');
+    await page.waitForTimeout(100);
+    
+    const wsBox = await page.locator('.project-workspace').boundingBox();
+    if (!wsBox) return;
+    
+    const startX = wsBox.x + wsBox.width / 2;
+    const startY = wsBox.y + wsBox.height / 2;
+    const endX = startX + 150;
+    const endY = startY + 150;
+    
+    await page.mouse.move(startX, startY);
+    await page.mouse.down();
+    await page.mouse.move(endX, endY, { steps: 5 });
+    await page.mouse.up();
+    
+    // Case 1: After drawing, toolbar should stay open and button is active
+    await page.waitForSelector('.guideline-toolbar', { state: 'visible' });
+    await expect(page.locator('.guideline-toolbar')).toBeVisible();
+    await expect(page.locator('button:has(.material-symbols-rounded:has-text("square_foot"))')).toHaveClass(/active/);
+    await expect(page).toHaveScreenshot('project-view-guideline-toolbar-open.png', {
+      fullPage: true,
+    });
+
+    // Case 2: Start panning, toolbar should close, button should not be active
+    await page.mouse.move(startX - 100, startY - 100); // Move away from the line
+    await page.mouse.down(); // Start pan
+    await page.mouse.move(startX - 150, startY - 150, { steps: 2 });
+    
+    // Check if the button is not active
+    await expect(page.locator('button:has(.material-symbols-rounded:has-text("square_foot"))')).not.toHaveClass(/active/);
+    
+    await page.waitForTimeout(500);
+    await expect(page).toHaveScreenshot('project-view-guideline-toolbar-closed.png', {
+      fullPage: true,
+    });
+    await page.mouse.up(); // End pan
+    
+    // Case 3: Select a guideline to activate it. Toolbar should open, drawing/loupe should not be active on hover.
+    await page.locator('.line-hit-target').first().click();
+    
+    // Toolbar should be visible again
+    await page.waitForSelector('.guideline-toolbar', { state: 'visible' });
+    
+    // Button should be active again
+    await expect(page.locator('button:has(.material-symbols-rounded:has-text("square_foot"))')).toHaveClass(/active/);
+    
+    // Move mouse somewhere else to see if loupe appears
+    await page.mouse.move(startX, startY);
+    await page.waitForTimeout(100);
+    
+    // Loupe should not be visible
+    await expect(page.locator('.magnifier')).toBeHidden();
+    
+    await expect(page).toHaveScreenshot('project-view-guideline-selected-no-loupe.png', {
+      fullPage: true,
+    });
+  });
+
   test('should render overlays accurately in project view', async ({ page }) => {
     await page.goto('/');
     await page.waitForSelector('.open-card');

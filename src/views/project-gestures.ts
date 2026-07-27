@@ -28,6 +28,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.lines[vs.dragLineIndex].arrowEndIndex = vs.dragHandleIndex;
         s.isDrawing = true;
         s.showGuideline = true;
+        s.isWaitingToDrawNewLine = false;
         workspace.classList.add("dragging-handle");
         document.documentElement.classList.add("dragging-handle-active");
         vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
@@ -51,6 +52,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         if (lineIndex >= 0) {
           s.selectedLineIndex = lineIndex;
           s.showGuideline = true;
+          s.isWaitingToDrawNewLine = false;
           refreshView();
           return false;
         }
@@ -122,12 +124,18 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
       if (s.showGuideline) {
         s.showGuideline = false;
+        s.isWaitingToDrawNewLine = false;
         s.selectedLineIndex = -1;
         workspace.classList.remove("guideline-active");
         const toolbars = document.querySelectorAll(".line-settings-toolbar");
         toolbars.forEach(t => (t as HTMLElement).style.display = "none");
         const overlay = document.querySelector(".guidelines-overlay");
         if (overlay) (overlay as HTMLElement).style.display = "none";
+        document.querySelectorAll(".btn-ghost").forEach(btn => {
+          if (btn.querySelector(".material-symbols-rounded")?.textContent === "square_foot") {
+            btn.classList.remove("active");
+          }
+        });
       }
 
       vs.isPanning = true;
@@ -169,31 +177,37 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
         line.points[vs.dragHandleIndex] = patternPt;
         s.lines[vs.dragLineIndex] = Engine.updateLineMeasurements(line, vs.isShiftKey);
-        const guidelineCtx = {
-          isPanning: vs.isPanning,
-          workspaceRect: workspace.getBoundingClientRect(),
-          totalW: getStitchedDimensions().totalW,
-          totalH: getStitchedDimensions().totalH,
-          isSVG: getStitchedDimensions().isSVG
-        };
-        const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
-        guidelinesSvg.style.display = overlayResult.display;
-        guidelinesSvg.innerHTML = overlayResult.innerHTML;
 
-        magnifier.style.display = "block";
-        magnifier.style.left = `${e.clientX - 125}px`;
-        magnifier.style.top = `${e.clientY - 125 - 180}px`;
-        
-        const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
-        const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
-        const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
-        magContent.style.width = `${patternW_px}px`;
-        magContent.style.height = `${patternH_px}px`;
-        if (finalMatrix !== "none") {
-          const rect = workspace.getBoundingClientRect();
-          const localX = e.clientX - rect.left;
-          const localY = e.clientY - rect.top;
-          magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+        if (vs.drawRequestRef === null) {
+          vs.drawRequestRef = requestAnimationFrame(() => {
+            const guidelineCtx = {
+              isPanning: vs.isPanning,
+              workspaceRect: workspace.getBoundingClientRect(),
+              totalW: getStitchedDimensions().totalW,
+              totalH: getStitchedDimensions().totalH,
+              isSVG: getStitchedDimensions().isSVG
+            };
+            const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
+            guidelinesSvg.style.display = overlayResult.display;
+            guidelinesSvg.innerHTML = overlayResult.innerHTML;
+
+            magnifier.style.display = "block";
+            magnifier.style.left = `${e.clientX - 125}px`;
+            magnifier.style.top = `${e.clientY - 125 - 180}px`;
+            
+            const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
+            const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
+            const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
+            magContent.style.width = `${patternW_px}px`;
+            magContent.style.height = `${patternH_px}px`;
+            if (finalMatrix !== "none") {
+              const rect = workspace.getBoundingClientRect();
+              const localX = e.clientX - rect.left;
+              const localY = e.clientY - rect.top;
+              magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+            }
+            vs.drawRequestRef = null;
+          });
         }
         return false;
       }
@@ -215,8 +229,11 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     onPointerUp: (e: PointerEvent) => {
       const s = Engine.settings;
       if (s.showGuideline && s.isDrawing) {
+        if (vs.drawRequestRef !== null) {
+          cancelAnimationFrame(vs.drawRequestRef);
+          vs.drawRequestRef = null;
+        }
         s.isDrawing = false;
-        s.showGuideline = false;
         vs.dragLineIndex = -1;
         vs.dragHandleIndex = -1;
         magnifier.style.display = "none";
@@ -241,7 +258,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   const onPointerMove = (e: PointerEvent) => {
     const s = Engine.settings;
-    if ((s.isMagnifying || s.showGuideline) && !s.isZoomedOut && !s.isDrawing) {
+    if ((s.isMagnifying || (s.showGuideline && s.isWaitingToDrawNewLine)) && !s.isZoomedOut && !s.isDrawing) {
       magnifier.style.display = "block";
       const offsetY = s.showGuideline ? 180 : 0;
       magnifier.style.left = `${e.clientX - 125}px`;

@@ -71,7 +71,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         onclick: () => actions.recenter() 
       }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])]),
       el("button", { 
-        class: `btn-ghost ${s.showGuideline ? "active" : ""}`, 
+        class: `btn-ghost ${(s.showGuideline && s.selectedLineIndex >= 0) || s.isWaitingToDrawNewLine ? "active" : ""}`, 
         title: t("Core.guideline"),
         onclick: () => actions.toggleGuideline() 
       }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),

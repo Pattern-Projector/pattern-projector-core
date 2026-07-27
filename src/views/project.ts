@@ -77,6 +77,7 @@ export function renderProjectView(): ViewResult {
     lastObservedRect: { w: 0, h: 0 },
     resizeDebounceTimer: null,
     panRequestRef: null,
+    drawRequestRef: null,
     cachedPages: [],
     dragLineIndex: -1,
     dragHandleIndex: -1,

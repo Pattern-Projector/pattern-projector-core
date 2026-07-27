@@ -16,6 +16,7 @@ export interface ProjectInteractionContext {
     startPan: { x: number; y: number };
     invCal: Engine.Matrix3x3;
     panRequestRef: number | null;
+    drawRequestRef: number | null;
     dragLineIndex: number;
     dragHandleIndex: number;
     isShiftKey: boolean;
