@@ -1,16 +1,22 @@
 # Pattern Projector TODOs
 
-## PWA & Offline
+## Load
 
-- [x] Set up Service Worker for offline caching of MuPDF WASM
-- [x] Implement "Open with" handler in Service Worker to catch shared PDFs
+## Prep
+- Try to fit pattern to screen but in top left when loaded
+- Grab and move text
 
-## UI / UX
+## Alter
+- Join by two dots instead of line
+- Add option to pivot for slash and spread
 
-- [x] Add a "Delete" button to Recent Cards
-- [x] Add a max number of recently viewed based on size restrictions maybe?
-- [ ] Add toast when ready to use offline
-- [x] Add install button
-- [ ] Add consistent button styles
-- [x] Render thumbnails for SVG and images
-- [ ] turn off overscroll
+## Trace
+- Open calibrate grid only for images
+- Add tracing
+
+## Project
+- Add drafting 
+
+## App
+- Make sure all strings are internationalized
+
