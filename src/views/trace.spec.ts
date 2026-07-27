@@ -54,4 +54,22 @@ test.describe('Trace View', () => {
       fullPage: true,
     });
   });
+
+  test('should render trace view trace tab by default for PDF', async ({ page }) => {
+    await page.goto('/');
+
+    await page.setInputFiles('#header-file-input', 'tests/fixtures/1inch-grid-pattern.pdf');
+
+    // Navigate to Trace view
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Trace")');
+
+    await page.waitForSelector('.view-trace');
+    await page.waitForTimeout(500);
+
+    // Verify it takes a snapshot of the trace tab without the setup tab available
+    await expect(page).toHaveScreenshot('trace-view-pdf-default.png', {
+      fullPage: true,
+    });
+  });
 });

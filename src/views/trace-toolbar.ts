@@ -13,11 +13,12 @@ export interface TraceActions {
 /**
  * Orchestrates the rendering of the trace toolbar based on current mode.
  */
-export function renderTraceToolbar(mode: "setup" | "trace", settings: CalibrateSettings, actions: TraceActions, onTabChange: (id: string) => void) {
-  const tabs: ToolbarTab[] = [
-    { id: "setup", label: "1. Image Setup", icon: "settings_overscan", active: mode === "setup", onclick: () => onTabChange("setup") },
-    { id: "trace", label: "2. Trace Pattern", icon: "draw", active: mode === "trace", onclick: () => onTabChange("trace") },
-  ];
+export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, settings: CalibrateSettings, actions: TraceActions, onTabChange: (id: string) => void) {
+  const tabs: ToolbarTab[] = [];
+  if (isImage) {
+    tabs.push({ id: "setup", label: "1. Image Setup", icon: "settings_overscan", active: mode === "setup", onclick: () => onTabChange("setup") });
+  }
+  tabs.push({ id: "trace", label: isImage ? "2. Trace Pattern" : "Trace Pattern", icon: "draw", active: mode === "trace", onclick: () => onTabChange("trace") });
   const content = mode === "setup" 
     ? renderTraceSetupMenu(settings, actions) 
     : renderTraceDrawingMenu(actions);

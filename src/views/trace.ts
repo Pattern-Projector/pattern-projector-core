@@ -8,12 +8,14 @@ import { renderTraceToolbar, TraceActions } from "@/views/trace-toolbar";
 import { renderStepper } from "@/components/stepper";
 
 type TraceTab = "setup" | "trace";
-let activeTab: TraceTab = "setup";
+// activeTab will be determined dynamically in renderTraceView
 
 export async function renderTraceView(): Promise<ViewResult> {
   const paper = (await import("paper")).default;
   const refreshView = () => state.triggerNotify();
   const imageUrl = Engine.getImageUrl();
+  const isImage = state.fileData instanceof Blob && state.fileData.type.startsWith("image/") && state.fileData.type !== "image/svg+xml";
+  let activeTab: TraceTab = isImage ? "setup" : "trace";
 
   const canvas = el("canvas", { class: "trace-canvas" }) as HTMLCanvasElement;
 
@@ -66,6 +68,7 @@ export async function renderTraceView(): Promise<ViewResult> {
 
   const toolbar = renderTraceToolbar(
     activeTab,
+    isImage,
     Engine.settings,
     actions,
     (tab) => {
