@@ -10,8 +10,9 @@ export interface WorkerContext {
 }
 
 export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
-  const { type, pdfBuffer: buffer, svgString } = eventData;
-  const text = svgString || new TextDecoder().decode(buffer);
+  const { type, pdfBuffer, buffer, svgString, sessionId } = eventData;
+  const rawBuffer = pdfBuffer || buffer;
+  const text = svgString || new TextDecoder().decode(rawBuffer);
   let width = 600, height = 800; // Default dimensions
 
   // Extract dimensions from SVG string
@@ -37,7 +38,6 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
   switch (type) {
     case "GET_SVG_METADATA":
     case "GET_METADATA": {
-      console.log("[Worker] SVG Bypass: Handling type GET_METADATA for SVG");
       let metaSvg = processedSvg;
       if (eventData.disabledStyleIds?.length) {
         metaSvg = filterSvgByStyles(metaSvg, eventData.disabledStyleIds);
@@ -48,32 +48,29 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
         pageCount: 1,
         dimensions: { width, height },
         svgs: [metaSvg],
+        sessionId,
       });
       // Also send a RESULT for immediate display in Prep view
-      ctx.postMessage({ type: "RESULT", svgs: [metaSvg], renderIndividual: true, mimeType: "image/svg+xml" });
+      ctx.postMessage({ type: "RESULT", svgs: [metaSvg], renderIndividual: true, mimeType: "image/svg+xml", sessionId });
       break;
     }
 
     case "GET_LAYERS":
-      console.log("[Worker] SVG Bypass: Handling type GET_LAYERS for SVG");
       // SVGs don't have standardized layers like PDFs, so we provide a default layer
-      ctx.postMessage({ type: "LAYERS", layers: [{ id: 0, name: "Default Layer", visible: true }] });
+      ctx.postMessage({ type: "LAYERS", layers: [{ id: 0, name: "Default Layer", visible: true }], sessionId });
       break;
 
     case "GET_STYLES": {
-      console.log("[Worker] SVG Bypass: Handling type GET_STYLES for SVG");
       const styles = extractElementStyles(processedSvg);
-      ctx.postMessage({ type: "STYLES", styles });
+      ctx.postMessage({ type: "STYLES", styles, sessionId });
       break;
     }
 
     case "GET_THUMBNAIL":
-      console.log("[Worker] SVG Bypass: Handling type GET_THUMBNAIL for SVG");
       ctx.postMessage({ type: "THUMBNAIL", svg: processedSvg });
       break;
 
     case "RENDER": {
-      console.log("[Worker] SVG Bypass: Handling type RENDER for SVG");
       let renderSvg = processedSvg;
       if (eventData.disabledStyleIds?.length) {
         renderSvg = filterSvgByStyles(renderSvg, eventData.disabledStyleIds);
