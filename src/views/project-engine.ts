@@ -120,10 +120,11 @@ export async function saveSettings() {
   delete toSave.isDrawing;
   delete toSave.isWaitingToDrawNewLine;
   delete toSave.isCalibrating;
-  delete toSave.lines; // Do not save lines globally
+  delete toSave.lines;
   delete toSave.selectedLineIndex;
   delete toSave.patternScale;
   delete toSave.savedCalibrationContext;
+  delete toSave.showScaleMenu;
 
   localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));
   try {

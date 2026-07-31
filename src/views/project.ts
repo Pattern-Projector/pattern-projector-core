@@ -316,9 +316,18 @@ export function renderProjectView(): ViewResult {
       el("h2", {}, [t("Core.autoFullScreenModalTitle") || "Calibrate in Full Screen"]),
       el("p", {}, [t("Core.autoFullScreenModalMessage") || "For the largest projection area, you should calibrate and project in full screen. Remember: you must calibrate in full screen if you want to project in full screen! Auto full screen is on by default and can be toggled in the top toolbar."]),
       el("div", { class: "modal-actions" }, [
+        el("button", { class: "btn-ghost", onclick: () => {
+          Engine.settings.autoFullScreen = false;
+          Engine.saveSettings();
+          state.triggerNotify();
+          if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {});
+          }
+          overlay.remove();
+        } }, [t("Core.autoFullScreenModalTurnOff") || "Turn Off"]),
         el("button", { class: "btn-primary", onclick: () => {
           overlay.remove();
-        } }, ["Got it"])
+        } }, [t("Core.autoFullScreenModalKeepOn") || "Keep On"])
       ])
     ]);
 

@@ -804,6 +804,13 @@ test.describe('Project View', () => {
     // Banner should be hidden
     await expect(page.locator('.warning-banner-container')).toBeHidden();
 
+    // Exit fullscreen if active, otherwise setViewportSize will throw a Protocol error
+    await page.evaluate(() => {
+      if (document.fullscreenElement) {
+        return document.exitFullscreen();
+      }
+    });
+
     // Resize page to invalidate calibration
     await page.setViewportSize({ width: 800, height: 600 });
     await page.waitForTimeout(500);

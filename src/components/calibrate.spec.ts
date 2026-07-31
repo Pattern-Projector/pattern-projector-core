@@ -2,9 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Calibration Grid', () => {
   test('should render calibration grid with default state', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.localStorage.setItem('hasSeenAutoFullScreenModal', 'true');
-    });
+    // handled by playwright config
     await page.goto('/');
     await page.waitForSelector('.open-card');
 
@@ -45,7 +43,7 @@ test.describe('Calibration Grid', () => {
           { x: 50, y: 500 }
         ]
       }));
-      window.localStorage.setItem('hasSeenAutoFullScreenModal', 'true');
+      // hasSeenAutoFullScreenModal is handled by playwright config
     });
 
     await page.goto('/');
@@ -69,9 +67,7 @@ test.describe('Calibration Grid', () => {
   });
 
   test('should toggle auto full screen on and off', async ({ page }) => {
-    await page.addInitScript(() => {
-      window.localStorage.setItem('hasSeenAutoFullScreenModal', 'true');
-    });
+    // handled by playwright config
     await page.goto('/');
     await page.waitForSelector('.open-card');
 
@@ -97,5 +93,34 @@ test.describe('Calibration Grid', () => {
     // Toggle back on
     await autoFullscreenBtn.click();
     await expect(autoFullscreenBtn).toHaveClass(/active/);
+  });
+});
+
+test.describe('Auto Full Screen Modal', () => {
+  // Clear the global storageState so the modal is NOT suppressed
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('should show auto full screen modal', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+
+    // Go to Project view
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+
+    await page.waitForSelector('.modal-content');
+    await expect(page.locator('.modal-content h2')).toHaveText('Calibrate in Full Screen');
+
+    await expect(page).toHaveScreenshot('auto-full-screen-modal.png', {
+      fullPage: true,
+    });
+
+    await page.click('.modal-actions button:has-text("Keep On")');
+    await expect(page.locator('.modal-content')).toBeHidden();
   });
 });

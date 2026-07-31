@@ -10,6 +10,20 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:4173",
     trace: "on",
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: "http://localhost:4173",
+          localStorage: [
+            {
+              name: "hasSeenAutoFullScreenModal",
+              value: "true",
+            },
+          ],
+        },
+      ],
+    },
   },
   // This starts your Vite preview server (production build) before tests run
   webServer: {
