@@ -6,10 +6,9 @@ import { renderTraceView } from "@/views/trace";
 import { renderHeader } from "@/components/header";
 import { renderFooter } from "@/components/footer";
 import { handleFileSelection } from "@/lib/file-utils";
-import { getAllRecentFiles, getFileById } from "@/lib/storage";
+import { getFileById } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
 import { renderAlterView } from "@/views/alter";
-import * as Engine from "@/views/project-engine";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 export let deferredInstallPrompt: any = null;

@@ -1,5 +1,6 @@
 import { state } from "@/state";
 import { CalibrateSettings } from "@/views/project-engine";
+import { getPointInQuad } from "@/lib/canvas-utils";
 
 export interface Point { x: number; y: number; }
 
@@ -60,4 +61,7 @@ export function resetCorners(canvasWidth: number, canvasHeight: number) {
     { x: ox + w, y: oy + h }, 
     { x: ox, y: oy + h },
   ];
+  if (settings.calibrationMode !== "custom_grid") {
+    settings.points.push(getPointInQuad(settings.points, settings.handleUnitsX / tw, settings.handleUnitsY / th));
+  }
 }

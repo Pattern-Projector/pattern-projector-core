@@ -23,7 +23,7 @@
     "dropToOpen": "Drop to Open Pattern",
     "fileTypes": "PDF, SVG, or Image",
     "noRecent": "No recent patterns found.",
-    "noFileTooltip": "Open a PDF pattern to enable this tool",
+    "noFileTooltip": "Open a pattern to enable this tool",
     "deletePattern": "Delete pattern",
     "confirmDelete": "Are you sure you want to delete this pattern?",
     "menu": "Menu",
@@ -34,7 +34,13 @@
     "about": "About",
     "language": "Language",
     "guideline": "Guideline",
-    "draft": "Draft"
+    "draft": "Draft",
+    "scale": "Scale Pattern",
+    "hideScaleWarning": "Disable Warning Banner",
+    "editScale": "Edit Scale",
+    "warningScaleInvalidated": "Scale is off (Calibration invalidated)",
+    "warningScaleImage": "Check scale before cutting (Image file)",
+    "warningScaleChanged": "Scale is off"
   },
   "InstallButton": {
     "title": "Install App"

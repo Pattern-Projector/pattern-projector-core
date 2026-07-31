@@ -1,9 +1,9 @@
 # Pattern Projector TODOs
 
 ## Load
+- Add message that will show saying that calibration will not be saved if indexdb is disabled, only to people who have it disabled. make it dismissable and only show up once though
 
 ## Prep
-- Try to fit pattern to screen but in top left when loaded
 - Grab and move text
 
 ## Alter
@@ -11,12 +11,17 @@
 - Add option to pivot for slash and spread
 
 ## Trace
-- Open calibrate grid only for images
 - Add tracing
 
 ## Project
-- Add drafting 
+- Add drafting (text and curves)
+- Draw rectangle
+- Overlay multiple patterns (in prep or here?)
+- Add scaling
+- Add calibration context safety
+- Add option to automatically go into full screen when calibrating
+- Scale menu popped up when changing line weight
+- not enough contrast for wrong side overlay
 
 ## App
-- Make sure all strings are internationalized
-
+- Broadcast app API

@@ -9,7 +9,7 @@ import {
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/project-engine";
 
-type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays";
+type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays" | "scale";
 let currentSidebarSection: SidebarSection = "main";
 
 export function toggleSidebar() {
@@ -39,6 +39,10 @@ export function toggleSidebar() {
           }),
           menuItem("grid_on", "overlays", () => {
             currentSidebarSection = "overlays";
+            updateSidebar();
+          }),
+          menuItem("aspect_ratio", "scale", () => {
+            currentSidebarSection = "scale";
             updateSidebar();
           }),
           menuItem("description", "docs", () =>
@@ -120,6 +124,33 @@ export function toggleSidebar() {
           overlayToggle("showPaper", "description", "overlayOptionPaper"),
           overlayToggle("showFlipLines", "Center_Focus_Strong", "overlayOptionFliplines"),
           overlayToggle("showWrongSide", "texture", "overlayOptionFlippedPattern"),
+        ];
+      case "scale":
+        return [
+          el("button", { 
+            class: "menu-item", 
+            onclick: () => {
+              Engine.settings.showScaleMenu = true;
+              Engine.settings.showLineSettings = false; // Hide others
+              Engine.settings.showGuideline = false;
+              state.triggerNotify();
+              document.querySelector(".sidebar-overlay")?.remove();
+            } 
+          }, [
+            el("span", { class: "material-symbols-rounded" }, ["edit"]),
+            t("Core.editScale")
+          ]),
+          el("button", { 
+            class: "menu-item", 
+            onclick: () => {
+              Engine.session.isScaleWarningDismissed = true;
+              state.triggerNotify();
+              document.querySelector(".sidebar-overlay")?.remove();
+            } 
+          }, [
+            el("span", { class: "material-symbols-rounded" }, ["notifications_off"]),
+            t("Core.hideScaleWarning")
+          ])
         ];
       default:
         return [

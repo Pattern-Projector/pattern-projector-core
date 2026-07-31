@@ -195,5 +195,7 @@ export function parseSvgLengthToPoints(val: string | null | undefined, fallback:
   if (lowerVal.endsWith("mm")) return num * (72 / 25.4);
   if (lowerVal.endsWith("pt")) return num;
   if (lowerVal.endsWith("pc")) return num * 12;
-  return num; // assume points if no unit or 'px'
+  // If unit is px or no unit, SVG standard assumes 96 DPI (CSS pixels).
+  // Convert from 96 DPI CSS pixels to 72 DPI points:
+  return num * (72 / 96);
 }

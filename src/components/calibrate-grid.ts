@@ -3,18 +3,19 @@ import { t } from "@/lib/i18n";
 import { state } from "@/state";
 import { renderDropdown, DropdownOption } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
-import * as Engine from "@/views/project-engine";
 import { drawHandles, updateSvgGrid } from "./calibrate-grid-render";
+import { getPointInQuad, getNormalizedCoords } from "@/lib/canvas-utils";
+import type { CalibrateSettings } from "@/views/project-engine";
 import "@/components/calibrate-grid.css";
 
-export function renderUnitSelector(s: Engine.CalibrateSettings, onUpdate: () => void, onSave?: () => void) {
+export function renderUnitSelector(s: CalibrateSettings, onUpdate: () => void, onSave?: () => void) {
   const options: DropdownOption[] = [{ value: "in", label: "in" }, { value: "cm", label: "cm" }];
   return renderDropdown(options, s.unit, (val) => {
     const newUnit = val as "in" | "cm";
     if (newUnit !== s.unit) {
       s.unit = newUnit;
       if (s.points.length === 5) {
-        s.points[4] = Engine.getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
+        s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
       }
       onUpdate();
       onSave?.();
@@ -22,7 +23,7 @@ export function renderUnitSelector(s: Engine.CalibrateSettings, onUpdate: () => 
   });
 }
 
-export function renderCalibrateModeSelector(s: Engine.CalibrateSettings, onUpdate: () => void, onSave?: () => void) {
+export function renderCalibrateModeSelector(s: CalibrateSettings, onUpdate: () => void, onSave?: () => void) {
   const options: DropdownOption[] = [
     { value: "2in", label: "2 in" },
     { value: "5cm", label: "5 cm" },
@@ -37,16 +38,16 @@ export function renderCalibrateModeSelector(s: Engine.CalibrateSettings, onUpdat
     
     if (mode === "custom_grid") { if (s.points.length === 5) s.points.pop(); }
     else if (s.points.length === 4) {
-      s.points.push(Engine.getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height));
+      s.points.push(getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height));
     }
-    if (s.points.length === 5) s.points[4] = Engine.getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
+    if (s.points.length === 5) s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
     onUpdate();
     onSave?.();
   });
 }
 
 /** Shared controls for calibration (Reset, Mode, Marker size) */
-export function renderCalibrateControls(s: Engine.CalibrateSettings, onUpdate: () => void, onReset: () => void, onSave?: () => void) {
+export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => void, onReset: () => void, onSave?: () => void) {
   return [
     el("button", { 
       class: "btn-ghost icon-only", 
@@ -58,7 +59,7 @@ export function renderCalibrateControls(s: Engine.CalibrateSettings, onUpdate: (
       renderStepper(s.handleUnitsX, 1, 100, (val) => {
         s.handleUnitsX = val; s.handleUnitsY = val;
         if (s.points.length === 5) {
-          const { u, v } = Engine.getNormalizedCoords(s.points[4], s.points);
+          const { u, v } = getNormalizedCoords(s.points[4], s.points);
           s.width = Math.max(1, val / u); s.height = Math.max(1, val / v);
         }
         onUpdate();
@@ -70,7 +71,16 @@ export function renderCalibrateControls(s: Engine.CalibrateSettings, onUpdate: (
   ];
 }
 
-export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUpdate: () => void, content?: Node[], theme?: "light" | "dark" | "green", isOverlay?: boolean, hideGrid?: boolean }) {
+export function renderCalibrateGrid(s: CalibrateSettings, options: { 
+  onUpdate: () => void, 
+  onSave?: () => void,
+  onResetPoints?: (width: number, height: number, s: CalibrateSettings) => void,
+  isLoaded?: () => boolean,
+  content?: Node[], 
+  theme?: "light" | "dark" | "green", 
+  isOverlay?: boolean, 
+  hideGrid?: boolean 
+}) {
   const canvas = el("canvas", { class: "calibrate-canvas" }) as HTMLCanvasElement;
   const ctx = canvas.getContext("2d")!;
   let dragIdx = -1;
@@ -79,20 +89,20 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
   const widthStepper = renderStepper(Math.round(s.width), 1, 1000, (val) => {
     s.width = val;
     if (s.points.length >= 5) {
-      s.points[4] = Engine.getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
+      s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
     }
     updateUI();
     options.onUpdate?.();
-    Engine.saveSettings();
+    options.onSave?.();
   });
   const heightStepper = renderStepper(Math.round(s.height), 1, 1000, (val) => {
     s.height = val;
     if (s.points.length >= 5) {
-      s.points[4] = Engine.getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
+      s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
     }
     updateUI();
     options.onUpdate?.();
-    Engine.saveSettings();
+    options.onSave?.();
   });
 
   const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
@@ -108,8 +118,8 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     hOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
 
     if (isGrid && pts.length >= 4) {
-      const midTop = Engine.getPointInQuad(pts, 0.5, 0);
-      const midLeft = Engine.getPointInQuad(pts, 0, 0.5);
+      const midTop = getPointInQuad(pts, 0.5, 0);
+      const midLeft = getPointInQuad(pts, 0, 0.5);
 
       wOverlay.style.left = `${midTop.x}px`;
       wOverlay.style.top = `${midTop.y + 25}px`;
@@ -139,7 +149,6 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
         } else {
           focusIdx = (focusIdx >= count - 1 || focusIdx === -1) ? 0 : focusIdx + 1;
         }
-        Engine.settings.activePointIndex = focusIdx;
         updateUI();
         options.onUpdate?.();
       }
@@ -153,14 +162,14 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
         if (e.key === "ArrowRight") p.x += step;
         
         if (focusIdx < 4 && s.points.length >= 5) {
-          s.points[4] = Engine.getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
+          s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
         } else if (focusIdx === 4) {
-          const { u, v } = Engine.getNormalizedCoords(p, s.points);
+          const { u, v } = getNormalizedCoords(p, s.points);
           s.width = Math.max(1, s.handleUnitsX / u);
           s.height = Math.max(1, s.handleUnitsY / v);
         }
         updateUI();
-        Engine.saveSettings();
+        options.onSave?.();
         options.onUpdate?.();
       }
     }
@@ -174,11 +183,12 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
   // Observer to handle resizing correctly
   const ro = new ResizeObserver(() => {
-    if (s.points.length === 0) {
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
+    const isLoaded = options.isLoaded ? options.isLoaded() : true;
+    if (isLoaded && s.points.length === 0) {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
       if (width > 0 && height > 0) {
-        Engine.resetPoints(width, height, s as any);
+        options.onResetPoints?.(width, height, s);
       }
     }
     updateUI();
@@ -187,9 +197,25 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
   const updateHandlesVisibility = () => {
     const isCal = (s as any).isCalibrating ?? true;
     canvas.style.display = isCal ? "block" : "none";
+    
+    const isLoaded = options.isLoaded ? options.isLoaded() : true;
+    if (isCal && isLoaded && s.points.length === 0) {
+      requestAnimationFrame(() => {
+        const width = container.clientWidth;
+        const height = container.clientHeight;
+        if (width > 0 && height > 0 && s.points.length === 0) {
+          options.onResetPoints?.(width, height, s);
+          updateUI();
+          options.onSave?.();
+        }
+      });
+    } else {
+      updateUI();
+    }
   };
 
   ro.observe(container); // Start observing immediately
+  ro.observe(canvas);
   
   const unsub = state.onViewChange(() => {
     if (!document.body.contains(container)) {
@@ -200,6 +226,12 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     updateUI();
     updateHandlesVisibility();
   });
+
+  state.onViewChange(() => {
+    if (state.view === "project") updateHandlesVisibility();
+  });
+
+  (container as any).updateHandlesVisibility = updateHandlesVisibility;
   
   updateUI(); updateHandlesVisibility();
 
@@ -210,7 +242,6 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     dragIdx = s.points.findIndex(p => Math.hypot(p.x - x, p.y - y) < 20);
     if (dragIdx !== -1) {
       focusIdx = dragIdx;
-      Engine.settings.activePointIndex = dragIdx;
       canvas.setPointerCapture(e.pointerId);
       updateUI();
     }
@@ -223,16 +254,16 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
     if (dragIdx < 4) {
       s.points[dragIdx] = { x, y };
       if (s.points.length === 5) {
-        s.points[4] = Engine.getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
+        s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
       }
     } else {
-      const { u, v } = Engine.getNormalizedCoords({ x, y }, s.points);
+      const { u, v } = getNormalizedCoords({ x, y }, s.points);
       const targetWidth = Math.max(1, Math.min(1000, s.handleUnitsX / u));
       const targetHeight = Math.max(1, Math.min(1000, s.handleUnitsY / v));
 
       s.width = targetWidth;
       s.height = targetHeight;
-      s.points[4] = Engine.getPointInQuad(s.points, s.handleUnitsX / targetWidth, s.handleUnitsY / targetHeight);
+      s.points[4] = getPointInQuad(s.points, s.handleUnitsX / targetWidth, s.handleUnitsY / targetHeight);
     }
     updateUI();
     options.onUpdate?.();
@@ -240,9 +271,8 @@ export function renderCalibrateGrid(s: Engine.CalibrateSettings, options: { onUp
 
   canvas.onpointerup = () => { 
     dragIdx = -1; 
-    Engine.settings.activePointIndex = focusIdx;
     updateUI();
-    Engine.saveSettings(); 
+    options.onSave?.(); 
   };
 
   return container;

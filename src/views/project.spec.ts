@@ -157,6 +157,59 @@ test.describe('Project View', () => {
       fullPage: true,
     });
   });
+  
+  test('should not show calibration invalidated when loading a new pattern after scale change', async ({ page }) => {
+    // 1. Setup - Load pattern
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto('/');
+
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    
+    await page.waitForSelector('.view-project');
+
+    // 2. Finish Calibration and Change scale
+    await page.waitForSelector('button:has-text("Project")');
+    await page.click('button:has-text("Project")');
+    await page.click('button:has(.material-symbols-rounded:has-text("menu"))');
+    await page.waitForSelector('.sidebar-drawer');
+    await page.waitForTimeout(500);
+    await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("aspect_ratio"))');
+    await page.waitForSelector('.sidebar-header button:has-text("arrow_back")');
+    
+    await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("edit"))');
+    await expect(page.locator('.line-settings-toolbar')).toBeVisible();
+    await page.click('.line-settings-toolbar .stepper-btn:has(.material-symbols-rounded:has-text("remove"))');
+    await page.waitForTimeout(500);
+
+    // 3. Go to Load View
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Project' }).click();
+    await page.click('.dropdown-item:has-text("Home")');
+    await page.waitForSelector('.open-card');
+
+    // 4. Load a new pattern
+    const fileChooserPromise2 = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser2 = await fileChooserPromise2;
+    await fileChooser2.setFiles('tests/fixtures/layered-pattern.svg');
+
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("layered-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    
+    // Wait for project view to render
+    await page.waitForSelector('.project-workspace');
+    await page.waitForTimeout(500);
+    
+    // Check if warning banner exists
+    await expect(page.locator('.warning-banner-container')).toBeHidden();
+    await expect(page).toHaveScreenshot('project-view-new-pattern-no-warning-chromium-darwin.png');
+  });
 
   test('should load new pattern when navigating back to load and selecting another pattern', async ({ page }) => {
     await page.goto('/');
@@ -672,5 +725,116 @@ test.describe('Project View', () => {
       await page.click('.sidebar-overlay', { position: { x: 10, y: 10 } });
       await page.waitForTimeout(200);
     }
+  });
+
+  test('should support changing pattern scale and show warning banner', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")'); 
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    // Open sidebar
+    await page.click('button:has(.material-symbols-rounded:has-text("menu"))');
+    await page.waitForSelector('.sidebar-drawer');
+    await page.waitForTimeout(500);
+
+    // Toggle grid overlay ON
+    await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("grid_on"))');
+    await page.waitForTimeout(200);
+    await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("grid_on"))'); // toggle
+    await page.waitForTimeout(200);
+    await page.locator('.sidebar-header button:has-text("arrow_back")').click();
+    await page.waitForTimeout(200);
+
+    await expect(page).toHaveScreenshot('project-view-sidebar-scale-option.png', { fullPage: true });
+
+    // Click "Scale Pattern" button in sidebar
+    await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("aspect_ratio"))');
+    await page.waitForSelector('.sidebar-header button:has-text("arrow_back")');
+    
+    // Click "Edit Scale"
+    await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("edit"))');
+    await page.waitForSelector('.line-settings-toolbar');
+    await page.waitForTimeout(500);
+    
+    await expect(page).toHaveScreenshot('project-view-scale-menu-before.png', { fullPage: true });
+
+    const menuHeader = page.locator('.line-settings-toolbar .sidebar-header');
+    const headerBox = await menuHeader.boundingBox();
+    if (headerBox) {
+      await page.mouse.move(headerBox.x + 10, headerBox.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(headerBox.x + 100, headerBox.y + 100, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+    }
+    
+    await expect(page).toHaveScreenshot('project-view-scale-menu-dragged.png', { fullPage: true });
+
+    await page.fill('.line-settings-toolbar .stepper-input', '200');
+    await page.locator('.line-settings-toolbar .stepper-input').dispatchEvent('input');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('project-view-scale-menu-after.png', { fullPage: true });
+
+    await page.click('.line-settings-toolbar .sidebar-header button:has-text("close")');
+    await page.waitForTimeout(500);
+
+    await expect(page.locator('.warning-banner-container')).toBeVisible();
+
+    // Re-open and dismiss banner
+    await page.click('button:has(.material-symbols-rounded:has-text("menu"))');
+    await page.waitForSelector('.sidebar-drawer');
+    await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("aspect_ratio"))');
+    await page.waitForSelector('.sidebar-header button:has-text("arrow_back")');
+    // Disable Warning Banner (icon is notifications_off)
+    await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("notifications_off"))');
+    await page.waitForTimeout(500);
+    
+    // Banner should be hidden
+    await expect(page.locator('.warning-banner-container')).toBeHidden();
+
+    // Resize page to invalidate calibration
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.waitForTimeout(500);
+
+    // Banner should reappear!
+    await expect(page.locator('.warning-banner-container')).toBeVisible();
+    const warningText2 = await page.locator('.warning-banner-container .warning-text').first().textContent();
+    expect(warningText2).toContain('Scale is off (Calibration invalidated)');
+
+    await expect(page).toHaveScreenshot('project-view-invalid-calibration.png', { fullPage: true });
+  });
+
+  test('should show warning banner when an image is loaded', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/test-image.png');
+    
+    await page.waitForSelector('.recent-card:has-text("test-image.png") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("test-image.png") .btn-ghost:has-text("Start Calibrating")');
+    await page.waitForSelector('.view-project');
+    
+    await page.click('button:has-text("Project")');
+    await page.waitForSelector('.pattern-layer svg, .pattern-layer img, .pattern-layer canvas');
+    
+    await page.waitForSelector('.warning-banner-container');
+    const warningText = await page.locator('.warning-banner-container .warning-text').first().textContent();
+    expect(warningText).toContain('Check scale before cutting (Image file)');
+
+    await expect(page).toHaveScreenshot('project-view-image-loaded.png', { fullPage: true });
   });
 });

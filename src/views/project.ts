@@ -5,6 +5,11 @@ import * as Engine from "@/views/project-engine";
 import * as PrepEngine from "@/views/prep-engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderProjectToolbar } from "@/views/project-toolbar";
+import { renderScaleMenu } from "@/components/scale-menu";
+import { renderWarningBanner } from "@/components/warning-banner";
+import { getIsInvalidatedCalibrationContext, getCalibrationContext } from "@/lib/calibration-context";
+import { t } from "@/lib/i18n";
+
 import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import { setupProjectInteractions } from "./project-interaction";
 import { renderLineSettings } from "@/components/line-settings";
@@ -315,6 +320,8 @@ export function renderProjectView(): ViewResult {
         el("button", { class: "btn-primary", onclick: () => {
           overlay.remove();
           Engine.settings.isCalibrating = false;
+          Engine.settings.savedCalibrationContext = getCalibrationContext(document.fullscreenElement !== null);
+          Engine.saveSettings();
           refreshView();
         } }, ["Continue"])
       ])
@@ -411,8 +418,8 @@ export function renderProjectView(): ViewResult {
           const vb = svgEl.viewBox.baseVal;
           let w = vb.width || 1000;
           let h = vb.height || 800;
-          w = parseSvgLengthToPoints(svgEl.getAttribute("width"), w);
-          h = parseSvgLengthToPoints(svgEl.getAttribute("height"), h);
+          w = parseSvgLengthToPoints(svgEl.getAttribute("width"), w * (72 / 96));
+          h = parseSvgLengthToPoints(svgEl.getAttribute("height"), h * (72 / 96));
           PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
         }
         PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text; // Update content immediately for SVG
@@ -445,8 +452,16 @@ export function renderProjectView(): ViewResult {
   };
   initPattern();
 
+  const calibrateGridNode = renderCalibrateGrid(Engine.settings, { 
+    onUpdate: updateTransform, 
+    isOverlay: !Engine.settings.isCalibrating, 
+    theme: document.documentElement.dataset.theme as any || "light",
+    isLoaded: () => Engine.settingsLoaded,
+    onSave: () => Engine.saveSettings(),
+    onResetPoints: (w, h, s) => Engine.resetPoints(w, h, s as any)
+  });
   const gridOverlay = el("div", { class: "project-grid-overlay", style: `display: block; pointer-events: ${Engine.settings.isCalibrating ? "auto" : "none"};` }, [
-    renderCalibrateGrid(Engine.settings, { onUpdate: updateTransform, isOverlay: !Engine.settings.isCalibrating, theme: document.documentElement.dataset.theme as any || "light" })
+    calibrateGridNode
   ]);
   
   const interactions = setupProjectInteractions({
@@ -469,6 +484,8 @@ export function renderProjectView(): ViewResult {
         showOnePageModal();
       } else {
         Engine.settings.isCalibrating = false;
+        Engine.settings.savedCalibrationContext = getCalibrationContext(document.fullscreenElement !== null);
+        Engine.saveSettings();
         refreshView();
       }
     },
@@ -518,6 +535,39 @@ export function renderProjectView(): ViewResult {
     mainArea.prepend(filtersSvg); // Prepend to ensure filters are available before elements that use them
   }
   container.append(mainArea);
+  
+  const s = Engine.settings;
+  if (s.showScaleMenu && !s.isCalibrating) {
+    container.append(renderScaleMenu(s, {
+      onUpdateTransform: () => {
+        updateTransform();
+      },
+      onSaveSettings: () => Engine.saveSettings(),
+      onClose: () => {
+        Engine.settings.showScaleMenu = false;
+        state.triggerNotify();
+      }
+    }));
+  }
+
+  const isInvalidated = s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, document.fullscreenElement !== null);
+  const isImage = !!state.currentFileName.toLowerCase().match(/\.(png|jpe?g|webp)$/i);
+  const isScaleChanged = s.patternScale !== 100;
+  
+  const shouldShowWarning = !s.isCalibrating && (isInvalidated || (!Engine.session.isScaleWarningDismissed && (isImage || isScaleChanged)));
+  
+  let warningMessage = "";
+  if (isInvalidated) warningMessage = t("Core.warningScaleInvalidated") || "Scale is off (Calibration invalidated)";
+  else if (isImage) warningMessage = t("Core.warningScaleImage") || "Check scale before cutting (Image file)";
+  else if (isScaleChanged) warningMessage = `${t("Core.warningScaleChanged") || "Scale is off"} (${s.patternScale}%)`;
+  
+  if (shouldShowWarning) {
+    container.append(renderWarningBanner(warningMessage, true, () => {
+      Engine.settings.showScaleMenu = true;
+      state.triggerNotify();
+    }));
+  }
+
   container.append(toolbar);
   
   // Initialize ResizeObserver only once
@@ -538,6 +588,14 @@ export function renderProjectView(): ViewResult {
       }
       vs.lastObservedRect = { w: width, h: height };
       if (vs.currentUpdateTransform) vs.currentUpdateTransform(); // Directly call updateTransform
+      
+      const s = Engine.settings;
+      const isInvalidated = s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, document.fullscreenElement !== null);
+      const wasInvalidated = container.querySelector('.warning-banner-container .warning-text')?.textContent?.includes('invalidated');
+      console.log('Resize:', {isInvalidated, wasInvalidated, width, height});
+      if (isInvalidated && !wasInvalidated && !s.isCalibrating) {
+        state.triggerNotify();
+      }
     });
   }
 
@@ -551,16 +609,13 @@ export function renderProjectView(): ViewResult {
           return Engine.loadPatternSettings(state.currentFileName);
         }
       }).then(() => {
-        // Only force calibration mode if we are entering the view fresh
-        if (isFreshEntry) {
-          Engine.settings.isCalibrating = true;
-        }
 
         if (vs.resizeObserver) {
           vs.resizeObserver.disconnect();
           vs.resizeObserver.observe(workspace);
         }
         updateTransform(); // Ensure new nodes are transformed immediately
+        (calibrateGridNode as any).updateHandlesVisibility?.();
       });
     }
   });

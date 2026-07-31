@@ -55,7 +55,9 @@ export interface ProjectSettings extends CalibrateSettings {
   isWaitingToDrawNewLine: boolean;
 }
 
-
+export const session = {
+  isScaleWarningDismissed: false
+};
 
 export const settings: ProjectSettings = {
   // Calibration Defaults
@@ -96,6 +98,10 @@ export const settings: ProjectSettings = {
   selectedLineIndex: -1,
   isDrawing: false,
   isWaitingToDrawNewLine: false,
+
+  patternScale: 100,
+  savedCalibrationContext: null,
+  showScaleMenu: false,
 };
 
 
@@ -114,6 +120,8 @@ export async function saveSettings() {
   delete toSave.isCalibrating;
   delete toSave.lines; // Do not save lines globally
   delete toSave.selectedLineIndex;
+  delete toSave.patternScale;
+  delete toSave.savedCalibrationContext;
 
   localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));
   try {
@@ -149,6 +157,7 @@ export async function saveSettings() {
 }
 
 export async function loadPatternSettings(fileName: string) {
+  session.isScaleWarningDismissed = false;
   const { getAllRecentFiles } = await import("@/lib/storage");
   const files = await getAllRecentFiles();
   const file = files.find(f => f.name === fileName);
@@ -161,6 +170,8 @@ export async function loadPatternSettings(fileName: string) {
     settings.panX = ps.panX ?? 0;
     settings.panY = ps.panY ?? 0;
     settings.lines = ps.lines ?? [];
+    settings.patternScale = 100;
+    settings.savedCalibrationContext = null;
     settings.selectedLineIndex = -1;
   } else {
     settings.rotation = 0;
@@ -170,11 +181,14 @@ export async function loadPatternSettings(fileName: string) {
     settings.panX = 0;
     settings.panY = 0;
     settings.lines = [];
+    settings.patternScale = 100;
+    settings.isCalibrating = true;
+    settings.savedCalibrationContext = null;
     settings.selectedLineIndex = -1;
   }
 }
 
-let settingsLoaded = false;
+export let settingsLoaded = false;
 let loadSettingsPromise: Promise<void> | null = null;
 export async function loadSettings() {
   if (settingsLoaded) return;
@@ -186,6 +200,8 @@ export async function loadSettings() {
       try { 
         const parsed = JSON.parse(local);
         delete parsed.isCalibrating;
+        delete parsed.patternScale;
+        delete parsed.savedCalibrationContext;
         Object.assign(settings, parsed);
       } catch (e) {}
     }
@@ -204,6 +220,8 @@ export async function loadSettings() {
           if (getReq.result) {
             const res = getReq.result;
             delete res.isCalibrating;
+            delete res.patternScale;
+            delete res.savedCalibrationContext;
             Object.assign(settings, res);
           }
           settingsLoaded = true;
@@ -221,6 +239,7 @@ export async function loadSettings() {
  * Resets the projection view to default (centered, no rotation).
  */
 export function resetSession() {
+  session.isScaleWarningDismissed = false;
   settings.rotation = 0;
   settings.flipH = false;
   settings.flipV = false;
@@ -246,13 +265,15 @@ export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: numbe
   const T_pan = matTranslate(s.panX, s.panY);
   const T_mat_center = matTranslate(mcx, mcy);
   const S_to_units = matScale(pxToUnits, pxToUnits);
+  const scale = (s.patternScale || 100) / 100;
+  const S_patternScale = matScale(scale, scale);
   const S_zoom = matScale(s.zoom, s.zoom);
   const R = matRotate(s.rotation);
   const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
   // Align center of pattern to the mat center
   const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
 
-  const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(T_origin, S_to_units))))));
+  const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(S_patternScale, mmul(T_origin, S_to_units)))))));
   const finalMatrix = mmul(calMatrix, userMatrix);
   
   return toMatrix3dString(finalMatrix);
@@ -329,11 +350,13 @@ export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: nu
   const T_pan = matTranslate(s.panX, s.panY);
   const T_mat_center = matTranslate(mcx, mcy);
   const S_to_units = matScale(pxToUnits, pxToUnits);
+  const scale = (s.patternScale || 100) / 100;
+  const S_patternScale = matScale(scale, scale);
   const S_zoom = matScale(s.zoom, s.zoom);
   const R = matRotate(s.rotation);
   const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
   const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
-  return mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(T_origin, S_to_units))))));
+  return mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(S_patternScale, mmul(T_origin, S_to_units)))))));
 }
 
 export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: number): Matrix3x3 {
@@ -348,10 +371,12 @@ export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: nu
   const invS_zoom = matScale(1 / s.zoom, 1 / s.zoom);
   const invR = matRotate(-s.rotation);
   const invF = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
+  const scale = (s.patternScale || 100) / 100;
+  const invS_patternScale = matScale(1 / scale, 1 / scale);
   const invT_origin = matTranslate(pdfW_units / 2, pdfH_units / 2);
   const invS_to_units = matScale(1 / pxToUnits, 1 / pxToUnits);
 
-  return mmul(invS_to_units, mmul(invT_origin, mmul(invF, mmul(invR, mmul(invS_zoom, mmul(invT_mat_center, invT_pan))))));
+  return mmul(invS_to_units, mmul(invT_origin, mmul(invS_patternScale, mmul(invF, mmul(invR, mmul(invS_zoom, mmul(invT_mat_center, invT_pan)))))));
 }
 
 export function decomposeUserMatrix(s: ProjectSettings, U: Matrix3x3, pdfW: number, pdfH: number) {
@@ -365,7 +390,9 @@ export function decomposeUserMatrix(s: ProjectSettings, U: Matrix3x3, pdfW: numb
   const S_to_units = matScale(pxToUnits, pxToUnits);
   const invS_to_units = matScale(1 / pxToUnits, 1 / pxToUnits);
   const invT_origin = matTranslate(pdfW_units / 2, pdfH_units / 2);
-  const invC = mmul(invS_to_units, invT_origin);
+  const scale = (s.patternScale || 100) / 100;
+  const invS_patternScale = matScale(1 / scale, 1 / scale);
+  const invC = mmul(invS_to_units, mmul(invT_origin, invS_patternScale));
 
   const H = mmul(U, invC);
   const invT_mat_center = matTranslate(-mcx, -mcy);

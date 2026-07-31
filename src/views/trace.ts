@@ -29,7 +29,12 @@ export async function renderTraceView(): Promise<ViewResult> {
     setupLayer = renderCalibrateGrid(Engine.settings, { 
       onUpdate: refreshView, 
       content: [imageLayer],
-      theme: "light" // Document imagery typically requires light-mode calibration lines
+      theme: "light", // Document imagery typically requires light-mode calibration lines
+      isLoaded: () => true,
+      onSave: () => { /* no-op for trace view */ },
+      onResetPoints: (width, height, s) => {
+        Engine.resetCorners(width, height);
+      }
     });
   }
 

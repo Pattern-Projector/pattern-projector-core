@@ -14,6 +14,7 @@ test.describe('Trace View', () => {
       mimeType: 'image/png',
       buffer: minimalPng,
     });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
 
     // Navigate to Trace view
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
@@ -40,6 +41,7 @@ test.describe('Trace View', () => {
       mimeType: 'image/png',
       buffer: minimalPng,
     });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
 
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
     await page.click('.dropdown-item:has-text("Trace")');
@@ -59,6 +61,7 @@ test.describe('Trace View', () => {
     await page.goto('/');
 
     await page.setInputFiles('#header-file-input', 'tests/fixtures/1inch-grid-pattern.pdf');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") img');
 
     // Navigate to Trace view
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();

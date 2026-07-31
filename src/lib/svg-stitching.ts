@@ -88,7 +88,16 @@ export function stitchSVGs(
             innerContent += serializer.serializeToString(root.childNodes[j]);
           }
           
-          pieces.push(`<svg class="pattern-page" data-x="${xTranslate}" data-y="${yTranslate}" data-w="${pageWidthPt}" data-h="${pageHeightPt}" x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="0 0 ${pageWidthPt} ${pageHeightPt}">${innerContent}</svg>`);
+          let originalViewBox = root.getAttribute("viewBox");
+          if (!originalViewBox) {
+             const wAttr = root.getAttribute("width");
+             const hAttr = root.getAttribute("height");
+             const wNum = wAttr ? parseFloat(wAttr) : pageWidthPt;
+             const hNum = hAttr ? parseFloat(hAttr) : pageHeightPt;
+             originalViewBox = `0 0 ${wNum || pageWidthPt} ${hNum || pageHeightPt}`;
+          }
+          
+          pieces.push(`<svg class="pattern-page" data-x="${xTranslate}" data-y="${yTranslate}" data-w="${pageWidthPt}" data-h="${pageHeightPt}" x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="${originalViewBox}">${innerContent}</svg>`);
           usedDOMParser = true;
         }
       } catch (e) {
@@ -99,8 +108,19 @@ export function stitchSVGs(
     if (!usedDOMParser) {
       // Fallback
       const svgTagMatch = svg.match(/<svg([^>]*)>/i);
+      let originalViewBox = `0 0 ${pageWidthPt} ${pageHeightPt}`;
       if (svgTagMatch) {
         const attrStr = svgTagMatch[1];
+        const viewBoxMatch = attrStr.match(/viewBox="([^"]+)"/i);
+        if (viewBoxMatch) {
+          originalViewBox = viewBoxMatch[1];
+        } else {
+          const wMatch = attrStr.match(/width="([^"]+)"/i);
+          const hMatch = attrStr.match(/height="([^"]+)"/i);
+          const wNum = wMatch ? parseFloat(wMatch[1]) : pageWidthPt;
+          const hNum = hMatch ? parseFloat(hMatch[1]) : pageHeightPt;
+          originalViewBox = `0 0 ${wNum || pageWidthPt} ${hNum || pageHeightPt}`;
+        }
         const attrRegex = /(xmlns:[a-zA-Z0-9_-]+)="([^"]+)"/g;
         let match;
         while ((match = attrRegex.exec(attrStr)) !== null) {
@@ -109,7 +129,7 @@ export function stitchSVGs(
       }
       
       const inner = stripSVGTags(svg);
-      pieces.push(`<svg class="pattern-page" data-x="${xTranslate}" data-y="${yTranslate}" data-w="${pageWidthPt}" data-h="${pageHeightPt}" x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="0 0 ${pageWidthPt} ${pageHeightPt}">${inner}</svg>`);
+      pieces.push(`<svg class="pattern-page" data-x="${xTranslate}" data-y="${yTranslate}" data-w="${pageWidthPt}" data-h="${pageHeightPt}" x="${xTranslate}" y="${yTranslate}" width="${pageWidthPt}" height="${pageHeightPt}" viewBox="${originalViewBox}">${inner}</svg>`);
     }
   }
 

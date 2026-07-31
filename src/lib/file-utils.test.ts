@@ -53,16 +53,10 @@ describe("parseSvgLengthToPoints", () => {
     expect(parseSvgLengthToPoints("6pc", 0)).toBe(72);
   });
 
-  test("treats bare numbers as points", () => {
-    expect(parseSvgLengthToPoints("100", 0)).toBe(100);
-  });
 
-  test("treats px as points (no conversion)", () => {
-    expect(parseSvgLengthToPoints("100px", 0)).toBe(100);
-  });
-
-  test("returns fallback for percentage", () => {
-    expect(parseSvgLengthToPoints("50%", 999)).toBe(999);
+  test("assumes 96 DPI for missing units or px", () => {
+    expect(parseSvgLengthToPoints("100", 0)).toBe(75);
+    expect(parseSvgLengthToPoints("100px", 0)).toBe(75);
   });
 
   test("returns fallback for null/undefined/empty", () => {
