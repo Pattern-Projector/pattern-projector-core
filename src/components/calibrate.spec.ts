@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test';
 
 test.describe('Calibration Grid', () => {
   test('should render calibration grid with default state', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('hasSeenAutoFullScreenModal', 'true');
+    });
     await page.goto('/');
     await page.waitForSelector('.open-card');
 
@@ -42,6 +45,7 @@ test.describe('Calibration Grid', () => {
           { x: 50, y: 500 }
         ]
       }));
+      window.localStorage.setItem('hasSeenAutoFullScreenModal', 'true');
     });
 
     await page.goto('/');
@@ -62,5 +66,36 @@ test.describe('Calibration Grid', () => {
     await expect(page).toHaveScreenshot('calibrate-grid-custom-points.png', {
       fullPage: true,
     });
+  });
+
+  test('should toggle auto full screen on and off', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('hasSeenAutoFullScreenModal', 'true');
+    });
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+
+    await page.waitForSelector('.view-project');
+    
+    // Auto full screen is on by default, so it should be active
+    const autoFullscreenBtn = page.locator('button[title="Auto Full Screen"]');
+    await expect(autoFullscreenBtn).toHaveClass(/active/);
+
+    // Toggle off
+    await autoFullscreenBtn.click();
+    await expect(autoFullscreenBtn).not.toHaveClass(/active/);
+
+    // Toggle back on
+    await autoFullscreenBtn.click();
+    await expect(autoFullscreenBtn).toHaveClass(/active/);
   });
 });

@@ -54,6 +54,22 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
       title: t("Header.delete"),
       onclick: () => { onReset(); onUpdate(); } 
     }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]),
+    el("button", {
+      class: `btn-ghost icon-only ${s.autoFullScreen ? 'active' : ''}`,
+      title: "Auto Full Screen",
+      onclick: (e: Event) => { 
+        s.autoFullScreen = !s.autoFullScreen; 
+        const btn = e.currentTarget as HTMLElement;
+        btn.classList.toggle("active", s.autoFullScreen);
+        if (!s.autoFullScreen && document.fullscreenElement) {
+          document.exitFullscreen().catch(err => console.error("Error exiting full-screen:", err));
+        } else if (s.autoFullScreen && !document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(err => console.error("Error entering full-screen:", err));
+        }
+        onUpdate(); 
+        onSave?.(); 
+      }
+    }, [el("span", { class: "material-symbols-rounded" }, ["fullscreen"])]),
     renderCalibrateModeSelector(s, onUpdate, onSave),
     ...(s.calibrationMode === "custom_marker" ? [
       renderStepper(s.handleUnitsX, 1, 100, (val) => {

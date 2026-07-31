@@ -308,6 +308,30 @@ export function renderProjectView(): ViewResult {
   };
   vs.currentUpdateTransform = updateTransform;
 
+  const showAutoFullScreenModal = () => {
+    if (localStorage.getItem("hasSeenAutoFullScreenModal")) return;
+    localStorage.setItem("hasSeenAutoFullScreenModal", "true");
+
+    const modalContent = el("div", { class: "modal-content" }, [
+      el("h2", {}, [t("Core.autoFullScreenModalTitle") || "Calibrate in Full Screen"]),
+      el("p", {}, [t("Core.autoFullScreenModalMessage") || "For the largest projection area, you should calibrate and project in full screen. Remember: you must calibrate in full screen if you want to project in full screen! Auto full screen is on by default and can be toggled in the top toolbar."]),
+      el("div", { class: "modal-actions" }, [
+        el("button", { class: "btn-primary", onclick: () => {
+          overlay.remove();
+        } }, ["Got it"])
+      ])
+    ]);
+
+    const overlay = el("div", {
+      class: "modal-overlay",
+      onclick: (e: Event) => {
+        if (e.target === overlay) overlay.remove();
+      }
+    }, [modalContent]);
+
+    document.body.appendChild(overlay);
+  };
+
   const showOnePageModal = () => {
     const modalContent = el("div", { class: "modal-content" }, [
       el("h2", {}, ["Only one page can be projected"]),
@@ -604,6 +628,9 @@ export function renderProjectView(): ViewResult {
   requestAnimationFrame(() => {
     if (workspace.isConnected) {
       container.focus();
+      if (Engine.settings.isCalibrating) {
+        showAutoFullScreenModal();
+      }
       Engine.loadSettings().then(() => {
         if (isFreshEntry) {
           return Engine.loadPatternSettings(state.currentFileName);

@@ -21,6 +21,7 @@ export interface CalibrateSettings {
   calibrationMode: "2in" | "5cm" | "custom_marker" | "custom_grid";
   handleUnitsX: number;
   handleUnitsY: number;
+  autoFullScreen?: boolean;
 }
 
 export interface ProjectSettings extends CalibrateSettings {
@@ -68,6 +69,7 @@ export const settings: ProjectSettings = {
   calibrationMode: "2in",
   handleUnitsX: 2,
   handleUnitsY: 2,
+  autoFullScreen: true,
 
   // Projection Defaults
   rotation: 0,

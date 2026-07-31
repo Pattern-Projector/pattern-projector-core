@@ -138,6 +138,9 @@ function renderCard(file: any | "open") {
                 "button",
                 { class: "btn-ghost", onclick: () => {
                   Engine.settings.isCalibrating = true;
+                  if (Engine.settings.autoFullScreen && !document.fullscreenElement) {
+                    document.documentElement.requestFullscreen().catch(() => {});
+                  }
                   state.view = "project";
                 } },
                 [t("Core.startCalibrating")],

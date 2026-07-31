@@ -64,6 +64,11 @@ export function renderViewSelector() {
   return renderDropdown(views, currentVal, (val) => {
     if (val === "calibrate" || val === "project") {
       Engine.settings.isCalibrating = val === "calibrate";
+      if (val === "calibrate" && Engine.settings.autoFullScreen && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch((err) => {
+          console.warn(`Error attempting to enable fullscreen: ${err.message}`);
+        });
+      }
       if (state.view === "project") {
         state.triggerNotify();
       } else {
