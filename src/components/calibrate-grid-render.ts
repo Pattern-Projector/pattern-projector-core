@@ -64,8 +64,8 @@ export function updateSvgGrid(
     const patternId = 'wrongSidePattern';
     paths += `
       <defs>
-        <pattern id="${patternId}" x="0" y="0" width="72" height="72" patternUnits="userSpaceOnUse">
-          <circle cx="2" cy="2" r="2" fill="#FF4500" />
+        <pattern id="${patternId}" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="4" height="40" fill="#FF4500" />
         </pattern>
       </defs>
       <rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#${patternId})" opacity="${globalAlpha}" pointer-events="none" />
