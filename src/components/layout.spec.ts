@@ -122,4 +122,20 @@ test.describe("Global Layout", () => {
       fullPage: true,
     });
   });
+
+  test('should render correctly with menu at bottom and dropdown open', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('menuPosition', 'bottom');
+    });
+    await page.goto('/');
+    
+    // Open a dropdown (e.g. view selector)
+    await page.locator('.dropdown-trigger').first().click();
+    
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('layout-menu-bottom-dropdown.png', {
+      fullPage: true,
+    });
+  });
 });

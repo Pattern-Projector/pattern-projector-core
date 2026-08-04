@@ -99,6 +99,9 @@ async function bootstrap() {
       : "light");
   document.documentElement.dataset.theme = savedTheme;
 
+  const savedMenuPos = localStorage.getItem("menuPosition") || "top";
+  document.documentElement.dataset.menuPosition = savedMenuPos;
+
   if (!history.state) {
     history.replaceState({ view: state.view }, "", "");
   }

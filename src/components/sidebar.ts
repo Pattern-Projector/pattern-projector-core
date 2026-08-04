@@ -152,6 +152,28 @@ export function toggleSidebar() {
             t("Core.hideScaleWarning")
           ])
         ];
+      case "settings": {
+        const isMenuBottom = document.documentElement.dataset.menuPosition === "bottom";
+        return [
+          el("button", { 
+            class: `menu-item ${isMenuBottom ? "active" : ""}`,
+            onclick: () => {
+              const newPos = isMenuBottom ? "top" : "bottom";
+              document.documentElement.dataset.menuPosition = newPos;
+              localStorage.setItem("menuPosition", newPos);
+              state.triggerNotify();
+              updateSidebar();
+            }
+          }, [
+            el("span", { class: "material-symbols-rounded" }, [isMenuBottom ? "vertical_align_top" : "vertical_align_bottom"]),
+            t(`Header.${isMenuBottom ? "menuPositionTop" : "menuPositionBottom"}`),
+            el("span", { 
+              class: "material-symbols-rounded", 
+              style: "margin-left: auto;" 
+            }, [isMenuBottom ? "toggle_on" : "toggle_off"]),
+          ])
+        ];
+      }
       default:
         return [
           el("div", { style: "padding: 1.5rem; color: #64748b;" }, [

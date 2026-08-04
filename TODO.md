@@ -17,7 +17,6 @@
 - Add drafting (text and curves)
 - Draw rectangle
 - Overlay multiple patterns (in prep or here?)
-- Add setting to move the top menu to the bottom
 
 ## App
 - Broadcast app API to have multiple tabs open showing the same thing to extend the display instead of mirroring it

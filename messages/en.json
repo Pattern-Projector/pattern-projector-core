@@ -91,6 +91,8 @@
     "checkCalibration": "Check calibration",
     "menuShow": "Show menu",
     "menuHide": "Hide menu",
+    "menuPositionTop": "Move menu to top",
+    "menuPositionBottom": "Move menu to bottom",
     "lineWeight": "Line weight",
     "stitchMenuShow": "Show stitch menu",
     "stitchMenuHide": "Hide stitch menu",

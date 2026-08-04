@@ -54,6 +54,12 @@ html, body {
   box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
 
+html[data-menu-position="bottom"] .line-settings-toolbar {
+  top: auto;
+  bottom: 64px;
+  border-radius: 8px 8px 0 0;
+}
+
 .line-settings-toolbar .control-group {
   flex-direction: row;
   align-items: center;

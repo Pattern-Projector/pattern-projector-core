@@ -423,3 +423,12 @@ body {
   transform: translate(-2px, -2px);
   box-shadow: 2px 2px 0 var(--primary-contrast);
 }
+
+html[data-menu-position="bottom"] #app {
+  flex-direction: column-reverse;
+}
+
+html[data-menu-position="bottom"] .dropdown-menu {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
