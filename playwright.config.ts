@@ -8,13 +8,13 @@ export default defineConfig({
   fullyParallel: false, // Better for 8GB RAM to avoid crashing
   reporter: "html",
   use: {
-    baseURL: "http://localhost:4173",
+    baseURL: "http://127.0.0.1:4173",
     trace: "on",
     storageState: {
       cookies: [],
       origins: [
         {
-          origin: "http://localhost:4173",
+          origin: "http://127.0.0.1:4173",
           localStorage: [
             {
               name: "hasSeenAutoFullScreenModal",
@@ -30,8 +30,8 @@ export default defineConfig({
     // Only bind to 0.0.0.0 if we are inside a container
     command: isDocker
       ? "npm run build && npm run preview -- --host 0.0.0.0"
-      : "npm run build && npm run preview",
-    url: "http://localhost:4173",
+      : "npm run build && npm run preview -- --host 127.0.0.1",
+    url: "http://127.0.0.1:4173",
     reuseExistingServer: false, // Force fresh build/preview for PWA tests
     stdout: "pipe",
     timeout: 120000, // Give it 2 minutes to build and start

@@ -220,4 +220,29 @@ test.describe("Load View Integration", () => {
       fullPage: true,
     });
   });
+
+  test('should show warning when IndexedDB is disabled', async ({ page }) => {
+    // Simulate IndexedDB being disabled (e.g. Firefox private browsing)
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'indexedDB', {
+        get: () => ({
+          open: () => {
+            throw new DOMException("A mutation operation was attempted on a database that did not allow mutations.", "InvalidStateError");
+          }
+        })
+      });
+    });
+
+    await page.goto('/');
+    
+    // Wait for warning to be visible
+    const warning = page.getByText("Your calibration and settings cannot be saved");
+    await expect(warning).toBeVisible();
+
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('load-view-idb-disabled.png', {
+      fullPage: true,
+    });
+  });
 });

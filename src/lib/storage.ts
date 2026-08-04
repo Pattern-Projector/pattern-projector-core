@@ -17,6 +17,32 @@ const DB_NAME = "PatternProjectorDB";
 const STORE_NAME = "files";
 const MAX_RECENT_FILES = 11;
 
+let idbDisabledCache: boolean | null = null;
+
+export async function isIndexedDBDisabled(): Promise<boolean> {
+  if (idbDisabledCache !== null) return idbDisabledCache;
+  return new Promise((resolve) => {
+    try {
+      const request = indexedDB.open("test-idb-disabled");
+      request.onsuccess = () => {
+        idbDisabledCache = false;
+        request.result.close();
+        indexedDB.deleteDatabase("test-idb-disabled");
+        resolve(false);
+      };
+      request.onerror = (e) => {
+        e.preventDefault();
+        idbDisabledCache = true;
+        resolve(true);
+      };
+    } catch (e) {
+      idbDisabledCache = true;
+      resolve(true);
+    }
+  });
+}
+
+
 async function getDB() {
   return new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(DB_NAME, 1);
@@ -142,7 +168,12 @@ export async function deleteFileFromIDB(id: string): Promise<void> {
  * Returns all recent files excluding the heavy 'data' Blob for performance.
  */
 export async function getAllRecentFiles(): Promise<Omit<RecentFile, "data">[]> {
-  const db = await getDB();
+  let db: IDBDatabase;
+  try {
+    db = await getDB();
+  } catch (e) {
+    return [];
+  }
   return new Promise((resolve) => {
     const transaction = db.transaction(STORE_NAME, "readonly");
     const store = transaction.objectStore(STORE_NAME);

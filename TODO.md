@@ -1,7 +1,6 @@
 # Pattern Projector TODOs
 
 ## Load
-- Add message that will show saying that calibration will not be saved if indexdb is disabled, only to people who have it disabled. make it dismissable and only show up once though
 
 ## Prep
 - Grab and move text

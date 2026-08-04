@@ -3,6 +3,7 @@ import {
   getAllRecentFiles,
   getFileById,
   deleteFileFromIDB,
+  isIndexedDBDisabled,
 } from "@/lib/storage";
 import { handleFileSelection, isViewSupported } from "@/lib/file-utils";
 import { t } from "@/lib/i18n";
@@ -272,6 +273,27 @@ export function renderLoadView(): ViewResult {
   };
 
   const recentGridContainer = el("div", { class: "recent-projects" });
+
+  isIndexedDBDisabled().then(disabled => {
+    let dismissed = false;
+    try { dismissed = !!localStorage.getItem("idb-warning-dismissed"); } catch(e) {}
+    if (disabled && !dismissed) {
+      const warning = el("div", {
+        style: "background: var(--bg-panel); color: var(--text-color); border: 2px solid var(--primary-contrast); padding: 1rem; border-radius: 8px; margin: 1rem; margin-bottom: 0; display: flex; justify-content: space-between; align-items: center; gap: 1rem;"
+      }, [
+        el("span", {}, [t("Core.idbWarning") || "Calibration and settings will not be saved because IndexedDB is disabled in your browser."]),
+        el("button", { 
+          class: "btn-ghost",
+          style: "white-space: nowrap;",
+          onclick: () => {
+            try { localStorage.setItem("idb-warning-dismissed", "true"); } catch (e) {}
+            warning.remove();
+          } 
+        }, [t("General.close") || "Close"])
+      ]);
+      viewLoad.prepend(warning);
+    }
+  });
 
   const buildGrid = (files: any[]) => {
     const nodes = [renderCard("open")];
