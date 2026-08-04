@@ -4,24 +4,28 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 export type AlterationMode = "none" | "slash_spread" | "join";
 export type SlashSpreadStep = "select" | "slash" | "pivot" | "spread" | "apply";
-export type JoinStep = "select1" | "select2" | "line1" | "line2" | "apply";
+export type JoinStep = "select1" | "select2" | "points1" | "points2" | "apply";
 export type SpreadUnit = "cm" | "in";
 export type SpreadDirection = "add" | "remove";
+export type SpreadType = "pivot" | "parallel";
 
 export interface AlterState {
   mode: AlterationMode;
   slashSpreadStep: SlashSpreadStep;
   joinStep: JoinStep;
+  spreadType: SpreadType;
   spreadAmount: number;
   spreadUnit: SpreadUnit;
   spreadDirection: SpreadDirection;
+  currentSpreadAngle: number;
+  currentSpreadTranslation: paper.Point | null;
 
   // Canvas elements state
   slashLine: paper.Path.Line | null;
   pivotPoint: paper.Path.Circle | null;
   spreadPoint: paper.Path.Circle | null;
-  joinLine1: paper.Path.Line | null;
-  joinLine2: paper.Path.Line | null;
+  joinPoints1: paper.Path.Circle[];
+  joinPoints2: paper.Path.Circle[];
 
   // Selected items state
   splitSideA: paper.Item[];
@@ -34,14 +38,17 @@ export const alterState: AlterState = {
   mode: "none",
   slashSpreadStep: "select",
   joinStep: "select1",
+  spreadType: (localStorage.getItem(STORAGE_KEYS.SPREAD_TYPE) as SpreadType) || "pivot",
   spreadAmount: parseFloat(localStorage.getItem(STORAGE_KEYS.SPREAD_AMOUNT) || "1"),
   spreadUnit: (localStorage.getItem(STORAGE_KEYS.SPREAD_UNIT) as SpreadUnit) || "in",
   spreadDirection: (localStorage.getItem(STORAGE_KEYS.SPREAD_DIRECTION) as SpreadDirection) || "add",
+  currentSpreadAngle: 0,
+  currentSpreadTranslation: null,
   slashLine: null,
   pivotPoint: null,
   spreadPoint: null,
-  joinLine1: null,
-  joinLine2: null,
+  joinPoints1: [],
+  joinPoints2: [],
   splitSideA: [],
   splitSideB: [],
   piece1Items: [],
@@ -53,6 +60,7 @@ export interface AlterActions {
   setMode: (mode: AlterationMode) => void;
   cancel: () => void;
   confirmSelection: () => void;
+  setSpreadType: (type: SpreadType) => void;
   applySpread: (amount: number, unit: SpreadUnit, direction: SpreadDirection) => void;
   applyJoin: () => void;
   exportSvg: () => void;
@@ -61,12 +69,12 @@ export interface AlterActions {
 
 // Engine functions that require the paper.js Project instance
 export function applyJoinEngine(paperProject: paper.Project, recenterView: () => void, refreshUI: () => void, activateTool: () => void) {
-  if (!alterState.joinLine1 || !alterState.joinLine2 || !paperProject) return;
+  if (alterState.joinPoints1.length !== 2 || alterState.joinPoints2.length !== 2 || !paperProject) return;
 
-  const p1Start = alterState.joinLine1.firstSegment.point;
-  const p1End = alterState.joinLine1.lastSegment.point;
-  const p2Start = alterState.joinLine2.firstSegment.point;
-  const p2End = alterState.joinLine2.lastSegment.point;
+  const p1Start = alterState.joinPoints1[0].position;
+  const p1End = alterState.joinPoints1[1].position;
+  const p2Start = alterState.joinPoints2[0].position;
+  const p2End = alterState.joinPoints2[1].position;
 
   const v1 = p1End.subtract(p1Start);
   const v2 = p2End.subtract(p2Start);
@@ -81,8 +89,10 @@ export function applyJoinEngine(paperProject: paper.Project, recenterView: () =>
     item.rotate(rotationAngle, p1Start);
   });
 
-  alterState.joinLine1.remove(); alterState.joinLine1 = null;
-  alterState.joinLine2.remove(); alterState.joinLine2 = null;
+  alterState.joinPoints1.forEach(p => p.remove());
+  alterState.joinPoints1 = [];
+  alterState.joinPoints2.forEach(p => p.remove());
+  alterState.joinPoints2 = [];
   alterState.joinStep = "apply";
   
   recenterView();
@@ -91,7 +101,7 @@ export function applyJoinEngine(paperProject: paper.Project, recenterView: () =>
 }
 
 export function applySpreadEngine(amount: number, unit: SpreadUnit, direction: SpreadDirection, recenterView: () => void, refreshUI: () => void) {
-  if (!alterState.pivotPoint || !alterState.spreadPoint || alterState.splitSideB.length === 0) return;
+  if (alterState.splitSideB.length === 0 || !alterState.slashLine) return;
   alterState.spreadAmount = amount;
   alterState.spreadUnit = unit;
   alterState.spreadDirection = direction;
@@ -100,20 +110,82 @@ export function applySpreadEngine(amount: number, unit: SpreadUnit, direction: S
   localStorage.setItem(STORAGE_KEYS.SPREAD_DIRECTION, direction);
 
   const amountMm = unit === "cm" ? amount * 10 : amount * 25.4;
-  const signedMm = direction === "add" ? -amountMm : amountMm;
 
-  const armLength = alterState.spreadPoint.position.subtract(alterState.pivotPoint.position).length;
-  if (armLength < 1) return;
-
-  const angleRad = signedMm / armLength;
-  const angleDeg = (angleRad * 180) / Math.PI;
-
-  for (const item of alterState.splitSideB) {
-    item.rotate(angleDeg, alterState.pivotPoint.position);
+  const p1 = alterState.slashLine.firstSegment.point;
+  const p2 = alterState.slashLine.lastSegment.point;
+  const vLine = p2.subtract(p1);
+  
+  // Find normal towards Side B
+  const centerB = alterState.splitSideB[0].bounds.center;
+  const vToB = centerB.subtract(p1);
+  
+  let normal = p1.clone();
+  normal.x = -vLine.y;
+  normal.y = vLine.x;
+  normal = normal.normalize(1);
+  if (normal.dot(vToB) < 0) {
+     normal = normal.multiply(-1);
   }
-  alterState.spreadPoint.rotate(angleDeg, alterState.pivotPoint.position);
 
-  recenterView();
+  // Undo previous spread if it exists
+  if (alterState.currentSpreadAngle !== 0 && alterState.pivotPoint) {
+    for (const item of alterState.splitSideB) {
+      item.rotate(-alterState.currentSpreadAngle, alterState.pivotPoint.position);
+    }
+    if (alterState.spreadPoint) {
+      alterState.spreadPoint.rotate(-alterState.currentSpreadAngle, alterState.pivotPoint.position);
+    }
+    alterState.currentSpreadAngle = 0;
+  }
+  
+  if (alterState.currentSpreadTranslation) {
+    const invTranslation = alterState.currentSpreadTranslation.multiply(-1);
+    for (const item of alterState.splitSideB) {
+      item.translate(invTranslation);
+    }
+    alterState.currentSpreadTranslation = null;
+  }
+
+  if (alterState.spreadType === "pivot") {
+    if (!alterState.pivotPoint || !alterState.spreadPoint) return;
+    const vArm = alterState.spreadPoint.position.subtract(alterState.pivotPoint.position);
+    const armLength = vArm.length;
+    if (armLength < 1) return;
+
+    // Displacement direction for positive (clockwise) rotation
+    const clockwiseDir = vArm.clone();
+    clockwiseDir.x = -vArm.y;
+    clockwiseDir.y = vArm.x;
+    
+    // Does clockwise rotation add space (move towards Side B normal)?
+    const addsSpace = clockwiseDir.dot(normal) > 0;
+    
+    let signedMm = amountMm;
+    if (direction === "add") {
+      signedMm = addsSpace ? amountMm : -amountMm;
+    } else {
+      // remove
+      signedMm = addsSpace ? -amountMm : amountMm;
+    }
+
+    const angleRad = signedMm / armLength;
+    const angleDeg = (angleRad * 180) / Math.PI;
+
+    alterState.currentSpreadAngle = angleDeg;
+    for (const item of alterState.splitSideB) {
+      item.rotate(angleDeg, alterState.pivotPoint.position);
+    }
+    alterState.spreadPoint.rotate(angleDeg, alterState.pivotPoint.position);
+  } else {
+    // Parallel spread
+    const translationAmount = direction === "add" ? amountMm : -amountMm;
+    const translation = normal.multiply(translationAmount);
+    alterState.currentSpreadTranslation = translation;
+    for (const item of alterState.splitSideB) {
+      item.translate(translation);
+    }
+  }
+
   refreshUI();
 }
 
@@ -132,8 +204,8 @@ export function exportSvgEngine(paperCore: any, paperProject: paper.Project) {
   if (alterState.slashLine) { alterState.slashLine.remove(); alterState.slashLine = null; }
   if (alterState.pivotPoint) { alterState.pivotPoint.remove(); alterState.pivotPoint = null; }
   if (alterState.spreadPoint) { alterState.spreadPoint.remove(); alterState.spreadPoint = null; }
-  if (alterState.joinLine1) { alterState.joinLine1.remove(); alterState.joinLine1 = null; }
-  if (alterState.joinLine2) { alterState.joinLine2.remove(); alterState.joinLine2 = null; }
+  if (alterState.joinPoints1) { alterState.joinPoints1.forEach(p => p.remove()); alterState.joinPoints1 = []; }
+  if (alterState.joinPoints2) { alterState.joinPoints2.forEach(p => p.remove()); alterState.joinPoints2 = []; }
   
   const rasters = paperProject.activeLayer.getItems({ match: (i: paper.Item) => i.className === 'Raster' });
   rasters.forEach(r => r.remove());

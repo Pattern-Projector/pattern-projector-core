@@ -54,6 +54,10 @@ export interface ProjectSettings extends CalibrateSettings {
   selectedLineIndex: number;
   isDrawing: boolean;
   isWaitingToDrawNewLine: boolean;
+
+  patternScale: number;
+  savedCalibrationContext: any;
+  showScaleMenu: boolean;
 }
 
 export const session = {

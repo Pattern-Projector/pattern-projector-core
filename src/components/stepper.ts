@@ -6,25 +6,29 @@ import { el } from "@/lib/dom";
 export function renderStepper(
   value: number,
   min: number | null,
-  max: number | null, // Added max parameter
+  max: number | null,
   oninput: (val: number) => void,
+  stepAmount: number = 1
 ) {
   const input = el("input", {
     type: "number",
     value: value.toString(),
     class: "stepper-input",
+    step: stepAmount.toString()
   }) as HTMLInputElement;
   if (min !== null) input.min = min.toString();
-  if (max !== null) input.max = max.toString(); // Set max attribute
+  if (max !== null) input.max = max.toString();
 
   const update = (val: number) => {
     if (min !== null && val < min) val = min;
-    if (max !== null && val > max) val = max; // Clamp to max
+    if (max !== null && val > max) val = max;
+    // Fix floating point math precision issues
+    val = Math.round(val * 100000) / 100000;
     input.value = val.toString();
     oninput(val);
   };
 
-  input.oninput = () => update(parseInt(input.value) || 0);
+  input.oninput = () => update(parseFloat(input.value) || 0);
 
   let holdTimer: number | null = null;
   let holdInterval: number | null = null;
@@ -46,25 +50,22 @@ export function renderStepper(
   const startHold = (e: PointerEvent, delta: number) => {
     if (e.button !== 0) return;
     e.preventDefault();
-    // Ensure any previous hold is stopped before starting a new one
     stopHold();
 
     (e.target as HTMLElement).setPointerCapture(e.pointerId);
 
     const step = () => {
-      // Check if element is still in DOM to prevent memory leaks/zombie updates
       if (!input.isConnected) return stopHold();
-      update((parseInt(input.value) || 0) + delta);
+      update((parseFloat(input.value) || 0) + delta);
     };
 
     step();
 
-    // Wait before starting the rapid repeat
     holdTimer = window.setTimeout(() => {
       holdInterval = window.setInterval(() => {
         step();
-      }, 60); // Balanced repeat speed for better control
-    }, 250); // Standard delay before repeating
+      }, 60);
+    }, 250);
   };
 
   return el("div", { class: "stepper" }, [
@@ -72,7 +73,7 @@ export function renderStepper(
       "button",
       {
         class: "stepper-btn",
-        onpointerdown: (e: PointerEvent) => startHold(e, -1),
+        onpointerdown: (e: PointerEvent) => startHold(e, -stepAmount),
         onpointerup: (e: PointerEvent) => stopHold(e),
         onpointercancel: (e: PointerEvent) => stopHold(e),
         oncontextmenu: (e: Event) => e.preventDefault(), // Prevent mobile context menu
@@ -84,7 +85,7 @@ export function renderStepper(
       "button",
       {
         class: "stepper-btn",
-        onpointerdown: (e: PointerEvent) => startHold(e, 1),
+        onpointerdown: (e: PointerEvent) => startHold(e, stepAmount),
         onpointerup: (e: PointerEvent) => stopHold(e),
         onpointercancel: (e: PointerEvent) => stopHold(e),
         oncontextmenu: (e: Event) => e.preventDefault(),

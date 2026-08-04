@@ -3,16 +3,20 @@ import type {
   AlterState, AlterActions, SpreadUnit, SpreadDirection 
 } from "@/views/alter-engine";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { renderDropdown } from "@/components/dropdown";
+import { renderStepper } from "@/components/stepper";
+import { renderToolbar } from "@/components/toolbar";
+import { t } from "@/lib/i18n";
 
 export function renderAlterToolbar(
   state: AlterState,
   actions: AlterActions,
 ) {
   const contentItems: HTMLElement[] = [];
+  const globalActions: HTMLElement[] = [];
 
   if (state.mode === "none") {
     contentItems.push(
-      el("div", { class: "tool-instructions", style: "padding: 0.5rem 1rem; color: var(--text-secondary); font-weight: 500;" }, ["Choose an alteration type:"]),
       el("div", { style: "display: flex; gap: 8px; padding: 0 1rem 0.5rem;" }, [
         el("button", {
           class: "btn-primary",
@@ -27,25 +31,15 @@ export function renderAlterToolbar(
       ])
     );
   } else if (state.mode === "slash_spread") {
-    let instructions = "";
-    if (state.slashSpreadStep === "select") instructions = "Step 1: Draw a loop around lines to isolate a pattern piece.";
-    else if (state.slashSpreadStep === "slash") instructions = "Step 2: Draw a line across the isolated piece to slash it.";
-    else if (state.slashSpreadStep === "pivot") instructions = "Step 3: Click anywhere on the slash line to set the pivot point.";
-    else if (state.slashSpreadStep === "spread") instructions = "Step 4: Click elsewhere on the slash line to set the spread point.";
-    else instructions = "Step 5: Enter an amount and click Apply.";
-
-    contentItems.push(
-      el("div", { class: "tool-instructions", style: "padding: 0.5rem 1rem; color: var(--text-secondary);" }, [instructions])
-    );
-
     const actionRow = el("div", { style: "display: flex; align-items: center; gap: 8px; padding: 0 1rem 0.75rem; flex-wrap: wrap;" });
     
     actionRow.appendChild(
       el("button", {
         class: "btn-ghost",
+        title: "Cancel",
         onclick: () => actions.cancel(),
-        style: "height: 36px; padding: 0 16px;",
-      }, ["Cancel"])
+        style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center; color: var(--primary-contrast);",
+      }, [el("span", { class: "material-symbols-rounded" }, ["close"])])
     );
 
     if (state.slashSpreadStep === "select") {
@@ -59,47 +53,59 @@ export function renderAlterToolbar(
           "Isolate Piece"
         ])
       );
-    } else if (state.slashSpreadStep === "apply") {
-      const amountInput = el("input", {
-        id: "spread-amount-input",
-        type: "number",
-        value: String(state.spreadAmount),
-        min: "0",
-        step: "0.1",
-        class: "technical-input",
-        style: "width: 70px;",
-        oninput: (e: Event) => {
-          const val = parseFloat((e.target as HTMLInputElement).value) || 0;
+    }
+    
+    if (state.slashSpreadStep === "pivot" || state.slashSpreadStep === "spread" || state.slashSpreadStep === "apply") {
+      const typeSelect = renderDropdown(
+        [
+          { value: "pivot", label: "Pivot Spread" },
+          { value: "parallel", label: "Parallel Spread" },
+        ],
+        state.spreadType,
+        (val: string) => actions.setSpreadType(val as any)
+      );
+      typeSelect.style.marginRight = "8px";
+      actionRow.appendChild(typeSelect);
+    }
+
+    if (state.slashSpreadStep === "apply") {
+      const amountInput = renderStepper(
+        state.spreadAmount,
+        0,
+        null,
+        (val: number) => {
           state.spreadAmount = val;
           localStorage.setItem(STORAGE_KEYS.SPREAD_AMOUNT, String(val));
-        }
-      }, []) as HTMLInputElement;
+        },
+        0.1
+      );
+      amountInput.id = "spread-amount-input";
 
-      const unitSelect = el("select", {
-        class: "technical-input",
-        style: "width: 64px;",
-        onchange: (e: Event) => {
-          const val = (e.target as HTMLSelectElement).value as SpreadUnit;
-          state.spreadUnit = val;
+      const unitSelect = renderDropdown(
+        [
+          { value: "cm", label: "cm" },
+          { value: "in", label: "in" },
+        ],
+        state.spreadUnit,
+        (val: string) => {
+          state.spreadUnit = val as SpreadUnit;
           localStorage.setItem(STORAGE_KEYS.SPREAD_UNIT, val);
         }
-      }, [
-        el("option", { value: "cm", ...(state.spreadUnit === "cm" ? { selected: true } : {}) }, ["cm"]),
-        el("option", { value: "in", ...(state.spreadUnit === "in" ? { selected: true } : {}) }, ["in"]),
-      ]) as HTMLSelectElement;
+      );
+      unitSelect.style.width = "64px";
 
-      const dirSelect = el("select", {
-        class: "technical-input",
-        style: "width: 100px;",
-        onchange: (e: Event) => {
-          const val = (e.target as HTMLSelectElement).value as SpreadDirection;
-          state.spreadDirection = val;
+      const dirSelect = renderDropdown(
+        [
+          { value: "add", label: "Add" },
+          { value: "remove", label: "Remove" },
+        ],
+        state.spreadDirection,
+        (val: string) => {
+          state.spreadDirection = val as SpreadDirection;
           localStorage.setItem(STORAGE_KEYS.SPREAD_DIRECTION, val);
         }
-      }, [
-        el("option", { value: "add", ...(state.spreadDirection === "add" ? { selected: true } : {}) }, ["Add"]),
-        el("option", { value: "remove", ...(state.spreadDirection === "remove" ? { selected: true } : {}) }, ["Remove"]),
-      ]) as HTMLSelectElement;
+      );
+      dirSelect.style.width = "100px";
 
       actionRow.appendChild(amountInput);
       actionRow.appendChild(unitSelect);
@@ -107,50 +113,41 @@ export function renderAlterToolbar(
       
       actionRow.appendChild(
         el("button", {
-          class: "btn-primary",
-          style: "height: 36px; padding: 0 16px;",
+          class: "btn-ghost",
+          title: "Apply Spread",
+          style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center; color: var(--primary-contrast);",
           onclick: () => actions.applySpread(
-            parseFloat(amountInput.value) || 0,
-            unitSelect.value as SpreadUnit,
-            dirSelect.value as SpreadDirection,
+            state.spreadAmount || 0,
+            state.spreadUnit,
+            state.spreadDirection,
           ),
-        }, ["Apply"])
+        }, [el("span", { class: "material-symbols-rounded" }, ["check"])])
       );
     }
     
     if (state.slashSpreadStep === "apply") {
-       actionRow.appendChild(
+       globalActions.push(
           el("button", {
             class: "btn-ghost",
-            style: "height: 36px; padding: 0 16px; gap: 6px; margin-left: auto;",
+            title: "Export Pattern",
+            style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center;",
             onclick: () => actions.exportSvg(),
           }, [
-            el("span", { class: "material-symbols-rounded", style: "font-size: 1.1rem;" }, ["download"]),
-            "Export SVG",
+            el("span", { class: "material-symbols-rounded" }, ["download"])
           ])
         );
     }
     contentItems.push(actionRow);
   } else if (state.mode === "join") {
-    let instructions = "";
-    if (state.joinStep === "select1") instructions = "Step 1: Draw a loop around the FIRST piece you want to join.";
-    else if (state.joinStep === "select2") instructions = "Step 2: Draw a loop around the SECOND piece you want to join.";
-    else if (state.joinStep === "line1") instructions = "Step 3: Draw a line on the FIRST piece along the edge to join (Start to End).";
-    else if (state.joinStep === "line2") instructions = "Step 4: Draw a matching line on the SECOND piece (Start to End).";
-    else instructions = "Step 5: Click Join Pieces to align them.";
-
-    contentItems.push(
-      el("div", { class: "tool-instructions", style: "padding: 0.5rem 1rem; color: var(--text-secondary);" }, [instructions])
-    );
-
     const actionRow = el("div", { style: "display: flex; align-items: center; gap: 8px; padding: 0 1rem 0.75rem; flex-wrap: wrap;" });
     
     actionRow.appendChild(
       el("button", {
         class: "btn-ghost",
+        title: "Cancel",
         onclick: () => actions.cancel(),
-        style: "height: 36px; padding: 0 16px;",
-      }, ["Cancel"])
+        style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center; color: var(--primary-contrast);",
+      }, [el("span", { class: "material-symbols-rounded" }, ["close"])])
     );
 
     if (state.joinStep === "select1") {
@@ -175,29 +172,55 @@ export function renderAlterToolbar(
     } else if (state.joinStep === "apply") {
       actionRow.appendChild(
         el("button", {
-          class: "btn-primary",
+          class: "btn-ghost",
+          title: "Join Pieces",
           onclick: () => actions.applyJoin(),
-          style: "height: 36px; padding: 0 16px;",
-        }, ["Join Pieces"])
+          style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center; color: var(--primary-contrast);",
+        }, [el("span", { class: "material-symbols-rounded" }, ["check"])])
       );
       
-      actionRow.appendChild(
+      globalActions.push(
           el("button", {
             class: "btn-ghost",
-            style: "height: 36px; padding: 0 16px; gap: 6px; margin-left: auto;",
+            title: "Export Pattern",
+            style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center;",
             onclick: () => actions.exportSvg(),
           }, [
-            el("span", { class: "material-symbols-rounded", style: "font-size: 1.1rem;" }, ["download"]),
-            "Export SVG",
+            el("span", { class: "material-symbols-rounded" }, ["download"])
           ])
         );
     }
     contentItems.push(actionRow);
   }
 
-  return el("div", { class: "app-toolbar" }, [
-    el("div", { class: "toolbar-section" }, [
-      el("div", { class: "toolbar-menu-content" }, contentItems)
-    ])
-  ]);
+  let currentInstructions = "";
+  if (state.mode === "none") {
+    currentInstructions = t("Alter.chooseType");
+  } else if (state.mode === "slash_spread") {
+    if (state.slashSpreadStep === "select") currentInstructions = t("Alter.SlashSpread.select");
+    else if (state.slashSpreadStep === "slash") currentInstructions = t("Alter.SlashSpread.slash");
+    else if (state.slashSpreadStep === "pivot") currentInstructions = t("Alter.SlashSpread.pivot");
+    else if (state.slashSpreadStep === "spread") currentInstructions = t("Alter.SlashSpread.spread");
+    else currentInstructions = t("Alter.SlashSpread.apply");
+  } else if (state.mode === "join") {
+    if (state.joinStep === "select1") currentInstructions = t("Alter.Join.select1");
+    else if (state.joinStep === "select2") currentInstructions = t("Alter.Join.select2");
+    else if (state.joinStep === "points1") currentInstructions = t("Alter.Join.points1");
+    else if (state.joinStep === "points2") currentInstructions = t("Alter.Join.points2");
+    else currentInstructions = t("Alter.Join.apply");
+  }
+
+  const floatingBox = currentInstructions ? el("div", {
+    class: "alter-steps-container",
+    style: "position: fixed; bottom: 2rem; right: 2rem; background: var(--card-bg); padding: 1rem 1.5rem; border-radius: 12px; box-shadow: 0 4px 12px var(--shadow-color); display: flex; align-items: center; gap: 1rem; z-index: 100;"
+  }, [
+    el("span", { style: "font-weight: 500; color: var(--text-main);" }, [currentInstructions])
+  ]) : null;
+
+  const result: any[] = [
+    renderToolbar(contentItems, globalActions)
+  ];
+  if (floatingBox) result.push(floatingBox);
+
+  return el("div", { style: "width: 100%; display: flex; flex-direction: column;" }, result);
 }

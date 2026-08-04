@@ -13,7 +13,6 @@ export interface ToolDependencies {
 // Global active tool instance
 let currentPaperTool: paper.Tool | null = null;
 let selectionBox: paper.Path | null = null;
-let currentJoinLine: paper.Path.Line | null = null;
 
 export function activateTool(deps: ToolDependencies) {
   if (currentPaperTool) {
@@ -30,7 +29,7 @@ export function activateTool(deps: ToolDependencies) {
   } else if (alterState.mode === "join") {
     deps.canvas.style.cursor = 'crosshair';
     if (alterState.joinStep === "select1" || alterState.joinStep === "select2") setupSelectTool(currentPaperTool!, deps);
-    else if (alterState.joinStep === "line1" || alterState.joinStep === "line2") setupJoinTool(currentPaperTool!, deps);
+    else if (alterState.joinStep === "points1" || alterState.joinStep === "points2") setupJoinTool(currentPaperTool!, deps);
   } else {
     setupPanTool(currentPaperTool!, deps);
   }
@@ -165,7 +164,7 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
     let targetItems = getSelectedItems(deps.paperProject);
     if (targetItems.length === 0) {
       targetItems = deps.paperProject.activeLayer.getItems({ 
-        match: (item: paper.Item) => item.visible && item !== alterState.slashLine && item.className !== 'Layer' && (item.className === 'Path' || item.className === 'Shape' || item.className === 'PointText' || item.className === 'Raster') 
+        match: (item: paper.Item) => item.visible && item !== alterState.slashLine && item.className !== 'Layer' && (item.className === 'Path' || item.className === 'Shape' || item.className === 'PointText' || item.className === 'Raster' || item.className === 'CompoundPath') 
       });
     }
     
@@ -177,7 +176,9 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
 
     targetItems = targetItems.map(item => {
       if (item.className === 'Shape') {
-        return (item as paper.Shape).toPath(true);
+        const path = (item as paper.Shape).toPath(true);
+        item.remove(); // Remove the original uncut Shape
+        return path;
       }
       return item;
     });
@@ -201,7 +202,7 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
     const newPaths: paper.Path[] = [];
 
     const processPath = (path: paper.Path) => {
-      const intersections = path.getIntersections(extendedSlash);
+      let intersections = path.getIntersections(extendedSlash);
 
       if (intersections.length === 0) {
         if (getSide(path.bounds.center) >= 0) {
@@ -210,6 +211,13 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
           sideBItems.push(path);
         }
         return;
+      }
+
+      if (path.closed) {
+        // Splitting a closed path opens it and changes its offsets.
+        // Split it at the first intersection to open it, then recalculate.
+        path.splitAt(intersections[0].offset);
+        intersections = path.getIntersections(extendedSlash);
       }
 
       intersections.sort((a, b) => b.offset - a.offset);
@@ -235,9 +243,15 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
       }
     };
 
-    for (const item of targetItems) {
+    const processItem = (item: paper.Item) => {
       if (item.className === 'Path') {
         processPath(item as paper.Path);
+      } else if (item.className === 'CompoundPath' || item.className === 'Group') {
+        // Process each child path individually
+        const children = [...item.children];
+        for (const child of children) {
+          processItem(child);
+        }
       } else {
         if (getSide(item.bounds.center) >= 0) {
           sideAItems.push(item);
@@ -245,6 +259,10 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
           sideBItems.push(item);
         }
       }
+    };
+
+    for (const item of targetItems) {
+      processItem(item);
     }
 
     extendedSlash.remove();
@@ -267,14 +285,14 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
       alterState.splitSideB.push(item);
     }
 
-    alterState.slashSpreadStep = "pivot";
+    alterState.slashSpreadStep = alterState.spreadType === "parallel" ? "apply" : "pivot";
     deps.refreshToolbar();
     activateTool(deps);
   };
 }
 
 function setupSpreadTool(tool: paper.Tool, deps: ToolDependencies) {
-  tool.onMouseDown = (event: paper.ToolEvent) => {
+  tool.onMouseUp = (event: paper.ToolEvent) => {
     if (alterState.splitSideB.length === 0 || !alterState.slashLine) return;
 
     const nearestPoint = alterState.slashLine.getNearestPoint(event.point);
@@ -313,63 +331,47 @@ function setupJoinTool(tool: paper.Tool, deps: ToolDependencies) {
 
   tool.onMouseMove = (event: paper.ToolEvent) => {
     const e = (event as any).event as MouseEvent;
-    deps.loupeCanvas.style.left = `${e.offsetX - 100}px`;
-    deps.loupeCanvas.style.top = `${e.offsetY - 220}px`;
+    deps.loupeCanvas.style.left = `${e.clientX - 100}px`;
+    deps.loupeCanvas.style.top = `${e.clientY - 280}px`;
     deps.drawLoupe(e.offsetX, e.offsetY);
   };
 
-  tool.onMouseDown = (event: paper.ToolEvent) => {
-    if (currentJoinLine) currentJoinLine.remove();
-    const line = new deps.paperCore.Path.Line(event.point, event.point);
-    line.strokeColor = new deps.paperCore.Color(alterState.joinStep === "line1" ? "magenta" : "cyan");
-    line.strokeWidth = 2 / deps.paperCore.view.zoom;
-    currentJoinLine = line;
-    
-    const e = (event as any).event as MouseEvent;
-    deps.drawLoupe(e.offsetX, e.offsetY);
-  };
-  
   tool.onMouseDrag = (event: paper.ToolEvent) => {
-    if (currentJoinLine) {
-      let snapPoint = event.point;
-      if (event.modifiers.shift) {
-        const p1 = currentJoinLine.firstSegment.point;
-        const dx = Math.abs(event.point.x - p1.x);
-        const dy = Math.abs(event.point.y - p1.y);
-        if (dx > dy) {
-          snapPoint = new deps.paperCore.Point(event.point.x, p1.y);
-        } else {
-          snapPoint = new deps.paperCore.Point(p1.x, event.point.y);
-        }
-      }
-      currentJoinLine.lastSegment.point = snapPoint;
-    }
     const e = (event as any).event as MouseEvent;
-    deps.loupeCanvas.style.left = `${e.offsetX - 100}px`;
-    deps.loupeCanvas.style.top = `${e.offsetY - 220}px`;
+    deps.loupeCanvas.style.left = `${e.clientX - 100}px`;
+    deps.loupeCanvas.style.top = `${e.clientY - 280}px`;
     deps.drawLoupe(e.offsetX, e.offsetY);
   };
 
   tool.onMouseUp = (event: paper.ToolEvent) => {
-    if (!currentJoinLine) return;
+    const circle = new deps.paperCore.Path.Circle({
+      center: event.point,
+      radius: 4 / deps.paperCore.view.zoom,
+      fillColor: alterState.joinStep === "points1" ? "magenta" : "cyan",
+      strokeColor: "white",
+      strokeWidth: 1.5 / deps.paperCore.view.zoom,
+    });
     
-    if (currentJoinLine.length < 5 / deps.paperCore.view.zoom) {
-      currentJoinLine.remove();
-      currentJoinLine = null;
-      return;
-    }
+    let stepChanged = false;
 
-    if (alterState.joinStep === "line1") {
-      alterState.joinLine1 = currentJoinLine;
-      alterState.joinStep = "line2";
-    } else if (alterState.joinStep === "line2") {
-      alterState.joinLine2 = currentJoinLine;
-      alterState.joinStep = "apply";
-      deps.loupeCanvas.style.display = "none";
+    if (alterState.joinStep === "points1") {
+      alterState.joinPoints1.push(circle);
+      if (alterState.joinPoints1.length === 2) {
+        alterState.joinStep = "points2";
+        stepChanged = true;
+      }
+    } else if (alterState.joinStep === "points2") {
+      alterState.joinPoints2.push(circle);
+      if (alterState.joinPoints2.length === 2) {
+        alterState.joinStep = "apply";
+        deps.loupeCanvas.style.display = "none";
+        stepChanged = true;
+      }
     }
-    currentJoinLine = null;
     
     deps.refreshToolbar();
-    activateTool(deps);
+    if (stepChanged) {
+      activateTool(deps);
+    }
   };
 }

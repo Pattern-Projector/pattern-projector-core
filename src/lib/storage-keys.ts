@@ -10,4 +10,5 @@ export const STORAGE_KEYS = {
   SPREAD_AMOUNT: "spreadAmount",
   SPREAD_UNIT: "spreadUnit",
   SPREAD_DIRECTION: "spreadDirection",
+  SPREAD_TYPE: "spread_type",
 } as const;

@@ -13,6 +13,7 @@
   position: relative;
   overflow: hidden;
   cursor: crosshair;
+  background-color: white;
 }
 
 .alter-svg-container svg {

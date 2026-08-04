@@ -13,8 +13,14 @@ describe("alter-engine", () => {
 
   it("applyJoinEngine translates and rotates piece2Items to align joinLine2 with joinLine1", () => {
     // Setup state
-    alterState.joinLine1 = new paper.Path.Line(new paper.Point(100, 100), new paper.Point(200, 100));
-    alterState.joinLine2 = new paper.Path.Line(new paper.Point(300, 300), new paper.Point(300, 400));
+    alterState.joinPoints1 = [
+      new paper.Path.Circle(new paper.Point(100, 100), 1),
+      new paper.Path.Circle(new paper.Point(200, 100), 1)
+    ];
+    alterState.joinPoints2 = [
+      new paper.Path.Circle(new paper.Point(300, 300), 1),
+      new paper.Path.Circle(new paper.Point(300, 400), 1)
+    ];
     
     const piece2Item = new paper.Path.Circle(new paper.Point(300, 300), 50);
     alterState.piece2Items = [piece2Item];
@@ -38,8 +44,8 @@ describe("alter-engine", () => {
     expect(piece2Item.position.y).toBeCloseTo(100);
     
     // State should be reset
-    expect(alterState.joinLine1).toBeNull();
-    expect(alterState.joinLine2).toBeNull();
+    expect(alterState.joinPoints1.length).toBe(0);
+    expect(alterState.joinPoints2.length).toBe(0);
     expect(alterState.joinStep).toBe("apply");
     
     // Callbacks should be invoked

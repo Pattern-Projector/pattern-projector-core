@@ -148,5 +148,22 @@
     "left": "Left",
     "right": "Right",
     "next": "Next corner"
+  },
+  "Alter": {
+    "chooseType": "Choose an alteration type:",
+    "SlashSpread": {
+      "select": "Draw a loop around lines to isolate a pattern piece.",
+      "slash": "Draw a line across the isolated piece to slash it.",
+      "pivot": "Click anywhere on the slash line to set the pivot point.",
+      "spread": "Click elsewhere on the slash line to set the spread point.",
+      "apply": "Enter an amount and click Check to apply."
+    },
+    "Join": {
+      "select1": "Draw a loop around the FIRST piece you want to join.",
+      "select2": "Draw a loop around the SECOND piece you want to join.",
+      "points1": "Click two points on the FIRST piece along the edge to join (Start to End).",
+      "points2": "Click two matching points on the SECOND piece (Start to End).",
+      "apply": "Click Check to join pieces."
+    }
   }
 }

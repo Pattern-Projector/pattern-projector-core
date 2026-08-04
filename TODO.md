@@ -3,11 +3,9 @@
 ## Load
 
 ## Prep
-- Grab and move text
+- Grab and move text (maybe in project instead?)
 
 ## Alter
-- Join by two dots instead of line
-- Add option to pivot for slash and spread
 
 ## Trace
 - Add tracing

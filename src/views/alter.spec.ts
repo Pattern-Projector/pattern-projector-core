@@ -34,7 +34,7 @@ test.describe('Alter View', () => {
     });
 
     // Cancel to go back to main menu
-    await page.click('button:has-text("Cancel")');
+    await page.click('button[title="Cancel"]');
     await page.waitForTimeout(500);
 
     // Click Slash & Spread button
@@ -92,6 +92,267 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500); // Allow render to settle
     
     await expect(page).toHaveScreenshot('alter-view-from-project-complex.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
+
+  test('should step through Join Pieces tool', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    
+    // Load file
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/join-test-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("join-test-pattern.svg")');
+
+    // Go to Alter view
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Alter")');
+    await page.waitForSelector('.alter-container');
+    await page.waitForTimeout(500);
+
+    // Enter Join mode
+    await page.click('button:has-text("Join Pieces")');
+    await page.waitForTimeout(500);
+    
+    const canvas = page.locator('.alter-canvas');
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error('Canvas not found');
+
+    // Step 1: Select first piece (Square 1)
+    await page.mouse.move(box.x + box.width * 0.20, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.50, box.y + box.height * 0.25);
+    await page.mouse.move(box.x + box.width * 0.50, box.y + box.height * 0.75);
+    await page.mouse.move(box.x + box.width * 0.20, box.y + box.height * 0.75);
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    
+    await expect(page).toHaveScreenshot('alter-join-step1-selected.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    await page.click('button:has-text("Confirm First Piece")');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-join-step2-waiting.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    // Step 2: Select second piece (Square 2)
+    await page.mouse.move(box.x + box.width * 0.50, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.80, box.y + box.height * 0.25);
+    await page.mouse.move(box.x + box.width * 0.80, box.y + box.height * 0.75);
+    await page.mouse.move(box.x + box.width * 0.50, box.y + box.height * 0.75);
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-join-step2-selected.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    await page.click('button:has-text("Isolate Pieces")');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-join-step3-points1.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    // Step 3: Place two points on first piece (Right edge of Square 1 -> 46.25% width)
+    await page.mouse.move(box.x + box.width * 0.4625, box.y + box.height * 0.45);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    await page.mouse.move(box.x + box.width * 0.4625, box.y + box.height * 0.55);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-join-step4-points2.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    // Step 4: Place two points on second piece (Left edge of Square 2 -> 53.75% width)
+    await page.mouse.move(box.x + box.width * 0.5375, box.y + box.height * 0.45);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    await page.mouse.move(box.x + box.width * 0.5375, box.y + box.height * 0.55);
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-join-step5-apply.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    // Step 5: Join
+    await page.click('button[title="Join Pieces"]');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-join-step6-joined.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
+
+  test('should step through Slash and Spread tool', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    
+    // Load file
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/join-test-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("join-test-pattern.svg")');
+
+    // Go to Alter view
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Alter")');
+    await page.waitForSelector('.alter-container');
+    await page.waitForTimeout(500);
+
+    // Enter Slash & Spread mode
+    await page.click('button:has-text("Slash & Spread")');
+    await page.waitForTimeout(500);
+    
+    const canvas = page.locator('.alter-canvas');
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error('Canvas not found');
+
+    // Step 1: Select piece (Square 1)
+    await page.mouse.move(box.x + box.width * 0.20, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.50, box.y + box.height * 0.25);
+    await page.mouse.move(box.x + box.width * 0.50, box.y + box.height * 0.75);
+    await page.mouse.move(box.x + box.width * 0.20, box.y + box.height * 0.75);
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+    
+    await expect(page).toHaveScreenshot('alter-slash-step1-selected.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    await page.click('button:has-text("Isolate Piece")');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-slash-step2-isolated.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    // Step 2: Slash (draw line through center of Square 1 vertically)
+    // Square 1 center is exactly 35% width
+    await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.75);
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-slash-step3-slashed.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    // Step 3: Pivot point (top of slash line on Square 1)
+    await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.3); // Top edge of square
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-slash-step4-pivot.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    // Step 4: Spread point (bottom of slash line on Square 1)
+    await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.7); // Bottom edge of square
+    await page.mouse.down();
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-slash-step5-spread.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    // Step 5: Apply (Pivot spread)
+    // Type a value of 2 cm
+    const amountInput = page.locator('#spread-amount-input input');
+    await amountInput.fill('2');
+    
+    // Unit select (second dropdown on this view)
+    await page.locator('.dropdown-trigger').filter({ hasText: 'in' }).click();
+    await page.click('.dropdown-item:has-text("cm")');
+    
+    await page.click('button[title="Apply Spread"]');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-slash-step6-applied-pivot.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    // Step 6: Reload to revert and test parallel
+    await page.reload();
+    await page.waitForLoadState('networkidle');
+    
+    // Re-upload the SVG using fileChooser
+    const fileChooserPromise2 = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser2 = await fileChooserPromise2;
+    await fileChooser2.setFiles('tests/fixtures/join-test-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("join-test-pattern.svg")');
+
+    // Go to Alter view
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Alter")');
+    await page.waitForSelector('.alter-container');
+    await page.waitForTimeout(500);
+    await page.click('button:has-text("Slash & Spread")');
+    await page.waitForTimeout(200);
+
+    await page.mouse.move(box.x + box.width * 0.20, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.50, box.y + box.height * 0.25);
+    await page.mouse.move(box.x + box.width * 0.50, box.y + box.height * 0.75);
+    await page.mouse.move(box.x + box.width * 0.20, box.y + box.height * 0.75);
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    await page.click('button:has-text("Isolate Piece")');
+    await page.waitForTimeout(200);
+    await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.25);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * 0.35, box.y + box.height * 0.75);
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+
+    // Switch to parallel spread (first dropdown in toolbar)
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Pivot Spread' }).click();
+    await page.click('.dropdown-item:has-text("Parallel Spread")');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-slash-step7-parallel-mode.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+
+    await page.click('button[title="Apply Spread"]');
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('alter-slash-step8-applied-parallel.png', {
       fullPage: true,
       maxDiffPixelRatio: 0.05
     });

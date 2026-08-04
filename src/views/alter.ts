@@ -18,6 +18,7 @@ export async function renderAlterView(): Promise<ViewResult> {
   const paper = (await import("paper")).default;
   const container = document.createElement("div");
   container.className = "alter-container";
+  container.style.position = "relative";
 
   // Create canvas for paper.js
   const canvas = el("canvas", { class: "alter-canvas" }) as HTMLCanvasElement;
@@ -28,7 +29,7 @@ export async function renderAlterView(): Promise<ViewResult> {
     class: "alter-loupe-canvas", 
     width: "200",
     height: "200",
-    style: "position: absolute; width: 200px; height: 200px; border-radius: 50%; border: 2px solid #0099ff; box-shadow: 0 4px 12px rgba(0,0,0,0.3); pointer-events: none; display: none; z-index: 100; image-rendering: pixelated; background: white;" 
+    style: "position: fixed; width: 200px; height: 200px; border-radius: 50%; border: 2px solid #0099ff; box-shadow: 0 4px 12px rgba(0,0,0,0.3); pointer-events: none; display: none; z-index: 9999; image-rendering: pixelated; background: white;" 
   }) as HTMLCanvasElement;
   const loupeCtx = loupeCanvas.getContext("2d")!;
   
@@ -60,7 +61,7 @@ export async function renderAlterView(): Promise<ViewResult> {
     loupeCtx.restore();
   }
 
-  const svgContainer = el("div", { class: "alter-svg-container", style: "position: relative; flex-grow: 1; overflow: hidden;" }, [canvas, loupeCanvas]);
+  const svgContainer = el("div", { class: "alter-svg-container", style: "position: relative; flex-grow: 1; overflow: hidden;" }, [canvas]);
   
   // Create a wrapper to hold the toolbar and the canvas
   const contentWrapper = el("div", { style: "display: flex; flex-direction: column; height: 100%;" });
@@ -68,6 +69,13 @@ export async function renderAlterView(): Promise<ViewResult> {
   const refreshToolbar = () => {
     const newToolbar = renderAlterToolbar(alterState, actions);
     toolbarContainer.replaceChildren(newToolbar);
+    
+    const headerContainer = document.getElementById("header-container");
+    if (headerContainer) {
+      import("@/components/header").then(({ renderHeader }) => {
+        headerContainer.replaceChildren(renderHeader());
+      });
+    }
   };
 
   const recenterView = () => {
@@ -92,8 +100,8 @@ export async function renderAlterView(): Promise<ViewResult> {
     
     paper.view.center = visibleBounds.center;
     const ratio = Math.min(
-      paper.view.bounds.width / visibleBounds.width,
-      paper.view.bounds.height / visibleBounds.height
+      paper.view.viewSize.width / visibleBounds.width,
+      paper.view.viewSize.height / visibleBounds.height
     ) * 0.9;
     paper.view.zoom = ratio;
   };
@@ -120,17 +128,45 @@ export async function renderAlterView(): Promise<ViewResult> {
       refreshToolbar();
       triggerTool();
     },
+    setSpreadType: (type) => {
+      alterState.spreadType = type;
+      localStorage.setItem("spread_type", type);
+      if (alterState.mode === "slash_spread" && alterState.slashLine) {
+        if (type === "parallel") {
+          if (alterState.pivotPoint) { alterState.pivotPoint.remove(); alterState.pivotPoint = null; }
+          if (alterState.spreadPoint) { alterState.spreadPoint.remove(); alterState.spreadPoint = null; }
+          alterState.slashSpreadStep = "apply";
+        } else {
+          alterState.slashSpreadStep = "pivot";
+        }
+        refreshToolbar();
+        triggerTool();
+      }
+    },
     cancel: () => {
       if (alterState.slashLine) { alterState.slashLine.remove(); alterState.slashLine = null; }
       if (alterState.pivotPoint) { alterState.pivotPoint.remove(); alterState.pivotPoint = null; }
       if (alterState.spreadPoint) { alterState.spreadPoint.remove(); alterState.spreadPoint = null; }
-      if (alterState.joinLine1) { alterState.joinLine1.remove(); alterState.joinLine1 = null; }
-      if (alterState.joinLine2) { alterState.joinLine2.remove(); alterState.joinLine2 = null; }
+      alterState.currentSpreadAngle = 0;
+      alterState.currentSpreadTranslation = null;
+      alterState.joinPoints1.forEach(p => p.remove());
+      alterState.joinPoints1 = [];
+      alterState.joinPoints2.forEach(p => p.remove());
+      alterState.joinPoints2 = [];
       // restore colors if canceled during join
       for (const item of [...alterState.piece1Items, ...alterState.piece2Items]) {
         if ('originalStrokeColor' in item.data) {
            item.strokeColor = item.data.originalStrokeColor;
         }
+      }
+      if (paperProject) {
+        const showAll = (item: paper.Item) => {
+          item.visible = true;
+          if (item.children) {
+            item.children.forEach(showAll);
+          }
+        };
+        paperProject.activeLayer.children.forEach(showAll);
       }
       alterState.piece1Items = [];
       alterState.piece2Items = [];
@@ -205,7 +241,7 @@ export async function renderAlterView(): Promise<ViewResult> {
           };
           paperProject.activeLayer.children.forEach(hideUnselected);
           
-          alterState.joinStep = "line1";
+          alterState.joinStep = "points1";
         }
       }
       
@@ -234,6 +270,7 @@ export async function renderAlterView(): Promise<ViewResult> {
 
   contentWrapper.append(toolbarContainer, svgContainer);
   container.appendChild(contentWrapper);
+  document.body.appendChild(loupeCanvas);
 
   // Setup paper.js
   let paperProject: paper.Project | null = null;
@@ -303,6 +340,9 @@ export async function renderAlterView(): Promise<ViewResult> {
     element: container,
     destroy: () => {
       cleanupGestures();
+      if (document.body.contains(loupeCanvas)) {
+        document.body.removeChild(loupeCanvas);
+      }
     },
   };
 }
