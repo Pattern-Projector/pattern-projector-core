@@ -12,7 +12,7 @@
     "emptyHint2": "Drag a file here, <openPattern>open a pattern</openPattern>, or select a recently viewed pattern below.",
     "appInstalled": "App Already Installed",
     "openIOS": "To open Pattern Projector as an app, look for it in your Home Screen or App Library.",
-    "openDesktop": "Look for the 'App Installed' icon in your browser's address bar (usually a small square with an arrow) to switch to the standalone app.",
+    "openDesktop": "Look for the 'Open in app' button in your browser's address bar to switch to the standalone app.",
     "gotIt": "Got it",
     "openInApp": "Open in App",
     "prepPDF": "Prep Pattern",

@@ -68,6 +68,7 @@ export function renderHeader() {
   const isImage = /\.(jpg|jpeg|png|webp)$/i.test(fileName);
 
   if (
+    state.view === "load" &&
     !isStandalone &&
     (deferredInstallPrompt || wasInstalled || isPwaInstalled)
   ) {
@@ -75,7 +76,8 @@ export function renderHeader() {
     const installBtn = el(
       "button",
       {
-        class: "btn-install-link",
+        id: "btn-install",
+        class: "btn-ghost",
         title: isInstallable ? t("InstallButton.title") : t("Core.openInApp"),
         onclick: async () => {
           if (isInstallable) {
