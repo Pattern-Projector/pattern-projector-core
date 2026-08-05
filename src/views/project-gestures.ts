@@ -352,21 +352,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         return false;
       }
 
-      if (s.showGuideline) {
-        s.showGuideline = false;
-        s.isWaitingToDrawNewLine = false;
-        s.selectedLineIndex = -1;
-        workspace.classList.remove("guideline-active");
-        const toolbars = document.querySelectorAll(".line-settings-toolbar");
-        toolbars.forEach(t => (t as HTMLElement).style.display = "none");
-        const overlay = document.querySelector(".guidelines-overlay");
-        if (overlay) (overlay as HTMLElement).style.display = "none";
-        document.querySelectorAll(".btn-ghost").forEach(btn => {
-          if (btn.querySelector(".material-symbols-rounded")?.textContent === "square_foot") {
-            btn.classList.remove("active");
-          }
-        });
-      }
 
       if (s.showDraftingToolbar && s.selectedRectangleIndex >= 0) {
         s.selectedRectangleIndex = -1;
