@@ -523,14 +523,38 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         if (vs.dragDraftingLineHandleIndex === 0) {
           line.x1 = patternPt.x;
           line.y1 = patternPt.y;
-        } else {
+        } else if (vs.dragDraftingLineHandleIndex === 1) {
           line.x2 = patternPt.x;
           line.y2 = patternPt.y;
+        } else if (vs.dragDraftingLineHandleIndex === 2) {
+          line.cx = patternPt.x;
+          line.cy = patternPt.y;
         }
 
         if (vs.drawRequestRef === null) {
           vs.drawRequestRef = requestAnimationFrame(() => {
             updateDraftingView();
+            
+            if (vs.dragDraftingLineHandleIndex !== 2) {
+              magnifier.style.display = "block";
+              magnifier.style.left = `${e.clientX - 125}px`;
+              magnifier.style.top = `${e.clientY - 125 - 180}px`;
+              
+              const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
+              const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
+              const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
+              magContent.style.width = `${patternW_px}px`;
+              magContent.style.height = `${patternH_px}px`;
+              if (finalMatrix !== "none") {
+                const rect = workspace.getBoundingClientRect();
+                const localX = e.clientX - rect.left;
+                const localY = e.clientY - rect.top;
+                magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+              }
+            } else {
+              magnifier.style.display = "none";
+            }
+
             vs.drawRequestRef = null;
           });
         }
@@ -598,6 +622,11 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
           vs.drawRequestRef = null;
         }
         s.isDrawing = false;
+        
+        if (vs.isDrawingNewLine && (s.draftingMode === "line" || s.draftingMode === "rectangle")) {
+          s.draftingMode = "none";
+        }
+
         vs.dragRectIndex = -1;
         vs.dragRectHandleIndex = -1;
         vs.dragDraftingLineIndex = -1;
@@ -624,9 +653,9 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   const onPointerMove = (e: PointerEvent) => {
     const s = Engine.settings;
-    if ((s.isMagnifying || (s.showGuideline && s.isWaitingToDrawNewLine)) && !s.isZoomedOut && !s.isDrawing) {
+    if ((s.isMagnifying || (s.showGuideline && s.isWaitingToDrawNewLine) || (s.showDraftingToolbar && s.draftingMode === "line")) && !s.isZoomedOut && !s.isDrawing) {
       magnifier.style.display = "block";
-      const offsetY = s.showGuideline ? 180 : 0;
+      const offsetY = (s.showGuideline || (s.showDraftingToolbar && s.draftingMode === "line")) ? 180 : 0;
       magnifier.style.left = `${e.clientX - 125}px`;
       magnifier.style.top = `${e.clientY - 125 - offsetY}px`;
       const { totalW, totalH } = getStitchedDimensions();

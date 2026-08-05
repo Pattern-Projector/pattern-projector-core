@@ -44,29 +44,30 @@ test.describe("Multi-Tab Synchronization", () => {
     await expect(page2.locator(".name-area .name").filter({ hasText: "multipage-grid-pattern.pdf" })).toBeVisible({ timeout: 10000 });
 
     // Go to project view on page1
-    await page1.locator("button", { hasText: "Project Pattern" }).click();
+    await page1.click('.recent-card:has-text("multipage-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
     await expect(page1.locator(".view-project")).toBeVisible();
 
     // Verify page2 automatically went to project view
     await expect(page2.locator(".view-project")).toBeVisible();
 
     // Skip calibration on page1
-    await page1.locator('button[title="Start Projecting"]').click();
+    await page1.click('button:has-text("Project")');
+    await page1.click('button:has-text("Continue")');
     await expect(page1.locator(".calibrate-grid")).toBeHidden();
 
     // Verify page2 automatically skipped calibration
     await expect(page2.locator(".calibrate-grid")).toBeHidden();
 
     // Create a guideline on page1
-    await page1.locator('button[title="Add Line (L)"]').click();
+    await page1.locator('button:has(.material-symbols-rounded:has-text("square_foot"))').click();
     
     const workspace1 = page1.locator('.project-workspace');
     await workspace1.click({ position: { x: 100, y: 100 } });
 
     // Verify the guideline appears on page1
-    await expect(page1.locator('.guidelines-overlay line')).toHaveCount(1, { timeout: 5000 });
+    await expect(page1.locator('.guidelines-overlay .line-main')).toHaveCount(1, { timeout: 5000 });
 
     // Verify the guideline automatically appears on page2 (synced settings)
-    await expect(page2.locator('.guidelines-overlay line')).toHaveCount(1, { timeout: 5000 });
+    await expect(page2.locator('.guidelines-overlay .line-main')).toHaveCount(1, { timeout: 5000 });
   });
 });

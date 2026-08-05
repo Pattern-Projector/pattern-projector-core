@@ -11,7 +11,6 @@
 - Add tracing
 
 ## Project
-- Add drafting (text and curves)
 - Overlay multiple patterns (in prep or here?)
 
 ## App

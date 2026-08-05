@@ -70,8 +70,8 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 }
 
 .project-main-area {
-  position: relative;
-  flex: 1;
+  position: absolute;
+  inset: 0;
   z-index: 1;
 }
 

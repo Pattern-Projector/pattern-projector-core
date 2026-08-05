@@ -25,6 +25,7 @@ export interface Rectangle {
 export interface DraftingLine {
   x1: number; y1: number;
   x2: number; y2: number;
+  cx?: number; cy?: number; // Optional control point for quadratic bezier curves
   unit: "in" | "cm";
   lineWeight?: number;
 }

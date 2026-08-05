@@ -134,26 +134,35 @@ export function renderDraftingOverlay(
 
     const p1 = { x: line.x1, y: line.y1 };
     const p2 = { x: line.x2, y: line.y2 };
+    
+    // Calculate or use existing control point
+    const cx = line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2;
+    const cy = line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2;
+    const pc = { x: cx, y: cy };
 
     const tp1 = transformPoint(p1, combinedMatrix);
     const tp2 = transformPoint(p2, combinedMatrix);
+    const tpc = transformPoint(pc, combinedMatrix);
 
     const hitPointerEvents = interactable ? "stroke" : "none";
     const hitCursor = isSelected ? "move" : "pointer";
+    const pathD = `M ${tp1.x} ${tp1.y} Q ${tpc.x} ${tpc.y} ${tp2.x} ${tp2.y}`;
 
     // Hit target
-    innerHTML += `<line
+    innerHTML += `<path
       class="drafting-line-hit-target"
       data-drafting-line-index="${index}"
-      x1="${tp1.x}" y1="${tp1.y}" x2="${tp2.x}" y2="${tp2.y}"
+      d="${pathD}"
+      fill="none"
       stroke="rgba(0,0,0,0)"
       stroke-width="32"
       style="pointer-events: ${hitPointerEvents}; cursor: ${hitCursor}; stroke: rgba(0,0,0,0) !important; stroke-width: 32px !important;"
     />`;
 
     // Visible line
-    innerHTML += `<line
-      x1="${tp1.x}" y1="${tp1.y}" x2="${tp2.x}" y2="${tp2.y}"
+    innerHTML += `<path
+      d="${pathD}"
+      fill="none"
       stroke="${strokeColor}"
       stroke-width="${strokeWidth}"
       style="pointer-events: none; ${!isSelected && ctx.themeFilter && ctx.themeFilter !== 'none' ? `filter: ${ctx.themeFilter};` : ''}"
@@ -163,7 +172,8 @@ export function renderDraftingOverlay(
       const handleRadius = "8";
       const handles = [
         { id: 0, cx: tp1.x, cy: tp1.y },
-        { id: 1, cx: tp2.x, cy: tp2.y }
+        { id: 1, cx: tp2.x, cy: tp2.y },
+        { id: 2, cx: tpc.x, cy: tpc.y, isCenter: true } // Control point
       ];
 
       handles.forEach(h => {

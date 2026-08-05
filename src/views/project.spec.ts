@@ -917,4 +917,158 @@ test.describe('Project View', () => {
 
     await expect(page).toHaveScreenshot('project-view-image-loaded.png', { fullPage: true });
   });
+  test('should draw drafting line accurately', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.svg');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    // Turn on drafting tool
+    await page.click('button:has(.material-symbols-rounded:has-text("gesture"))');
+    await page.waitForTimeout(100);
+    
+    // Turn on line mode
+    await page.click('button:has(.material-symbols-rounded:has-text("horizontal_rule"))');
+    await page.waitForTimeout(100);
+    
+    const wsBox = await page.locator('.project-workspace').boundingBox();
+    if (wsBox) {
+      const startX = wsBox.x + wsBox.width / 2 - 50;
+      const startY = wsBox.y + wsBox.height / 2 - 50;
+      const endX = startX + 150;
+      const endY = startY + 100;
+      
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(endX, endY, { steps: 5 });
+      
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+      
+      // Update line thickness to see it clearly
+      await page.fill('.line-settings-toolbar input[type="number"]', '5');
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(200);
+
+      await expect(page).toHaveScreenshot('project-view-drafting-line.png', {
+        fullPage: true,
+      });
+    }
+  });
+
+  test('should draw drafting curve accurately', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.svg');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    // Turn on drafting tool
+    await page.click('button:has(.material-symbols-rounded:has-text("gesture"))');
+    await page.waitForTimeout(100);
+    
+    // Turn on line mode
+    await page.click('button:has(.material-symbols-rounded:has-text("horizontal_rule"))');
+    await page.waitForTimeout(100);
+    
+    const wsBox = await page.locator('.project-workspace').boundingBox();
+    if (wsBox) {
+      const startX = wsBox.x + wsBox.width / 2 - 100;
+      const startY = wsBox.y + wsBox.height / 2;
+      const endX = startX + 200;
+      const endY = startY;
+      
+      // Draw line
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(endX, endY, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+
+      // Now drag the center handle to make it a curve
+      const midX = (startX + endX) / 2;
+      const midY = (startY + endY) / 2;
+      
+      // Move to center handle and drag up
+      await page.mouse.move(midX, midY);
+      await page.mouse.down();
+      await page.mouse.move(midX, midY - 100, { steps: 5 });
+      await page.mouse.up();
+      
+      await page.waitForTimeout(500);
+
+      await expect(page).toHaveScreenshot('project-view-drafting-curve.png', {
+        fullPage: true,
+      });
+    }
+  });
+
+  test('should draw drafting text accurately', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.svg');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    // Turn on drafting tool
+    await page.click('button:has(.material-symbols-rounded:has-text("gesture"))');
+    await page.waitForTimeout(100);
+    
+    // Turn on text mode
+    await page.click('button:has(.material-symbols-rounded:has-text("title"))');
+    await page.waitForTimeout(100);
+    
+    const wsBox = await page.locator('.project-workspace').boundingBox();
+    if (wsBox) {
+      const clickX = wsBox.x + wsBox.width / 2;
+      const clickY = wsBox.y + wsBox.height / 2;
+      
+      // Click to place text
+      await page.mouse.click(clickX, clickY);
+      await page.waitForTimeout(200);
+      
+      // Focus input (should be focused automatically, but just to be sure we can type)
+      // Actually we will just type. But the input might need focus in playwright if it lost it
+      await page.fill('.line-settings-toolbar input[type="text"]', 'Drafting Tools Rule');
+      await page.waitForTimeout(500);
+
+      await expect(page).toHaveScreenshot('project-view-drafting-text.png', {
+        fullPage: true,
+      });
+    }
+  });
 });

@@ -577,15 +577,16 @@ export function renderProjectView(): ViewResult {
             svgEl.appendChild(rectEl);
           });
           Engine.settings.draftingLines.forEach((line) => {
-            const lineEl = document.createElementNS("http://www.w3.org/2000/svg", "line");
-            lineEl.setAttribute("x1", line.x1.toString());
-            lineEl.setAttribute("y1", line.y1.toString());
-            lineEl.setAttribute("x2", line.x2.toString());
-            lineEl.setAttribute("y2", line.y2.toString());
-            lineEl.setAttribute("stroke", "#000");
-            lineEl.setAttribute("stroke-width", (line.lineWeight || 2).toString());
-            lineEl.setAttribute("vector-effect", "non-scaling-stroke");
-            svgEl.appendChild(lineEl);
+            const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            const cx = line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2;
+            const cy = line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2;
+            const d = `M ${line.x1} ${line.y1} Q ${cx} ${cy} ${line.x2} ${line.y2}`;
+            pathEl.setAttribute("d", d);
+            pathEl.setAttribute("fill", "none");
+            pathEl.setAttribute("stroke", "#000");
+            pathEl.setAttribute("stroke-width", (line.lineWeight || 2).toString());
+            pathEl.setAttribute("vector-effect", "non-scaling-stroke");
+            svgEl.appendChild(pathEl);
           });
           Engine.settings.draftingTexts.forEach((textObj) => {
             const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
