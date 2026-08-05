@@ -23,7 +23,7 @@ export function getTransformedLineAngle(line: Line, settings: ProjectSettings, c
 }
 
 export function renderGuidelinesOverlay(settings: ProjectSettings, ctx: GuidelineContext): { display: string; innerHTML: string } {
-  if (settings.isCalibrating || ctx.isPanning) {
+  if (settings.isCalibrating) {
     return { display: "none", innerHTML: "" };
   }
   
