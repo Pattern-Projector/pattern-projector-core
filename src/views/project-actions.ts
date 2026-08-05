@@ -278,6 +278,7 @@ export function addDraftingTextAt(ctx: ProjectInteractionContext, x: number, y: 
   s.selectedDraftingTextIndex = s.draftingTexts.length - 1;
   s.selectedDraftingLineIndex = -1;
   s.selectedRectangleIndex = -1;
+  s.draftingMode = "none";
   Engine.saveSettings();
   ctx.callbacks.refreshView();
   // Focus the input in the toolbar after it renders
