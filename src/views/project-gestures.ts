@@ -17,7 +17,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       totalW: getStitchedDimensions().totalW,
       totalH: getStitchedDimensions().totalH,
       isSVG: getStitchedDimensions().isSVG,
-      themeFilter: Engine.getThemeFilter(state.theme === "light" ? undefined : (state.themeColor || "#ffffff"))
+      themeFilter: Engine.getThemeFilter(document.documentElement.dataset.theme === "light" ? undefined : "#ffffff")
     };
     const overlayResult = renderDraftingOverlay(Engine.settings, ctx as any);
     if (draftingSvg.style.display !== overlayResult.display) draftingSvg.style.display = overlayResult.display;

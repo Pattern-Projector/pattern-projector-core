@@ -1,3 +1,6 @@
+import { syncManager, SyncRole } from "@/lib/sync";
+import { invalidateLoadViewCache } from "@/views/load";
+
 export type ViewMode = "load" | "prep" | "trace" | "project" | "alter" | "info";
 
 /**
@@ -11,10 +14,12 @@ export interface ViewResult {
 
 export class AppState {
   private _view: ViewMode = "load";
+  private _currentFileName: string = "";
   private listeners: Array<(view: ViewMode) => void> = [];
 
+  syncRole: SyncRole = "standalone";
+
   fileData: Blob | null = null;
-  currentFileName: string = "";
   thumbnail: string = "";
   currentSvg: string | null = null;
   calibrationMatrix: number[] | null = null;
@@ -22,6 +27,46 @@ export class AppState {
   isThumbnailLoading: boolean = false;
   headerToolbar: HTMLElement | null = null;
   headerActions: HTMLElement[] | null = null;
+
+  constructor() {
+    syncManager.onMessage((msg) => {
+      if (this.syncRole === "projector" && msg.type === "SYNC_STATE") {
+        const { view, currentFileName } = msg.payload;
+        
+        if (this._currentFileName !== currentFileName) {
+          this._currentFileName = currentFileName;
+          if (currentFileName) {
+            import("@/lib/storage").then(({ getAllRecentFiles, getFileById }) => {
+              const tryLoad = (retries: number) => {
+                getAllRecentFiles().then((files) => {
+                  const matched = files.find(f => f.name === currentFileName);
+                  if (matched) {
+                    getFileById(matched.id).then((file) => {
+                      if (file) {
+                        this.fileData = file.data;
+                        this._view = view as ViewMode;
+                        invalidateLoadViewCache();
+                        this.triggerNotify();
+                      }
+                    });
+                  } else if (retries > 0) {
+                    setTimeout(() => tryLoad(retries - 1), 500);
+                  }
+                });
+              };
+              tryLoad(10); // Try for up to 5 seconds
+            });
+          } else {
+            this.fileData = null;
+            this._view = view as ViewMode;
+            this.triggerNotify();
+          }
+        } else {
+          this.silentSetView(view as ViewMode);
+        }
+      }
+    });
+  }
 
   get view() {
     return this._view;
@@ -37,7 +82,27 @@ export class AppState {
     // Record this move in the browser history
     history.pushState({ view: newView }, "", "");
 
+    this.broadcastState();
     this.notifyListeners();
+  }
+
+  get currentFileName() {
+    return this._currentFileName;
+  }
+
+  set currentFileName(newName: string) {
+    if (this._currentFileName === newName) return;
+    this._currentFileName = newName;
+    this.broadcastState();
+  }
+
+  private broadcastState() {
+    if (this.syncRole === "controller") {
+      syncManager.broadcast({
+        type: "SYNC_STATE",
+        payload: { view: this._view, currentFileName: this._currentFileName }
+      });
+    }
   }
 
   // "Silent" update: Changes view WITHOUT touching Browser History

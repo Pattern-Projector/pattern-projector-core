@@ -147,6 +147,38 @@ export function renderHeader() {
     ),
   );
 
+  const syncRoles: import("@/lib/sync").SyncRole[] = ["standalone", "controller", "projector"];
+  const syncIcons: Record<import("@/lib/sync").SyncRole, string> = {
+    standalone: "desktop_windows",
+    controller: "cast",
+    projector: "cast_connected",
+  };
+  const syncTitles: Record<import("@/lib/sync").SyncRole, string> = {
+    standalone: "Sync: Standalone (Off)",
+    controller: "Sync: Controller (Sending)",
+    projector: "Sync: Projector (Receiving)",
+  };
+
+  actions.push(
+    el(
+      "button",
+      {
+        class: "btn-ghost btn-sync-toggle",
+        title: syncTitles[state.syncRole],
+        onclick: () => {
+          const nextRole = syncRoles[(syncRoles.indexOf(state.syncRole) + 1) % syncRoles.length];
+          state.syncRole = nextRole;
+          state.triggerNotify();
+        },
+      },
+      [
+        el("span", { class: "material-symbols-rounded" }, [
+          syncIcons[state.syncRole],
+        ]),
+      ],
+    ),
+  );
+
   actions.push(
     el(
       "button",

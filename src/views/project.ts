@@ -184,6 +184,7 @@ export function renderProjectView(): ViewResult {
     // Ensure vs.currentUpdateTransform always points to the latest updateTransform function
     vs.currentUpdateTransform = updateTransform;
     const s = Engine.settings; // Get latest settings
+    Engine.broadcastSettings();
     const rect = workspace.getBoundingClientRect();
     // Guard against zero dimensions to prevent the perspective matrix from collapsing to identity
     if (rect.width <= 0 || rect.height <= 0 || s.points.length < 4) return;

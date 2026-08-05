@@ -1,5 +1,6 @@
 import { state } from "@/state";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { syncManager, SyncMessage } from "@/lib/sync";
 export const PDF_TO_CSS_UNITS = 96 / 72;
 
 export * from "@/lib/canvas-utils";
@@ -198,6 +199,29 @@ export async function saveSettings() {
     });
   }
 }
+
+export function broadcastSettings() {
+  if (state.syncRole === "controller") {
+    const toBroadcast = JSON.parse(JSON.stringify(settings));
+    delete toBroadcast.isMagnifying;
+    delete toBroadcast.isDrawing;
+    delete toBroadcast.isWaitingToDrawNewLine;
+    delete toBroadcast.savedCalibrationContext;
+    delete toBroadcast.isWaitingToDrawNewRectangle;
+    
+    syncManager.broadcast({
+      type: "SYNC_SETTINGS",
+      payload: { settings: toBroadcast }
+    });
+  }
+}
+
+syncManager.onMessage((msg: SyncMessage) => {
+  if (state.syncRole === "projector" && msg.type === "SYNC_SETTINGS") {
+    Object.assign(settings, msg.payload.settings);
+    state.triggerNotify();
+  }
+});
 
 export async function loadPatternSettings(fileName: string) {
   session.isScaleWarningDismissed = false;
