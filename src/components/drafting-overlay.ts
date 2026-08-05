@@ -127,5 +127,102 @@ export function renderDraftingOverlay(
     }
   });
 
+  settings.draftingLines.forEach((line, index) => {
+    const isSelected = settings.selectedDraftingLineIndex === index;
+    const strokeColor = isSelected ? "var(--primary-contrast)" : "black";
+    const strokeWidth = line.lineWeight || 2;
+
+    const p1 = { x: line.x1, y: line.y1 };
+    const p2 = { x: line.x2, y: line.y2 };
+
+    const tp1 = transformPoint(p1, combinedMatrix);
+    const tp2 = transformPoint(p2, combinedMatrix);
+
+    const hitPointerEvents = interactable ? "stroke" : "none";
+    const hitCursor = isSelected ? "move" : "pointer";
+
+    // Hit target
+    innerHTML += `<line
+      class="drafting-line-hit-target"
+      data-drafting-line-index="${index}"
+      x1="${tp1.x}" y1="${tp1.y}" x2="${tp2.x}" y2="${tp2.y}"
+      stroke="rgba(0,0,0,0)"
+      stroke-width="32"
+      style="pointer-events: ${hitPointerEvents}; cursor: ${hitCursor}; stroke: rgba(0,0,0,0) !important; stroke-width: 32px !important;"
+    />`;
+
+    // Visible line
+    innerHTML += `<line
+      x1="${tp1.x}" y1="${tp1.y}" x2="${tp2.x}" y2="${tp2.y}"
+      stroke="${strokeColor}"
+      stroke-width="${strokeWidth}"
+      style="pointer-events: none; ${!isSelected && ctx.themeFilter && ctx.themeFilter !== 'none' ? `filter: ${ctx.themeFilter};` : ''}"
+    />`;
+
+    if (isSelected && interactable) {
+      const handleRadius = "8";
+      const handles = [
+        { id: 0, cx: tp1.x, cy: tp1.y },
+        { id: 1, cx: tp2.x, cy: tp2.y }
+      ];
+
+      handles.forEach(h => {
+        innerHTML += `<circle 
+          class="drafting-line-handle"
+          data-drafting-line-index="${index}"
+          data-drafting-line-handle-index="${h.id}"
+          cx="${h.cx}" 
+          cy="${h.cy}" 
+          r="${handleRadius}"
+          fill="var(--bg-header)"
+          stroke="var(--primary-contrast)"
+          stroke-width="2"
+          style="pointer-events: auto; cursor: crosshair;"
+        />`;
+      });
+    }
+  });
+
+  settings.draftingTexts.forEach((textItem, index) => {
+    const isSelected = settings.selectedDraftingTextIndex === index;
+    const strokeColor = isSelected ? "var(--primary-contrast)" : "transparent";
+    const textColor = isSelected ? "var(--primary-contrast)" : "black";
+
+    const p = { x: textItem.x, y: textItem.y };
+    const tp = transformPoint(p, combinedMatrix);
+
+    // zoomScale approximation
+    const zoomScale = combinedMatrix[0] / PDF_TO_CSS_UNITS; 
+    const fontSize = textItem.fontSize * zoomScale;
+
+    const hitPointerEvents = interactable ? "all" : "none";
+    const hitCursor = isSelected ? "move" : "pointer";
+    
+    innerHTML += `<g
+      class="drafting-text-hit-target"
+      data-drafting-text-index="${index}"
+      style="pointer-events: ${hitPointerEvents}; cursor: ${hitCursor};"
+    >`;
+
+    // Subtle background when selected for easier dragging
+    if (isSelected) {
+      innerHTML += `<rect x="${tp.x - fontSize*2}" y="${tp.y - fontSize}" width="${fontSize*4}" height="${fontSize*2}" fill="rgba(0,0,0,0)" style="pointer-events: all;"/>`;
+      innerHTML += `<circle cx="${tp.x}" cy="${tp.y}" r="${fontSize/2}" fill="var(--bg-hover)" style="pointer-events: none;" />`;
+    }
+
+    innerHTML += `<text
+      x="${tp.x}" y="${tp.y}"
+      font-size="${fontSize}px"
+      fill="${textColor}"
+      stroke="${strokeColor}"
+      stroke-width="0.5"
+      alignment-baseline="middle"
+      text-anchor="middle"
+      style="${!isSelected && ctx.themeFilter && ctx.themeFilter !== 'none' ? `filter: ${ctx.themeFilter};` : ''}"
+    >${textItem.text}</text>`;
+
+    innerHTML += `</g>`;
+  });
+
   return { display: "block", innerHTML };
 }

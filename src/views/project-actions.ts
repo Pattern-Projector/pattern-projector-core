@@ -228,9 +228,12 @@ export function toggleDraftingToolbar(ctx: ProjectInteractionContext) {
   ctx.callbacks.refreshView();
 }
 
-export function setDraftingMode(ctx: ProjectInteractionContext, mode: "none" | "rectangle") {
+export function setDraftingMode(ctx: ProjectInteractionContext, mode: "none" | "rectangle" | "line" | "text") {
   const s = Engine.settings;
   s.draftingMode = mode;
+  s.selectedRectangleIndex = -1;
+  s.selectedDraftingLineIndex = -1;
+  s.selectedDraftingTextIndex = -1;
   if (mode === "rectangle") {
     s.isWaitingToDrawNewRectangle = true;
   } else {
@@ -239,13 +242,67 @@ export function setDraftingMode(ctx: ProjectInteractionContext, mode: "none" | "
   ctx.callbacks.refreshView();
 }
 
-export function deleteRectangle(ctx: ProjectInteractionContext) {
+export function deleteSelected(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
+  let changed = false;
   if (s.selectedRectangleIndex >= 0) {
     s.rectangles.splice(s.selectedRectangleIndex, 1);
     s.selectedRectangleIndex = -1;
+    changed = true;
+  } else if (s.selectedDraftingLineIndex >= 0) {
+    s.draftingLines.splice(s.selectedDraftingLineIndex, 1);
+    s.selectedDraftingLineIndex = -1;
+    changed = true;
+  } else if (s.selectedDraftingTextIndex >= 0) {
+    s.draftingTexts.splice(s.selectedDraftingTextIndex, 1);
+    s.selectedDraftingTextIndex = -1;
+    changed = true;
+  }
+  
+  if (changed) {
     Engine.saveSettings();
     ctx.callbacks.refreshView();
+  }
+}
+
+export function addDraftingTextAt(ctx: ProjectInteractionContext, x: number, y: number, text?: string) {
+  const s = Engine.settings;
+  s.draftingTexts.push({
+    id: crypto.randomUUID(),
+    x,
+    y,
+    text: text || "New Text",
+    fontSize: 72,
+    unit: s.unit
+  });
+  s.selectedDraftingTextIndex = s.draftingTexts.length - 1;
+  s.selectedDraftingLineIndex = -1;
+  s.selectedRectangleIndex = -1;
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+  // Focus the input in the toolbar after it renders
+  requestAnimationFrame(() => {
+    const input = document.querySelector(".toolbar-text-input") as HTMLInputElement;
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  });
+}
+
+export function updateDraftingTextContent(ctx: ProjectInteractionContext, text: string) {
+  const s = Engine.settings;
+  if (s.selectedDraftingTextIndex < 0) return;
+  
+  if (text.trim() === "") {
+    s.draftingTexts.splice(s.selectedDraftingTextIndex, 1);
+    s.selectedDraftingTextIndex = -1;
+    Engine.saveSettings();
+    ctx.callbacks.refreshView();
+  } else {
+    s.draftingTexts[s.selectedDraftingTextIndex].text = text;
+    Engine.saveSettings();
+    ctx.callbacks.updateTransform();
   }
 }
 
@@ -314,6 +371,64 @@ export function updateRectangleDimensions(ctx: ProjectInteractionContext, wVal: 
   Engine.saveSettings();
   ctx.callbacks.updateTransform();
 }
+
+export function updateDraftingLineDimensions(ctx: ProjectInteractionContext, lengthVal: string, weightVal: string) {
+  const s = Engine.settings;
+  if (s.selectedDraftingLineIndex < 0) return;
+  const line = s.draftingLines[s.selectedDraftingLineIndex];
+  
+  if (lengthVal) {
+    const numL = parseFloat(lengthVal);
+    if (!isNaN(numL) && numL > 0) {
+      const dist_px = numL * 96 * (line.unit === "cm" ? 1 / 2.54 : 1);
+      const dx = line.x2 - line.x1;
+      const dy = line.y2 - line.y1;
+      const currentLen = Math.hypot(dx, dy);
+      if (currentLen > 0) {
+        line.x2 = line.x1 + (dx / currentLen) * dist_px;
+        line.y2 = line.y1 + (dy / currentLen) * dist_px;
+      } else {
+        line.x2 = line.x1 + dist_px;
+      }
+    }
+  }
+  
+  if (weightVal) {
+    const numW = parseFloat(weightVal);
+    if (!isNaN(numW) && numW > 0) {
+      line.lineWeight = numW;
+    }
+  }
+
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+}
+
+export function updateDraftingLineUnit(ctx: ProjectInteractionContext, unit: "in" | "cm") {
+  const s = Engine.settings;
+  if (s.selectedDraftingLineIndex >= 0) {
+    s.draftingLines[s.selectedDraftingLineIndex].unit = unit;
+    Engine.saveSettings();
+    ctx.callbacks.refreshView();
+  }
+}
+
+export function updateDraftingTextFontSize(ctx: ProjectInteractionContext, sizeVal: string) {
+  const s = Engine.settings;
+  if (s.selectedDraftingTextIndex < 0) return;
+  const text = s.draftingTexts[s.selectedDraftingTextIndex];
+  
+  if (sizeVal) {
+    const numS = parseFloat(sizeVal);
+    if (!isNaN(numS) && numS > 0) {
+      text.fontSize = numS;
+    }
+  }
+
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+}
+
 
 export function toggleMagnify(ctx: ProjectInteractionContext) {
   const s = Engine.settings;

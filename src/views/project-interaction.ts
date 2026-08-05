@@ -22,6 +22,9 @@ export interface ProjectInteractionContext {
     dragHandleIndex: number;
     dragRectIndex: number;
     dragRectHandleIndex: number;
+    dragDraftingLineIndex?: number;
+    dragDraftingLineHandleIndex?: number;
+    dragDraftingTextIndex?: number;
     isShiftKey: boolean;
     isDrawingNewLine: boolean;
   };
@@ -49,11 +52,16 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     updateLineDistance: (val: string) => Actions.updateLineDistance(ctx, val),
     updateLineAngle: (val: string) => Actions.updateLineAngle(ctx, val),
     toggleDraftingToolbar: () => Actions.toggleDraftingToolbar(ctx),
-    setDraftingMode: (mode: "none" | "rectangle") => Actions.setDraftingMode(ctx, mode),
-    deleteRectangle: () => Actions.deleteRectangle(ctx),
+    setDraftingMode: (mode: "none" | "rectangle" | "line" | "text") => Actions.setDraftingMode(ctx, mode),
+    deleteSelected: () => Actions.deleteSelected(ctx),
     addRectangleAtCenter: (w: string, h: string, unit?: "in" | "cm") => Actions.addRectangleAtCenter(ctx, w, h, unit),
     updateRectangleDimensions: (w: string, h: string) => Actions.updateRectangleDimensions(ctx, w, h),
     updateRectangleUnit: (unit: "in" | "cm") => Actions.updateRectangleUnit(ctx, unit),
+    updateDraftingLineDimensions: (length: string, weight: string) => Actions.updateDraftingLineDimensions(ctx, length, weight),
+    updateDraftingLineUnit: (unit: "in" | "cm") => Actions.updateDraftingLineUnit(ctx, unit),
+    updateDraftingTextFontSize: (size: string) => Actions.updateDraftingTextFontSize(ctx, size),
+    addDraftingTextAt: (x: number, y: number, text?: string) => Actions.addDraftingTextAt(ctx, x, y, text),
+    updateDraftingTextContent: (text: string) => Actions.updateDraftingTextContent(ctx, text),
     toggleMagnify: () => Actions.toggleMagnify(ctx),
     toggleZoomOut: () => Actions.toggleZoomOut(ctx),
     destroy: () => {

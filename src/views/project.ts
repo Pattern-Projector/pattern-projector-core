@@ -559,7 +559,7 @@ export function renderProjectView(): ViewResult {
       let svgContent = patternLayer.innerHTML;
       if (!svgContent) return;
 
-      if (Engine.settings.rectangles.length > 0) {
+      if (Engine.settings.rectangles.length > 0 || Engine.settings.draftingLines.length > 0 || Engine.settings.draftingTexts.length > 0) {
         const parser = new DOMParser();
         const doc = parser.parseFromString(svgContent, "image/svg+xml");
         const svgEl = doc.querySelector("svg");
@@ -575,6 +575,34 @@ export function renderProjectView(): ViewResult {
             rectEl.setAttribute("stroke-width", "4");
             rectEl.setAttribute("vector-effect", "non-scaling-stroke");
             svgEl.appendChild(rectEl);
+          });
+          Engine.settings.draftingLines.forEach((line) => {
+            const lineEl = document.createElementNS("http://www.w3.org/2000/svg", "line");
+            lineEl.setAttribute("x1", line.x1.toString());
+            lineEl.setAttribute("y1", line.y1.toString());
+            lineEl.setAttribute("x2", line.x2.toString());
+            lineEl.setAttribute("y2", line.y2.toString());
+            lineEl.setAttribute("stroke", "#000");
+            lineEl.setAttribute("stroke-width", (line.lineWeight || 2).toString());
+            lineEl.setAttribute("vector-effect", "non-scaling-stroke");
+            svgEl.appendChild(lineEl);
+          });
+          Engine.settings.draftingTexts.forEach((textObj) => {
+            const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            textEl.setAttribute("x", textObj.x.toString());
+            textEl.setAttribute("y", textObj.y.toString());
+            textEl.setAttribute("font-size", textObj.fontSize.toString());
+            textEl.setAttribute("font-family", "sans-serif");
+            textEl.setAttribute("fill", "#000");
+            const lines = textObj.text.split("\n");
+            lines.forEach((l, i) => {
+              const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+              tspan.setAttribute("x", textObj.x.toString());
+              if (i > 0) tspan.setAttribute("dy", "1.2em");
+              tspan.textContent = l;
+              textEl.appendChild(tspan);
+            });
+            svgEl.appendChild(textEl);
           });
           const serializer = new XMLSerializer();
           svgContent = serializer.serializeToString(svgEl);
@@ -633,7 +661,11 @@ export function renderProjectView(): ViewResult {
       onAddRectangleAtCenter: interactions.addRectangleAtCenter,
       onUpdateRectangleDimensions: interactions.updateRectangleDimensions,
       onUpdateRectangleUnit: interactions.updateRectangleUnit,
-      onDeleteRectangle: interactions.deleteRectangle
+      onUpdateDraftingLineDimensions: interactions.updateDraftingLineDimensions,
+      onUpdateDraftingLineUnit: interactions.updateDraftingLineUnit,
+      onUpdateDraftingTextFontSize: interactions.updateDraftingTextFontSize,
+      onUpdateDraftingTextContent: interactions.updateDraftingTextContent,
+      onDeleteSelected: interactions.deleteSelected
     });
 
   const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay]);

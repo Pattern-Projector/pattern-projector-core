@@ -22,6 +22,21 @@ export interface Rectangle {
   unit: "in" | "cm";
 }
 
+export interface DraftingLine {
+  x1: number; y1: number;
+  x2: number; y2: number;
+  unit: "in" | "cm";
+  lineWeight?: number;
+}
+
+export interface DraftingText {
+  id: string;
+  x: number; y: number;
+  text: string;
+  fontSize: number;
+  unit: "in" | "cm";
+}
+
 export interface CalibrateSettings {
   points: Point[];
   width: number;
@@ -70,10 +85,21 @@ export interface ProjectSettings extends CalibrateSettings {
 
   // Drafting properties
   showDraftingToolbar: boolean;
-  draftingMode: "none" | "rectangle";
+  draftingMode: "none" | "rectangle" | "line" | "text";
   rectangles: Rectangle[];
   selectedRectangleIndex: number;
   isWaitingToDrawNewRectangle: boolean;
+  draftingLines: DraftingLine[];
+  draftingTexts: DraftingText[];
+  selectedDraftingLineIndex: number;
+  selectedDraftingTextIndex: number;
+  textModalState: {
+    isOpen: boolean;
+    text: string;
+    x: number;
+    y: number;
+    textId?: string;
+  };
 }
 
 export const session = {
@@ -130,6 +156,11 @@ export const settings: ProjectSettings = {
   rectangles: [],
   selectedRectangleIndex: -1,
   isWaitingToDrawNewRectangle: false,
+  draftingLines: [],
+  draftingTexts: [],
+  selectedDraftingLineIndex: -1,
+  selectedDraftingTextIndex: -1,
+  textModalState: { isOpen: false, text: "", x: 0, y: 0 },
 };
 
 const initialLocal = localStorage.getItem(STORAGE_KEYS.PROJECT_SETTINGS);
@@ -165,6 +196,9 @@ export async function saveSettings() {
   delete toSave.draftingMode;
   delete toSave.selectedRectangleIndex;
   delete toSave.isWaitingToDrawNewRectangle;
+  delete toSave.selectedDraftingLineIndex;
+  delete toSave.selectedDraftingTextIndex;
+  delete toSave.textModalState;
 
   localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));
   try {
@@ -194,6 +228,8 @@ export async function saveSettings() {
           panY: settings.panY,
           lines: settings.lines,
           rectangles: settings.rectangles,
+          draftingLines: settings.draftingLines,
+          draftingTexts: settings.draftingTexts,
         }
       });
     });
@@ -208,6 +244,7 @@ export function broadcastSettings() {
     delete toBroadcast.isWaitingToDrawNewLine;
     delete toBroadcast.savedCalibrationContext;
     delete toBroadcast.isWaitingToDrawNewRectangle;
+    delete toBroadcast.textModalState;
     
     syncManager.broadcast({
       type: "SYNC_SETTINGS",
@@ -238,13 +275,18 @@ export async function loadPatternSettings(fileName: string) {
     settings.panY = ps.panY ?? 0;
     settings.lines = ps.lines ?? [];
     settings.rectangles = ps.rectangles ?? [];
+    settings.draftingLines = ps.draftingLines ?? [];
+    settings.draftingTexts = ps.draftingTexts ?? [];
     settings.patternScale = 100;
     settings.savedCalibrationContext = null;
     settings.selectedLineIndex = -1;
     settings.selectedRectangleIndex = -1;
+    settings.selectedDraftingLineIndex = -1;
+    settings.selectedDraftingTextIndex = -1;
     settings.showDraftingToolbar = false;
     settings.draftingMode = "none";
     settings.isWaitingToDrawNewRectangle = false;
+    settings.textModalState = { isOpen: false, text: "", x: 0, y: 0 };
   } else {
     settings.rotation = 0;
     settings.flipH = false;
@@ -254,14 +296,19 @@ export async function loadPatternSettings(fileName: string) {
     settings.panY = 0;
     settings.lines = [];
     settings.rectangles = [];
+    settings.draftingLines = [];
+    settings.draftingTexts = [];
     settings.patternScale = 100;
     settings.isCalibrating = true;
     settings.savedCalibrationContext = null;
     settings.selectedLineIndex = -1;
     settings.selectedRectangleIndex = -1;
+    settings.selectedDraftingLineIndex = -1;
+    settings.selectedDraftingTextIndex = -1;
     settings.showDraftingToolbar = false;
     settings.draftingMode = "none";
     settings.isWaitingToDrawNewRectangle = false;
+    settings.textModalState = { isOpen: false, text: "", x: 0, y: 0 };
   }
 }
 

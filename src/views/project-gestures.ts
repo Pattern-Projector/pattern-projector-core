@@ -4,6 +4,7 @@ import { renderGuidelinesOverlay } from "@/components/guideline-overlay";
 import { renderDraftingOverlay } from "@/components/drafting-overlay";
 import type { ProjectInteractionContext } from "./project-interaction";
 import { state } from "@/state";
+import * as Actions from "./project-actions";
 
 export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const { elements, state: vs, callbacks } = ctx;
@@ -133,8 +134,81 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             return true;
           } else {
             s.selectedRectangleIndex = rectIndex;
+            s.selectedDraftingLineIndex = -1;
+            s.selectedDraftingTextIndex = -1;
             s.showDraftingToolbar = true;
             s.isWaitingToDrawNewRectangle = false;
+            refreshView();
+            return false;
+          }
+        }
+      }
+
+      if (target.classList && target.classList.contains("drafting-line-handle")) {
+        vs.dragDraftingLineIndex = parseInt(target.getAttribute("data-drafting-line-index") || "-1");
+        vs.dragDraftingLineHandleIndex = parseInt(target.getAttribute("data-drafting-line-handle-index") || "-1");
+        s.selectedDraftingLineIndex = vs.dragDraftingLineIndex;
+        s.isDrawing = true;
+        s.showDraftingToolbar = true;
+        workspace.classList.add("dragging-handle");
+        document.documentElement.classList.add("dragging-handle-active");
+        vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+        vs.isDrawingNewLine = true; // repurpose for general dragging
+        updateDraftingView();
+        return true;
+      }
+
+      const dLineIndexAttr = target.getAttribute("data-drafting-line-index");
+      if (dLineIndexAttr !== null && target.classList && target.classList.contains("drafting-line-hit-target")) {
+        const lineIndex = parseInt(dLineIndexAttr);
+        if (lineIndex >= 0) {
+          if (s.selectedDraftingLineIndex === lineIndex) {
+             // drag entire line could go here, but for now just handles
+          } else {
+            s.selectedDraftingLineIndex = lineIndex;
+            s.selectedRectangleIndex = -1;
+            s.selectedDraftingTextIndex = -1;
+            s.showDraftingToolbar = true;
+            refreshView();
+            return false;
+          }
+        }
+      }
+
+      const dTextIndexAttr = target.getAttribute("data-drafting-text-index");
+      if (dTextIndexAttr !== null && target.classList && target.classList.contains("drafting-text-hit-target")) {
+        const textIndex = parseInt(dTextIndexAttr);
+        if (textIndex >= 0) {
+          if (s.selectedDraftingTextIndex === textIndex) {
+            if (e.detail === 2) {
+              const input = document.querySelector(".toolbar-text-input") as HTMLInputElement;
+              if (input) {
+                input.focus();
+                input.select();
+              }
+              return true;
+            }
+            vs.dragDraftingTextIndex = textIndex;
+            s.isDrawing = true;
+            workspace.classList.add("dragging-handle");
+            document.documentElement.classList.add("dragging-handle-active");
+            vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+            const r = workspace.getBoundingClientRect();
+            const client = { x: e.clientX - r.left, y: e.clientY - r.top };
+            const { totalW, totalH } = getStitchedDimensions();
+            const matPt = Engine.transformPoint(client, vs.invCal);
+            const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
+            const patternPt = Engine.transformPoint(matPt, matToPattern);
+            const textObj = s.draftingTexts[textIndex];
+            vs.startPan = { x: patternPt.x - textObj.x, y: patternPt.y - textObj.y };
+            vs.isDrawingNewLine = true;
+            updateDraftingView();
+            return true;
+          } else {
+            s.selectedDraftingTextIndex = textIndex;
+            s.selectedRectangleIndex = -1;
+            s.selectedDraftingLineIndex = -1;
+            s.showDraftingToolbar = true;
             refreshView();
             return false;
           }
@@ -200,6 +274,49 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         console.log("[project-gestures] NEW RECTANGLE CREATED. rectIndex:", s.selectedRectangleIndex, "handleIndex:", 2);
 
         updateDraftingView();
+        return true;
+      }
+
+      if (s.showDraftingToolbar && s.draftingMode === "line" && e.button === 0) {
+        const rect = workspace.getBoundingClientRect();
+        const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        const { totalW, totalH } = getStitchedDimensions();
+        vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+        const matPt = Engine.transformPoint(client, vs.invCal);
+        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
+        const patternPt = Engine.transformPoint(matPt, matToPattern);
+
+        const newLine: Engine.DraftingLine = { x1: patternPt.x, y1: patternPt.y, x2: patternPt.x, y2: patternPt.y, unit: s.unit };
+        s.draftingLines.push(newLine);
+        s.selectedDraftingLineIndex = s.draftingLines.length - 1;
+        s.selectedRectangleIndex = -1;
+        s.selectedDraftingTextIndex = -1;
+        vs.dragDraftingLineIndex = s.selectedDraftingLineIndex;
+        vs.dragDraftingLineHandleIndex = 1; // P2
+        s.isDrawing = true;
+        vs.isDrawingNewLine = true;
+        workspace.classList.add("dragging-handle");
+        document.documentElement.classList.add("dragging-handle-active");
+        updateDraftingView();
+        return true;
+      }
+
+      if (s.showDraftingToolbar && s.draftingMode === "text" && e.button === 0) {
+        const rect = workspace.getBoundingClientRect();
+        const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        const { totalW, totalH } = getStitchedDimensions();
+        vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+        const matPt = Engine.transformPoint(client, vs.invCal);
+        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
+        const patternPt = Engine.transformPoint(matPt, matToPattern);
+
+        if (target.tagName.toLowerCase() === "text" || target.tagName.toLowerCase() === "tspan") {
+          target.style.display = "none";
+          let initialText = target.textContent || "New Text";
+          Actions.addDraftingTextAt(ctx, patternPt.x, patternPt.y, initialText);
+        } else {
+          Actions.addDraftingTextAt(ctx, patternPt.x, patternPt.y);
+        }
         return true;
       }
 
@@ -380,6 +497,66 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         return false;
       }
 
+      if (s.showDraftingToolbar && s.isDrawing && vs.dragDraftingLineIndex !== undefined && vs.dragDraftingLineIndex >= 0 && vs.dragDraftingLineHandleIndex !== undefined && vs.dragDraftingLineHandleIndex >= 0) {
+        const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        const { totalW, totalH } = getStitchedDimensions();
+        const matPt = Engine.transformPoint(client, vs.invCal);
+        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
+        let patternPt = Engine.transformPoint(matPt, matToPattern);
+
+        const line = s.draftingLines[vs.dragDraftingLineIndex];
+        if (vs.isShiftKey) {
+          const p0 = vs.dragDraftingLineHandleIndex === 1 ? { x: line.x1, y: line.y1 } : { x: line.x2, y: line.y2 };
+          const dx2 = patternPt.x - p0.x;
+          const dy2 = patternPt.y - p0.y;
+          const distVal = Math.hypot(dx2, dy2);
+          let a = Math.atan2(-dy2, dx2);
+          const degrees = (a * 180) / Math.PI;
+          const snappedDegrees = Math.round(degrees / 45) * 45;
+          const snappedRad = (snappedDegrees * Math.PI) / 180;
+          patternPt = {
+            x: p0.x + distVal * Math.cos(snappedRad),
+            y: p0.y - distVal * Math.sin(snappedRad),
+          };
+        }
+
+        if (vs.dragDraftingLineHandleIndex === 0) {
+          line.x1 = patternPt.x;
+          line.y1 = patternPt.y;
+        } else {
+          line.x2 = patternPt.x;
+          line.y2 = patternPt.y;
+        }
+
+        if (vs.drawRequestRef === null) {
+          vs.drawRequestRef = requestAnimationFrame(() => {
+            updateDraftingView();
+            vs.drawRequestRef = null;
+          });
+        }
+        return false;
+      }
+
+      if (s.showDraftingToolbar && s.isDrawing && vs.dragDraftingTextIndex !== undefined && vs.dragDraftingTextIndex >= 0) {
+        const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        const { totalW, totalH } = getStitchedDimensions();
+        const matPt = Engine.transformPoint(client, vs.invCal);
+        const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
+        const patternPt = Engine.transformPoint(matPt, matToPattern);
+
+        const textObj = s.draftingTexts[vs.dragDraftingTextIndex];
+        textObj.x = patternPt.x - vs.startPan.x;
+        textObj.y = patternPt.y - vs.startPan.y;
+
+        if (vs.drawRequestRef === null) {
+          vs.drawRequestRef = requestAnimationFrame(() => {
+            updateDraftingView();
+            vs.drawRequestRef = null;
+          });
+        }
+        return false;
+      }
+
       if (vs.isPanning) {
         const pt = Engine.transformPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top }, vs.invCal);
         s.panX = pt.x - vs.startPan.x;
@@ -423,6 +600,9 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.isDrawing = false;
         vs.dragRectIndex = -1;
         vs.dragRectHandleIndex = -1;
+        vs.dragDraftingLineIndex = -1;
+        vs.dragDraftingLineHandleIndex = -1;
+        vs.dragDraftingTextIndex = -1;
         workspace.classList.remove("dragging-handle");
         document.documentElement.classList.remove("dragging-handle-active");
         if (vs.isDrawingNewLine) {
