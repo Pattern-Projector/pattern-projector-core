@@ -39,6 +39,7 @@ html, body {
   background: var(--bg-header);
   border-bottom: 1px solid var(--border-main);
   z-index: 1000;
+  transform: translateZ(0);
 }
 
 .line-settings-toolbar {
@@ -52,6 +53,7 @@ html, body {
   border-radius: 0 0 8px 8px;
   z-index: 900;
   box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  transform: translateZ(0);
 }
 
 html[data-menu-position="bottom"] .view-project {
@@ -345,14 +347,4 @@ html.dragging-handle-active *,
 .view-project .project-workspace.dragging-handle,
 .view-project .project-workspace.dragging-handle * {
   cursor: none !important;
-}
-
-/* Level of Detail optimization during pan */
-.project-workspace.is-panning .pattern-layer svg {
-  shape-rendering: optimizeSpeed !important;
-  text-rendering: optimizeSpeed !important;
-}
-
-.project-workspace.is-panning .pattern-layer svg * {
-  shape-rendering: optimizeSpeed !important;
 }

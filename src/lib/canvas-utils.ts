@@ -73,6 +73,16 @@ export function transformPoint(p: Point, m: Matrix3x3): Point {
   };
 }
 
+export function transformPointSafe(p: Point, m: Matrix3x3): Point | null {
+  let w = p.x * m[6] + p.y * m[7] + m[8];
+  if (w <= 0.000001) return null;
+  w = 1 / w;
+  return {
+    x: (p.x * m[0] + p.y * m[1] + m[2]) * w,
+    y: (p.x * m[3] + p.y * m[4] + m[5]) * w
+  };
+}
+
 export function transformSimpleLine(line: [Point, Point], m: Matrix3x3): [Point, Point] {
   return [transformPoint(line[0], m), transformPoint(line[1], m)];
 }

@@ -567,6 +567,20 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }
 
       if (vs.isPanning) {
+        const topEl = document.elementFromPoint(e.clientX, e.clientY);
+        if (topEl && topEl !== workspace && !workspace.contains(topEl)) {
+          workspace.releasePointerCapture(e.pointerId);
+          vs.isPanning = false;
+          workspace.classList.remove("is-panning");
+          if (vs.panRequestRef !== null) {
+            cancelAnimationFrame(vs.panRequestRef);
+            vs.panRequestRef = null;
+          }
+          Engine.saveSettings();
+          workspace.dispatchEvent(new PointerEvent("pointercancel", { pointerId: e.pointerId }));
+          return false;
+        }
+
         const pt = Engine.transformPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top }, vs.invCal);
         s.panX = pt.x - vs.startPan.x;
         s.panY = pt.y - vs.startPan.y;

@@ -1,4 +1,4 @@
-import { ProjectSettings, Line, Matrix3x3, transformPoint, mmul, getPatternToMatMatrix, getPerspectiveMatrix, PDF_TO_CSS_UNITS } from "@/views/project-engine";
+import { ProjectSettings, Line, Matrix3x3, transformPoint, transformPointSafe, mmul, getPatternToMatMatrix, getPerspectiveMatrix, PDF_TO_CSS_UNITS } from "@/views/project-engine";
 
 export interface GuidelineContext {
   isPanning: boolean;
@@ -48,8 +48,9 @@ export function renderGuidelinesOverlay(settings: ProjectSettings, ctx: Guidelin
 
   let paths = "";
   settings.lines.forEach((line, index) => {
-    const p0 = transformPoint(line.points[0], combinedMatrix);
-    const p1 = transformPoint(line.points[1], combinedMatrix);
+    const p0 = transformPointSafe(line.points[0], combinedMatrix);
+    const p1 = transformPointSafe(line.points[1], combinedMatrix);
+    if (!p0 || !p1) return;
     const isSelected = (index === settings.selectedLineIndex);
 
     const dx = p1.x - p0.x;

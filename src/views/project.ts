@@ -228,6 +228,15 @@ export function renderProjectView(): ViewResult {
     if (patternLayer.style.getPropertyValue("--line-weight") !== newLineWeight) {
       patternLayer.style.setProperty("--line-weight", newLineWeight);
       magContent.style.setProperty("--line-weight", newLineWeight);
+      
+      // Force the browser compositor to continually paint for a few frames
+      // This prevents a WebKit/Blink bug where massive SVG style invalidations
+      // cause the compositor to drop the texture and get stuck in a blank state
+      let pumpFrames = 0;
+      const pump = () => {
+        if (pumpFrames++ < 3) requestAnimationFrame(pump);
+      };
+      pump();
     }
 
     const newQualityFilter = vs.isPanning ? "none" : Engine.getQualityFilter(s.lineWeight - 1, s.isMagnifying);
@@ -283,29 +292,6 @@ export function renderProjectView(): ViewResult {
     patternLayer.style.width = `${patternW_px}px`;
     patternLayer.style.height = `${patternH_px}px`;
     
-    if (!s.isZoomedOut && vs.cachedPages.length > 0) {
-      const invCalForCull = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
-      const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
-      
-      const p1 = Engine.transformPoint(Engine.transformPoint({ x: rect.left, y: rect.top }, invCalForCull), matToPattern);
-      const p2 = Engine.transformPoint(Engine.transformPoint({ x: rect.right, y: rect.top }, invCalForCull), matToPattern);
-      const p3 = Engine.transformPoint(Engine.transformPoint({ x: rect.right, y: rect.bottom }, invCalForCull), matToPattern);
-      const p4 = Engine.transformPoint(Engine.transformPoint({ x: rect.left, y: rect.bottom }, invCalForCull), matToPattern);
-  
-      const buffer = 10000; // Increased Overscan buffer to prevent cutoffs when rotated
-      const minX = Math.min(p1.x, p2.x, p3.x, p4.x) / Engine.PDF_TO_CSS_UNITS - buffer;
-      const maxX = Math.max(p1.x, p2.x, p3.x, p4.x) / Engine.PDF_TO_CSS_UNITS + buffer;
-      const minY = Math.min(p1.y, p2.y, p3.y, p4.y) / Engine.PDF_TO_CSS_UNITS - buffer;
-      const maxY = Math.max(p1.y, p2.y, p3.y, p4.y) / Engine.PDF_TO_CSS_UNITS + buffer;
-  
-      for (const page of vs.cachedPages) {
-        const isVisible = !(page.x + page.w < minX || page.x > maxX || page.y + page.h < minY || page.y > maxY);
-        const newDisplay = isVisible ? "block" : "none";
-        if (page.el.style.display !== newDisplay) {
-          page.el.style.display = newDisplay;
-        }
-      }
-    }
 
     calWrapper.style.transform = "none"; patternLayer.style.transform = finalMatrix;
     const guidelineCtx = {

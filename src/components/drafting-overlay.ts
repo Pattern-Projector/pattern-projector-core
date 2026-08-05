@@ -1,5 +1,5 @@
 import { type ProjectSettings, type Rectangle, PDF_TO_CSS_UNITS } from "@/views/project-engine";
-import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPoint, type Matrix3x3 } from "@/views/project-engine";
+import { mmul, getPatternToMatMatrix, getPerspectiveMatrix, transformPoint, transformPointSafe, type Matrix3x3 } from "@/views/project-engine";
 
 export interface DraftingOverlayContext {
   isPanning: boolean;
@@ -57,11 +57,12 @@ export function renderDraftingOverlay(
     const p4 = { x: rect.x, y: rect.y + rect.h };
     const pCenter = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
 
-    const tp1 = transformPoint(p1, combinedMatrix);
-    const tp2 = transformPoint(p2, combinedMatrix);
-    const tp3 = transformPoint(p3, combinedMatrix);
-    const tp4 = transformPoint(p4, combinedMatrix);
-    const tpc = transformPoint(pCenter, combinedMatrix);
+    const tp1 = transformPointSafe(p1, combinedMatrix);
+    const tp2 = transformPointSafe(p2, combinedMatrix);
+    const tp3 = transformPointSafe(p3, combinedMatrix);
+    const tp4 = transformPointSafe(p4, combinedMatrix);
+    const tpc = transformPointSafe(pCenter, combinedMatrix);
+    if (!tp1 || !tp2 || !tp3 || !tp4 || !tpc) return;
 
     const hitFill = isSelected ? "rgba(0,0,0,0)" : "none";
     const hitPointerEvents = interactable ? (isSelected ? "all" : "stroke") : "none";
@@ -93,13 +94,15 @@ export function renderDraftingOverlay(
       const labelW = getDimensionText(rect.w, rect.unit);
       const labelH = getDimensionText(rect.h, rect.unit);
       
-      const midTop = transformPoint({ x: rect.x + rect.w / 2, y: rect.y }, combinedMatrix);
-      const midRight = transformPoint({ x: rect.x + rect.w, y: rect.y + rect.h / 2 }, combinedMatrix);
+      const midTop = transformPointSafe({ x: rect.x + rect.w / 2, y: rect.y }, combinedMatrix);
+      const midRight = transformPointSafe({ x: rect.x + rect.w, y: rect.y + rect.h / 2 }, combinedMatrix);
 
-      innerHTML += `
-        <text class="drafting-text" x="${midTop.x}" y="${midTop.y - 10}" text-anchor="middle" style="pointer-events: none; fill: var(--primary-contrast); font-weight: 600;">${labelW}</text>
-        <text class="drafting-text" x="${midRight.x + 10}" y="${midRight.y}" text-anchor="start" alignment-baseline="middle" style="pointer-events: none; fill: var(--primary-contrast); font-weight: 600;">${labelH}</text>
-      `;
+      if (midTop && midRight) {
+        innerHTML += `
+          <text class="drafting-text" x="${midTop.x}" y="${midTop.y - 10}" text-anchor="middle" style="pointer-events: none; fill: var(--primary-contrast); font-weight: 600;">${labelW}</text>
+          <text class="drafting-text" x="${midRight.x + 10}" y="${midRight.y}" text-anchor="start" alignment-baseline="middle" style="pointer-events: none; fill: var(--primary-contrast); font-weight: 600;">${labelH}</text>
+        `;
+      }
 
       // Handles: 0=TL, 1=TR, 2=BR, 3=BL, 4=Center
       const handleRadius = "8";
@@ -140,9 +143,10 @@ export function renderDraftingOverlay(
     const cy = line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2;
     const pc = { x: cx, y: cy };
 
-    const tp1 = transformPoint(p1, combinedMatrix);
-    const tp2 = transformPoint(p2, combinedMatrix);
-    const tpc = transformPoint(pc, combinedMatrix);
+    const tp1 = transformPointSafe(p1, combinedMatrix);
+    const tp2 = transformPointSafe(p2, combinedMatrix);
+    const tpc = transformPointSafe(pc, combinedMatrix);
+    if (!tp1 || !tp2 || !tpc) return;
 
     const hitPointerEvents = interactable ? "stroke" : "none";
     const hitCursor = isSelected ? "move" : "pointer";
@@ -199,7 +203,8 @@ export function renderDraftingOverlay(
     const textColor = isSelected ? "var(--primary-contrast)" : "black";
 
     const p = { x: textItem.x, y: textItem.y };
-    const tp = transformPoint(p, combinedMatrix);
+    const tp = transformPointSafe(p, combinedMatrix);
+    if (!tp) return;
 
     // zoomScale approximation
     const zoomScale = combinedMatrix[0] / PDF_TO_CSS_UNITS; 
