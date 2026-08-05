@@ -249,6 +249,17 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
   stroke-width: 4px;
 }
 
+.drafting-overlay text.drafting-text {
+  font-family: system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 600;
+  fill: #007bff;
+  stroke: #ffffff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
 .guidelines-overlay line.line-hit-target:hover + line.line-main:not(.selected) {
   stroke: #a855f7;
   stroke-width: 3px;

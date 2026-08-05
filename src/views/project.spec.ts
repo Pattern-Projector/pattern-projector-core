@@ -494,6 +494,64 @@ test.describe('Project View', () => {
     await page.mouse.up();
   });
 
+  test('should draw rectangle accurately when drafting', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.svg');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    
+    await page.waitForSelector('.view-project');
+    await page.click('button:has-text("Project")');
+    await page.waitForSelector('.pattern-layer svg');
+    await page.waitForTimeout(500);
+
+    // Turn on drafting tool
+    await page.click('button:has(.material-symbols-rounded:has-text("gesture"))');
+    await page.waitForTimeout(100);
+    
+    // Turn on rectangle mode
+    await page.click('button:has(.material-symbols-rounded:has-text("crop_square"))');
+    await page.waitForTimeout(100);
+    
+    const wsBox = await page.locator('.project-workspace').boundingBox();
+    if (wsBox) {
+      const startX = wsBox.x + wsBox.width / 2 - 50;
+      const startY = wsBox.y + wsBox.height / 2 - 50;
+      const endX = startX + 200;
+      const endY = startY + 150;
+      
+      await page.mouse.move(startX, startY);
+      await page.mouse.down();
+      await page.mouse.move(endX, endY, { steps: 5 });
+      
+      // Add cursor indicator for screenshot
+      await page.evaluate(({ x, y }) => {
+        let cursor = document.getElementById('test-cursor');
+        if (!cursor) {
+          cursor = document.createElement('div');
+          cursor.id = 'test-cursor';
+          cursor.style.cssText = 'position:fixed;width:14px;height:14px;background:#7e22ce;border:2px solid #ffffff;border-radius:50%;z-index:99999;pointer-events:none;transform:translate(-50%,-50%);box-shadow:0 0 6px rgba(0,0,0,0.6);';
+          document.body.appendChild(cursor);
+        }
+        cursor.style.left = `${x}px`;
+        cursor.style.top = `${y}px`;
+      }, { x: endX, y: endY });
+    }
+    
+    await page.mouse.up();
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('project-view-drafting-rectangle-drag.png', {
+      fullPage: true,
+    });
+  });
+
   test('should draw guideline accurately when dragging on PDF', async ({ page }) => {
     await page.goto('/');
     await page.waitForSelector('.open-card');

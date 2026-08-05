@@ -15,6 +15,8 @@ import { setupProjectInteractions } from "./project-interaction";
 import { renderLineSettings } from "@/components/line-settings";
 import { renderGuidelineToolbar } from "@/components/guideline-toolbar";
 import { renderGuidelinesOverlay, getTransformedLineAngle } from "@/components/guideline-overlay";
+import { renderDraftingOverlay } from "@/components/drafting-overlay";
+import { renderDraftingToolbar } from "@/components/drafting-toolbar";
 
 import "@/views/project.css";
 
@@ -67,6 +69,8 @@ interface ProjectViewState {
   cachedPages: { el: SVGGElement, x: number, y: number, w: number, h: number }[];
   dragLineIndex: number;
   dragHandleIndex: number;
+  dragRectIndex: number;
+  dragRectHandleIndex: number;
   isShiftKey: boolean;
   isDrawingNewLine: boolean;
 }
@@ -87,6 +91,8 @@ export function renderProjectView(): ViewResult {
     cachedPages: [],
     dragLineIndex: -1,
     dragHandleIndex: -1,
+    dragRectIndex: -1,
+    dragRectHandleIndex: -1,
     isShiftKey: false,
     isDrawingNewLine: false
   };
@@ -119,6 +125,7 @@ export function renderProjectView(): ViewResult {
   const magnifier = el("div", { class: "magnifier" }, [magContent, crosshair]);
   const viewportRect = el("div", { class: "viewport-rect", style: "display: none;" });
   const guidelinesSvg = el("svg", { class: "guidelines-overlay" }) as SVGElement;
+  const draftingSvg = el("svg", { class: "drafting-overlay", style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 14;" }) as SVGElement;
 
 
 
@@ -136,7 +143,7 @@ export function renderProjectView(): ViewResult {
 
   const workspace = el("div", { 
     class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""} ${Engine.settings.isMagnifying ? "magnifying" : ""} ${Engine.settings.showGuideline && !Engine.settings.isDrawing && Engine.settings.isWaitingToDrawNewLine ? "guideline-active" : ""} ${Engine.settings.isDrawing ? "drawing" : ""}`
-  }, [calWrapper, viewportRect, magnifier, guidelinesSvg]);
+  }, [calWrapper, viewportRect, magnifier, draftingSvg, guidelinesSvg]);
 
 
 
@@ -251,7 +258,7 @@ export function renderProjectView(): ViewResult {
       const cx = rect.width / 2 + (rx / pxToUnits) * fitScale;
       const cy = rect.height / 2 + 40 + (ry / pxToUnits) * fitScale;
       viewportRect.style.transform = `translate(${cx}px, ${cy}px) translate(-50%, -50%) rotate(${-s.rotation}deg) scaleX(${s.flipH ? -1 : 1}) scaleY(${s.flipV ? -1 : 1})`;
-      const guidelineCtx = {
+    const guidelineCtx = {
       isPanning: vs.isPanning,
       workspaceRect: workspace.getBoundingClientRect(),
       totalW: getStitchedDimensions().totalW,
@@ -261,6 +268,10 @@ export function renderProjectView(): ViewResult {
     const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
     guidelinesSvg.style.display = overlayResult.display;
     guidelinesSvg.innerHTML = overlayResult.innerHTML;
+    
+    const draftResult = renderDraftingOverlay(Engine.settings, guidelineCtx);
+    draftingSvg.style.display = draftResult.display;
+    draftingSvg.innerHTML = draftResult.innerHTML;
       return;
     }
 
@@ -303,8 +314,12 @@ export function renderProjectView(): ViewResult {
       isSVG: getStitchedDimensions().isSVG
     };
     const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
-    guidelinesSvg.style.display = overlayResult.display;
-    guidelinesSvg.innerHTML = overlayResult.innerHTML;
+    if (guidelinesSvg.style.display !== overlayResult.display) guidelinesSvg.style.display = overlayResult.display;
+    if (guidelinesSvg.innerHTML !== overlayResult.innerHTML) guidelinesSvg.innerHTML = overlayResult.innerHTML;
+
+    const draftResult = renderDraftingOverlay(Engine.settings, guidelineCtx);
+    if (draftingSvg.style.display !== draftResult.display) draftingSvg.style.display = draftResult.display;
+    if (draftingSvg.innerHTML !== draftResult.innerHTML) draftingSvg.innerHTML = draftResult.innerHTML;
   };
   vs.currentUpdateTransform = updateTransform;
 
@@ -498,7 +513,7 @@ export function renderProjectView(): ViewResult {
   ]);
   
   const interactions = setupProjectInteractions({
-    elements: { container, workspace, magnifier, magContent, guidelinesSvg },
+    elements: { container, workspace, magnifier, magContent, guidelinesSvg, draftingSvg },
     state: vs,
     callbacks: { updateTransform, refreshView, getStitchedDimensions }
   });
@@ -522,14 +537,50 @@ export function renderProjectView(): ViewResult {
         refreshView();
       }
     },
-    toggleDraft: interactions.toggleDraft,
+    toggleDraftingToolbar: interactions.toggleDraftingToolbar,
     toggleGuideline: interactions.toggleGuideline,
     deleteLine: interactions.deleteLine,
     alignToCenter: interactions.alignToCenter,
     flipAlong: interactions.flipAlong,
     translatePatternByLine: interactions.translatePatternByLine,
     updateLineDistance: interactions.updateLineDistance,
-    updateLineAngle: interactions.updateLineAngle
+    updateLineAngle: interactions.updateLineAngle,
+    exportSVG: () => {
+      let svgContent = patternLayer.innerHTML;
+      if (!svgContent) return;
+
+      if (Engine.settings.rectangles.length > 0) {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(svgContent, "image/svg+xml");
+        const svgEl = doc.querySelector("svg");
+        if (svgEl) {
+          Engine.settings.rectangles.forEach((rect) => {
+            const rectEl = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            rectEl.setAttribute("x", rect.x.toString());
+            rectEl.setAttribute("y", rect.y.toString());
+            rectEl.setAttribute("width", rect.w.toString());
+            rectEl.setAttribute("height", rect.h.toString());
+            rectEl.setAttribute("fill", "none");
+            rectEl.setAttribute("stroke", "#000");
+            rectEl.setAttribute("stroke-width", "4");
+            rectEl.setAttribute("vector-effect", "non-scaling-stroke");
+            svgEl.appendChild(rectEl);
+          });
+          const serializer = new XMLSerializer();
+          svgContent = serializer.serializeToString(svgEl);
+        }
+      }
+
+      const blob = new Blob([svgContent], { type: "image/svg+xml" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = (state.currentFileName.replace(/\.[^.]+$/, "") || "pattern") + "-drafted.svg";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
   });
   toolbar.classList.add("calibrate-toolbar");
 
@@ -563,6 +614,12 @@ export function renderProjectView(): ViewResult {
         totalH: getStitchedDimensions().totalH,
         isSVG: getStitchedDimensions().isSVG
       })
+    }), renderDraftingToolbar(Engine.settings, {
+      onSetMode: interactions.setDraftingMode,
+      onAddRectangleAtCenter: interactions.addRectangleAtCenter,
+      onUpdateRectangleDimensions: interactions.updateRectangleDimensions,
+      onUpdateRectangleUnit: interactions.updateRectangleUnit,
+      onDeleteRectangle: interactions.deleteRectangle
     })]);
   if (filtersSvg) {
     mainArea.prepend(filtersSvg); // Prepend to ensure filters are available before elements that use them

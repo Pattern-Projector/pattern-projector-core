@@ -10,6 +10,7 @@ export interface ProjectInteractionContext {
     magnifier: HTMLElement;
     magContent: HTMLElement;
     guidelinesSvg: SVGElement;
+    draftingSvg: SVGElement;
   };
   state: {
     isPanning: boolean;
@@ -19,6 +20,8 @@ export interface ProjectInteractionContext {
     drawRequestRef: number | null;
     dragLineIndex: number;
     dragHandleIndex: number;
+    dragRectIndex: number;
+    dragRectHandleIndex: number;
     isShiftKey: boolean;
     isDrawingNewLine: boolean;
   };
@@ -45,7 +48,12 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     translatePatternByLine: () => Actions.translatePatternByLine(ctx),
     updateLineDistance: (val: string) => Actions.updateLineDistance(ctx, val),
     updateLineAngle: (val: string) => Actions.updateLineAngle(ctx, val),
-    toggleDraft: () => Actions.toggleDraft(ctx),
+    toggleDraftingToolbar: () => Actions.toggleDraftingToolbar(ctx),
+    setDraftingMode: (mode: "none" | "rectangle") => Actions.setDraftingMode(ctx, mode),
+    deleteRectangle: () => Actions.deleteRectangle(ctx),
+    addRectangleAtCenter: (w: string, h: string, unit?: "in" | "cm") => Actions.addRectangleAtCenter(ctx, w, h, unit),
+    updateRectangleDimensions: (w: string, h: string) => Actions.updateRectangleDimensions(ctx, w, h),
+    updateRectangleUnit: (unit: "in" | "cm") => Actions.updateRectangleUnit(ctx, unit),
     toggleMagnify: () => Actions.toggleMagnify(ctx),
     toggleZoomOut: () => Actions.toggleZoomOut(ctx),
     destroy: () => {

@@ -15,7 +15,7 @@ export interface ProjectActions {
   flipH: () => void;
   flipV: () => void;
   toggleGuideline: () => void;
-  toggleDraft: () => void;
+  toggleDraftingToolbar: () => void;
   toggleMagnify: () => void;
   toggleZoomOut: () => void;
   toggleLineSettings: () => void;
@@ -23,6 +23,7 @@ export interface ProjectActions {
   deleteLine: () => void;
   alignToCenter: () => void;
   flipAlong: () => void;
+  exportSVG: () => void;
   translatePatternByLine: () => void;
   updateLineDistance: (distance: string) => void;
   updateLineAngle: (angle: string) => void;
@@ -76,10 +77,15 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         onclick: () => actions.toggleGuideline() 
       }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),
       el("button", { 
-        class: "btn-ghost", 
-        title: t("Core.draft"),
-        onclick: () => actions.toggleDraft() 
+        class: `btn-ghost ${s.showDraftingToolbar ? "active" : ""}`, 
+        title: t("Core.draft") || "Drafting",
+        onclick: () => actions.toggleDraftingToolbar() 
       }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
+      el("button", { 
+        class: "btn-ghost", 
+        title: t("SaveMenu.exportStitches") || "Export SVG",
+        onclick: () => actions.exportSVG() 
+      }, [el("span", { class: "material-symbols-rounded" }, ["download"])]),
     ] as HTMLElement[];
   }
 

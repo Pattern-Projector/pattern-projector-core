@@ -13,6 +13,14 @@ export interface Line {
   arrowEndIndex: number;
 }
 
+export interface Rectangle {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  unit: "in" | "cm";
+}
+
 export interface CalibrateSettings {
   points: Point[];
   width: number;
@@ -58,6 +66,13 @@ export interface ProjectSettings extends CalibrateSettings {
   patternScale: number;
   savedCalibrationContext: any;
   showScaleMenu: boolean;
+
+  // Drafting properties
+  showDraftingToolbar: boolean;
+  draftingMode: "none" | "rectangle";
+  rectangles: Rectangle[];
+  selectedRectangleIndex: number;
+  isWaitingToDrawNewRectangle: boolean;
 }
 
 export const session = {
@@ -108,8 +123,24 @@ export const settings: ProjectSettings = {
   patternScale: 100,
   savedCalibrationContext: null,
   showScaleMenu: false,
+
+  showDraftingToolbar: false,
+  draftingMode: "none",
+  rectangles: [],
+  selectedRectangleIndex: -1,
+  isWaitingToDrawNewRectangle: false,
 };
 
+const initialLocal = localStorage.getItem(STORAGE_KEYS.PROJECT_SETTINGS);
+if (initialLocal) {
+  try { 
+    const parsed = JSON.parse(initialLocal);
+    delete parsed.isCalibrating;
+    delete parsed.patternScale;
+    delete parsed.savedCalibrationContext;
+    Object.assign(settings, parsed);
+  } catch (e) {}
+}
 
 /**
  * Persists the current projection and calibration settings to localStorage and IndexedDB.
@@ -129,6 +160,10 @@ export async function saveSettings() {
   delete toSave.patternScale;
   delete toSave.savedCalibrationContext;
   delete toSave.showScaleMenu;
+  delete toSave.showDraftingToolbar;
+  delete toSave.draftingMode;
+  delete toSave.selectedRectangleIndex;
+  delete toSave.isWaitingToDrawNewRectangle;
 
   localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));
   try {
@@ -157,6 +192,7 @@ export async function saveSettings() {
           panX: settings.panX,
           panY: settings.panY,
           lines: settings.lines,
+          rectangles: settings.rectangles,
         }
       });
     });
@@ -177,9 +213,14 @@ export async function loadPatternSettings(fileName: string) {
     settings.panX = ps.panX ?? 0;
     settings.panY = ps.panY ?? 0;
     settings.lines = ps.lines ?? [];
+    settings.rectangles = ps.rectangles ?? [];
     settings.patternScale = 100;
     settings.savedCalibrationContext = null;
     settings.selectedLineIndex = -1;
+    settings.selectedRectangleIndex = -1;
+    settings.showDraftingToolbar = false;
+    settings.draftingMode = "none";
+    settings.isWaitingToDrawNewRectangle = false;
   } else {
     settings.rotation = 0;
     settings.flipH = false;
@@ -188,10 +229,15 @@ export async function loadPatternSettings(fileName: string) {
     settings.panX = 0;
     settings.panY = 0;
     settings.lines = [];
+    settings.rectangles = [];
     settings.patternScale = 100;
     settings.isCalibrating = true;
     settings.savedCalibrationContext = null;
     settings.selectedLineIndex = -1;
+    settings.selectedRectangleIndex = -1;
+    settings.showDraftingToolbar = false;
+    settings.draftingMode = "none";
+    settings.isWaitingToDrawNewRectangle = false;
   }
 }
 

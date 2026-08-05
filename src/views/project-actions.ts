@@ -61,6 +61,8 @@ export function toggleGuideline(ctx: ProjectInteractionContext) {
     s.isZoomedOut = false;
     s.isMagnifying = false;
     s.isWaitingToDrawNewLine = true;
+    s.showDraftingToolbar = false;
+    s.draftingMode = "none";
   }
   ctx.callbacks.refreshView();
 }
@@ -209,9 +211,106 @@ export function updateLineAngle(ctx: ProjectInteractionContext, val: string) {
   ctx.callbacks.updateTransform();
 }
 
-export function toggleDraft(ctx: ProjectInteractionContext) {
+export function toggleDraftingToolbar(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
-  s.showGuideline = false;
+  s.showDraftingToolbar = !s.showDraftingToolbar;
+  if (s.showDraftingToolbar) {
+    s.showGuideline = false;
+    s.isWaitingToDrawNewLine = false;
+    s.isZoomedOut = false;
+    s.isMagnifying = false;
+  } else {
+    s.draftingMode = "none";
+    s.isWaitingToDrawNewRectangle = false;
+  }
+  ctx.callbacks.refreshView();
+}
+
+export function setDraftingMode(ctx: ProjectInteractionContext, mode: "none" | "rectangle") {
+  const s = Engine.settings;
+  s.draftingMode = mode;
+  if (mode === "rectangle") {
+    s.isWaitingToDrawNewRectangle = true;
+  } else {
+    s.isWaitingToDrawNewRectangle = false;
+  }
+  ctx.callbacks.refreshView();
+}
+
+export function deleteRectangle(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  if (s.selectedRectangleIndex >= 0) {
+    s.rectangles.splice(s.selectedRectangleIndex, 1);
+    s.selectedRectangleIndex = -1;
+    Engine.saveSettings();
+    ctx.callbacks.refreshView();
+  }
+}
+
+export function updateRectangleUnit(ctx: ProjectInteractionContext, unit: "in" | "cm") {
+  const s = Engine.settings;
+  if (s.selectedRectangleIndex >= 0) {
+    s.rectangles[s.selectedRectangleIndex].unit = unit;
+    Engine.saveSettings();
+    ctx.callbacks.refreshView();
+  }
+}
+
+export function addRectangleAtCenter(ctx: ProjectInteractionContext, wVal: string, hVal: string, unit: "in" | "cm" = Engine.settings.unit) {
+  const s = Engine.settings;
+  const numW = parseFloat(wVal);
+  const numH = parseFloat(hVal);
+  if (isNaN(numW) || isNaN(numH) || numW <= 0 || numH <= 0) return;
+
+  const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
+  const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
+  const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
+
+  const cx = patternW_px / 2;
+  const cy = patternH_px / 2;
+
+  const w_px = numW * 96 * (s.unit === "cm" ? 1 / 2.54 : 1);
+  const h_px = numH * 96 * (s.unit === "cm" ? 1 / 2.54 : 1);
+
+  const rect: Engine.Rectangle = {
+    x: cx - w_px / 2,
+    y: cy - h_px / 2,
+    w: w_px,
+    h: h_px,
+    unit: unit
+  };
+
+  s.rectangles.push(rect);
+  s.selectedRectangleIndex = s.rectangles.length - 1;
+  s.isWaitingToDrawNewRectangle = false;
+  s.draftingMode = "none";
+  
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+  ctx.callbacks.refreshView();
+}
+
+export function updateRectangleDimensions(ctx: ProjectInteractionContext, wVal: string, hVal: string) {
+  const s = Engine.settings;
+  if (s.selectedRectangleIndex < 0) return;
+  const rect = s.rectangles[s.selectedRectangleIndex];
+  
+  if (wVal) {
+    const numW = parseFloat(wVal);
+    if (!isNaN(numW) && numW > 0) {
+      rect.w = numW * 96 * (rect.unit === "cm" ? 1 / 2.54 : 1);
+    }
+  }
+  
+  if (hVal) {
+    const numH = parseFloat(hVal);
+    if (!isNaN(numH) && numH > 0) {
+      rect.h = numH * 96 * (rect.unit === "cm" ? 1 / 2.54 : 1);
+    }
+  }
+
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
   ctx.callbacks.refreshView();
 }
 
