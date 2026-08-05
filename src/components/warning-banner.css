@@ -21,7 +21,7 @@
 }
 
 .warning-banner-container .warning-top {
-  top: 64px;
+  top: 0;
   left: 32px;
   right: 32px;
   height: 32px;
@@ -37,7 +37,7 @@
 }
 
 .warning-banner-container .warning-left {
-  top: 64px;
+  top: 0;
   bottom: 0;
   left: 0;
   width: 32px;
@@ -47,28 +47,10 @@
 }
 
 .warning-banner-container .warning-right {
-  top: 64px;
+  top: 0;
   bottom: 0;
   right: 0;
   width: 32px;
   padding: 8px 0;
   writing-mode: vertical-rl;
-}
-
-html[data-menu-position="bottom"] .warning-banner-container .warning-top {
-  top: 0;
-}
-
-html[data-menu-position="bottom"] .warning-banner-container .warning-bottom {
-  bottom: 64px;
-}
-
-html[data-menu-position="bottom"] .warning-banner-container .warning-left {
-  top: 0;
-  bottom: 64px;
-}
-
-html[data-menu-position="bottom"] .warning-banner-container .warning-right {
-  top: 0;
-  bottom: 64px;
 }

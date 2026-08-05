@@ -3,6 +3,7 @@ import { setupGestures } from "@/lib/gestures";
 import { renderGuidelinesOverlay } from "@/components/guideline-overlay";
 import { renderDraftingOverlay } from "@/components/drafting-overlay";
 import type { ProjectInteractionContext } from "./project-interaction";
+import { state } from "@/state";
 
 export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const { elements, state: vs, callbacks } = ctx;
@@ -15,9 +16,10 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       workspaceRect: workspace.getBoundingClientRect(),
       totalW: getStitchedDimensions().totalW,
       totalH: getStitchedDimensions().totalH,
-      isSVG: getStitchedDimensions().isSVG
+      isSVG: getStitchedDimensions().isSVG,
+      themeFilter: Engine.getThemeFilter(state.theme === "light" ? undefined : (state.themeColor || "#ffffff"))
     };
-    const overlayResult = renderDraftingOverlay(Engine.settings, ctx);
+    const overlayResult = renderDraftingOverlay(Engine.settings, ctx as any);
     if (draftingSvg.style.display !== overlayResult.display) draftingSvg.style.display = overlayResult.display;
     if (draftingSvg.innerHTML !== overlayResult.innerHTML) draftingSvg.innerHTML = overlayResult.innerHTML;
   };
@@ -83,17 +85,22 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         document.documentElement.classList.add("dragging-handle-active");
         vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
         
-        if (vs.dragRectHandleIndex === 4 && s.rectangles[vs.dragRectIndex]) {
+        const rectObj = s.rectangles[vs.dragRectIndex];
+        if (vs.dragRectHandleIndex === 0) vs.startPan = { x: rectObj.x + rectObj.w, y: rectObj.y + rectObj.h }; // TL -> anchor BR
+        else if (vs.dragRectHandleIndex === 1) vs.startPan = { x: rectObj.x, y: rectObj.y + rectObj.h }; // TR -> anchor BL
+        else if (vs.dragRectHandleIndex === 2) vs.startPan = { x: rectObj.x, y: rectObj.y }; // BR -> anchor TL
+        else if (vs.dragRectHandleIndex === 3) vs.startPan = { x: rectObj.x + rectObj.w, y: rectObj.y }; // BL -> anchor TR
+        else if (vs.dragRectHandleIndex === 4) {
           const r = workspace.getBoundingClientRect();
           const client = { x: e.clientX - r.left, y: e.clientY - r.top };
           const { totalW, totalH } = getStitchedDimensions();
           const matPt = Engine.transformPoint(client, vs.invCal);
           const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
           const patternPt = Engine.transformPoint(matPt, matToPattern);
-          const rectObj = s.rectangles[vs.dragRectIndex];
           vs.startPan = { x: patternPt.x - rectObj.x, y: patternPt.y - rectObj.y };
-          vs.isDrawingNewLine = true; // Flag indicating we are actively dragging
         }
+
+        vs.isDrawingNewLine = true; // Flag indicating we are actively dragging
 
         updateDraftingView();
         return true;
@@ -103,11 +110,34 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (rectIndexAttr !== null && target.classList && target.classList.contains("rect-hit-target")) {
         const rectIndex = parseInt(rectIndexAttr);
         if (rectIndex >= 0) {
-          s.selectedRectangleIndex = rectIndex;
-          s.showDraftingToolbar = true;
-          s.isWaitingToDrawNewRectangle = false;
-          refreshView();
-          return false;
+          if (s.selectedRectangleIndex === rectIndex) {
+            vs.dragRectIndex = rectIndex;
+            vs.dragRectHandleIndex = 4; // center handle moves it
+            s.isDrawing = true;
+            workspace.classList.add("dragging-handle");
+            document.documentElement.classList.add("dragging-handle-active");
+            vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
+            
+            const r = workspace.getBoundingClientRect();
+            const client = { x: e.clientX - r.left, y: e.clientY - r.top };
+            const { totalW, totalH } = getStitchedDimensions();
+            const matPt = Engine.transformPoint(client, vs.invCal);
+            const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
+            const patternPt = Engine.transformPoint(matPt, matToPattern);
+            const rectObj = s.rectangles[rectIndex];
+            
+            vs.startPan = { x: patternPt.x - rectObj.x, y: patternPt.y - rectObj.y };
+            vs.isDrawingNewLine = true; // Flag indicating we are actively dragging
+            
+            updateDraftingView();
+            return true;
+          } else {
+            s.selectedRectangleIndex = rectIndex;
+            s.showDraftingToolbar = true;
+            s.isWaitingToDrawNewRectangle = false;
+            refreshView();
+            return false;
+          }
         }
       }
 
@@ -129,6 +159,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.isDrawing = true;
         vs.isDrawingNewLine = true;
         s.isWaitingToDrawNewLine = false;
+        workspace.classList.add("dragging-handle");
+        document.documentElement.classList.add("dragging-handle-active");
 
         const guidelineCtx = {
           isPanning: vs.isPanning,
@@ -158,9 +190,14 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.selectedRectangleIndex = s.rectangles.length - 1;
         vs.dragRectIndex = s.selectedRectangleIndex;
         vs.dragRectHandleIndex = 2; // Bottom-Right corner
+        vs.startPan = { x: patternPt.x, y: patternPt.y }; // Anchor is TL
         s.isDrawing = true;
         vs.isDrawingNewLine = true; // Repurpose flag for general drawing
         s.isWaitingToDrawNewRectangle = false;
+        workspace.classList.add("dragging-handle");
+        document.documentElement.classList.add("dragging-handle-active");
+        
+        console.log("[project-gestures] NEW RECTANGLE CREATED. rectIndex:", s.selectedRectangleIndex, "handleIndex:", 2);
 
         updateDraftingView();
         return true;
@@ -295,6 +332,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }
 
       if (s.showDraftingToolbar && s.isDrawing && vs.dragRectIndex >= 0 && vs.dragRectHandleIndex >= 0) {
+        console.log("[project-gestures] onDrag rect drawing. dx:", dx, "dy:", dy, "handleIndex:", vs.dragRectHandleIndex);
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const { totalW, totalH } = getStitchedDimensions();
     
@@ -303,52 +341,28 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const patternPt = Engine.transformPoint(matPt, matToPattern);
 
         const rectObj = s.rectangles[vs.dragRectIndex];
+        console.log("[project-gestures] onDrag pt:", patternPt.x, patternPt.y, "rect start:", rectObj.x, rectObj.y);
         
         // dragRectHandleIndex: 0=TL, 1=TR, 2=BR, 3=BL, 4=center
         if (vs.dragRectHandleIndex === 4) { // Center drag
            rectObj.x = patternPt.x - vs.startPan.x;
            rectObj.y = patternPt.y - vs.startPan.y;
         } else {
-          // Resize corners
-          let newX = rectObj.x;
-          let newY = rectObj.y;
-          let newW = rectObj.w;
-          let newH = rectObj.h;
+          // Resize corners based on the fixed anchor point
+          let newX = Math.min(vs.startPan.x, patternPt.x);
+          let newY = Math.min(vs.startPan.y, patternPt.y);
+          let newW = Math.abs(patternPt.x - vs.startPan.x);
+          let newH = Math.abs(patternPt.y - vs.startPan.y);
 
-          // Compute new bounds based on which handle is dragged
-          // We don't allow negative width/height; we just invert the x/y and w/h logic if it crosses.
-          const x2 = rectObj.x + rectObj.w;
-          const y2 = rectObj.y + rectObj.h;
-
-          if (vs.dragRectHandleIndex === 0) { // Top-Left
-            newX = Math.min(patternPt.x, x2);
-            newY = Math.min(patternPt.y, y2);
-            newW = x2 - newX;
-            newH = y2 - newY;
-          } else if (vs.dragRectHandleIndex === 1) { // Top-Right
-            newX = Math.min(rectObj.x, patternPt.x);
-            newY = Math.min(patternPt.y, y2);
-            newW = Math.max(patternPt.x, rectObj.x) - newX;
-            newH = y2 - newY;
-          } else if (vs.dragRectHandleIndex === 2) { // Bottom-Right
-            newX = Math.min(rectObj.x, patternPt.x);
-            newY = Math.min(rectObj.y, patternPt.y);
-            newW = Math.max(patternPt.x, rectObj.x) - newX;
-            newH = Math.max(patternPt.y, rectObj.y) - newY;
-          } else if (vs.dragRectHandleIndex === 3) { // Bottom-Left
-            newX = Math.min(patternPt.x, x2);
-            newY = Math.min(rectObj.y, patternPt.y);
-            newW = x2 - newX;
-            newH = Math.max(patternPt.y, rectObj.y) - newY;
-          }
-          
           if (vs.isShiftKey) {
              const maxDim = Math.max(newW, newH);
              newW = maxDim;
              newH = maxDim;
-             if (vs.dragRectHandleIndex === 0) { newX = x2 - newW; newY = y2 - newH; }
-             else if (vs.dragRectHandleIndex === 1) { newY = y2 - newH; }
-             else if (vs.dragRectHandleIndex === 3) { newX = x2 - newW; }
+             if (patternPt.x < vs.startPan.x) newX = vs.startPan.x - newW;
+             else newX = vs.startPan.x;
+             
+             if (patternPt.y < vs.startPan.y) newY = vs.startPan.y - newH;
+             else newY = vs.startPan.y;
           }
           
           rectObj.x = newX;

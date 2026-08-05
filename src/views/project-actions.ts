@@ -63,6 +63,7 @@ export function toggleGuideline(ctx: ProjectInteractionContext) {
     s.isWaitingToDrawNewLine = true;
     s.showDraftingToolbar = false;
     s.draftingMode = "none";
+    s.showLineSettings = false;
   }
   ctx.callbacks.refreshView();
 }
@@ -219,6 +220,7 @@ export function toggleDraftingToolbar(ctx: ProjectInteractionContext) {
     s.isWaitingToDrawNewLine = false;
     s.isZoomedOut = false;
     s.isMagnifying = false;
+    s.showLineSettings = false;
   } else {
     s.draftingMode = "none";
     s.isWaitingToDrawNewRectangle = false;
@@ -311,7 +313,6 @@ export function updateRectangleDimensions(ctx: ProjectInteractionContext, wVal: 
 
   Engine.saveSettings();
   ctx.callbacks.updateTransform();
-  ctx.callbacks.refreshView();
 }
 
 export function toggleMagnify(ctx: ProjectInteractionContext) {

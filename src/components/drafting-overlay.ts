@@ -7,6 +7,7 @@ export interface DraftingOverlayContext {
   totalW: number;
   totalH: number;
   isSVG: boolean;
+  themeFilter?: string;
 }
 
 export function renderDraftingOverlay(
@@ -47,8 +48,8 @@ export function renderDraftingOverlay(
 
   settings.rectangles.forEach((rect, index) => {
     const isSelected = settings.selectedRectangleIndex === index;
-    const strokeColor = "#000";
-    const strokeWidth = "4";
+    const strokeColor = isSelected ? "var(--primary-contrast)" : "black";
+    const strokeWidth = settings.lineWeight || 2;
 
     const p1 = { x: rect.x, y: rect.y };
     const p2 = { x: rect.x + rect.w, y: rect.y };
@@ -62,24 +63,28 @@ export function renderDraftingOverlay(
     const tp4 = transformPoint(p4, combinedMatrix);
     const tpc = transformPoint(pCenter, combinedMatrix);
 
-    // Draw the invisible hit target (thick stroke for easy clicking)
+    const hitFill = isSelected ? "rgba(0,0,0,0)" : "none";
+    const hitPointerEvents = interactable ? (isSelected ? "all" : "stroke") : "none";
+    const hitCursor = isSelected ? "move" : "pointer";
+
+    // Draw the invisible hit target (thick stroke for easy clicking, filled if selected for center drag)
     innerHTML += `<polygon 
       class="rect-hit-target"
       data-rect-index="${index}"
       points="${tp1.x},${tp1.y} ${tp2.x},${tp2.y} ${tp3.x},${tp3.y} ${tp4.x},${tp4.y}"
-      fill="none"
+      fill="${hitFill}"
       stroke="rgba(0,0,0,0)"
       stroke-width="48"
-      style="pointer-events: ${interactable ? 'stroke' : 'none'}; cursor: pointer; stroke: rgba(0,0,0,0) !important; stroke-width: 48px !important;"
+      style="pointer-events: ${hitPointerEvents}; cursor: ${hitCursor}; stroke: rgba(0,0,0,0) !important; stroke-width: 48px !important;"
     />`;
 
     // Draw the visible rectangle
     innerHTML += `<polygon 
       points="${tp1.x},${tp1.y} ${tp2.x},${tp2.y} ${tp3.x},${tp3.y} ${tp4.x},${tp4.y}"
-      fill="${isSelected ? "rgba(0,123,255,0.1)" : "none"}"
+      fill="${isSelected ? "var(--bg-hover)" : "none"}"
       stroke="${strokeColor}"
       stroke-width="${strokeWidth}"
-      style="pointer-events: none;"
+      style="pointer-events: none; ${!isSelected && ctx.themeFilter && ctx.themeFilter !== 'none' ? `filter: ${ctx.themeFilter};` : ''}"
     />`;
 
     // Only render handles and labels if selected and interactable
@@ -92,8 +97,8 @@ export function renderDraftingOverlay(
       const midRight = transformPoint({ x: rect.x + rect.w, y: rect.y + rect.h / 2 }, combinedMatrix);
 
       innerHTML += `
-        <text class="drafting-text" x="${midTop.x}" y="${midTop.y - 10}" text-anchor="middle" style="pointer-events: none;">${labelW}</text>
-        <text class="drafting-text" x="${midRight.x + 10}" y="${midRight.y}" text-anchor="start" alignment-baseline="middle" style="pointer-events: none;">${labelH}</text>
+        <text class="drafting-text" x="${midTop.x}" y="${midTop.y - 10}" text-anchor="middle" style="pointer-events: none; fill: var(--primary-contrast); font-weight: 600;">${labelW}</text>
+        <text class="drafting-text" x="${midRight.x + 10}" y="${midRight.y}" text-anchor="start" alignment-baseline="middle" style="pointer-events: none; fill: var(--primary-contrast); font-weight: 600;">${labelH}</text>
       `;
 
       // Handles: 0=TL, 1=TR, 2=BR, 3=BL, 4=Center
@@ -102,8 +107,7 @@ export function renderDraftingOverlay(
         { id: 0, cx: tp1.x, cy: tp1.y, cursor: "nwse-resize" },
         { id: 1, cx: tp2.x, cy: tp2.y, cursor: "nesw-resize" },
         { id: 2, cx: tp3.x, cy: tp3.y, cursor: "nwse-resize" },
-        { id: 3, cx: tp4.x, cy: tp4.y, cursor: "nesw-resize" },
-        { id: 4, cx: tpc.x, cy: tpc.y, cursor: "move" } 
+        { id: 3, cx: tp4.x, cy: tp4.y, cursor: "nesw-resize" }
       ];
 
       handles.forEach(h => {
@@ -114,8 +118,8 @@ export function renderDraftingOverlay(
           cx="${h.cx}" 
           cy="${h.cy}" 
           r="${handleRadius}"
-          fill="#fff"
-          stroke="var(--accent, #007bff)"
+          fill="var(--bg-header)"
+          stroke="var(--primary-contrast)"
           stroke-width="2"
           style="pointer-events: auto; cursor: ${h.cursor};"
         />`;

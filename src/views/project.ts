@@ -142,7 +142,7 @@ export function renderProjectView(): ViewResult {
   };
 
   const workspace = el("div", { 
-    class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""} ${Engine.settings.isMagnifying ? "magnifying" : ""} ${Engine.settings.showGuideline && !Engine.settings.isDrawing && Engine.settings.isWaitingToDrawNewLine ? "guideline-active" : ""} ${Engine.settings.isDrawing ? "drawing" : ""}`
+    class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""} ${Engine.settings.isMagnifying ? "magnifying" : ""} ${Engine.settings.showGuideline && !Engine.settings.isDrawing && Engine.settings.isWaitingToDrawNewLine ? "guideline-active" : ""} ${Engine.settings.showDraftingToolbar && !Engine.settings.isDrawing && Engine.settings.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${Engine.settings.isDrawing ? "drawing" : ""}`
   }, [calWrapper, viewportRect, magnifier, draftingSvg, guidelinesSvg]);
 
 
@@ -263,7 +263,8 @@ export function renderProjectView(): ViewResult {
       workspaceRect: workspace.getBoundingClientRect(),
       totalW: getStitchedDimensions().totalW,
       totalH: getStitchedDimensions().totalH,
-      isSVG: getStitchedDimensions().isSVG
+      isSVG: getStitchedDimensions().isSVG,
+      themeFilter: newThemeFilter
     };
     const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
     guidelinesSvg.style.display = overlayResult.display;
@@ -311,7 +312,8 @@ export function renderProjectView(): ViewResult {
       workspaceRect: workspace.getBoundingClientRect(),
       totalW: getStitchedDimensions().totalW,
       totalH: getStitchedDimensions().totalH,
-      isSVG: getStitchedDimensions().isSVG
+      isSVG: getStitchedDimensions().isSVG,
+      themeFilter: newThemeFilter
     };
     const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
     if (guidelinesSvg.style.display !== overlayResult.display) guidelinesSvg.style.display = overlayResult.display;
@@ -523,7 +525,14 @@ export function renderProjectView(): ViewResult {
 
   const toolbar = renderProjectToolbar(Engine.settings, { 
     updateTransform, refreshView, recenter: interactions.recenter, rotate: interactions.rotate, flipH: interactions.flipH, flipV: interactions.flipV, toggleMagnify: interactions.toggleMagnify, toggleZoomOut: interactions.toggleZoomOut,
-    toggleLineSettings: () => { console.log("toggle line settings"); Engine.settings.showGuideline = false; Engine.settings.showLineSettings = !Engine.settings.showLineSettings; refreshView(); },
+    toggleLineSettings: () => { 
+      Engine.settings.showLineSettings = !Engine.settings.showLineSettings;
+      if (Engine.settings.showLineSettings) {
+        Engine.settings.showGuideline = false;
+        Engine.settings.showDraftingToolbar = false;
+      }
+      refreshView(); 
+    },
     resetSession: Engine.resetSession, fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(); refreshView(); },
     startProjecting: () => {
       const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
@@ -595,12 +604,14 @@ export function renderProjectView(): ViewResult {
   magContent.style.display = Engine.settings.isCalibrating ? "none" : "block";
 
   // Append filtersSvg to the container.
-  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, renderLineSettings(Engine.settings, {
+  const lineSettingsElement = renderLineSettings(Engine.settings, {
       onUpdateTransform: () => {
         if (vs.currentUpdateTransform) vs.currentUpdateTransform();
       },
       onSaveSettings: Engine.saveSettings
-    }), renderGuidelineToolbar(Engine.settings, {
+    });
+    
+  const guidelineToolbarElement = renderGuidelineToolbar(Engine.settings, {
       onDeleteLine: interactions.deleteLine,
       onAlignToCenter: interactions.alignToCenter,
       onFlipAlong: interactions.flipAlong,
@@ -614,16 +625,26 @@ export function renderProjectView(): ViewResult {
         totalH: getStitchedDimensions().totalH,
         isSVG: getStitchedDimensions().isSVG
       })
-    }), renderDraftingToolbar(Engine.settings, {
+    });
+    
+  const draftingToolbarElement = renderDraftingToolbar(Engine.settings, {
       onSetMode: interactions.setDraftingMode,
       onAddRectangleAtCenter: interactions.addRectangleAtCenter,
       onUpdateRectangleDimensions: interactions.updateRectangleDimensions,
       onUpdateRectangleUnit: interactions.updateRectangleUnit,
       onDeleteRectangle: interactions.deleteRectangle
-    })]);
+    });
+
+  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay]);
+  
   if (filtersSvg) {
     mainArea.prepend(filtersSvg); // Prepend to ensure filters are available before elements that use them
   }
+  
+  container.append(toolbar);
+  container.append(lineSettingsElement);
+  container.append(guidelineToolbarElement);
+  container.append(draftingToolbarElement);
   container.append(mainArea);
   
   const s = Engine.settings;
@@ -652,13 +673,12 @@ export function renderProjectView(): ViewResult {
   else if (isScaleChanged) warningMessage = `${t("Core.warningScaleChanged") || "Scale is off"} (${s.patternScale}%)`;
   
   if (shouldShowWarning) {
-    container.append(renderWarningBanner(warningMessage, true, () => {
+    mainArea.append(renderWarningBanner(warningMessage, true, () => {
       Engine.settings.showScaleMenu = true;
       state.triggerNotify();
     }));
   }
 
-  container.append(toolbar);
   
   // Initialize ResizeObserver only once
   if (!vs.resizeObserver) {

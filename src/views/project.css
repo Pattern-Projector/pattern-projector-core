@@ -7,15 +7,17 @@ html, body {
 }
 
 .view-project {
-  position: fixed;
+  position: absolute;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   background-color: #000000;
   color: var(--text-main);
   overflow: hidden;
   touch-action: none;
   z-index: 1;
+  display: flex;
+  flex-direction: column;
 }
 /* 
 .project-workspace svg image {
@@ -40,10 +42,8 @@ html, body {
 }
 
 .line-settings-toolbar {
-  position: absolute;
-  top: 64px;
-  left: 50%;
-  transform: translateX(-50%);
+  align-self: center;
+  width: max-content;
   display: flex;
   gap: 1.5rem;
   padding: 0.5rem 1rem;
@@ -54,10 +54,14 @@ html, body {
   box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
 
+html[data-menu-position="bottom"] .view-project {
+  flex-direction: column-reverse;
+}
+
 html[data-menu-position="bottom"] .line-settings-toolbar {
-  top: auto;
-  bottom: 64px;
   border-radius: 8px 8px 0 0;
+  border-top: 1px solid var(--border-main);
+  border-bottom: none;
 }
 
 .line-settings-toolbar .control-group {
@@ -66,8 +70,8 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 }
 
 .project-main-area {
-  position: absolute;
-  inset: 0;
+  position: relative;
+  flex: 1;
   z-index: 1;
 }
 
@@ -84,6 +88,9 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
   overflow: hidden;
   cursor: grab;
   background: var(--bg-header);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 
 .view-project .project-workspace.zoomed-out,
@@ -96,7 +103,8 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
   cursor: zoom-out !important;
 }
 
-.view-project .project-workspace.guideline-active {
+.view-project .project-workspace.guideline-active,
+.view-project .project-workspace.drafting-active {
   cursor: crosshair;
 }
 
@@ -330,28 +338,7 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
   outline: none !important;
 }
 
-.guideline-toolbar {
-  position: absolute;
-  top: 64px;
-  left: 0 !important;
-  right: 0 !important;
-  transform: none !important;
-  width: 100vw !important;
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-  justify-content: center;
-  padding: 0.5rem 1rem;
-  background: var(--bg-header);
-  border-bottom: 1px solid var(--border-main);
-  border-left: none !important;
-  border-right: none !important;
-  border-top: none !important;
-  border-radius: 0 !important;
-  z-index: 900;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
-  box-sizing: border-box;
-}
+
 
 html.dragging-handle-active,
 html.dragging-handle-active *,

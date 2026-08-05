@@ -19,16 +19,21 @@ export function renderStepper(
   if (min !== null) input.min = min.toString();
   if (max !== null) input.max = max.toString();
 
-  const update = (val: number) => {
+  const update = (val: number, fromInput = false) => {
     if (min !== null && val < min) val = min;
     if (max !== null && val > max) val = max;
     // Fix floating point math precision issues
     val = Math.round(val * 100000) / 100000;
-    input.value = val.toString();
+    if (!fromInput) {
+      input.value = val.toString();
+    }
     oninput(val);
   };
 
-  input.oninput = () => update(parseFloat(input.value) || 0);
+  input.oninput = () => update(parseFloat(input.value) || 0, true);
+  input.onblur = () => {
+    input.value = (parseFloat(input.value) || 0).toString();
+  };
 
   let holdTimer: number | null = null;
   let holdInterval: number | null = null;

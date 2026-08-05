@@ -86,6 +86,20 @@ body {
   padding: 0;
   width: 100%;
   height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+#header-container {
+  /* Let header naturally size */
+}
+
+#view-container {
+  flex-grow: 1;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .app-header {

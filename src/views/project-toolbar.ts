@@ -35,12 +35,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   if (s.isCalibrating) {
     content = CalibrateGrid.renderCalibrateControls(s, actions.refreshView, actions.resetSession, Engine.saveSettings) as HTMLElement[];
   } else {
-    content = [
-      el("button", { 
-        class: `btn-ghost ${s.showLineSettings ? "active" : ""}`, 
-        title: t("Header.lineWeight"),
-        onclick: () => actions.toggleLineSettings()
-      }, [el("span", { class: "material-symbols-rounded" }, ["line_weight"])]),
+    const quickActions = el("div", { class: "toolbar-group" }, [
       el("button", { 
         class: "btn-ghost", 
         title: t("Header.rotate90"),
@@ -70,7 +65,15 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         class: "btn-ghost", 
         title: t("Header.recenter"),
         onclick: () => actions.recenter() 
-      }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])]),
+      }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])])
+    ]);
+
+    const toolModes = el("div", { class: "toolbar-group" }, [
+      el("button", { 
+        class: `btn-ghost ${s.showLineSettings ? "active" : ""}`, 
+        title: t("Header.lineWeight"),
+        onclick: () => actions.toggleLineSettings()
+      }, [el("span", { class: "material-symbols-rounded" }, ["line_weight"])]),
       el("button", { 
         class: `btn-ghost ${(s.showGuideline && s.selectedLineIndex >= 0) || s.isWaitingToDrawNewLine ? "active" : ""}`, 
         title: t("Core.guideline"),
@@ -80,18 +83,21 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         class: `btn-ghost ${s.showDraftingToolbar ? "active" : ""}`, 
         title: t("Core.draft") || "Drafting",
         onclick: () => actions.toggleDraftingToolbar() 
-      }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
-      el("button", { 
-        class: "btn-ghost", 
-        title: t("SaveMenu.exportStitches") || "Export SVG",
-        onclick: () => actions.exportSVG() 
-      }, [el("span", { class: "material-symbols-rounded" }, ["download"])]),
-    ] as HTMLElement[];
+      }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])])
+    ]);
+
+    content = [quickActions, toolModes];
   }
 
   const globalActions = s.isCalibrating ? [
     el("button", { class: "btn-primary", onclick: () => actions.startProjecting() }, [t("Header.project")])
-  ] : [];
+  ] : [
+    el("button", { 
+      class: "btn-ghost", 
+      title: t("SaveMenu.exportStitches") || "Export SVG",
+      onclick: () => actions.exportSVG() 
+    }, [el("span", { class: "material-symbols-rounded" }, ["download"])])
+  ];
 
   return renderToolbar(content, globalActions);
 }

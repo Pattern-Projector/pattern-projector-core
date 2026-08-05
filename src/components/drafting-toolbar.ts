@@ -28,13 +28,13 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     const rectW = rect.w / 96 * (rect.unit === "cm" ? 2.54 : 1);
     const rectH = rect.h / 96 * (rect.unit === "cm" ? 2.54 : 1);
 
-    const wStepper = renderStepper(rectW, 0.1, null, (val) => {
+    const wStepper = renderStepper(rectW, 1, null, (val) => {
       actions.onUpdateRectangleDimensions(val.toString(), "");
-    }, 0.1);
+    }, 1);
 
-    const hStepper = renderStepper(rectH, 0.1, null, (val) => {
+    const hStepper = renderStepper(rectH, 1, null, (val) => {
       actions.onUpdateRectangleDimensions("", val.toString());
-    }, 0.1);
+    }, 1);
 
     const delBtn = el("button", {
       class: "btn-ghost",
@@ -69,8 +69,8 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
     let addH = 10;
     let addUnit = s.unit;
     
-    const wStepper = renderStepper(addW, 0.1, null, (val) => { addW = val; }, 0.1);
-    const hStepper = renderStepper(addH, 0.1, null, (val) => { addH = val; }, 0.1);
+    const wStepper = renderStepper(addW, 1, null, (val) => { addW = val; }, 1);
+    const hStepper = renderStepper(addH, 1, null, (val) => { addH = val; }, 1);
     
     const unitDropdown = renderDropdown(
       [

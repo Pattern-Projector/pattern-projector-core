@@ -45,7 +45,8 @@ test.describe('Project View', () => {
     });
     
     // Start projecting to enter the default view
-    await page.click('button:has-text("Project")'); 
+    await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0); 
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
     
@@ -177,6 +178,7 @@ test.describe('Project View', () => {
     // 2. Finish Calibration and Change scale
     await page.waitForSelector('button:has-text("Project")');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.click('button:has(.material-symbols-rounded:has-text("menu"))');
     await page.waitForSelector('.sidebar-drawer');
     await page.waitForTimeout(500);
@@ -227,6 +229,7 @@ test.describe('Project View', () => {
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
 
     // Navigate back to Load (Home)
@@ -246,6 +249,7 @@ test.describe('Project View', () => {
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -328,6 +332,7 @@ test.describe('Project View', () => {
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -349,6 +354,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -396,6 +402,7 @@ test.describe('Project View', () => {
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -417,6 +424,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -454,6 +462,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -508,6 +517,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -566,6 +576,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -620,6 +631,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -707,6 +719,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -797,7 +810,8 @@ test.describe('Project View', () => {
     await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
     
     await page.waitForSelector('.view-project');
-    await page.click('button:has-text("Project")'); 
+    await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0); 
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
 
@@ -894,6 +908,7 @@ test.describe('Project View', () => {
     await page.waitForSelector('.view-project');
     
     await page.click('button:has-text("Project")');
+    await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg, .pattern-layer img, .pattern-layer canvas');
     
     await page.waitForSelector('.warning-banner-container');

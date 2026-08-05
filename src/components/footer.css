@@ -30,19 +30,7 @@
   transition: transform 0.2s ease;
 }
 
-/* Layout helpers to ensure sticky behavior */
-#app {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
 
-#view-container {
-  flex-grow: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0; /* add this */
-}
 
 @media (max-width: 480px) {
   .app-footer {
