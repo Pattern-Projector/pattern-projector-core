@@ -55,7 +55,7 @@ test.describe('Project View', () => {
 
     // Test Line Settings
     await page.click('button:has(.material-symbols-rounded:has-text("line_weight"))');
-    await page.waitForSelector('.line-settings-toolbar'); // Wait for popup
+    await page.waitForSelector('.line-settings-toolbar:has-text("Stroke")'); // Wait for popup
     await page.waitForTimeout(500);
     
     await expect(page).toHaveScreenshot('project-view-line-settings.png', {
@@ -184,8 +184,8 @@ test.describe('Project View', () => {
     await page.waitForSelector('.sidebar-header button:has-text("arrow_back")');
     
     await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("edit"))');
-    await expect(page.locator('.line-settings-toolbar')).toBeVisible();
-    await page.click('.line-settings-toolbar .stepper-btn:has(.material-symbols-rounded:has-text("remove"))');
+    await expect(page.locator('.line-settings-toolbar:has-text("Scale")')).toBeVisible();
+    await page.click('.line-settings-toolbar:has-text("Scale") .stepper-btn:has(.material-symbols-rounded:has-text("remove"))');
     await page.waitForTimeout(500);
 
     // 3. Go to Load View
@@ -822,12 +822,12 @@ test.describe('Project View', () => {
     
     // Click "Edit Scale"
     await page.click('.sidebar-content button:has(.material-symbols-rounded:has-text("edit"))');
-    await page.waitForSelector('.line-settings-toolbar');
+    await page.waitForSelector('.line-settings-toolbar:has-text("Scale")');
     await page.waitForTimeout(500);
     
     await expect(page).toHaveScreenshot('project-view-scale-menu-before.png', { fullPage: true });
 
-    const menuHeader = page.locator('.line-settings-toolbar .sidebar-header');
+    const menuHeader = page.locator('.line-settings-toolbar:has-text("Scale") .sidebar-header');
     const headerBox = await menuHeader.boundingBox();
     if (headerBox) {
       await page.mouse.move(headerBox.x + 10, headerBox.y + 10);
@@ -839,13 +839,13 @@ test.describe('Project View', () => {
     
     await expect(page).toHaveScreenshot('project-view-scale-menu-dragged.png', { fullPage: true });
 
-    await page.fill('.line-settings-toolbar .stepper-input', '200');
-    await page.locator('.line-settings-toolbar .stepper-input').dispatchEvent('input');
+    await page.fill('.line-settings-toolbar:has-text("Scale") .stepper-input', '200');
+    await page.locator('.line-settings-toolbar:has-text("Scale") .stepper-input').dispatchEvent('input');
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('project-view-scale-menu-after.png', { fullPage: true });
 
-    await page.click('.line-settings-toolbar .sidebar-header button:has-text("close")');
+    await page.click('.line-settings-toolbar:has-text("Scale") .sidebar-header button:has-text("close")');
     await page.waitForTimeout(500);
 
     await expect(page.locator('.warning-banner-container')).toBeVisible();

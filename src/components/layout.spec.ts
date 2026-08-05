@@ -55,7 +55,7 @@ test.describe("Global Layout", () => {
         window.dispatchEvent(event);
       });
 
-      const installBtn = page.locator(".btn-install-link");
+      const installBtn = page.locator("#btn-install");
       await expect(installBtn).toBeVisible();
       await expect(installBtn).toContainText("Install App");
     });
@@ -71,7 +71,7 @@ test.describe("Global Layout", () => {
       // Reload to ensure the Header picks up the localStorage change
       await page.reload();
 
-      const openBtn = page.locator(".btn-install-link");
+      const openBtn = page.locator("#btn-install");
       await expect(openBtn).toBeVisible();
       await expect(openBtn).toContainText("Open in App");
     });
@@ -90,7 +90,7 @@ test.describe("Global Layout", () => {
         window.dispatchEvent(new Event("appinstalled"));
       });
 
-      const openBtn = page.locator(".btn-install-link");
+      const openBtn = page.locator("#btn-install");
       await expect(openBtn).toContainText("Open in App");
     });
 
@@ -102,7 +102,7 @@ test.describe("Global Layout", () => {
       });
       await page.reload();
 
-      await page.locator(".btn-install-link").click();
+      await page.locator("#btn-install").click();
 
       const modal = page.locator(".open-instructions-modal");
       await expect(modal).toBeVisible();
