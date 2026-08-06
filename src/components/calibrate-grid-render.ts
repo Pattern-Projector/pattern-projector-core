@@ -60,17 +60,7 @@ export function updateSvgGrid(
   const quadD = `M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y} L${pts[2].x},${pts[2].y} L${pts[3].x},${pts[3].y} Z`;
   const sEng: any = s;
   
-  if (!sEng.isCalibrating && sEng.showWrongSide && (sEng.flipH || sEng.flipV)) {
-    const patternId = 'wrongSidePattern';
-    paths += `
-      <defs>
-        <pattern id="${patternId}" x="0" y="0" width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <rect width="4" height="40" fill="#FF4500" />
-        </pattern>
-      </defs>
-      <rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#${patternId})" opacity="${globalAlpha}" pointer-events="none" />
-    `;
-  }
+  // Wrong side overlay is handled purely via CSS background on gridOverlay in project.ts
 
   if (sEng.isCalibrating || sEng.showBorder || (!isOverlay)) {
     paths += `<path d="${quadD}" fill="none" stroke="${gridColor}" stroke-width="5" opacity="${globalAlpha}" />`;

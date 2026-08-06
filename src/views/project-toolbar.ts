@@ -70,17 +70,17 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
 
     const toolModes = el("div", { class: "toolbar-group" }, [
       el("button", { 
-        class: `btn-ghost ${s.showLineSettings ? "active" : ""}`, 
+        class: `btn-ghost btn-lineweight ${s.showLineSettings ? "active" : ""}`, 
         title: t("Header.lineWeight"),
         onclick: () => actions.toggleLineSettings()
       }, [el("span", { class: "material-symbols-rounded" }, ["line_weight"])]),
       el("button", { 
-        class: `btn-ghost ${(s.showGuideline && s.selectedLineIndex >= 0) || s.isWaitingToDrawNewLine ? "active" : ""}`, 
+        class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
         title: t("Core.guideline"),
         onclick: () => actions.toggleGuideline() 
       }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),
       el("button", { 
-        class: `btn-ghost ${s.showDraftingToolbar ? "active" : ""}`, 
+        class: `btn-ghost btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
         title: t("Core.draft") || "Drafting",
         onclick: () => actions.toggleDraftingToolbar() 
       }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])])

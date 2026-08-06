@@ -31,10 +31,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (!e.isPrimary) return false;
       const s = Engine.settings;
 
-      if (s.showLineSettings) {
-        s.showLineSettings = false;
-        refreshView();
-      }
+
 
       const target = e.target as SVGElement;
       
@@ -45,6 +42,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.lines[vs.dragLineIndex].arrowEndIndex = vs.dragHandleIndex;
         s.isDrawing = true;
         s.showGuideline = true;
+        s.showDraftingToolbar = false;
+        s.showLineSettings = false;
         s.isWaitingToDrawNewLine = false;
         workspace.classList.add("dragging-handle");
         document.documentElement.classList.add("dragging-handle-active");
@@ -69,6 +68,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         if (lineIndex >= 0) {
           s.selectedLineIndex = lineIndex;
           s.showGuideline = true;
+        s.showDraftingToolbar = false;
+        s.showLineSettings = false;
           s.isWaitingToDrawNewLine = false;
           refreshView();
           return false;
@@ -81,6 +82,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.selectedRectangleIndex = vs.dragRectIndex;
         s.isDrawing = true;
         s.showDraftingToolbar = true;
+        s.showGuideline = false;
+        s.showLineSettings = false;
         s.isWaitingToDrawNewRectangle = false;
         workspace.classList.add("dragging-handle");
         document.documentElement.classList.add("dragging-handle-active");
@@ -137,6 +140,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             s.selectedDraftingLineIndex = -1;
             s.selectedDraftingTextIndex = -1;
             s.showDraftingToolbar = true;
+        s.showGuideline = false;
+        s.showLineSettings = false;
             s.isWaitingToDrawNewRectangle = false;
             refreshView();
             return false;
@@ -150,6 +155,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         s.selectedDraftingLineIndex = vs.dragDraftingLineIndex;
         s.isDrawing = true;
         s.showDraftingToolbar = true;
+        s.showGuideline = false;
+        s.showLineSettings = false;
         workspace.classList.add("dragging-handle");
         document.documentElement.classList.add("dragging-handle-active");
         vs.invCal = Engine.getPerspectiveMatrix(s.points, s.width, s.height, true);
@@ -169,6 +176,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             s.selectedRectangleIndex = -1;
             s.selectedDraftingTextIndex = -1;
             s.showDraftingToolbar = true;
+        s.showGuideline = false;
+        s.showLineSettings = false;
             refreshView();
             return false;
           }
@@ -209,6 +218,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             s.selectedRectangleIndex = -1;
             s.selectedDraftingLineIndex = -1;
             s.showDraftingToolbar = true;
+        s.showGuideline = false;
+        s.showLineSettings = false;
             refreshView();
             return false;
           }
@@ -353,9 +364,42 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }
 
 
-      if (s.showDraftingToolbar && s.selectedRectangleIndex >= 0) {
+      // Deactivate all toolbars when panning starts
+      let needsRefresh = false;
+      if (s.showLineSettings) {
+        s.showLineSettings = false;
+        needsRefresh = true;
+      }
+      
+      if (s.showDraftingToolbar) {
+        s.showDraftingToolbar = false;
         s.selectedRectangleIndex = -1;
-        updateDraftingView();
+        s.selectedDraftingLineIndex = -1;
+        s.selectedDraftingTextIndex = -1;
+        s.isWaitingToDrawNewRectangle = false;
+        s.draftingMode = "none";
+        workspace.classList.remove("drafting-active");
+        const toolbarBtn = document.querySelector(".project-toolbar-wrapper .btn-drafting");
+        if (toolbarBtn) toolbarBtn.classList.remove("active");
+        const draftingSvg = workspace.querySelector(".drafting-overlay") as SVGElement;
+        if (draftingSvg) draftingSvg.style.display = "none";
+        needsRefresh = true;
+      }
+
+      if (s.showGuideline) {
+        s.showGuideline = false;
+        s.selectedLineIndex = -1;
+        s.isWaitingToDrawNewLine = false;
+        
+        workspace.classList.remove("guideline-active");
+        const toolbarBtn = document.querySelector(".project-toolbar-wrapper .btn-guideline");
+        if (toolbarBtn) toolbarBtn.classList.remove("active");
+        const guidelineSvg = workspace.querySelector(".guidelines-overlay") as SVGElement;
+        if (guidelineSvg) guidelineSvg.style.display = "none";
+        needsRefresh = true;
+      }
+      
+      if (needsRefresh) {
         refreshView();
       }
 
@@ -409,23 +453,9 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
               isSVG: getStitchedDimensions().isSVG
             };
             const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
-            guidelinesSvg.style.display = overlayResult.display;
-            guidelinesSvg.innerHTML = overlayResult.innerHTML;
-
-            magnifier.style.display = "block";
-            magnifier.style.left = `${e.clientX - 125}px`;
-            magnifier.style.top = `${e.clientY - 125 - 180}px`;
-            
-            const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
-            const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
-            const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
-            magContent.style.width = `${patternW_px}px`;
-            magContent.style.height = `${patternH_px}px`;
-            if (finalMatrix !== "none") {
-              const rect = workspace.getBoundingClientRect();
-              const localX = e.clientX - rect.left;
-              const localY = e.clientY - rect.top;
-              magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+            if (guidelinesSvg.innerHTML !== overlayResult.innerHTML) {
+              guidelinesSvg.style.display = overlayResult.display;
+              guidelinesSvg.innerHTML = overlayResult.innerHTML;
             }
             vs.drawRequestRef = null;
           });
@@ -581,6 +611,19 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
           return false;
         }
 
+        // Deactivate guideline tool when panning without calling refreshView()
+        if (s.showGuideline) {
+          s.showGuideline = false;
+          s.selectedLineIndex = -1;
+          s.isWaitingToDrawNewLine = false;
+          
+          workspace.classList.remove("guideline-active");
+          const toolbarBtn = document.querySelector(".project-toolbar-wrapper .btn-guideline");
+          if (toolbarBtn) toolbarBtn.classList.remove("active");
+          const guidelineSvg = workspace.querySelector(".guidelines-overlay") as SVGElement;
+          if (guidelineSvg) guidelineSvg.style.display = "none";
+        }
+
         const pt = Engine.transformPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top }, vs.invCal);
         s.panX = pt.x - vs.startPan.x;
         s.panY = pt.y - vs.startPan.y;
@@ -652,9 +695,14 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
   const onPointerMove = (e: PointerEvent) => {
     const s = Engine.settings;
-    if ((s.isMagnifying || (s.showGuideline && s.isWaitingToDrawNewLine) || (s.showDraftingToolbar && s.draftingMode === "line")) && !s.isZoomedOut && !s.isDrawing) {
+    
+    const showGuidelineMagnifier = s.showGuideline && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine || vs.dragLineIndex >= 0);
+    const showDraftingMagnifier = s.showDraftingToolbar && ((s.draftingMode === "line" && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine)) || vs.dragDraftingLineIndex >= 0);
+    const shouldShowMagnifier = (s.isMagnifying || showGuidelineMagnifier || showDraftingMagnifier) && !s.isZoomedOut;
+
+    if (shouldShowMagnifier) {
       magnifier.style.display = "block";
-      const offsetY = (s.showGuideline || (s.showDraftingToolbar && s.draftingMode === "line")) ? 180 : 0;
+      const offsetY = (showGuidelineMagnifier || showDraftingMagnifier) ? 180 : 0;
       magnifier.style.left = `${e.clientX - 125}px`;
       magnifier.style.top = `${e.clientY - 125 - offsetY}px`;
       const { totalW, totalH } = getStitchedDimensions();
@@ -669,7 +717,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
         magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
       }
-    } else if (!s.isDrawing) {
+    } else {
       magnifier.style.display = "none";
     }
   };

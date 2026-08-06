@@ -101,7 +101,7 @@ export function renderProjectView(): ViewResult {
   lastView = "project";
   lastFileName = state.currentFileName;
 
-  const refreshView = () => state.triggerNotify();
+  let refreshView = () => state.triggerNotify();
 
   const updateCachedPages = () => {
     vs.cachedPages = Array.from(patternLayer.querySelectorAll('.pattern-page')).map(el => {
@@ -211,6 +211,12 @@ export function renderProjectView(): ViewResult {
       gridOverlay.style.display = newGridDisplay;
     }
     
+    if (!s.isCalibrating && s.showWrongSide && (s.flipH !== s.flipV)) {
+      gridOverlay.style.backgroundImage = `repeating-linear-gradient(45deg, transparent, transparent 20px, rgba(255, 69, 0, 0.4) 20px, rgba(255, 69, 0, 0.4) 24px)`;
+    } else {
+      gridOverlay.style.backgroundImage = "none";
+    }
+    
     const theme = document.documentElement.dataset.theme || "light";
     const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
 
@@ -277,6 +283,7 @@ export function renderProjectView(): ViewResult {
       return;
     }
 
+    viewportRect.style.display = "none";
     const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
     calWrapper.style.transform = "none";
     patternLayer.style.transform = finalMatrix;
@@ -316,6 +323,40 @@ export function renderProjectView(): ViewResult {
       };
       requestAnimationFrame(pump);
     }
+  };
+
+  refreshView = () => {
+    const s = Engine.settings;
+    if (s.isCalibrating !== wasCalibrating) {
+      wasCalibrating = s.isCalibrating;
+      state.triggerNotify();
+      return;
+    }
+    const oldHeaderToolbar = document.querySelector(".header-toolbar-container .toolbar-header-promotion");
+    
+    const newToolbar = renderProjectToolbar(s, toolbarCallbacks);
+    if (s.isCalibrating) newToolbar.classList.add("calibrate-toolbar");
+    toolbar.replaceWith(newToolbar);
+    toolbar = newToolbar;
+
+    if (oldHeaderToolbar && state.headerToolbar) {
+      oldHeaderToolbar.replaceWith(state.headerToolbar);
+    }
+    const newLineSettings = renderLineSettings(s, lineSettingsCallbacks);
+    lineSettingsElement.replaceWith(newLineSettings);
+    lineSettingsElement = newLineSettings;
+
+    const newGuidelineToolbar = renderGuidelineToolbar(s, guidelineToolbarCallbacks);
+    guidelineToolbarElement.replaceWith(newGuidelineToolbar);
+    guidelineToolbarElement = newGuidelineToolbar;
+
+    const newDraftingToolbar = renderDraftingToolbar(s, draftingToolbarCallbacks);
+    draftingToolbarElement.replaceWith(newDraftingToolbar);
+    draftingToolbarElement = newDraftingToolbar;
+
+    workspace.className = `project-workspace ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.isDrawing ? "drawing" : ""}`;
+    gridOverlay.style.pointerEvents = s.isCalibrating ? "auto" : "none";
+    updateTransform();
   };
   vs.currentUpdateTransform = updateTransform;
 
@@ -511,14 +552,21 @@ export function renderProjectView(): ViewResult {
   const interactions = setupProjectInteractions({
     elements: { container, workspace, magnifier, magContent, guidelinesSvg, draftingSvg },
     state: vs,
-    callbacks: { updateTransform, refreshView, getStitchedDimensions }
+    callbacks: { updateTransform, refreshView: () => refreshView(), getStitchedDimensions }
   });
   const unsubViewChange = state.onViewChange(() => {
     vs.currentUpdateTransform?.();
   });
 
-  const toolbar = renderProjectToolbar(Engine.settings, { 
-    updateTransform, refreshView, recenter: interactions.recenter, rotate: interactions.rotate, flipH: interactions.flipH, flipV: interactions.flipV, toggleMagnify: interactions.toggleMagnify, toggleZoomOut: interactions.toggleZoomOut,
+
+  let wasCalibrating = Engine.settings.isCalibrating;
+  let toolbar: HTMLElement;
+  let lineSettingsElement: HTMLElement;
+  let guidelineToolbarElement: HTMLElement;
+  let draftingToolbarElement: HTMLElement;
+
+  const toolbarCallbacks = { 
+    updateTransform, refreshView: () => refreshView(), recenter: interactions.recenter, rotate: interactions.rotate, flipH: interactions.flipH, flipV: interactions.flipV, toggleMagnify: interactions.toggleMagnify, toggleZoomOut: interactions.toggleZoomOut,
     toggleLineSettings: () => { 
       Engine.settings.showLineSettings = !Engine.settings.showLineSettings;
       if (Engine.settings.showLineSettings) {
@@ -613,44 +661,32 @@ export function renderProjectView(): ViewResult {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     }
-  });
-  toolbar.classList.add("calibrate-toolbar");
+  };
 
-
-  // Initial content setup for patternLayer and magContent
-  // This initial content is now set by updateTransform or worker callbacks
-  // patternLayer.innerHTML = initialContent;
-  // magContent.innerHTML = initialContent;
-
-  // Set initial display for patternLayer and magContent based on calibration state
-  patternLayer.style.display = Engine.settings.isCalibrating ? "none" : "block";
-  magContent.style.display = Engine.settings.isCalibrating ? "none" : "block";
-
-  // Append filtersSvg to the container.
-  const lineSettingsElement = renderLineSettings(Engine.settings, {
+  const lineSettingsCallbacks = {
       onUpdateTransform: () => {
         if (vs.currentUpdateTransform) vs.currentUpdateTransform();
       },
       onSaveSettings: Engine.saveSettings
-    });
+  };
     
-  const guidelineToolbarElement = renderGuidelineToolbar(Engine.settings, {
+  const guidelineToolbarCallbacks = {
       onDeleteLine: interactions.deleteLine,
       onAlignToCenter: interactions.alignToCenter,
       onFlipAlong: interactions.flipAlong,
       onTranslatePatternByLine: interactions.translatePatternByLine,
       onUpdateLineDistance: interactions.updateLineDistance,
       onUpdateLineAngle: interactions.updateLineAngle,
-      getTransformedLineAngle: (line) => getTransformedLineAngle(line, Engine.settings, {
+      getTransformedLineAngle: (line: any) => getTransformedLineAngle(line, Engine.settings, {
         isPanning: vs.isPanning,
         workspaceRect: workspace.getBoundingClientRect(),
         totalW: getStitchedDimensions().totalW,
         totalH: getStitchedDimensions().totalH,
         isSVG: getStitchedDimensions().isSVG
       })
-    });
+  };
     
-  const draftingToolbarElement = renderDraftingToolbar(Engine.settings, {
+  const draftingToolbarCallbacks = {
       onSetMode: interactions.setDraftingMode,
       onAddRectangleAtCenter: interactions.addRectangleAtCenter,
       onUpdateRectangleDimensions: interactions.updateRectangleDimensions,
@@ -660,8 +696,13 @@ export function renderProjectView(): ViewResult {
       onUpdateDraftingTextFontSize: interactions.updateDraftingTextFontSize,
       onUpdateDraftingTextContent: interactions.updateDraftingTextContent,
       onDeleteSelected: interactions.deleteSelected
-    });
+  };
 
+  toolbar = renderProjectToolbar(Engine.settings, toolbarCallbacks);
+  toolbar.classList.add("calibrate-toolbar");
+  lineSettingsElement = renderLineSettings(Engine.settings, lineSettingsCallbacks);
+  guidelineToolbarElement = renderGuidelineToolbar(Engine.settings, guidelineToolbarCallbacks);
+  draftingToolbarElement = renderDraftingToolbar(Engine.settings, draftingToolbarCallbacks);
   const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay]);
   
   if (filtersSvg) {
