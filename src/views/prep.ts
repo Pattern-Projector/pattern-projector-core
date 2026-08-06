@@ -24,15 +24,12 @@ export interface PrepViewState {
   zoomScale: number;
   panX: number;
   panY: number;
-  lastPinchDist: number;
-  lastPinchMidX: number;
-  lastPinchMidY: number;
   isPanning: boolean;
-  panStart: { x: number; y: number };
   overlapDragStart: { x: number; y: number; h: number; v: number; o: number };
-  pointerDownPos: { x: number; y: number };
   renderTimeout: number | null;
   isReadingFile: boolean;
+  initialTransformX: number;
+  initialTransformY: number;
 }
 
 
@@ -61,14 +58,11 @@ export function renderPrepView(): ViewResult {
     panX: Engine.cachedPrepData?.viewTransform?.x || 0,
     panY: Engine.cachedPrepData?.viewTransform?.y || 0,
     isReadingFile: false,
-    lastPinchDist: 0,
-    lastPinchMidX: 0,
-    lastPinchMidY: 0,
     isPanning: false,
-    panStart: { x: 0, y: 0 },
     overlapDragStart: { x: 0, y: 0, h: 0, v: 0, o: 0 },
-    pointerDownPos: { x: 0, y: 0 },
     renderTimeout: null,
+    initialTransformX: 0,
+    initialTransformY: 0,
   };
 
   if (!vs.mime) vs.mime = state.currentFileName.toLowerCase().endsWith(".svg") ? "image/svg+xml" : "application/pdf";
@@ -393,7 +387,6 @@ const pageGridComponent = createPageGrid({
     vs, preview, pageGrid, lineStyleList: styleListComponent.list, 
     actions, updateTransform, updateLineStyleList: styleListComponent.update
   };
-  Interaction.updateCursor(deps);
   const cleanupGestures = Interaction.setupPrepInteractions(deps);
 
   

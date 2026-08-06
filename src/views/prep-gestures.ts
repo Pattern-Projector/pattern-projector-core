@@ -1,30 +1,21 @@
 import * as Engine from "@/views/prep-engine";
-import { setupGestures } from "@/lib/gestures";
-import { applyZoom, type PrepInteractionDeps } from "./prep-actions";
-
-export function updateCursor(deps: PrepInteractionDeps) {
-  if (Engine.settings.isDraggingOverlap) {
-    deps.preview.style.cursor = "move";
-  } else {
-    deps.preview.style.cursor = deps.vs.isPanning ? "grabbing" : "grab";
-  }
-}
+import { setupWorkspaceGestures } from "@/lib/workspace";
+import type { PrepInteractionDeps } from "./prep-actions";
 
 export function setupPrepInteractions(deps: PrepInteractionDeps) {
   const { preview, lineStyleList, vs, actions, updateLineStyleList } = deps;
   const { settings } = Engine;
 
-  return setupGestures({
-    element: preview,
-    onZoom: (zoomDelta, midX, midY) => {
-      applyZoom(deps, vs.zoomScale * zoomDelta, midX, midY);
-    },
-    onPan: (dx, dy) => {
-      vs.panX += dx;
-      vs.panY += dy;
-      deps.updateTransform();
-    },
+  return setupWorkspaceGestures({
+    workspace: preview,
+    getState: () => vs,
+    updateTransform: deps.updateTransform,
+    isCustomDragging: () => Engine.settings.isDraggingOverlap
+  }, {
     onPointerDown: (e) => {
+      const target = e.target as SVGElement;
+
+
       if (settings.isDraggingOverlap) {
         vs.overlapDragStart = { 
           x: e.clientX, 
@@ -33,11 +24,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
           v: Math.round(settings.currentVerticalMargin), 
           o: Math.round(settings.currentOverlap) 
         };
-        vs.isPanning = false;
-      } else {
-        vs.isPanning = true;
       }
-      updateCursor(deps);
     },
     onDrag: (e, dx, dy) => {
       if (settings.isDraggingOverlap) {
@@ -65,6 +52,8 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
       }
     },
     onPointerUp: (e, clickDist) => {
+
+
       if (clickDist < 5 && vs.activeTab === "styles") {
         const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement;
         const targetElement = el?.closest("[data-style-group-id]") as HTMLElement;
@@ -75,8 +64,8 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
           if (groupStyles.length > 0) {
             const anyBookmarked = groupStyles.some((s: any) => s.bookmarked);
             groupStyles.forEach((s: any) => {
-              s.bookmarked = !anyBookmarked;
-              if (s.bookmarked) s.visible = true; // Bookmarked visible by default
+               s.bookmarked = !anyBookmarked;
+               if (s.bookmarked) s.visible = true; // Bookmarked visible by default
             });
             updateLineStyleList();
             actions.triggerRender();
@@ -89,8 +78,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
           }
         }
       }
-      vs.isPanning = !settings.isDraggingOverlap;
-      updateCursor(deps);
+
       if (settings.isDraggingOverlap) {
         settings.isDraggingOverlap = false; // Reset mode after release
         actions.refreshView();

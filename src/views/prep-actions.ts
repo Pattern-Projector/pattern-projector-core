@@ -102,9 +102,3 @@ export function fitToScreen(deps: PrepInteractionDeps, saveToCache: boolean = tr
   updateTransform(saveToCache);
 }
 
-export function applyZoom(deps: PrepInteractionDeps, newScale: number, originX: number, originY: number) {
-  const { vs, updateTransform } = deps;
-  const clamped = Math.max(0.1, Math.min(20, newScale)), ratio = clamped / vs.zoomScale;
-  vs.panX = originX - ratio * (originX - vs.panX); vs.panY = originY - ratio * (originY - vs.panY); vs.zoomScale = clamped;
-  updateTransform();
-}
