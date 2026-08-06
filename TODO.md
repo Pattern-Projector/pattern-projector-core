@@ -1,6 +1,7 @@
 # Pattern Projector TODOs
 
 ## Load
+- Instead of "Open a pattern to enable this tool" list out the types of files that can use that tool e.g. "Open a SVG or PDF to enable this tool" 
 
 ## Prep
 
@@ -18,3 +19,4 @@
 ## App
 - Make work better on smaller devices 
 - Make a component for messages in bottom right so consistent across prep/trace/alter/arrange
+- Add custom tooltip to use instead of browser tooltip

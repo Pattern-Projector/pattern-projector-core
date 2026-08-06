@@ -245,4 +245,25 @@ test.describe("Load View Integration", () => {
       fullPage: true,
     });
   });
+
+  test('should show mobile layout on smaller screens', async ({ page }) => {
+    // Set viewport to a common mobile size (e.g., width < 480px to trigger the container query)
+    await page.setViewportSize({ width: 375, height: 667 });
+
+    await page.goto('/');
+    
+    // Wait for the main UI to render
+    await page.waitForSelector('.open-card');
+    await page.waitForTimeout(500);
+
+    // fullPage: true can cause Playwright to expand the viewport width if there's *any*
+    // horizontal overflow on the page, which defeats the container query.
+    // Force the body to stay at 375px so the snapshot captures the true mobile layout.
+    await page.addStyleTag({ content: 'body, html, #app { max-width: 375px !important; overflow-x: hidden !important; }' });
+
+    // Verify footer and main layout using the mobile screenshot
+    await expect(page).toHaveScreenshot('load-view-mobile.png', {
+      fullPage: true,
+    });
+  });
 });
