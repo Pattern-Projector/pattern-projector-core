@@ -35,9 +35,10 @@ export function el(
       key === "value" ||
       key === "selected" ||
       key === "checked" ||
-      key === "disabled"
+      key === "disabled" ||
+      key === "innerHTML"
     ) {
-      // Set as property instead of attribute for form states
+      // Set as property instead of attribute for form states and innerHTML
       (element as any)[key] = value;
     } else {
       element.setAttribute(key, value);

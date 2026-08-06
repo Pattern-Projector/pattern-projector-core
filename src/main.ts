@@ -5,10 +5,12 @@ import { renderPrepView } from "@/views/prep";
 import { renderTraceView } from "@/views/trace";
 import { renderHeader } from "@/components/header";
 import { renderFooter } from "@/components/footer";
+import { openDocs } from "@/components/sidebar";
 import { handleFileSelection } from "@/lib/file-utils";
 import { getFileById } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
 import { renderAlterView } from "@/views/alter";
+import { renderArrangeView } from "@/views/arrange";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 export let deferredInstallPrompt: any = null;
@@ -138,6 +140,9 @@ async function bootstrap() {
       case "trace":
         viewResult = await renderTraceView();
         break;
+      case "arrange":
+        viewResult = await renderArrangeView();
+        break;
       case "project":
         viewResult = await renderProjectView();
         break;
@@ -192,6 +197,14 @@ async function bootstrap() {
       await handleFileSelection(shared.data, () => state.triggerNotify());
       window.history.replaceState({}, "", "/");
     }
+  }
+
+  const docsParam = urlParams.get("docs");
+  if (docsParam) {
+    openDocs(docsParam);
+  } else if (window.location.hash.startsWith("#docs-")) {
+    const section = window.location.hash.replace("#docs-", "");
+    openDocs(section);
   }
 }
 

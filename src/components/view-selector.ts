@@ -5,7 +5,6 @@ import * as Engine from "@/views/project-engine";
 import { isViewSupported } from "@/lib/file-utils";
 
 export function renderViewSelector() {
-  const hasFile = state.currentFileName !== "";
   const fileName = state.currentFileName;
 
   const mimeType = state.fileData?.type;
@@ -20,9 +19,15 @@ export function renderViewSelector() {
     },
     {
       value: "alter",
-      label: "Alter", // TODO: Add to i18n
+      label: t("Core.viewAlter"),
       disabled: !isViewSupported("alter", fileName, mimeType),
       title: !isViewSupported("alter", fileName, mimeType) ? t("Core.noFileTooltip") : "",
+    },
+    {
+      value: "arrange",
+      label: t("Core.viewArrange"),
+      disabled: !isViewSupported("arrange", fileName, mimeType),
+      title: !isViewSupported("arrange", fileName, mimeType) ? t("Core.noFileTooltip") : "",
     },
     {
       value: "trace",

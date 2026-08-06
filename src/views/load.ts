@@ -127,6 +127,13 @@ function renderCard(file: any | "open") {
                 [t("Core.traceLines")],
               )
             : null,
+          isViewSupported("arrange", file.name, file.mimeType)
+            ? el(
+                "button",
+                { class: "btn-ghost", onclick: () => (state.view = "arrange") },
+                [t("Core.arrangePieces")],
+              )
+            : null,
           isViewSupported("alter", file.name, file.mimeType)
             ? el(
                 "button",

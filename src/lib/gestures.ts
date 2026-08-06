@@ -4,16 +4,18 @@ export interface GestureOptions {
    * Fired when the view should be panned.
    * @param dx The delta X in screen pixels
    * @param dy The delta Y in screen pixels
+   * @returns false to prevent default handling by caller wrapper
    */
-  onPan?: (dx: number, dy: number) => void;
+  onPan?: (dx: number, dy: number) => boolean | void;
   
   /**
    * Fired when the view should be zoomed.
    * @param zoomDelta The multiplier to apply to the current zoom (e.g. 1.1 for zoom in)
    * @param pointerX The X coordinate of the zoom center relative to the element
    * @param pointerY The Y coordinate of the zoom center relative to the element
+   * @returns false to prevent default handling by caller wrapper
    */
-  onZoom?: (zoomDelta: number, pointerX: number, pointerY: number) => void;
+  onZoom?: (zoomDelta: number, pointerX: number, pointerY: number) => boolean | void;
 
   /**
    * Fired when a pointer goes down. Return false to prevent gesture handling for this pointer.

@@ -6,3 +6,8 @@ declare module "*?worker" {
   }
   export default ViteWorker;
 }
+
+declare module "*.md" {
+  const content: Array<{ title: string; id: string; html: string }>;
+  export default content;
+}

@@ -1,7 +1,7 @@
 import { syncManager, SyncRole } from "@/lib/sync";
 import { invalidateLoadViewCache } from "@/views/load";
 
-export type ViewMode = "load" | "prep" | "trace" | "project" | "alter" | "info";
+export type ViewMode = "load" | "prep" | "arrange" | "trace" | "project" | "alter" | "info";
 
 /**
  * Returned by each view's render function.

@@ -168,6 +168,7 @@ export function isViewSupported(view: ViewMode | "calibrate", fileName?: string,
 
   switch (view) {
     case "prep":
+    case "arrange":
       return isPDF || isSVG;
     case "alter":
       return isSVG;

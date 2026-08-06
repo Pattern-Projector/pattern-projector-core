@@ -8,18 +8,38 @@ import {
 } from "@/lib/i18n";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/project-engine";
+import docsSections from "@/docs.md";
 
-type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays" | "scale";
+type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays" | "scale" | "docs";
 let currentSidebarSection: SidebarSection = "main";
 
-export function toggleSidebar() {
+export function openDocs(section?: string) {
+  const existing = document.querySelector(".sidebar-overlay");
+  if (existing) {
+    existing.remove();
+  }
+  toggleSidebar("docs");
+  if (section) {
+    setTimeout(() => {
+      const el = document.getElementById(`docs-${section}`);
+      if (el) {
+        if (el.tagName === 'DETAILS') {
+          (el as HTMLDetailsElement).open = true;
+        }
+        el.scrollIntoView({ behavior: 'smooth' });
+      }
+    }, 100);
+  }
+}
+
+export function toggleSidebar(initialSection: SidebarSection = "main") {
   const existing = document.querySelector(".sidebar-overlay");
   if (existing) {
     existing.remove();
     return;
   }
 
-  currentSidebarSection = "main";
+  currentSidebarSection = initialSection;
   const container = document.body;
 
   const updateSidebar = () => {
@@ -45,12 +65,10 @@ export function toggleSidebar() {
             currentSidebarSection = "scale";
             updateSidebar();
           }),
-          menuItem("description", "docs", () =>
-            window.open(
-              "https://github.com/Pattern-Projector/pattern-projector-core",
-              "_blank",
-            ),
-          ),
+          menuItem("description", "docs", () => {
+            currentSidebarSection = "docs";
+            updateSidebar();
+          }),
           menuItem("settings", "settings", () => {
             currentSidebarSection = "settings";
             updateSidebar();
@@ -172,6 +190,18 @@ export function toggleSidebar() {
               style: "margin-left: auto;" 
             }, [isMenuBottom ? "toggle_on" : "toggle_off"]),
           ])
+        ];
+      }
+      case "docs": {
+        const docElements = docsSections.map((section: { title: string, id: string, html: string }) => {
+          return el("details", { id: `docs-${section.id}`, class: "docs-section", style: "background: var(--bg-alt); padding: 0.5rem; border-radius: var(--radius); border: 1px solid var(--border);" }, [
+            el("summary", { style: "font-weight: 600; color: var(--primary); cursor: pointer; user-select: none; padding: 0.25rem;" }, [section.title]),
+            el("div", { class: "docs-inner-content", style: "padding: 0.75rem 0.5rem; line-height: 1.5; font-size: 0.95rem; color: var(--text-main);", innerHTML: section.html })
+          ]);
+        });
+        
+        return [
+          el("div", { class: "docs-content", style: "padding: 1.5rem; display: flex; flex-direction: column; gap: 0.75rem;" }, docElements)
         ];
       }
       default:
