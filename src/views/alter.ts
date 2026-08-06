@@ -2,8 +2,7 @@ import "./alter.css";
 import { state, type ViewResult } from "@/state";
 import { el } from "@/lib/dom";
 import { renderAlterToolbar } from "@/views/alter-toolbar";
-import * as paper from "paper";
-import { setupGestures } from "@/lib/gestures";
+import { setupWorkspaceGestures } from "@/lib/workspace";
 import { 
   alterState, 
   AlterActions, 
@@ -276,10 +275,14 @@ export async function renderAlterView(): Promise<ViewResult> {
   let paperProject: paper.Project | null = null;
   
   // View interaction logic
-  const cleanupGestures = setupGestures({
-    element: canvas,
+  const cleanupGestures = setupWorkspaceGestures({
+    workspace: canvas,
+    getState: () => alterState as any,
+    updateTransform: () => {},
+    isCustomDragging: () => alterState.mode !== "none"
+  }, {
     onZoom: (zoomDelta, midX, midY) => {
-      if (!paperProject) return;
+      if (!paperProject) return false;
       const oldZoom = paper.view.zoom;
       const newZoom = oldZoom * zoomDelta;
       const mousePos = new paper.Point(midX, midY);
@@ -290,29 +293,28 @@ export async function renderAlterView(): Promise<ViewResult> {
       const newViewPos = paper.view.viewToProject(mousePos);
       const offset = viewPos.subtract(newViewPos);
       paper.view.center = paper.view.center.add(offset);
+      return false; // prevent default CSS zoom
     },
     onPointerDown: (e) => {
-      if (e.button === 1 || (e.button === 0 && (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey))) {
-        canvas.style.cursor = 'grabbing';
+      if (!e.isPrimary) return false;
+      if (alterState.mode !== "none" && e.pointerType === "mouse" && e.button === 0 && !e.shiftKey && !e.metaKey) {
+        return false; // Let the paper.js tool handle it!
       }
+      return true; // Use WorkspaceGestures panning logic (isPanning = true)
     },
-    onDrag: (e) => {
-      if (e.pointerType === 'mouse') {
-        if (e.button === 1 || (e.button === 0 && (e.shiftKey || e.ctrlKey || e.metaKey || e.altKey))) {
-          return true;
-        }
-      }
-      return false; // Let single finger/normal click handle paper.js tools
+    onDrag: (e, dx, dy) => {
+      if (alterState.isPanning) return true; // Forward to onPan
+      return false;
     },
     onPan: (dx, dy) => {
-      if (paperProject) {
-        const delta = new paper.Point(-dx, -dy);
-        const projectDelta = delta.divide(paper.view.zoom);
-        paper.view.center = paper.view.center.add(projectDelta);
+      if (alterState.isPanning) {
+        if (paperProject) {
+          const delta = new paper.Point(-dx, -dy);
+          const projectDelta = delta.divide(paper.view.zoom);
+          paper.view.center = paper.view.center.add(projectDelta);
+        }
       }
-    },
-    onPointerUp: () => {
-      canvas.style.cursor = 'default';
+      return false; // prevent default CSS pan
     }
   });
 

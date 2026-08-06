@@ -32,6 +32,7 @@ export interface AlterState {
   splitSideB: paper.Item[];
   piece1Items: paper.Item[];
   piece2Items: paper.Item[];
+  isPanning: boolean;
 }
 
 export const alterState: AlterState = {
@@ -53,6 +54,7 @@ export const alterState: AlterState = {
   splitSideB: [],
   piece1Items: [],
   piece2Items: [],
+  isPanning: false,
 };
 
 // Actions passed to the UI layer

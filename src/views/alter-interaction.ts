@@ -31,30 +31,10 @@ export function activateTool(deps: ToolDependencies) {
     if (alterState.joinStep === "select1" || alterState.joinStep === "select2") setupSelectTool(currentPaperTool!, deps);
     else if (alterState.joinStep === "points1" || alterState.joinStep === "points2") setupJoinTool(currentPaperTool!, deps);
   } else {
-    setupPanTool(currentPaperTool!, deps);
+    // Panning is now handled globally via setupWorkspaceGestures in alter.ts
   }
 }
 
-function setupPanTool(tool: paper.Tool, deps: ToolDependencies) {
-  let panStart: paper.Point | null = null;
-  tool.onMouseDown = (event: paper.ToolEvent) => {
-    panStart = event.point;
-    deps.canvas.style.cursor = 'grabbing';
-  };
-  tool.onMouseDrag = (event: paper.ToolEvent) => {
-    if (panStart && deps.paperCore.view) {
-      const e = (event as any).event as MouseEvent;
-      const delta = new deps.paperCore.Point(e.movementX, e.movementY);
-      const projectDelta = delta.divide(deps.paperCore.view.zoom);
-      deps.paperCore.view.center = deps.paperCore.view.center.subtract(projectDelta);
-    }
-  };
-  tool.onMouseUp = () => {
-    panStart = null;
-    deps.canvas.style.cursor = 'grab';
-  };
-  deps.canvas.style.cursor = 'grab';
-}
 
 function setupSelectTool(tool: paper.Tool, deps: ToolDependencies) {
   tool.onMouseDown = (event: paper.ToolEvent) => {
