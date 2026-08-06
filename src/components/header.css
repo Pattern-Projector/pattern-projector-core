@@ -52,11 +52,18 @@
   cursor: pointer;
 }
 
+.logo-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .logo svg {
   color: var(--primary-contrast);
   width: 32px;
   height: 32px;
   flex-shrink: 0;
+  display: block;
 }
 
 .dropdown-trigger .material-symbols-rounded {
@@ -162,4 +169,22 @@
 .menu-item .material-symbols-rounded {
   font-size: 1.5rem;
   color: inherit;
+}
+
+@container app (max-width: 480px) {
+  .view-selector-dropdown .dropdown-label {
+    display: none;
+  }
+  .view-selector-dropdown .dropdown-trigger {
+    border: none;
+    background: transparent;
+    padding: 0;
+    box-shadow: none;
+    gap: 0.25rem;
+  }
+  .view-selector-dropdown .dropdown-trigger:hover {
+    transform: none;
+    box-shadow: none;
+    opacity: 0.8;
+  }
 }

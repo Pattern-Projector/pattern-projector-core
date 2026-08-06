@@ -4,7 +4,7 @@ import { renderDropdown, DropdownOption } from "@/components/dropdown";
 import * as Engine from "@/views/project-engine";
 import { isViewSupported } from "@/lib/file-utils";
 
-export function renderViewSelector() {
+export function renderViewSelector(triggerPrefix?: HTMLElement) {
   const fileName = state.currentFileName;
 
   const mimeType = state.fileData?.type;
@@ -66,7 +66,7 @@ export function renderViewSelector() {
     ? (Engine.settings.isCalibrating ? "calibrate" : "project")
     : state.view;
 
-  return renderDropdown(views, currentVal, (val) => {
+  const dropdownNode = renderDropdown(views, currentVal, (val) => {
     if (val === "calibrate" || val === "project") {
       Engine.settings.isCalibrating = val === "calibrate";
       if (val === "calibrate" && Engine.settings.autoFullScreen && !document.fullscreenElement) {
@@ -84,5 +84,8 @@ export function renderViewSelector() {
     } else {
       state.view = val as any;
     }
-  });
+  }, triggerPrefix);
+
+  dropdownNode.classList.add("view-selector-dropdown");
+  return dropdownNode;
 }

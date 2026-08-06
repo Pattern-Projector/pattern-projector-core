@@ -20,3 +20,4 @@
 - Make work better on smaller devices 
 - Make a component for messages in bottom right so consistent across prep/trace/alter/arrange
 - Add custom tooltip to use instead of browser tooltip
+- update icons to be purple to match favicon.svg

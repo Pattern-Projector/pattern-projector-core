@@ -14,6 +14,7 @@ export function renderDropdown(
   options: DropdownOption[],
   currentValue: string,
   onchange: (val: string) => void,
+  triggerPrefix?: HTMLElement,
 ) {
   const currentLabel =
     options.find((o) => o.value === currentValue)?.label || currentValue;
@@ -42,7 +43,8 @@ export function renderDropdown(
         },
       },
       [
-        el("span", {}, [currentLabel]),
+        ...(triggerPrefix ? [triggerPrefix] : []),
+        el("span", { class: "dropdown-label" }, [currentLabel]),
         el("span", { class: "material-symbols-rounded" }, ["expand_more"]),
       ],
     ),

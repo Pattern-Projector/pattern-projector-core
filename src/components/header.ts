@@ -193,12 +193,9 @@ export function renderHeader() {
   const header = el("header", { class: "app-header" }, [
     el("div", { class: "header-content" }, [
       el("div", { class: "header-left" }, [
-        el("div", { class: "logo", id: "logo-home", onclick: () => {
-          invalidateLoadViewCache();
-          state.view = "load";
-          state.triggerNotify();
-        }}, [logoIcon]),
-        renderViewSelector()
+        renderViewSelector(
+          el("div", { class: "logo", id: "logo-home" }, [logoIcon])
+        )
       ]),
       el("div", { class: "header-toolbar-container" }, [state.headerToolbar || ""]),
       el("div", { class: "header-right" }, [
