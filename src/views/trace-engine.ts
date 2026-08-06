@@ -4,8 +4,26 @@ import { getPointInQuad } from "@/lib/canvas-utils";
 
 export interface Point { x: number; y: number; }
 
+export interface TraceLine {
+  x1: number; y1: number;
+  x2: number; y2: number;
+  cx?: number; cy?: number; // Quadratic bezier control point
+}
+
+export interface TraceSettings extends CalibrateSettings {
+  lines: TraceLine[];
+  isTracing: boolean;
+  currentTracePoints: Point[];
+  selectedLineIndex: number;
+  dragHandle: "start" | "end" | "control" | null;
+  panX: number;
+  panY: number;
+  zoomScale: number;
+  isPanning: boolean;
+}
+
 /** Initial state for the tracing engine */
-export const settings: CalibrateSettings = {
+export const settings: TraceSettings = {
   points: [],
   width: 24,
   height: 16,
@@ -13,6 +31,15 @@ export const settings: CalibrateSettings = {
   calibrationMode: "2in",
   handleUnitsX: 2,
   handleUnitsY: 2,
+  lines: [],
+  isTracing: false,
+  currentTracePoints: [],
+  selectedLineIndex: -1,
+  dragHandle: null,
+  panX: 0,
+  panY: 0,
+  zoomScale: 1,
+  isPanning: false,
 };
 
 let cachedImageUrl = "";

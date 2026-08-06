@@ -1,6 +1,7 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
-import { CalibrateSettings } from "@/views/project-engine";
+import { TraceSettings } from "@/views/trace-engine";
+import * as Engine from "@/views/trace-engine";
 import { renderTabbedToolbar, ToolbarTab } from "@/components/toolbar";
 import * as CalibrateGrid from "@/components/calibrate-grid";
 
@@ -13,7 +14,7 @@ export interface TraceActions {
 /**
  * Orchestrates the rendering of the trace toolbar based on current mode.
  */
-export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, settings: CalibrateSettings, actions: TraceActions, onTabChange: (id: string) => void) {
+export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, settings: TraceSettings, actions: TraceActions, onTabChange: (id: string) => void) {
   const tabs: ToolbarTab[] = [];
   if (isImage) {
     tabs.push({ id: "setup", label: "1. Image Setup", icon: "settings_overscan", active: mode === "setup", onclick: () => onTabChange("setup") });
@@ -25,7 +26,7 @@ export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, se
   return renderTabbedToolbar(tabs, content);
 }
 
-export function renderTraceSetupMenu(settings: CalibrateSettings, actions: TraceActions) {
+export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActions) {
   return CalibrateGrid.renderCalibrateControls(settings, actions.refresh, actions.resetCorners, actions.refresh);
 }
 
@@ -34,11 +35,17 @@ export function renderTraceDrawingMenu(actions: TraceActions) {
     el("div", { class: "control-group" }, [
       el("label", {}, ["Tools"]),
       el("div", { style: "display: flex; gap: 0.5rem;" }, [
-        el("button", { class: "btn-ghost active" }, [
-          el("span", { class: "material-symbols-rounded" }, ["edit"])
+        el("button", { 
+          class: `btn-ghost ${Engine.settings.isTracing ? "active" : ""}`, 
+          onclick: () => { Engine.settings.isTracing = true; actions.refresh(); } 
+        }, [
+          el("span", { class: "material-symbols-rounded", title: "Trace Loupe Tool" }, ["edit"])
         ]),
-        el("button", { class: "btn-ghost" }, [
-          el("span", { class: "material-symbols-rounded" }, ["near_me"])
+        el("button", { 
+          class: `btn-ghost ${!Engine.settings.isTracing ? "active" : ""}`, 
+          onclick: () => { Engine.settings.isTracing = false; actions.refresh(); } 
+        }, [
+          el("span", { class: "material-symbols-rounded", title: "Select Tool" }, ["near_me"])
         ])
       ])
     ]),
