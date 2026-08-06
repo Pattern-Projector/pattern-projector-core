@@ -228,15 +228,6 @@ export function renderProjectView(): ViewResult {
     if (patternLayer.style.getPropertyValue("--line-weight") !== newLineWeight) {
       patternLayer.style.setProperty("--line-weight", newLineWeight);
       magContent.style.setProperty("--line-weight", newLineWeight);
-      
-      // Force the browser compositor to continually paint for a few frames
-      // This prevents a WebKit/Blink bug where massive SVG style invalidations
-      // cause the compositor to drop the texture and get stuck in a blank state
-      let pumpFrames = 0;
-      const pump = () => {
-        if (pumpFrames++ < 3) requestAnimationFrame(pump);
-      };
-      pump();
     }
 
     const newQualityFilter = vs.isPanning ? "none" : Engine.getQualityFilter(s.lineWeight - 1, s.isMagnifying);
@@ -309,6 +300,22 @@ export function renderProjectView(): ViewResult {
     const draftResult = renderDraftingOverlay(Engine.settings, guidelineCtx);
     if (draftingSvg.style.display !== draftResult.display) draftingSvg.style.display = draftResult.display;
     if (draftingSvg.innerHTML !== draftResult.innerHTML) draftingSvg.innerHTML = draftResult.innerHTML;
+
+    // Active compositor pump: if not panning, force a few frames of composition 
+    // by slightly mutating opacity. This breaks the Chrome compositor out of a 
+    // dropped-texture deadlock when doing heavy SVG invalidations on click.
+    if (!vs.isPanning) {
+      let pumpFrames = 0;
+      const pump = () => {
+        if (pumpFrames++ < 4) {
+          patternLayer.style.opacity = pumpFrames % 2 === 0 ? "0.99" : "1";
+          requestAnimationFrame(pump);
+        } else {
+          patternLayer.style.opacity = "1";
+        }
+      };
+      requestAnimationFrame(pump);
+    }
   };
   vs.currentUpdateTransform = updateTransform;
 
