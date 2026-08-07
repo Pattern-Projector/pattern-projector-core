@@ -493,6 +493,30 @@ export function renderProjectView(): ViewResult {
         adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
         if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
         vs.renderingFile = ""; updateTransform(); refreshView();
+      } else if (state.fileData && state.currentFileName.toLowerCase().match(/\.(png|jpe?g|gif|webp)$/i)) {
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(state.fileData as File);
+        });
+        const img = new Image();
+        await new Promise((resolve, reject) => {
+          img.onload = resolve;
+          img.onerror = reject;
+          img.src = dataUrl;
+        });
+        const w = img.width * (72 / 96);
+        const h = img.height * (72 / 96);
+        const svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><image href="${dataUrl}" width="${w}" height="${h}" /></svg>`;
+        
+        PrepEngine.resetSession(state.currentFileName);
+        PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: w, height: h }, svgs: [svg], viewTransform: null });
+        PrepEngine.updateCurrentSVGs([svg]);
+        patternLayer.innerHTML = svg;
+        (magnifier.firstChild as HTMLElement).innerHTML = svg;
+        updateCachedPages();
+        vs.renderingFile = ""; updateTransform(); refreshView();
       } else if (state.fileData && (!PrepEngine.currentPdfBuffer || PrepEngine.cachedPrepData?.fileName !== state.currentFileName)) {
         const buf = await state.fileData.arrayBuffer(); 
         PrepEngine.resetSession(state.currentFileName);
