@@ -79,6 +79,22 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   ]);
 
   document.body.appendChild(menu);
+
+  // Adjust position to keep menu on screen
+  const rect = menu.getBoundingClientRect();
+  let left = e.clientX;
+  let top = e.clientY;
+  
+  if (left + rect.width > window.innerWidth) {
+    left = Math.max(0, left - rect.width);
+  }
+  if (top + rect.height > window.innerHeight) {
+    top = Math.max(0, top - rect.height);
+  }
+  
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+
   const close = () => { menu.remove(); document.removeEventListener("click", close); };
   setTimeout(() => document.addEventListener("click", close), 10);
 }
