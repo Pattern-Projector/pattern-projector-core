@@ -22,8 +22,7 @@ test.describe('Prep View', () => {
 
     // Capture snapshot of the fully rendered state on initial Pages tab load
     await expect(page).toHaveScreenshot('prep-view-complex-initial-pages.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Test: Styles Tab
@@ -33,8 +32,7 @@ test.describe('Prep View', () => {
     
     // Capture snapshot of the fully rendered state on Styles tab
     await expect(page).toHaveScreenshot('prep-view-complex-styles-open.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 
@@ -63,8 +61,7 @@ test.describe('Prep View', () => {
 
     // Capture snapshot of rotated pages
     await expect(page).toHaveScreenshot('prep-view-1inch-grid-rotated.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 
@@ -104,8 +101,7 @@ test.describe('Prep View', () => {
     // Check if the prep view is still active and rendered
     await expect(page.locator('.view-prep')).toBeVisible();
     await expect(page).toHaveScreenshot('prep-view-complex-after-another-pattern.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 
@@ -200,8 +196,7 @@ test.describe('Prep View', () => {
 
     // Take snapshot of broken scale export in prep view
     await expect(page).toHaveScreenshot('prep-view-exported-svg-1inch-grid-broken.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 
@@ -223,8 +218,7 @@ test.describe('Prep View', () => {
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('prep-view-complex-mobile.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 
@@ -259,8 +253,7 @@ test.describe('Prep View', () => {
 
     // Capture snapshot
     await expect(page).toHaveScreenshot('prep-view-multipage-grid-fill-row.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 
@@ -296,8 +289,7 @@ test.describe('Prep View', () => {
 
     // Capture snapshot of the overlap
     await expect(page).toHaveScreenshot('prep-view-multipage-grid-overlap.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 });

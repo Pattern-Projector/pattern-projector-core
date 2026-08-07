@@ -22,15 +22,13 @@ test.describe('Alter View', () => {
     
     await expect(page).toHaveScreenshot('alter-view-default.png', {
       fullPage: true,
-      maxDiffPixelRatio: 0.05
     });
     
     // Click Join button to show join toolbar state
     await page.click('button:has-text("Join")');
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('alter-view-join-mode.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Cancel to go back to main menu
@@ -41,8 +39,7 @@ test.describe('Alter View', () => {
     await page.click('button:has-text("Slash")');
     await page.waitForTimeout(500);
     await expect(page).toHaveScreenshot('alter-view-slash-mode.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 
@@ -92,8 +89,7 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500); // Allow render to settle
     
     await expect(page).toHaveScreenshot('alter-view-from-project-complex.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 
@@ -132,16 +128,14 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
     
     await expect(page).toHaveScreenshot('alter-join-step1-selected.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     await page.click('button:has-text("Confirm First Piece")');
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-join-step2-waiting.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Step 2: Select second piece (Square 2)
@@ -154,16 +148,14 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-join-step2-selected.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     await page.click('button:has-text("Isolate Pieces")');
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-join-step3-points1.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Step 3: Place two points on first piece (Right edge of Square 1 -> 46.25% width)
@@ -177,8 +169,7 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-join-step4-points2.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Step 4: Place two points on second piece (Left edge of Square 2 -> 53.75% width)
@@ -192,8 +183,7 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-join-step5-apply.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Step 5: Join
@@ -201,8 +191,7 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-join-step6-joined.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 
@@ -241,16 +230,14 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
     
     await expect(page).toHaveScreenshot('alter-slash-step1-selected.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     await page.click('button:has-text("Isolate Piece")');
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-slash-step2-isolated.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Step 2: Slash (draw line through center of Square 1 vertically)
@@ -262,8 +249,7 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-slash-step3-slashed.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Step 3: Pivot point (top of slash line on Square 1)
@@ -273,8 +259,7 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-slash-step4-pivot.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Step 4: Spread point (bottom of slash line on Square 1)
@@ -284,8 +269,7 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-slash-step5-spread.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Step 5: Apply (Pivot spread)
@@ -301,8 +285,7 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-slash-step6-applied-pivot.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     // Step 6: Reload to revert and test parallel
@@ -345,16 +328,14 @@ test.describe('Alter View', () => {
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-slash-step7-parallel-mode.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
 
     await page.click('button[title="Apply Spread"]');
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('alter-slash-step8-applied-parallel.png', {
-      fullPage: true,
-      maxDiffPixelRatio: 0.05
+      fullPage: true
     });
   });
 });
