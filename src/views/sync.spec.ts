@@ -18,15 +18,19 @@ test.describe("Multi-Tab Synchronization", () => {
     await page2.goto("/");
 
     // Set page1 as Controller
+    await page1.locator('.app-header button:has-text("menu")').click();
     const syncBtn1 = page1.locator(".btn-sync-toggle");
     await syncBtn1.click(); // clicks Standalone -> Controller
     await expect(syncBtn1).toHaveAttribute("title", "Sync: Controller (Sending)");
+    await page1.locator('.sidebar-header button:has-text("close")').click(); // close sidebar
 
     // Set page2 as Projector
+    await page2.locator('.app-header button:has-text("menu")').click();
     const syncBtn2 = page2.locator(".btn-sync-toggle");
     await syncBtn2.click(); // Standalone -> Controller
     await syncBtn2.click(); // Controller -> Projector
     await expect(syncBtn2).toHaveAttribute("title", "Sync: Projector (Receiving)");
+    await page2.locator('.sidebar-header button:has-text("close")').click(); // close sidebar
 
     // Wait for the UI to settle after role changes
     await page1.waitForTimeout(500);

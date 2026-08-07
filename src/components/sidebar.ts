@@ -51,8 +51,71 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
 
   const renderSectionContent = (): Node[] => {
     switch (currentSidebarSection) {
-      case "main":
+      case "main": {
+        const themes = ["light", "dark", "green"] as const;
+        const currentTheme =
+          (document.documentElement.dataset.theme as (typeof themes)[number]) ||
+          "light";
+
+        const themeIcons: Record<(typeof themes)[number], string> = {
+          light: "light_mode",
+          dark: "dark_mode",
+          green: "invert_colors",
+        };
+
+        const themeTitles: Record<(typeof themes)[number], string> = {
+          light: t("Header.themeLight"),
+          dark: t("Header.themeDark"),
+          green: t("Header.themeGreen"),
+        };
+
+        const themeButton = el("button", {
+          class: "menu-item btn-theme-toggle",
+          title: themeTitles[currentTheme],
+          onclick: () => {
+            const nextTheme =
+              themes[(themes.indexOf(currentTheme as any) + 1) % themes.length];
+            document.documentElement.dataset.theme = nextTheme;
+            localStorage.setItem("theme", nextTheme);
+            state.triggerNotify();
+            updateSidebar();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, [themeIcons[currentTheme]]),
+          themeTitles[currentTheme],
+          el("span", { class: "material-symbols-rounded", style: "margin-left: auto; opacity: 0.5;" }, ["sync"]),
+        ]);
+
+        const syncRoles: import("@/lib/sync").SyncRole[] = ["standalone", "controller", "projector"];
+        const syncIcons: Record<import("@/lib/sync").SyncRole, string> = {
+          standalone: "desktop_windows",
+          controller: "cast",
+          projector: "cast_connected",
+        };
+        const syncTitles: Record<import("@/lib/sync").SyncRole, string> = {
+          standalone: "Sync: Standalone (Off)",
+          controller: "Sync: Controller (Sending)",
+          projector: "Sync: Projector (Receiving)",
+        };
+
+        const syncButton = el("button", {
+          class: "menu-item btn-sync-toggle",
+          title: syncTitles[state.syncRole],
+          onclick: () => {
+            const nextRole = syncRoles[(syncRoles.indexOf(state.syncRole) + 1) % syncRoles.length];
+            state.syncRole = nextRole;
+            state.triggerNotify();
+            updateSidebar();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, [syncIcons[state.syncRole]]),
+          syncTitles[state.syncRole],
+          el("span", { class: "material-symbols-rounded", style: "margin-left: auto; opacity: 0.5;" }, ["sync"]),
+        ]);
+
         return [
+          themeButton,
+          syncButton,
           menuItem("language", "language", () => {
             currentSidebarSection = "language";
             updateSidebar();
@@ -82,6 +145,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             updateSidebar();
           }),
         ];
+      }
       case "language":
         return SUPPORTED_LANGS.map((lang) => {
           const isSelected = getLanguage() === lang;

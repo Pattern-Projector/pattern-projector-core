@@ -32,7 +32,7 @@ export default defineConfig({
       ? "npm run build && npm run preview -- --host 0.0.0.0"
       : "npm run build && npm run preview -- --host 127.0.0.1",
     url: "http://127.0.0.1:4173",
-    reuseExistingServer: !process.env.CI, // Force fresh build/preview for PWA tests on CI, reuse locally
+    reuseExistingServer: false, // Set to false so Playwright will error if a stale server is still running on port 4173
     stdout: "pipe",
     timeout: 120000, // Give it 2 minutes to build and start
   },

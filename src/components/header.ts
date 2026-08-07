@@ -137,76 +137,7 @@ export function renderHeader() {
     actions.push(installBtn);
   }
 
-  const themes = ["light", "dark", "green"] as const;
-  const currentTheme =
-    (document.documentElement.dataset.theme as (typeof themes)[number]) ||
-    "light";
 
-  const themeIcons: Record<(typeof themes)[number], string> = {
-    light: "light_mode",
-    dark: "dark_mode",
-    green: "invert_colors",
-  };
-
-  const themeTitles: Record<(typeof themes)[number], string> = {
-    light: t("Header.themeLight"),
-    dark: t("Header.themeDark"),
-    green: t("Header.themeGreen"),
-  };
-
-  actions.push(
-    el(
-      "button",
-      {
-        class: "btn-ghost btn-theme-toggle",
-        title: themeTitles[currentTheme],
-        onclick: () => {
-          const nextTheme =
-            themes[(themes.indexOf(currentTheme as any) + 1) % themes.length];
-          document.documentElement.dataset.theme = nextTheme;
-          localStorage.setItem("theme", nextTheme);
-          state.triggerNotify();
-        },
-      },
-      [
-        el("span", { class: "material-symbols-rounded" }, [
-          themeIcons[currentTheme],
-        ]),
-      ],
-    ),
-  );
-
-  const syncRoles: import("@/lib/sync").SyncRole[] = ["standalone", "controller", "projector"];
-  const syncIcons: Record<import("@/lib/sync").SyncRole, string> = {
-    standalone: "desktop_windows",
-    controller: "cast",
-    projector: "cast_connected",
-  };
-  const syncTitles: Record<import("@/lib/sync").SyncRole, string> = {
-    standalone: "Sync: Standalone (Off)",
-    controller: "Sync: Controller (Sending)",
-    projector: "Sync: Projector (Receiving)",
-  };
-
-  actions.push(
-    el(
-      "button",
-      {
-        class: "btn-ghost btn-sync-toggle",
-        title: syncTitles[state.syncRole],
-        onclick: () => {
-          const nextRole = syncRoles[(syncRoles.indexOf(state.syncRole) + 1) % syncRoles.length];
-          state.syncRole = nextRole;
-          state.triggerNotify();
-        },
-      },
-      [
-        el("span", { class: "material-symbols-rounded" }, [
-          syncIcons[state.syncRole],
-        ]),
-      ],
-    ),
-  );
 
   actions.push(
     el(

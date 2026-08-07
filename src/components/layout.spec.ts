@@ -104,7 +104,7 @@ test.describe("Global Layout", () => {
 
       await page.locator("#btn-install").click();
 
-      const modal = page.locator(".open-instructions-modal");
+      const modal = page.locator(".modal-content");
       await expect(modal).toBeVisible();
       await expect(modal).toContainText("App Already Installed");
     });
