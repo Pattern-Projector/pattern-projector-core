@@ -7,7 +7,7 @@
 - have the advanced tools menu show up to the right of the main tools not below. maybe add horizontal scrolling? or hide the main tools when the advanced are open 
 - be able to shift row independently for weird cases (maybe just in the context menu?)
 - make default export to load the pattern
-- change styling of styles toolbar icons like hide/unhide. they look disabled. maybe make them regular icons? maybe have two states for the bookmark icon to match the other two.
+- rethink colours for highlighting and bookmarking styles. maybe make the bookmark icon in chip bolder and the outline.
 
 ## Alter
 

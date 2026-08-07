@@ -43,7 +43,7 @@ export function createStyleList(
     const anyVisible = styles.some((s: any) => s.visible !== false);
     
     const toggleAllBtn = el("button", { 
-      class: "layer-chip icon-only",
+      class: "btn-ghost icon-only",
       title: anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll"),
       onclick: () => { 
         callbacks.onHighlightStyle(null);
@@ -54,22 +54,28 @@ export function createStyleList(
       } 
     }, [el("span", { class: "material-symbols-rounded" }, [anyVisible ? "visibility_off" : "visibility"])]);
 
+    const isIsolateActive = styles.length > 0 && styles.every((s: any) => (s.visible !== false) === !!s.bookmarked);
+
     const isolatePinnedBtn = el("button", {
-      class: "layer-chip icon-only",
-      title: "Show Bookmarked",
+      class: "btn-ghost icon-only",
+      title: isIsolateActive ? "Show All" : "Show Bookmarked",
       onclick: () => {
         callbacks.onHighlightStyle(null);
 
-        styles.forEach((s: any) => {
-          s.visible = !!s.bookmarked;
-        });
+        if (isIsolateActive) {
+          styles.forEach((s: any) => (s.visible = true));
+        } else {
+          styles.forEach((s: any) => {
+            s.visible = !!s.bookmarked;
+          });
+        }
         render();
         callbacks.onStyleChange();
       }
-    }, [el("span", { class: "material-symbols-rounded" }, ["bookmark_added"])]);
+    }, [el("span", { class: "material-symbols-rounded" }, [isIsolateActive ? "bookmark_added" : "bookmark_border"])]);
 
     const toggleGridBtn = el("button", {
-      class: `layer-chip icon-only ${showStylesAsGrid ? "active" : ""}`,
+      class: "btn-ghost icon-only",
       title: showStylesAsGrid ? "Scroll Row" : "Grid View",
       onclick: () => {
         showStylesAsGrid = !showStylesAsGrid;

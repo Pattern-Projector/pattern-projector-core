@@ -7,7 +7,7 @@
   padding: 0.75rem;
   position: sticky;
   top: 0;
-  z-index: 110;
+  z-index: 1500;
 }
 
 .header-content {
