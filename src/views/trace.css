@@ -38,10 +38,19 @@
   z-index: 1;
 }
 
-.prep-status {
-  background: rgba(0, 0, 0, 0.7);
-  color: #ffffff;
+.trace-status {
+  position: absolute;
+  bottom: 2rem;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-header);
+  color: var(--text-main);
   padding: 0.5rem 1rem;
-  font-size: 0.8rem;
-  text-align: center;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 0.875rem;
+  box-shadow: 0 4px 6px -1px var(--shadow-color);
+  border: 1px solid var(--border-main);
+  z-index: 100;
+  pointer-events: none;
 }

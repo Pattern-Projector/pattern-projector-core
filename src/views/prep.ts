@@ -71,7 +71,9 @@ export function renderPrepView(): ViewResult {
   const activePointers = new Map<number, { x: number; y: number }>();
 
   const refreshView = () => state.triggerNotify();
-  const status = el("div", { class: "prep-status" }, [t("Core.loading")]);
+  const spinner = el("span", { class: "material-symbols-rounded spinning spinner" }, ["progress_activity"]);
+  const loadingText = el("div", { class: "loading-text" }, [t("Core.loading")]);
+  const status = el("div", { class: "full-page-loader" }, [spinner, loadingText]);
   const layerListComponent = createLayerList(
     () => Engine.cachedPrepData?.layers || [],
     () => { actions.triggerRender(); }
@@ -236,7 +238,8 @@ const pageGridComponent = createPageGrid({
   const triggerRender = () => {
     vs.highlightedStyleGroupId = null; // Clear highlights on new render cycle
     applyHighlightToSVGs();
-    status.textContent = t("Core.loading");
+    status.style.display = "flex";
+    loadingText.textContent = t("Core.loading") || "";
     
     const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
     
@@ -291,10 +294,14 @@ const pageGridComponent = createPageGrid({
     // Workaround for Chromium SVG rendering bug:
     // Forcing `GET_STYLES` + DOM recreation fixes the initial paint on the stitch tab
     // because it forces Chromium to rebuild the layout after heavy worker activity.
+    // NOTE: This hack relies on DOM mutations (like toggling our loader overlay) 
+    // to force Chromium to recalculate layout and correctly paint the complex SVG content.
     if (vs.activeTab === "stitch" && Engine.cachedPrepData && Engine.cachedPrepData.lineStyles === null) {
       setTimeout(() => {
         Engine.fetchStyles(refreshView);
       }, 500);
+    } else {
+      status.style.display = "none";
     }
   };
 
@@ -306,7 +313,8 @@ const pageGridComponent = createPageGrid({
       const adjustedSvg = adjustSvgTextSpacingOnMainThread(svgString, lineStyles, "svg");
       exportData = new TextEncoder().encode(adjustedSvg);
     } else if (data.isSvgIntermediate) {
-      status.textContent = "Finalizing PDF...";
+      status.style.display = "flex";
+      loadingText.textContent = "Finalizing PDF...";
       let svgInput = data.svgs || data.svg;
       if (Array.isArray(svgInput)) {
         svgInput = svgInput.map((s: string) => adjustSvgTextSpacingOnMainThread(s, lineStyles, "pdf"));
@@ -343,12 +351,13 @@ const pageGridComponent = createPageGrid({
       saveFileToIDB(file).then(() => invalidateLoadViewCache());
     }
     
-    status.textContent = "";
+    status.style.display = "none";
   };
 
   const handleError = (data: any) => {
     console.error("[PrepView] Worker reported error:", data.message);
-    status.textContent = `Error: ${data.message}`;
+    status.style.display = "flex";
+    loadingText.textContent = `Error: ${data.message}`;
     alert(`Export failed: ${data.message}`);
   };
 
@@ -403,7 +412,10 @@ const pageGridComponent = createPageGrid({
   currentFitToScreen = () => Interaction.fitToScreen(deps);
   currentUpdateLayerList = updateLayerList;
   currentUpdateLineStyleList = updateLineStyleList;
-  currentSetStatus = (text: string) => { status.textContent = text; };
+  currentSetStatus = (text: string) => { 
+    status.style.display = "flex";
+    loadingText.textContent = text; 
+  };
 
   const startWorkerTasks = (buf: ArrayBuffer) => {
     // Ensure cached data object exists so worker handlers can populate it
@@ -435,7 +447,8 @@ const pageGridComponent = createPageGrid({
   if (isNewFile) {
     if (isReadingFile) {
        // Already reading, just show loading state
-       status.textContent = t("Core.loading");
+       status.style.display = "flex";
+       loadingText.textContent = t("Core.loading") || "";
     } else {
     
     isReadingFile = true;
@@ -476,7 +489,8 @@ const pageGridComponent = createPageGrid({
         }
       };
       reader.readAsArrayBuffer(fileToProcess);
-      status.textContent = t("Core.loading");
+      status.style.display = "flex";
+      loadingText.textContent = t("Core.loading") || "";
     } else {
       isReadingFile = false;
     }
@@ -517,6 +531,9 @@ const pageGridComponent = createPageGrid({
     updateGridLayout();
     const isFullyLoaded = !Engine.currentPageSVGs.some(svg => svg.includes("Loading..."));
     Engine.cachedPrepData?.viewTransform ? updateTransform() : Interaction.fitToScreen(deps, isFullyLoaded);
+    if (isFullyLoaded) {
+      status.style.display = "none";
+    }
   }
   const element = el("div", { class: "view-prep" }, [toolbar, preview, status]) as HTMLElement;
   return {

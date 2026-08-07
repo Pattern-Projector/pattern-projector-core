@@ -446,3 +446,20 @@ html[data-menu-position="bottom"] .dropdown-menu {
   top: auto;
   bottom: calc(100% + 4px);
 }
+
+.full-page-loader {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-app);
+  z-index: 50;
+  gap: 1rem;
+}
+.full-page-loader .loading-text {
+  color: var(--primary-contrast);
+  font-size: 1rem;
+  font-weight: 600;
+}

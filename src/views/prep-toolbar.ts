@@ -77,7 +77,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           ? t("StitchMenu.columnCount")
           : t("StitchMenu.rowCount"),
       ]),
-      renderStepper(s.currentLineCount, 1, null, (val) => {
+      renderStepper(s.currentLineCount, 1, s.pageCount, (val) => {
         s.currentLineCount = val;
         actions.updateGridLayout(false);
       }),

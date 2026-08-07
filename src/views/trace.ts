@@ -156,7 +156,7 @@ export async function renderTraceView(): Promise<ViewResult> {
     el("div", { style: "flex: 1; position: relative; overflow: hidden;" }, [
       activeTab === "setup" ? setupLayer! : workspace
     ]),
-    el("div", { class: "prep-status" }, [
+    el("div", { class: "trace-status" }, [
       activeTab === "setup" ? "Drag pattern corners to match the grid" : "Trace the pattern lines"
     ])
   ]) as HTMLElement;

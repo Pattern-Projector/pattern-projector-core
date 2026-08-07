@@ -27,17 +27,7 @@
   pointer-events: none;
 }
 
-.prep-status {
-  position: absolute;
-  bottom: 1rem;
-  right: 1rem;
-  background: rgba(0, 0, 0, 0.7);
-  color: #ffffff;
-  padding: 0.5rem 1rem;
-  border-radius: 4px;
-  font-size: 0.8rem;
-  z-index: 10;
-}
+
 
 .page-grid {
   display: grid;
