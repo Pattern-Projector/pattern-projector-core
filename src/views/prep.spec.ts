@@ -173,6 +173,29 @@ test.describe('Prep View', () => {
       maxDiffPixelRatio: 0.05
     });
   });
+
+  test('snapshot of prep view in mobile layout size', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/obfuscated-complex-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("obfuscated-complex-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("obfuscated-complex-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    await expect(page).toHaveScreenshot('prep-view-complex-mobile.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
 });
 
 

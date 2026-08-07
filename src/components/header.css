@@ -13,7 +13,7 @@
 .header-content {
   width: 100%;
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 0.5rem;
@@ -32,17 +32,6 @@
   justify-content: center;
   min-width: 0;
   padding: 0 0.5rem;
-}
-
-@media (max-width: 850px) {
-  .header-content {
-    flex-wrap: wrap;
-  }
-  .header-toolbar-container {
-    order: 3;
-    flex: 1 0 100%;
-    padding: 0.25rem 0;
-  }
 }
 
 .logo {

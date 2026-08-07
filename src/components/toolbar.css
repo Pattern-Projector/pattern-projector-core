@@ -30,6 +30,7 @@
   height: 38px;
   padding: 0 1rem;
   border: none;
+  border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--text-muted);
   display: flex;
@@ -41,7 +42,7 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: 8px 8px 0 0;
   position: relative;
   transition: all 0.2s ease;
   white-space: nowrap;
@@ -55,17 +56,13 @@
 .tab-btn.active {
   color: var(--primary-contrast);
   background: var(--bg-hover);
+  border-bottom-color: var(--primary-contrast);
 }
 
-.tab-btn.active::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: 20%;
-  right: 20%;
-  height: 3px;
-  background: var(--primary-contrast);
-  border-radius: 3px 3px 0 0;
+@container app (max-width: 850px) {
+  .tab-label {
+    display: none;
+  }
 }
 
 .toolbar-section {

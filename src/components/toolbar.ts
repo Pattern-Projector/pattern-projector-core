@@ -34,7 +34,7 @@ export function renderTabbedToolbar(tabs: ToolbarTab[], content: HTMLElement | H
       onclick: tab.onclick
     }, [
       tab.icon ? el("span", { class: "material-symbols-rounded" }, [tab.icon]) : "",
-      tab.label
+      el("span", { class: "tab-label" }, [tab.label])
     ])
   ));
   
