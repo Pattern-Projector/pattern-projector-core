@@ -101,6 +101,7 @@ export const settings: ToolbarState = {
   currentHorizontalMargin: 0,
   currentVerticalMargin: 0,
   currentOverlap: 0,
+  overlapUnit: "pt",
   isDraggingOverlap: false,
   currentPageRange: "1-",
   exportFormat: "svg",

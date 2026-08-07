@@ -128,7 +128,7 @@ test.describe('Prep View', () => {
     await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
 
     // Go back to Home
-    await page.locator('.dropdown-trigger').click();
+    await page.locator('.view-selector-dropdown .dropdown-trigger').click();
     await page.locator('.dropdown-item', { hasText: 'Home' }).click({ force: true });
 
     
@@ -185,13 +185,13 @@ test.describe('Prep View', () => {
     expect(currentFileName).toBe('1inch-grid-pattern-prepped.svg');
 
     // Verify active card on Home view
-    await page.locator('.dropdown-trigger').click();
+    await page.locator('.view-selector-dropdown .dropdown-trigger').click();
     await page.locator('.dropdown-item', { hasText: 'Home' }).click();
     await page.waitForSelector('.recent-card.active-card');
     await expect(page.locator('.recent-card.active-card .name')).toHaveText('1inch-grid-pattern-prepped.svg');
 
     // Return to Prep view
-    await page.locator('.dropdown-trigger').click();
+    await page.locator('.view-selector-dropdown .dropdown-trigger').click();
     await page.locator('.dropdown-item', { hasText: 'Prep' }).click();
     await page.waitForSelector('.view-prep');
     await page.waitForSelector('.page-item');
@@ -263,7 +263,41 @@ test.describe('Prep View', () => {
       maxDiffPixelRatio: 0.05
     });
   });
+
+  test('snapshot test for overlap adjustment in prep view', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/multipage-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("multipage-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("multipage-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Update column count to 2 to show adjacent pages
+    const columnStepper = page.locator('div.control-group').filter({ hasText: 'Columns' }).locator('input.stepper-input');
+    await columnStepper.fill('2');
+    await columnStepper.press('Enter');
+    await page.waitForTimeout(500);
+
+    // Set overlap to 36 (points by default)
+    const overlapStepper = page.locator('.overlap-group input.stepper-input');
+    await overlapStepper.fill('36');
+    await overlapStepper.press('Enter');
+    
+    // Wait for overlap updates to render
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Capture snapshot of the overlap
+    await expect(page).toHaveScreenshot('prep-view-multipage-grid-overlap.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
 });
-
-
-

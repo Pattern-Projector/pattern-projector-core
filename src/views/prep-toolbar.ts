@@ -28,6 +28,7 @@ export interface ToolbarState {
   currentHorizontalMargin: number;
   currentVerticalMargin: number;
   currentOverlap: number;
+  overlapUnit: "pt" | "cm" | "in";
   isDraggingOverlap: boolean;
   currentPageRange: string;
   showAdvancedStitch: boolean;
@@ -86,12 +87,30 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
     el("div", { style: "display: flex; align-items: flex-end; gap: 0.5rem;" }, [
       el("div", { class: "control-group overlap-group" }, [
         el("label", {}, ["Overlap"]),
-        renderStepper(s.currentOverlap, 0, Math.min(s.pageWidth - 1, s.pageHeight - 1), (val) => {
-          s.currentOverlap = val;
-          s.currentHorizontalMargin = val;
-          s.currentVerticalMargin = val;
-          actions.updateGridLayout(false);
-        }),
+        el("div", { style: "display: flex; gap: 0.25rem;" }, [
+          (() => {
+            const conversion = s.overlapUnit === 'in' ? 72 : s.overlapUnit === 'cm' ? 72 / 2.54 : 1;
+            const stepAmount = 1;
+            return renderStepper(s.currentOverlap / conversion, 0, Math.min(s.pageWidth - 1, s.pageHeight - 1) / conversion, (val) => {
+              s.currentOverlap = val * conversion;
+              s.currentHorizontalMargin = val * conversion;
+              s.currentVerticalMargin = val * conversion;
+              actions.updateGridLayout(false);
+            }, stepAmount);
+          })(),
+          renderDropdown(
+            [
+              { value: "pt", label: "pt" },
+              { value: "cm", label: "cm" },
+              { value: "in", label: "in" },
+            ],
+            s.overlapUnit || "pt",
+            (val) => {
+              s.overlapUnit = val as any;
+              actions.refreshView();
+            }
+          )
+        ])
       ]),
       el("div", { class: "control-group" }, [
         el("label", {}, ["Drag"]),
@@ -161,18 +180,26 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           // Horizontal Overlap
           el("div", { class: "control-group h-margin-group" }, [
             el("label", {}, [t("StitchMenu.horizontal")]),
-            renderStepper(s.currentHorizontalMargin, 0, s.pageWidth - 1, (val) => {
-              s.currentHorizontalMargin = val;
-              actions.updateGridLayout(false);
-            }),
+            (() => {
+              const conversion = s.overlapUnit === 'in' ? 72 : s.overlapUnit === 'cm' ? 72 / 2.54 : 1;
+              const stepAmount = 1;
+              return renderStepper(s.currentHorizontalMargin / conversion, 0, (s.pageWidth - 1) / conversion, (val) => {
+                s.currentHorizontalMargin = val * conversion;
+                actions.updateGridLayout(false);
+              }, stepAmount);
+            })()
           ]),
           // Vertical Overlap
           el("div", { class: "control-group v-margin-group" }, [
             el("label", {}, [t("StitchMenu.vertical")]),
-            renderStepper(s.currentVerticalMargin, 0, s.pageHeight - 1, (val) => {
-              s.currentVerticalMargin = val;
-              actions.updateGridLayout(false);
-            }),
+            (() => {
+              const conversion = s.overlapUnit === 'in' ? 72 : s.overlapUnit === 'cm' ? 72 / 2.54 : 1;
+              const stepAmount = 1;
+              return renderStepper(s.currentVerticalMargin / conversion, 0, (s.pageHeight - 1) / conversion, (val) => {
+                s.currentVerticalMargin = val * conversion;
+                actions.updateGridLayout(false);
+              }, stepAmount);
+            })()
           ]),
           // Rotation
           el("div", { class: "control-group" }, [

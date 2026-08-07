@@ -328,7 +328,7 @@ test.describe('Project View', () => {
     await page.waitForTimeout(500);
 
     // Navigate to Project view to see the scale
-    await page.locator('.dropdown-trigger').click();
+    await page.locator('.view-selector-dropdown .dropdown-trigger').click();
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
@@ -398,7 +398,7 @@ test.describe('Project View', () => {
     await page.waitForTimeout(500);
 
     // Navigate to Project view to see the scale
-    await page.locator('.dropdown-trigger').click();
+    await page.locator('.view-selector-dropdown .dropdown-trigger').click();
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
