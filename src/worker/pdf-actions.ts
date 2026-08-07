@@ -176,6 +176,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
           fileName,
           disabledStyleIds,
           gridDimensions, // Pass pre-calculated dimensions if available
+          pageRotation
         } = eventData;
         const encoder = new TextEncoder();
         const enabledLayers = eventData.enabledLayers;
@@ -189,16 +190,18 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
           
           if (pagesToRender.length === 0) throw new Error("No pages found in specified range");
 
-          // Fallback to first page dimensions if gridDimensions are missing
-          let pageWidth = gridDimensions?.width || 0;
-          let pageHeight = gridDimensions?.height || 0;
-          if (pageWidth === 0 || pageHeight === 0) {
+          let rawWidth = gridDimensions?.width || 0;
+          let rawHeight = gridDimensions?.height || 0;
+          const isRotated = pageRotation === 90 || pageRotation === 270;
+          if (rawWidth === 0 || rawHeight === 0) {
             const firstPage = metadataDoc.loadPage(pagesToRender[0] === -1 ? 0 : pagesToRender[0]);
             const b = firstPage.getBounds();
-            pageWidth = Math.abs(b[2] - b[0]);
-            pageHeight = Math.abs(b[3] - b[1]);
+            rawWidth = Math.abs(b[2] - b[0]);
+            rawHeight = Math.abs(b[3] - b[1]);
             firstPage.destroy();
           }
+          const pageWidth = isRotated ? rawHeight : rawWidth;
+          const pageHeight = isRotated ? rawWidth : rawHeight;
 
             const numCols = lineDirection === "row" ? Math.ceil(pagesToRender.length / cols) : cols;
             const numRows = lineDirection === "row" ? cols : Math.ceil(pagesToRender.length / cols);
@@ -242,7 +245,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
 
                       if (hasDisabledStyles) {
                         try {
-                          let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf);
+                          let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf, pageRotation);
                           svg = inlineStyles(svg);
                           svg = filterSvgByStyles(svg, disabledStyleIds);
                           tempDoc = mupdf.Document.openDocument(encoder.encode(svg), "svg");
@@ -324,7 +327,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
               }
               const doc = mupdf.Document.openDocument(buffer, srcFormat);
               try {
-                let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf);
+                let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf, pageRotation);
                 svg = processSvgContent(svg, idx); // Standardize and namespace IDs
                 if (disabledStyleIds?.length) {
                   svg = filterSvgByStyles(svg, disabledStyleIds);
@@ -393,20 +396,22 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
           pageRange,
           gridDimensions,
           pageCount: providedPageCount,
-          styleOverrides
+          styleOverrides,
+          pageRotation
         } = eventData;
 
         const metadataDoc = mupdf.Document.openDocument(buffer, srcFormat);
         
         let pagesToRender: number[] = [];
-        let pageWidth = gridDimensions?.width || 0;
-        let pageHeight = gridDimensions?.height || 0;
+        let rawWidth = gridDimensions?.width || 0;
+        let rawHeight = gridDimensions?.height || 0;
+        const isRotated = pageRotation === 90 || pageRotation === 270;
 
         try {
           const pageCount = providedPageCount || metadataDoc.countPages();
           pagesToRender = getPageNumbers(pageRange || "", pageCount, cols);
 
-          if (pageWidth === 0 || pageHeight === 0) {
+          if (rawWidth === 0 || rawHeight === 0) {
             let calculatedWidth = 0;
             let calculatedHeight = 0;
             for (const i of pagesToRender) {
@@ -420,9 +425,11 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                 p.destroy();
               }
             }
-            pageWidth = Math.max(1, calculatedWidth);
-            pageHeight = Math.max(1, calculatedHeight);
+            rawWidth = Math.max(1, calculatedWidth);
+            rawHeight = Math.max(1, calculatedHeight);
           }
+          const pageWidth = isRotated ? rawHeight : rawWidth;
+          const pageHeight = isRotated ? rawWidth : rawHeight;
 
           const svgs: string[] = [];
           for (let idx = 0; idx < pagesToRender.length; idx++) {
@@ -433,7 +440,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
             }
 
             try {
-              let svg = renderWithLayers(metadataDoc, enabledLayers, pageIdx, mupdf);
+              let svg = renderWithLayers(metadataDoc, enabledLayers, pageIdx, mupdf, pageRotation);
               svg = processSvgContent(svg, idx); // Process and namespace IDs
               
               if (disabledStyleIds?.length) {

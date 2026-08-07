@@ -37,6 +37,37 @@ test.describe('Prep View', () => {
       maxDiffPixelRatio: 0.05
     });
   });
+
+  test('snapshot test for rotating pages in prep view', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Open advanced tools
+    await page.click('button.toggle-advanced');
+    
+    // Click Rotate button
+    await page.click('button:has(.material-symbols-rounded:has-text("rotate_right"))');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Capture snapshot of rotated pages
+    await expect(page).toHaveScreenshot('prep-view-1inch-grid-rotated.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
+
   test('should render complex pdf in prep when opened after another pattern', async ({ page }) => {
     await page.goto('/');
     

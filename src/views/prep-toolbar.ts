@@ -35,6 +35,7 @@ export interface ToolbarState {
   pageWidth: number; // Add page dimensions to state
   pageHeight: number;
   pageCount: number; // Add pageCount to state
+  pageRotation: number;
 }
 
 /**
@@ -92,18 +93,21 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           actions.updateGridLayout(false);
         }),
       ]),
-      el("button", {
-        class: `btn-ghost ${s.isDraggingOverlap ? "active" : ""}`,
-        style: "height: 38px; width: 38px; display: grid; place-content: center;",
-        title: "Drag pages in preview to adjust overlap",
-        onclick: () => {
-          s.isDraggingOverlap = !s.isDraggingOverlap;
-          actions.refreshView();
-        },
-      }, [
-        el("span", { class: "material-symbols-rounded" }, 
-          [s.isDraggingOverlap ? "pan_tool_alt" : "open_with"]
-        )
+      el("div", { class: "control-group" }, [
+        el("label", {}, ["Drag"]),
+        el("button", {
+          class: `btn-ghost ${s.isDraggingOverlap ? "active" : ""}`,
+          style: "height: 38px; width: 38px; display: grid; place-content: center;",
+          title: "Drag pages in preview to adjust overlap",
+          onclick: () => {
+            s.isDraggingOverlap = !s.isDraggingOverlap;
+            actions.refreshView();
+          },
+        }, [
+          el("span", { class: "material-symbols-rounded" }, 
+            [s.isDraggingOverlap ? "pan_tool_alt" : "open_with"]
+          )
+        ]),
       ]),
     ]),
     // Advanced Toggle
@@ -169,6 +173,19 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
               s.currentVerticalMargin = val;
               actions.updateGridLayout(false);
             }),
+          ]),
+          // Rotation
+          el("div", { class: "control-group" }, [
+            el("label", {}, ["Rotate"]),
+            el("button", {
+              class: "btn-ghost icon-only",
+              onclick: () => {
+                s.pageRotation = ((s.pageRotation || 0) + 90) % 360;
+                actions.triggerRender();
+              }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, ["rotate_right"])
+            ])
           ]),
         ])
       : el("span", {}, []),

@@ -12,7 +12,7 @@ export interface WorkerContext {
 export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
   const { type, pdfBuffer, buffer, svgString, sessionId } = eventData;
   const rawBuffer = pdfBuffer || buffer;
-  const text = svgString || new TextDecoder().decode(rawBuffer);
+  let text = svgString || new TextDecoder().decode(rawBuffer);
   let width = 600, height = 800; // Default dimensions
 
   // Extract dimensions from SVG string
@@ -26,6 +26,31 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
   } else if (wMatch && hMatch) {
     width = parseFloat(wMatch[1]);
     height = parseFloat(hMatch[1]);
+  }
+
+  const pageRotation = eventData.pageRotation || 0;
+  const isRotated = pageRotation === 90 || pageRotation === 270;
+  const rotatedWidth = isRotated ? height : width;
+  const rotatedHeight = isRotated ? width : height;
+
+  if (pageRotation !== 0) {
+    let transform = "";
+    if (pageRotation === 90) {
+      transform = `rotate(90) translate(0, -${height})`;
+    } else if (pageRotation === 180) {
+      transform = `rotate(180) translate(-${width}, -${height})`;
+    } else if (pageRotation === 270) {
+      transform = `rotate(270) translate(-${width}, 0)`;
+    }
+    text = text.replace(/(<svg[^>]*>)([\s\S]*)(<\/svg>)/i, (_: string, start: string, content: string, end: string) => {
+      let newStart = start;
+      if (wMatch) newStart = newStart.replace(/width\s*=\s*"[^"]*"/i, `width="${rotatedWidth}"`);
+      if (hMatch) newStart = newStart.replace(/height\s*=\s*"[^"]*"/i, `height="${rotatedHeight}"`);
+      if (vbMatch) newStart = newStart.replace(/viewBox\s*=\s*"[^"]*"/i, `viewBox="0 0 ${rotatedWidth} ${rotatedHeight}"`);
+      return `${newStart}<g transform="${transform}">${content}</g>${end}`;
+    });
+    width = rotatedWidth;
+    height = rotatedHeight;
   }
 
   // Determine page index for ID namespacing

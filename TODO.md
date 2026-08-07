@@ -4,6 +4,9 @@
 - Instead of "Open a pattern to enable this tool" list out the types of files that can use that tool e.g. "Open a SVG or PDF to enable this tool" 
 
 ## Prep
+- add dropdown to overlap for pt, cm, in
+- be able to shift row independently for weird cases (maybe just in the context menu?)
+- make the context menu aware of where it is on screen and open to the left, right, top, down depending on where it is.
 
 ## Alter
 

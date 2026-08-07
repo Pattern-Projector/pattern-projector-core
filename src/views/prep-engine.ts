@@ -108,6 +108,7 @@ export const settings: ToolbarState = {
   pageWidth: 595,
   pageHeight: 842,
   pageCount: 1,
+  pageRotation: 0,
 }; 
 // Store initial settings to reset to
 const initialSettings = { ...settings };
@@ -153,7 +154,11 @@ export function requestRender(
     incrementSession();
 
     const pagesToRender = getPageNumbers(settings.currentPageRange, cachedPrepData.pageCount, settings.currentLineCount);
-    const { pageWidth, pageHeight } = settings;
+    let { pageWidth, pageHeight, pageRotation } = settings;
+    pageRotation = pageRotation || 0;
+    if (pageRotation === 90 || pageRotation === 270) {
+      [pageWidth, pageHeight] = [pageHeight, pageWidth];
+    }
     const results = new Array(pagesToRender.length).fill("");
     let completedCount = 0;
     pagesToRender.forEach((idx, resultIdx) => {
@@ -169,7 +174,8 @@ export function requestRender(
       const data = await runTask(currentPdfBuffer!, runMime, {
         type: "RENDER", enabledLayers, disabledStyleIds, pageRange: settings.currentPageRange,
         renderIndividual: true, gridDimensions: cachedPrepData!.dimensions, pageCount: cachedPrepData!.pageCount, mimeType: runMime,
-        styleOverrides: getStyleOverrides()
+        styleOverrides: getStyleOverrides(),
+        pageRotation: settings.pageRotation || 0
       });
       
       if (taskId !== currentSessionId) {
@@ -489,6 +495,7 @@ export function triggerExport(
     stitch, fileName: fileName || state.currentFileName.replace(/\.[^/.]+$/, ""),
     gridDimensions: cachedPrepData?.dimensions,
     styleOverrides,
+    pageRotation: settings.pageRotation || 0,
   }, [bufferCopy]);
 }
 

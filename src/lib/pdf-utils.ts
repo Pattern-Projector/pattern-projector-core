@@ -26,12 +26,16 @@ export function renderWithLayers(
   enabledLayerIndices: number[] | null,
   pageIndex: number,
   mupdf: any,
+  rotation: number = 0,
 ): string {
   const page = doc.loadPage(pageIndex);
   try {
     const bounds = page.getBounds();
-    const pageWidth = Math.max(1, bounds[2] - bounds[0]);
-    const pageHeight = Math.max(1, bounds[3] - bounds[1]);
+    const origWidth = Math.max(1, bounds[2] - bounds[0]);
+    const origHeight = Math.max(1, bounds[3] - bounds[1]);
+    const isRotated = rotation === 90 || rotation === 270;
+    const pageWidth = isRotated ? origHeight : origWidth;
+    const pageHeight = isRotated ? origWidth : origHeight;
 
     const layerCount = doc.countLayers?.();
     if (enabledLayerIndices != null && layerCount && layerCount > 0) {
@@ -46,7 +50,19 @@ export function renderWithLayers(
       try {
         const device = writer.beginPage([0, 0, pageWidth, pageHeight]);
         try {
-          page.run(device, [1, 0, 0, 1, -bounds[0], -bounds[1]]);
+          const deg2rad = Math.PI / 180;
+          const a = Math.cos(rotation * deg2rad);
+          const b = Math.sin(rotation * deg2rad);
+          const c = -Math.sin(rotation * deg2rad);
+          const d = Math.cos(rotation * deg2rad);
+          let e = 0, f = 0;
+          if (rotation === 90) { e = origHeight; }
+          else if (rotation === 180) { e = origWidth; f = origHeight; }
+          else if (rotation === 270) { f = origWidth; }
+          
+          const newE = e - bounds[0] * a - bounds[1] * c;
+          const newF = f - bounds[0] * b - bounds[1] * d;
+          page.run(device, [a, b, c, d, newE, newF]);
         } finally {
           try {
             writer.endPage();
