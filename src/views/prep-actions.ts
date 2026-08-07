@@ -74,7 +74,7 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
     ]),
     el("div", { class: "page-divider" }),
     el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
-      el("span", { class: "material-symbols-rounded" }, ["last_page"]), t(`StitchMenu.fillLine.${settings.currentLineDirection}`)
+      el("span", { class: "material-symbols-rounded" }, ["last_page"]), t(`StitchMenu.fillLine.${settings.currentLineDirection === 'column' ? 'row' : 'column'}`)
     ]),
   ]);
 

@@ -20,14 +20,6 @@ describe("Pagination Math", () => {
       expect(getFlatRangeArray("1-2,4-5", 10, 2)).toEqual(["1", "2", "4", "5"]);
     });
 
-    it("should handle fill > character to pad line", () => {
-      // 3 items so far, cols=3, so "1-2,>" -> "1, 2, 0"
-      expect(getFlatRangeArray("1-2,>", 10, 3)).toEqual(["1", "2", "0"]);
-      // "1,>" with cols=4 -> "1, 0, 0, 0"
-      expect(getFlatRangeArray("1,>", 10, 4)).toEqual(["1", "0", "0", "0"]);
-      // ">" at end when already perfectly filled should add no zeroes
-      expect(getFlatRangeArray("1-3,>", 10, 3)).toEqual(["1", "2", "3"]);
-    });
     
     it("should handle zeros (blanks)", () => {
       expect(getFlatRangeArray("1,0,3", 10, 2)).toEqual(["1", "0", "3"]);

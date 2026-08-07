@@ -10,7 +10,7 @@ const doc = new jsPDF({
 });
 
 // Draw a grid
-doc.setDrawColor(220, 220, 220);
+doc.setDrawColor(100, 100, 100);
 for(let i=0; i<800; i+=100) {
   doc.line(i, 0, i, 1000);
 }
@@ -57,7 +57,7 @@ doc.text("Grainline", 390, 275, { angle: 90 });
 // Add a second page to simulate a multipage pattern for stitching
 doc.addPage();
 // Draw a grid on page 2
-doc.setDrawColor(220, 220, 220);
+doc.setDrawColor(100, 100, 100);
 for(let i=0; i<800; i+=100) {
   doc.line(i, 0, i, 1000);
 }

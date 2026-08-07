@@ -138,8 +138,8 @@
     "horizontal": "Horizontal Overlap",
     "vertical": "Vertical Overlap",
     "fillLine": {
-      "row": "Fill Row",
-      "column": "Fill Column"
+      "row": "Fill Row With Blank Pages",
+      "column": "Fill Column With Blank Pages"
     },
     "deletePage": "Delete Page",
     "insertLeft": "Insert Blank Left/Before",

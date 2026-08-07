@@ -9,7 +9,7 @@ export const getFlatRangeArray = (range: string, total: number, cols: number): s
     const parts = commaPart.split(/([>])/).map(p => p.trim()).filter(Boolean);
     parts.forEach(p => {
       if (p === ">") {
-        const fillCount = (cols - (result.length % cols)) % cols;
+        const fillCount = cols - (result.length % cols);
         for (let i = 0; i < fillCount; i++) result.push("0");
       } else if (p.includes("-")) {
         const [s, e] = p.split("-");
@@ -72,7 +72,7 @@ export function getPageNumbers(range: string, total: number, cols: number = 1): 
     
     for (const part of parts) {
       if (part === ">") {
-        const fillCount = (cols - (result.length % cols)) % cols;
+        const fillCount = cols - (result.length % cols);
         for (let i = 0; i < fillCount; i++) result.push(-1);
       } else if (part.includes("-")) {
         const [startStr, endStr] = part.split("-");

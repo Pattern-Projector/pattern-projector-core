@@ -227,6 +227,42 @@ test.describe('Prep View', () => {
       maxDiffPixelRatio: 0.05
     });
   });
+
+  test('snapshot test for fill row with blank pages in prep view', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/multipage-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("multipage-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("multipage-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Update column count to 2
+    const columnStepper = page.locator('div.control-group').filter({ hasText: 'Columns' }).locator('input.stepper-input');
+    await columnStepper.fill('2');
+    await columnStepper.press('Enter');
+    await page.waitForTimeout(500);
+
+    // Update the page range to "1,>,2-3"
+    const input = page.locator('.technical-input[placeholder="e.g. 1-5,>,6"]');
+    await input.fill('1,>,2-3');
+    
+    // Wait for the new blank pages to render
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Capture snapshot
+    await expect(page).toHaveScreenshot('prep-view-multipage-grid-fill-row.png', {
+      fullPage: true,
+      maxDiffPixelRatio: 0.05
+    });
+  });
 });
 
 
