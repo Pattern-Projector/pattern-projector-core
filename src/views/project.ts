@@ -3,6 +3,7 @@ import { parseSvgLengthToPoints } from "@/lib/file-utils";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/project-engine";
 import * as PrepEngine from "@/views/prep-engine";
+import { createModal } from "@/components/modal";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderProjectToolbar } from "@/views/project-toolbar";
 import { renderScaleMenu } from "@/components/scale-menu";
@@ -364,10 +365,10 @@ export function renderProjectView(): ViewResult {
     if (localStorage.getItem("hasSeenAutoFullScreenModal")) return;
     localStorage.setItem("hasSeenAutoFullScreenModal", "true");
 
-    const modalContent = el("div", { class: "modal-content" }, [
-      el("h2", {}, [t("Core.autoFullScreenModalTitle") || "Calibrate in Full Screen"]),
-      el("p", {}, [t("Core.autoFullScreenModalMessage") || "For the largest projection area, you should calibrate and project in full screen. Remember: you must calibrate in full screen if you want to project in full screen! Auto full screen is on by default and can be toggled in the top toolbar."]),
-      el("div", { class: "modal-actions" }, [
+    const { close } = createModal({
+      title: t("Core.autoFullScreenModalTitle") || "Calibrate in Full Screen",
+      body: t("Core.autoFullScreenModalMessage") || "For the largest projection area, you should calibrate and project in full screen. Remember: you must calibrate in full screen if you want to project in full screen! Auto full screen is on by default and can be toggled in the top toolbar.",
+      actions: [
         el("button", { class: "btn-ghost", onclick: () => {
           Engine.settings.autoFullScreen = false;
           Engine.saveSettings();
@@ -375,51 +376,31 @@ export function renderProjectView(): ViewResult {
           if (document.fullscreenElement) {
             document.exitFullscreen().catch(() => {});
           }
-          overlay.remove();
+          close();
         } }, [t("Core.autoFullScreenModalTurnOff") || "Turn Off"]),
-        el("button", { class: "btn-primary", onclick: () => {
-          overlay.remove();
-        } }, [t("Core.autoFullScreenModalKeepOn") || "Keep On"])
-      ])
-    ]);
-
-    const overlay = el("div", {
-      class: "modal-overlay",
-      onclick: (e: Event) => {
-        if (e.target === overlay) overlay.remove();
-      }
-    }, [modalContent]);
-
-    document.body.appendChild(overlay);
+        el("button", { class: "btn-primary", onclick: () => close() }, [t("Core.autoFullScreenModalKeepOn") || "Keep On"])
+      ]
+    });
   };
 
   const showOnePageModal = () => {
-    const modalContent = el("div", { class: "modal-content" }, [
-      el("h2", {}, ["Only one page can be projected"]),
-      el("p", {}, ["If you'd like to stitch together your pattern and export it as a single page, go to the prep view."]),
-      el("div", { class: "modal-actions" }, [
+    const { close } = createModal({
+      title: "Only one page can be projected",
+      body: "If you'd like to stitch together your pattern and export it as a single page, go to the prep view.",
+      actions: [
         el("button", { class: "btn-ghost", onclick: () => {
-          overlay.remove();
+          close();
           state.view = "prep";
         } }, ["Go to Prep"]),
         el("button", { class: "btn-primary", onclick: () => {
-          overlay.remove();
+          close();
           Engine.settings.isCalibrating = false;
           Engine.settings.savedCalibrationContext = getCalibrationContext(document.fullscreenElement !== null);
           Engine.saveSettings();
           refreshView();
         } }, ["Continue"])
-      ])
-    ]);
-
-    const overlay = el("div", {
-      class: "modal-overlay",
-      onclick: (e: Event) => {
-        if (e.target === overlay) overlay.remove();
-      }
-    }, [modalContent]);
-
-    document.body.appendChild(overlay);
+      ]
+    });
   };
 
   const hasRealContent = () => PrepEngine.cachedPrepData?.fileName === state.currentFileName && PrepEngine.currentPageSVGs.length > 0 && PrepEngine.currentPageSVGs.some(s => s.length > 50);

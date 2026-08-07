@@ -27,6 +27,7 @@ export class AppState {
   isThumbnailLoading: boolean = false;
   headerToolbar: HTMLElement | null = null;
   headerActions: HTMLElement[] | null = null;
+  forceShowInstallButton: boolean = false;
 
   constructor() {
     syncManager.onMessage((msg) => {

@@ -387,8 +387,7 @@ body {
 }
 
 /* Modals */
-.modal-overlay,
-.open-instructions-overlay {
+.modal-overlay {
   position: fixed;
   inset: 0;
   background: var(--overlay-bg);
@@ -399,8 +398,7 @@ body {
   z-index: 2000;
 }
 
-.modal-content,
-.open-instructions-modal {
+.modal-content {
   background: var(--bg-header);
   padding: 2rem;
   border-radius: 12px;

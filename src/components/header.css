@@ -86,10 +86,7 @@
   cursor: pointer;
 }
 
-.open-instructions-modal h2 {
-  margin: 0 0 1rem 0;
-  color: var(--text-main);
-}
+
 
 /* Sidebar Drawer */
 .sidebar-overlay {

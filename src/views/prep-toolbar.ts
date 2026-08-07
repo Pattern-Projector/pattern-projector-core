@@ -4,6 +4,7 @@ import { state } from "@/state";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderTabbedToolbar, ToolbarTab } from "@/components/toolbar";
+import { createModal } from "@/components/modal";
 import "@/views/prep-toolbar.css";
 import "@/components/stepper.css";
 
@@ -181,22 +182,11 @@ export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
   let localStitch = true; // Default to current tab context
   let loadAfterExport = false;
 
-  const modalContent = el("div", { class: "modal-content" });
-
-  const overlay = el(
-    "div",
-    {
-      class: "modal-overlay",
-      onclick: (e: Event) => {
-        if (e.target === overlay) overlay.remove();
-      },
-    },
-    [modalContent],
-  );
+  const container = el("div", { style: "display: flex; flex-direction: column; gap: 1.5rem;" });
+  let modal: { close: () => void };
 
   const renderContent = () => {
-    modalContent.replaceChildren(
-      el("h2", {}, [t("SaveMenu.save")]),
+    container.replaceChildren(
       el("div", { class: "control-group" }, [
         el("label", {}, ["Filename"]),
         el("input", {
@@ -235,28 +225,32 @@ export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
           onchange: (e: any) => (loadAfterExport = e.target.checked),
         }),
         "Load after export",
-      ]),
-      el("div", { class: "modal-actions" }, [
-        el("button", { class: "btn-ghost", onclick: () => overlay.remove() }, [
-          t("General.close"),
-        ]),
-        el(
-          "button",
-          {
-            class: "btn-primary",
-            onclick: () => {
-              actions.triggerExport(localFormat, localStitch, exportName, loadAfterExport);
-              overlay.remove();
-            },
-          },
-          [t("SaveMenu.save")],
-        ),
-      ]),
+      ])
     );
   };
 
   renderContent();
-  document.body.appendChild(overlay);
+  
+  modal = createModal({
+    title: t("SaveMenu.save") || "Save",
+    body: container,
+    actions: [
+      el("button", { class: "btn-ghost", onclick: () => modal.close() }, [
+        t("General.close"),
+      ]),
+      el(
+        "button",
+        {
+          class: "btn-primary",
+          onclick: () => {
+            actions.triggerExport(localFormat, localStitch, exportName, loadAfterExport);
+            modal.close();
+          },
+        },
+        [t("SaveMenu.save")],
+      ),
+    ]
+  });
 }
 
 export function renderGlobalControls(s: ToolbarState, actions: ToolbarActions) {

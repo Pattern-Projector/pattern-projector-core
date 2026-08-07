@@ -50,10 +50,18 @@ export function renderHeader() {
   const logoIcon = el("div", { class: "logo-icon" });
   logoIcon.innerHTML = LOGO_SVG;
 
-  const isStandalone = window.matchMedia("(display-mode: standalone)").matches;
+  const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isAndroid = /Android/.test(navigator.userAgent);
+  const isMobile = isIOS || isAndroid;
+
+  const isStandalone = 
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as any).standalone === true ||
+    (isMobile && (window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches));
+    
   const isPwaInstalled = localStorage.getItem(STORAGE_KEYS.PWA_INSTALLED) === "true";
   const isChromeAndroid =
-    /Chrome/.test(navigator.userAgent) && /Android/.test(navigator.userAgent);
+    /Chrome/.test(navigator.userAgent) && isAndroid;
 
   const actions: HTMLElement[] = [fileInput];
 
@@ -67,41 +75,62 @@ export function renderHeader() {
   const isSVG = fileName.endsWith(".svg");
   const isImage = /\.(jpg|jpeg|png|webp)$/i.test(fileName);
 
+  const isChromium = /Chrome|Edg/.test(navigator.userAgent);
+  
+  // Show the install button on all browsers, but warn non-Chromium desktop users.
+  const showInstallBtn = true;
+
   if (
     state.view === "load" &&
     !isStandalone &&
-    (deferredInstallPrompt || wasInstalled || isPwaInstalled)
+    showInstallBtn
   ) {
     const isInstallable = !!deferredInstallPrompt;
+    const looksInstalled = isPwaInstalled && !state.forceShowInstallButton;
+    
+    const isUnsupportedDesktop = !isMobile && !isChromium;
+
     const installBtn = el(
       "button",
       {
         id: "btn-install",
         class: "btn-ghost",
-        title: isInstallable ? t("InstallButton.title") : t("Core.openInApp"),
+        title: looksInstalled ? t("Core.openInApp") : t("InstallButton.title"),
         onclick: async () => {
-          if (isInstallable) {
-            deferredInstallPrompt.prompt();
-            const { outcome } = await deferredInstallPrompt.userChoice;
-            if (outcome === "accepted") {
-              state.triggerNotify();
-            }
-          } else {
+          if (looksInstalled) {
             if (isChromeAndroid) {
-              // On Android Chrome, re-navigating can trigger the native install prompt
+              // On Android Chrome, navigating to scope triggers the intent if installed.
+              // We set a flag to detect if it fails and just reloads the page.
+              sessionStorage.setItem("pwa_open_attempt", "true");
               window.location.href = "/";
             } else {
-              showOpenInstructions();
+              showOpenInstructions("open");
+            }
+          } else {
+            if (isUnsupportedDesktop) {
+              showOpenInstructions("unsupported");
+              return;
+            }
+            
+            if (isInstallable) {
+              deferredInstallPrompt.prompt();
+              const { outcome } = await deferredInstallPrompt.userChoice;
+              if (outcome === "accepted") {
+                state.triggerNotify();
+              }
+            } else {
+              // Show instructions on how to manually install the app
+              showOpenInstructions("install");
             }
           }
         },
       },
       [
         el("span", { class: "material-symbols-rounded" }, [
-          isInstallable ? "download" : "launch",
+          looksInstalled ? "launch" : "install_desktop",
         ]),
         el("span", { class: "btn-text" }, [
-          isInstallable ? t("InstallButton.title") : t("Core.openInApp"),
+          looksInstalled ? t("Core.openInApp") : t("InstallButton.title"),
         ]),
       ],
     );

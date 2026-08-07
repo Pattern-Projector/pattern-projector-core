@@ -3,7 +3,7 @@
   "short_name": "Projector Core",
   "description": "Fast, framework-free pattern projection.",
   "start_url": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#f8fafc",
   "theme_color": "#7e22ce",
   "icons": [
@@ -25,5 +25,11 @@
     "params": {
       "files": [{ "name": "pattern", "accept": [".pdf", ".svg", "image/*"] }]
     }
-  }
+  },
+  "related_applications": [
+    {
+      "platform": "webapp",
+      "url": "/manifest.webmanifest"
+    }
+  ]
 }

@@ -1,36 +1,34 @@
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
+import { createModal } from "@/components/modal";
 
-export function showOpenInstructions() {
+export function showOpenInstructions(reason: "open" | "install" | "unsupported" = "open") {
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 
-  const overlay = el(
-    "div",
-    {
-      class: "open-instructions-overlay",
-      onclick: (e: Event) => {
-        if (e.target === overlay) overlay.remove();
-      },
-    },
-    [
-      el("div", { class: "open-instructions-modal" }, [
-        el("h2", {}, [t("Core.appInstalled")]),
-        el("p", {}, [
-          isIOS || isSafari ? t("Core.openIOS") : t("Core.openDesktop"),
-        ]),
-        el(
-          "button",
-          {
-            class: "btn-primary",
-            style: "margin-top: 1rem; width: 100%;",
-            onclick: () => overlay.remove(),
-          },
-          [t("Core.gotIt")],
-        ),
-      ]),
-    ],
-  );
+  const title = reason === "open" ? t("Core.appInstalled") : t("Core.installInstructions");
+  
+  let message = "";
+  if (reason === "unsupported") {
+    message = t("Core.installUnsupported");
+  } else if (reason === "install") {
+    message = t("Core.installManual");
+  } else {
+    message = isIOS || isSafari ? t("Core.openIOS") : t("Core.openDesktop");
+  }
 
-  document.body.appendChild(overlay);
+  const { close } = createModal({
+    title: title || "",
+    body: message || "",
+    actions: [
+      el(
+        "button",
+        {
+          class: "btn-primary",
+          onclick: () => close(),
+        },
+        [t("Core.gotIt")]
+      ),
+    ]
+  });
 }

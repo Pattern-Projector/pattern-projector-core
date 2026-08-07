@@ -8,6 +8,7 @@ import {
 import { handleFileSelection, isViewSupported } from "@/lib/file-utils";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
+import { confirm } from "@/components/modal";
 import * as Engine from "@/views/project-engine";
 import "@/views/load.css";
 
@@ -94,7 +95,7 @@ function renderCard(file: any | "open") {
           title: t("Core.deletePattern"),
           onclick: async (e: Event) => {
             e.stopPropagation();
-            if (confirm(t("Core.confirmDelete"))) {
+            if (await confirm(t("Core.confirmDelete") || "Are you sure you want to delete this pattern?")) {
               await deleteFileFromIDB(file.id);
               if (state.currentFileName === file.name) {
                 state.currentFileName = "";

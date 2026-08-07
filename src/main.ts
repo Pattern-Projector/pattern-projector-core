@@ -94,6 +94,20 @@ async function bootstrap() {
   const appRoot = document.getElementById("app");
   if (!appRoot) return;
 
+  if (sessionStorage.getItem("pwa_open_attempt") === "true") {
+    sessionStorage.removeItem("pwa_open_attempt");
+    // If the browser tab reloaded instead of opening the standalone app, the intent failed.
+    const isStandalone = 
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.matchMedia("(display-mode: fullscreen)").matches ||
+      window.matchMedia("(display-mode: minimal-ui)").matches ||
+      (navigator as any).standalone === true;
+
+    if (!isStandalone) {
+      localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
+    }
+  }
+
   const savedTheme =
     localStorage.getItem(STORAGE_KEYS.THEME) ||
     (window.matchMedia("(prefers-color-scheme: dark)").matches
