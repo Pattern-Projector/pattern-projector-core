@@ -6,8 +6,7 @@
 ## Prep
 - be able to shift row independently for weird cases (maybe just in the context menu?)
 - make default export to load the pattern
-- rethink colours for highlighting and bookmarking styles. maybe make the bookmark icon in chip bolder and the outline.
-- add the same functionality from the styles tab to the layers tab. i.e. bookmarking, hide/show icon, grid/scroll view (share code between the two)
+- Something weird is happening with the images chip in the styles tab
 
 ## Alter
 

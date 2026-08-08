@@ -11,7 +11,7 @@ html, body {
   inset: 0;
   width: 100%;
   height: 100%;
-  background-color: #000000;
+  background-color: var(--color-black);
   color: var(--text-main);
   overflow: hidden;
   touch-action: none;
@@ -52,7 +52,7 @@ html, body {
   border: 1px solid var(--border-main);
   border-radius: 0 0 8px 8px;
   z-index: 900;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+  box-shadow: 0 4px 12px var(--shadow-color);
   transform: translateZ(0);
 }
 
@@ -140,13 +140,13 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
   pointer-events: none;
   white-space: nowrap;
   will-change: transform;
-  color: #000000; /* Ensures currentColor lines are black for consistent color mapping */
+  color: var(--color-black); /* Ensures currentColor lines are black for consistent color mapping */
 }
 
 .pattern-layer > svg, .magnifier-content > svg {
   display: block; margin: 0; padding: 0;
   overflow: visible !important;
-  background-color: #ffffff; /* Moved here to be under the theme filter */
+  background-color: var(--color-white); /* Moved here to be under the theme filter */
   filter: var(--theme-filter, none); /* Apply filter to the 2D inner svg */
 }
 
@@ -168,7 +168,7 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
   height: 250px;
   border-radius: 50%;
   border: 3px solid var(--primary-contrast);
-  box-shadow: 0 0 20px rgba(0,0,0,0.4);
+  box-shadow: 0 0 20px var(--shadow-color);
   overflow: hidden;
   pointer-events: none;
   z-index: 1000;
@@ -198,7 +198,7 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 .magnifier-crosshair::after {
   content: "";
   position: absolute;
-  background: var(--primary-contrast, #7e22ce);
+  background: var(--primary);
 }
 
 .magnifier-crosshair::before {
@@ -217,8 +217,8 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 
 .viewport-rect {
   position: absolute;
-  border: 3px solid #ef4444;
-  background: rgba(239, 68, 68, 0.1);
+  border: 3px solid var(--contrast);
+  background: rgba(var(--contrast-rgb), 0.1);
   pointer-events: none;
   display: none;
   z-index: 100;
@@ -239,7 +239,7 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 }
 
 .guidelines-overlay line {
-  stroke: #ef4444;
+  stroke: var(--contrast-ink);
   stroke-dasharray: 4 4;
   pointer-events: auto;
   cursor: pointer;
@@ -255,7 +255,7 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 
 
 .guidelines-overlay line.selected {
-  stroke: #9333ea;
+  stroke: var(--primary-ink);
   stroke-width: 4px;
 }
 
@@ -263,15 +263,15 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
   font-family: system-ui, sans-serif;
   font-size: 16px;
   font-weight: 600;
-  fill: #007bff;
-  stroke: #ffffff;
+  fill: var(--color-blue);
+  stroke: var(--color-white);
   stroke-width: 3px;
   stroke-linejoin: round;
   paint-order: stroke;
 }
 
 .guidelines-overlay line.line-hit-target:hover + line.line-main:not(.selected) {
-  stroke: #a855f7;
+  stroke: var(--primary-ink);
   stroke-width: 3px;
 }
 
@@ -298,8 +298,8 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 }
 
 .guidelines-overlay circle.handle:hover {
-  fill: rgba(147, 51, 234, 0.15);
-  stroke: #9333ea;
+  fill: rgba(var(--primary-rgb), 0.15); /* Leave hover fill using UI token */
+  stroke: var(--primary-ink);
   stroke-width: 2px;
 }
 
@@ -309,19 +309,19 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 }
 
 .guidelines-overlay polygon.arrowhead {
-  fill: #ef4444;
+  fill: var(--contrast-ink);
 }
 
 .guidelines-overlay polygon.arrowhead.selected {
-  fill: #9333ea;
+  fill: var(--primary-ink);
 }
 
 .guidelines-overlay text {
-  fill: #ffffff;
+  fill: var(--color-white);
   font-family: Inter, system-ui, sans-serif;
   font-size: 14px;
   font-weight: 500;
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8), 0 0 2px rgba(0, 0, 0, 0.9);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8), 0 0 2px var(--shadow-color);
   pointer-events: none;
 }
 
@@ -331,12 +331,12 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 }
 
 .toolbar-input:hover {
-  border-color: #9333ea !important;
+  border-color: var(--primary) !important;
 }
 
 .toolbar-input:focus {
-  border-color: #9333ea !important;
-  box-shadow: 0 0 0 2px rgba(147, 51, 234, 0.2) !important;
+  border-color: var(--primary) !important;
+  box-shadow: 0 0 0 2px rgba(var(--primary-rgb), 0.2) !important;
   outline: none !important;
 }
 

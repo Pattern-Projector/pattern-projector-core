@@ -215,9 +215,13 @@ export function renderProjectView(): ViewResult {
     }
     
     if (!s.isCalibrating && s.showWrongSide && (s.flipH !== s.flipV)) {
-      gridOverlay.style.backgroundImage = `repeating-linear-gradient(45deg, transparent, transparent 20px, rgba(255, 69, 0, 0.4) 20px, rgba(255, 69, 0, 0.4) 24px)`;
+      gridOverlay.style.backgroundImage = `radial-gradient(rgba(var(--contrast-rgb), 0.4) 20%, transparent 21%), radial-gradient(rgba(var(--contrast-rgb), 0.4) 20%, transparent 21%)`;
+      gridOverlay.style.backgroundSize = "30px 30px";
+      gridOverlay.style.backgroundPosition = "0 0, 15px 15px";
     } else {
       gridOverlay.style.backgroundImage = "none";
+      gridOverlay.style.backgroundSize = "";
+      gridOverlay.style.backgroundPosition = "";
     }
     
     const theme = document.documentElement.dataset.theme || "light";

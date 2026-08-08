@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   flex: 1;
-  background: #ffffff;
+  background: var(--color-white);
 }
 
 .trace-canvas {
@@ -11,7 +11,7 @@
   height: 100%;
   display: block;
   touch-action: none;
-  background: #ffffff;
+  background: var(--color-white);
   cursor: crosshair;
   z-index: 1;
 }
@@ -29,12 +29,12 @@
   background-repeat: no-repeat;
   background-position: center;
   opacity: 0.8;
-  background-color: #ffffff; /* Ensure background is white under semi-transparent pattern */
+  background-color: var(--color-white); /* Ensure background is white under semi-transparent pattern */
 }
 
 /* Prevent any global theme filters from affecting the trace workspace */
 .view-trace .calibrate-workspace {
-  background: #ffffff !important;
+  background: var(--color-white) !important;
   z-index: 1;
 }
 

@@ -90,8 +90,8 @@ export function updateSvgGrid(
     const pR = transformPoint({ x: s.width, y: s.height / 2 }, calMatrix3x3);
     const pT = transformPoint({ x: s.width / 2, y: 0 }, calMatrix3x3);
     const pB = transformPoint({ x: s.width / 2, y: s.height }, calMatrix3x3);
-    paths += `<line x1="${pL.x}" y1="${pL.y}" x2="${pR.x}" y2="${pR.y}" stroke="#FF4500" stroke-width="2" opacity="${globalAlpha}" />`;
-    paths += `<line x1="${pT.x}" y1="${pT.y}" x2="${pB.x}" y2="${pB.y}" stroke="#FF4500" stroke-width="2" opacity="${globalAlpha}" />`;
+    paths += `<line x1="${pL.x}" y1="${pL.y}" x2="${pR.x}" y2="${pR.y}" stroke="var(--contrast-ink)" stroke-width="2" opacity="1" />`;
+    paths += `<line x1="${pT.x}" y1="${pT.y}" x2="${pB.x}" y2="${pB.y}" stroke="var(--contrast-ink)" stroke-width="2" opacity="1" />`;
   }
 
   const shouldHideGrid = isOverlay ? (!sEng.showGrid) : false;

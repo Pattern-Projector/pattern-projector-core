@@ -28,7 +28,7 @@ export async function renderAlterView(): Promise<ViewResult> {
     class: "alter-loupe-canvas", 
     width: "200",
     height: "200",
-    style: "position: fixed; width: 200px; height: 200px; border-radius: 50%; border: 2px solid #0099ff; box-shadow: 0 4px 12px rgba(0,0,0,0.3); pointer-events: none; display: none; z-index: 9999; image-rendering: pixelated; background: white;" 
+    style: "position: fixed; width: 200px; height: 200px; border-radius: 50%; border: 2px solid var(--contrast); box-shadow: 0 4px 12px rgba(0,0,0,0.3); pointer-events: none; display: none; z-index: 9999; image-rendering: pixelated; background: white;" 
   }) as HTMLCanvasElement;
   const loupeCtx = loupeCanvas.getContext("2d")!;
   
@@ -211,7 +211,7 @@ export async function renderAlterView(): Promise<ViewResult> {
                alterState.piece1Items.push(item);
                item.selected = false;
                if (!('originalStrokeColor' in item.data)) item.data.originalStrokeColor = item.strokeColor;
-               item.strokeColor = new paper.Color("magenta");
+               item.strokeColor = new paper.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#d97706');
             }
           };
           paperProject.activeLayer.children.forEach(gatherSelected);
@@ -225,7 +225,7 @@ export async function renderAlterView(): Promise<ViewResult> {
                alterState.piece2Items.push(item);
                item.selected = false;
                if (!('originalStrokeColor' in item.data)) item.data.originalStrokeColor = item.strokeColor;
-               item.strokeColor = new paper.Color("cyan");
+               item.strokeColor = new paper.Color(getComputedStyle(document.documentElement).getPropertyValue('--highlight-ink').trim() || '#16a34a');
             }
           };
           paperProject.activeLayer.children.forEach(gatherSelected);

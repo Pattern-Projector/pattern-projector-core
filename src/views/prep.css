@@ -14,7 +14,7 @@
   overflow: hidden;
   cursor: grab;
   z-index: 1; /* Keep below the toolbar (z-index: 100) */
-  background-color: #ffffff; /* Must be white for 'darken' blend mode to look correct */
+  background-color: var(--color-white); /* Must be white for 'darken' blend mode to look correct */
   touch-action: none;
 }
 
@@ -83,8 +83,6 @@
 
 .page-more-btn:hover {
   background: var(--bg-app);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
-  /* The scale part is handled by JS, but we add the slight shift here */
   border-color: var(--primary-contrast);
 }
 
@@ -121,7 +119,7 @@
 }
 
 .page-context-menu .menu-item.danger {
-  color: #ef4444;
+  color: var(--color-danger);
 }
 
 .menu-divider {
@@ -132,7 +130,7 @@
 
 .page-item svg {
   display: block;
-  background: #ffffff;
+  background: var(--color-white);
   /* Fill the page-item container to ensure pt dimensions match grid tracks */
   width: 100%;
   height: 100%;
@@ -145,11 +143,11 @@
 
   /* Highlighting for SVG lines */
   .highlighted-line {
-    stroke: var(--highlight-color, #38bdf8) !important;
-    fill: var(--highlight-color, #38bdf8) !important;
+    stroke: var(--highlight) !important;
+    fill: var(--highlight) !important;
     stroke-width: 3px !important;
     opacity: 1 !important;
-    filter: drop-shadow(0 0 2px var(--highlight-color, #38bdf8));
+    filter: drop-shadow(0 0 2px var(--highlight));
     transition:
       stroke 0.1s ease-out,
       fill 0.1s ease-out,
@@ -157,24 +155,11 @@
       filter 0.1s ease-out;
   }
 
-  /* Adjust highlight color for green theme */
-  [data-theme="green"] .highlighted-line {
-    stroke: #7dd3fc !important;
-    fill: #7dd3fc !important;
-    filter: drop-shadow(0 0 2px #7dd3fc);
-  }
-
   /* Highlight for style chips */
   .element-style-chip.hover-highlight {
-    border-color: #38bdf8 !important;
-    box-shadow: 2px 2px 0 #38bdf8 !important;
-    transform: translate(-2px, -2px);
+    border-color: var(--highlight) !important;
+    box-shadow: inset 0 0 0 1px var(--highlight) !important;
     opacity: 1;
-  }
-
-  [data-theme="green"] .element-style-chip.hover-highlight {
-    border-color: #7dd3fc !important;
-    box-shadow: 2px 2px 0 #7dd3fc !important;
   }
 
   .active-tab-styles .page-item svg [data-style-group-id] {
@@ -182,6 +167,6 @@
   }
 
   .bookmarked-line {
-    filter: drop-shadow(0 0 3px #b45309) drop-shadow(0 0 1px #b45309) !important;
-    stroke: #b45309 !important;
+    filter: drop-shadow(0 0 3px var(--contrast)) drop-shadow(0 0 1px var(--contrast)) !important;
+    stroke: var(--contrast) !important;
   }

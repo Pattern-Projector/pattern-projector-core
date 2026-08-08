@@ -52,7 +52,7 @@ export async function renderTraceView(): Promise<ViewResult> {
     // Draw completed lines
     Engine.settings.lines.forEach((line, index) => {
       const isSelected = Engine.settings.selectedLineIndex === index;
-      const color = isSelected ? "var(--primary)" : "#7e22ce";
+      const color = isSelected ? "var(--primary)" : "var(--contrast)";
       const weight = 2;
       
       if (line.cx !== undefined && line.cy !== undefined) {
@@ -82,7 +82,7 @@ export async function renderTraceView(): Promise<ViewResult> {
     // Draw current trace points (preview)
     const pts = Engine.settings.currentTracePoints;
     for (let i = 0; i < pts.length; i++) {
-      html += `<circle cx="${pts[i].x}" cy="${pts[i].y}" r="4" fill="#ef4444" />`;
+      html += `<circle cx="${pts[i].x}" cy="${pts[i].y}" r="4" fill="var(--contrast)" />`;
     }
     
     traceSvg.innerHTML = html;

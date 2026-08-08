@@ -2,41 +2,77 @@
 /* Import Inter Variable Font (Weights 100-900) */
 
 :root {
+  --color-purple: #7e22ce;
+  --color-purple-rgb: 126, 34, 206;
+  --color-lime: #00ff00;
+  --color-lime-rgb: 0, 255, 0;
+  --color-amber: #fbbf24;
+  --color-amber-rgb: 251, 191, 36;
+  --color-blue: #2563eb;
+  --color-blue-rgb: 37, 99, 235;
+  --color-danger: #dc2626;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --primary: var(--color-purple);
+  --primary-rgb: var(--color-purple-rgb);
+  --highlight: var(--color-lime);
+  --highlight-rgb: var(--color-lime-rgb);
+  --contrast: var(--color-amber);
+  --contrast-rgb: var(--color-amber-rgb);
+
+  /* Specific solid/dark colours for replacing canvas lines in Alter */
+  --primary-ink: #7e22ce;
+  --highlight-ink: #00aa00; /* Pure saturated dark lime for contrast */
+  --contrast-ink: #d97706; /* Darker amber for ink contrast */
+  
   --bg-app: #f5f3ff; /* Saturated light lavender */
   --bg-header: #ffffff;
   --text-main: #0f172a;
   --btn-text: #f8fafc;
-  --text-muted: #475569; /* Increased contrast from ~4:1 to ~6.3:1 */
+  --text-muted: #475569;
   --border-main: #f5f3ff;
-  --card-bg: #ffffff; /* Opaque white for solid layering */
-  --border-color: #cbd5e1; /* Generic border color variable */
-  --primary-contrast: #7e22ce;
+  --card-bg: #ffffff; 
+  --border-color: #cbd5e1; 
+  
+  --primary-contrast: var(--primary);
   --overlay-bg: rgba(23, 15, 30, 0.5);
-  --bg-hover: rgba(126, 34, 206, 0.08);
+  --bg-hover: rgba(var(--color-purple-rgb), 0.08);
   --shadow-color: rgba(0, 0, 0, 0.15);
 }
 
 /* Theme overrides using higher specificity to ensure Axe-core detects them */
 html[data-theme="dark"],
 html[data-theme="green"] {
+  --color-purple: #c084fc;
+  --color-purple-rgb: 192, 132, 252;
+  --color-lime: #00ff00;
+  --color-lime-rgb: 0, 255, 0;
+  --color-amber: #fbbf24;
+  --color-amber-rgb: 251, 191, 36;
+  --color-blue: #60a5fa;
+  --color-blue-rgb: 96, 165, 250;
+  --color-danger: #f87171;
+
   --bg-app: #0c0a10; /* Deep midnight purple */
   --bg-header: #000000;
   --text-main: #f8fafc;
-  --btn-text: #0c0a10;
-  --text-muted: #cbd5e1; /* Increased contrast from ~5.4:1 to ~10.1:1 */
+  --btn-text: #000000;
+  --text-muted: #cbd5e1;
   --border-main: rgba(255, 255, 255, 0.25);
-  --card-bg: #000000; /* Pure black cards for high contrast */
-  --card-border: rgba(
-    255,
-    255,
-    255,
-    0.25
-  ); /* Sharp white border for dark mode */
-  --primary-contrast: #c084fc; /* Light purple for ~6.8:1 contrast on black */
+  --card-bg: #000000; 
+  --card-border: rgba(255, 255, 255, 0.25);
+  
+  /* In dark mode, ink must be light to show up on the black background */
+  --primary-ink: var(--color-purple);
+  --highlight-ink: var(--color-lime);
+  --contrast-ink: var(--color-amber);
+  
+  --primary-contrast: var(--primary);
   --overlay-start: rgba(0, 0, 0, 1);
   --overlay-mid: rgba(0, 0, 0, 0.8);
   --overlay-bg: rgba(23, 15, 30, 0.6);
-  --bg-hover: rgba(255, 255, 255, 0.1);
+  --bg-hover: rgba(var(--color-purple-rgb), 0.1);
   --shadow-color: rgba(0, 0, 0, 0.5);
 }
 
@@ -82,6 +118,11 @@ body {
   color: var(--text-main);
 }
 
+svg {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 #app {
   padding: 0;
   width: 100%;
@@ -111,7 +152,7 @@ body {
 }
 
 .drop-zone {
-  border: 3px dashed #cbd5e1;
+  border: 3px dashed var(--border-color);
   border-radius: 1rem;
   padding: 4rem;
   text-align: center;
@@ -120,8 +161,8 @@ body {
 }
 
 .drop-zone.active {
-  border-color: var(--primary);
-  background: #eff6ff;
+  border-color: var(--primary-contrast);
+  background: rgba(var(--primary-rgb), 0.1);
 }
 
 .recent-grid {

@@ -93,7 +93,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   onResetPoints?: (width: number, height: number, s: CalibrateSettings) => void,
   isLoaded?: () => boolean,
   content?: Node[], 
-  theme?: "light" | "dark" | "green", 
+  theme?: "light" | "dark" | "green",
   isOverlay?: boolean, 
   hideGrid?: boolean 
 }) {

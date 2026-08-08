@@ -110,9 +110,9 @@
 }
 
 .layer-chip:hover {
-  transform: translate(-2px, -2px);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
   opacity: 1;
+  border-color: var(--primary-contrast) !important;
+  box-shadow: inset 0 0 0 1px var(--primary-contrast);
 }
 
 .layer-chip.toggle-all {
@@ -135,7 +135,7 @@
 }
 
 .line-sample {
-  background: #ffffff;
+  background: var(--color-white);
   border-radius: 4px;
   display: flex;
   align-items: center;
@@ -199,8 +199,10 @@
 }
 
 .shared-bookmark-btn {
-  font-size: 0.9rem;
-  opacity: 0.3;
+  font-size: 1rem;
+  font-variation-settings: "wght" 500, "FILL" 0;
+  font-weight: 500;
+  opacity: 0.6;
   transition: opacity 0.2s ease, color 0.2s ease;
   cursor: pointer;
 }
@@ -211,16 +213,18 @@
 
 .shared-bookmark-btn.bookmarked {
   opacity: 1;
-  color: #b45309; /* AA compliant contrast warm corporate amber */
+  color: var(--contrast);
+  font-variation-settings: "FILL" 1, "wght" 700;
+  font-weight: 700;
 }
 
 .element-style-chip.bookmarked, .layer-chip.bookmarked {
-  border: 2px solid #b45309 !important;
-  box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.3) !important;
+  border-color: var(--contrast) !important;
+  box-shadow: inset 0 0 0 1px var(--contrast) !important;
 }
 
 .element-style-chip.active .shared-bookmark-btn.bookmarked, .layer-chip.active .shared-bookmark-btn.bookmarked {
-  color: #facc15 !important; /* Yellow/gold icon on dark/purple active background */
+  color: var(--contrast) !important;
 }
 
 .shared-tab-container.grid-layout {
@@ -281,19 +285,13 @@
 .style-chip-popup {
   position: absolute;
   z-index: 10000;
-  background-color: var(--bg-surface, #ffffff);
-  border: 1px solid var(--border-main, #e2e8f0);
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
   border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15), 0 2px 4px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 4px 12px var(--shadow-color), 0 2px 4px var(--shadow-color);
   padding: 12px;
   width: 220px;
   animation: popupFadeIn 0.15s ease-out;
-}
-
-[data-theme="dark"] .style-chip-popup {
-  background-color: #1e293b;
-  border-color: #334155;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
 @keyframes popupFadeIn {
@@ -313,17 +311,13 @@
   align-items: center;
   font-size: 0.85rem;
   font-weight: 600;
-  color: var(--text-muted, #64748b);
+  color: var(--text-muted);
 }
 
 .popup-value-display {
   font-family: monospace;
   font-weight: bold;
-  color: var(--text-main, #0f172a);
-}
-
-[data-theme="dark"] .popup-value-display {
-  color: #f1f5f9;
+  color: var(--text-main);
 }
 
 .popup-slider-container {
@@ -335,18 +329,14 @@
 .popup-slider {
   flex-grow: 1;
   cursor: pointer;
-  accent-color: #0f172a;
-}
-
-[data-theme="dark"] .popup-slider {
-  accent-color: #38bdf8;
+  accent-color: var(--text-main);
 }
 
 .popup-reset-btn {
   font-size: 0.75rem;
-  background-color: var(--bg-neutral, #f1f5f9);
-  color: var(--text-main, #334155);
-  border: 1px solid var(--border-main, #cbd5e1);
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  border: 1px solid var(--border-color);
   padding: 3px 8px;
   border-radius: 4px;
   cursor: pointer;
@@ -354,15 +344,5 @@
 }
 
 .popup-reset-btn:hover {
-  background-color: var(--bg-neutral-hover, #e2e8f0);
-}
-
-[data-theme="dark"] .popup-reset-btn {
-  background-color: #334155;
-  color: #f1f5f9;
-  border-color: #475569;
-}
-
-[data-theme="dark"] .popup-reset-btn:hover {
-  background-color: #475569;
+  background-color: var(--bg-hover);
 }

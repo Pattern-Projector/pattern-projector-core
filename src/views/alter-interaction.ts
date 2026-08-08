@@ -41,7 +41,7 @@ function setupSelectTool(tool: paper.Tool, deps: ToolDependencies) {
     if (selectionBox) selectionBox.remove();
     selectionBox = new deps.paperCore.Path({
       segments: [event.point],
-      strokeColor: new deps.paperCore.Color("#0099ff"),
+      strokeColor: new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#d97706'),
       dashArray: [4, 4],
       fillColor: new deps.paperCore.Color(0, 0.6, 1, 0.1),
       closed: false
@@ -126,7 +126,7 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
   tool.onMouseDown = (event: paper.ToolEvent) => {
     if (alterState.slashLine) alterState.slashLine.remove();
     const line = new deps.paperCore.Path.Line(event.point, event.point);
-    line.strokeColor = new deps.paperCore.Color("red");
+    line.strokeColor = new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--primary-ink').trim() || '#7e22ce');
     line.strokeWidth = 2 / deps.paperCore.view.zoom;
     line.selected = false;
     alterState.slashLine = line;
@@ -253,14 +253,14 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
     for (const item of sideAItems) {
       if (!('originalStrokeColor' in item.data)) item.data.originalStrokeColor = item.strokeColor;
       if (item.className === 'Path' || item.className === 'Shape') {
-        item.strokeColor = new deps.paperCore.Color("blue");
+        item.strokeColor = new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#d97706');
       }
       alterState.splitSideA.push(item);
     }
     for (const item of sideBItems) {
       if (!('originalStrokeColor' in item.data)) item.data.originalStrokeColor = item.strokeColor;
       if (item.className === 'Path' || item.className === 'Shape') {
-        item.strokeColor = new deps.paperCore.Color("green");
+        item.strokeColor = new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--highlight-ink').trim() || '#16a34a');
       }
       alterState.splitSideB.push(item);
     }
@@ -284,7 +284,7 @@ function setupSpreadTool(tool: paper.Tool, deps: ToolDependencies) {
       alterState.pivotPoint = new deps.paperCore.Path.Circle({
         center: nearestPoint,
         radius: 6 / deps.paperCore.view.zoom,
-        fillColor: new deps.paperCore.Color("orange"),
+        fillColor: new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#d97706'),
         strokeColor: new deps.paperCore.Color("white"),
         strokeWidth: 1.5 / deps.paperCore.view.zoom,
       });
@@ -295,7 +295,7 @@ function setupSpreadTool(tool: paper.Tool, deps: ToolDependencies) {
       alterState.spreadPoint = new deps.paperCore.Path.Circle({
         center: nearestPoint,
         radius: 6 / deps.paperCore.view.zoom,
-        fillColor: new deps.paperCore.Color("dodgerblue"),
+        fillColor: new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#d97706'),
         strokeColor: new deps.paperCore.Color("white"),
         strokeWidth: 1.5 / deps.paperCore.view.zoom,
       });
