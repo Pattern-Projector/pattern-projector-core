@@ -326,9 +326,7 @@ body {
 }
 
 .dropdown-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
+  position: fixed;
   background: var(--bg-header);
   border: 1px solid var(--border-main);
   border-radius: 8px;
@@ -337,14 +335,10 @@ body {
     4px 4px 0 var(--border-main),
     6px 6px 0 var(--shadow-color);
   min-width: 200px;
-  display: none;
+  display: flex;
   flex-direction: column;
   padding: 0.5rem;
   z-index: 2000; /* Ensure it floats above everything */
-}
-
-.custom-dropdown.open .dropdown-menu {
-  display: flex;
 }
 
 .dropdown-item {

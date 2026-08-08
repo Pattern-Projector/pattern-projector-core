@@ -72,13 +72,24 @@
 
 .toolbar-menu-content {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 1rem;
   align-items: flex-start;
   flex: 1;
   min-width: 0;
-  overflow: visible;
+  overflow-x: auto;
+  overflow-y: visible;
   padding: 0.5rem;
+  
+  /* Hide scrollbar */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  
+  /* Dynamic fade masks are applied via JS in toolbar.ts */
+}
+
+.toolbar-menu-content::-webkit-scrollbar {
+  display: none;
 }
 
 .global-controls-group {

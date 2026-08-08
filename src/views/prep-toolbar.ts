@@ -91,10 +91,16 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
           (() => {
             const conversion = s.overlapUnit === 'in' ? 72 : s.overlapUnit === 'cm' ? 72 / 2.54 : 1;
             const stepAmount = 1;
-            return renderStepper(s.currentOverlap / conversion, 0, Math.min(s.pageWidth - 1, s.pageHeight - 1) / conversion, (val) => {
+            return renderStepper(Number((s.currentOverlap / conversion).toFixed(2)), 0, Number((Math.min(s.pageWidth - 1, s.pageHeight - 1) / conversion).toFixed(2)), (val) => {
               s.currentOverlap = val * conversion;
               s.currentHorizontalMargin = val * conversion;
               s.currentVerticalMargin = val * conversion;
+              
+              const hInput = document.querySelector(".h-margin-group .stepper-input") as HTMLInputElement;
+              const vInput = document.querySelector(".v-margin-group .stepper-input") as HTMLInputElement;
+              if (hInput) hInput.value = val.toString();
+              if (vInput) vInput.value = val.toString();
+
               actions.updateGridLayout(false);
             }, stepAmount);
           })(),
@@ -131,7 +137,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
     ]),
     // Advanced Toggle
     el("div", { class: "control-group" }, [
-      el("label", {}, ["Tools"]),
+      el("label", {}, ["More"]),
       el(
         "button",
         {
@@ -183,7 +189,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             (() => {
               const conversion = s.overlapUnit === 'in' ? 72 : s.overlapUnit === 'cm' ? 72 / 2.54 : 1;
               const stepAmount = 1;
-              return renderStepper(s.currentHorizontalMargin / conversion, 0, (s.pageWidth - 1) / conversion, (val) => {
+              return renderStepper(Number((s.currentHorizontalMargin / conversion).toFixed(2)), 0, Number(((s.pageWidth - 1) / conversion).toFixed(2)), (val) => {
                 s.currentHorizontalMargin = val * conversion;
                 actions.updateGridLayout(false);
               }, stepAmount);
@@ -195,7 +201,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
             (() => {
               const conversion = s.overlapUnit === 'in' ? 72 : s.overlapUnit === 'cm' ? 72 / 2.54 : 1;
               const stepAmount = 1;
-              return renderStepper(s.currentVerticalMargin / conversion, 0, (s.pageHeight - 1) / conversion, (val) => {
+              return renderStepper(Number((s.currentVerticalMargin / conversion).toFixed(2)), 0, Number(((s.pageHeight - 1) / conversion).toFixed(2)), (val) => {
                 s.currentVerticalMargin = val * conversion;
                 actions.updateGridLayout(false);
               }, stepAmount);

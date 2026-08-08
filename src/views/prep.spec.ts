@@ -65,6 +65,35 @@ test.describe('Prep View', () => {
     });
   });
 
+  test('snapshot test for open dropdown in prep toolbar', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Open advanced tools
+    await page.click('button.toggle-advanced');
+    
+    // Click Order dropdown to open the menu
+    await page.click('.advanced-controls .control-group:has-text("Order") .dropdown-trigger');
+    await page.waitForSelector('.dropdown-menu');
+    await page.waitForTimeout(500); // Give it time to animate and position
+
+    // Capture snapshot of the open dropdown to ensure no clipping
+    await expect(page).toHaveScreenshot('prep-view-dropdown-open.png', {
+      fullPage: true
+    });
+  });
+
   test('should render complex pdf in prep when opened after another pattern', async ({ page }) => {
     await page.goto('/');
     

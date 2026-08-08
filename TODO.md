@@ -4,10 +4,10 @@
 - Instead of "Open a pattern to enable this tool" list out the types of files that can use that tool e.g. "Open a SVG or PDF to enable this tool" 
 
 ## Prep
-- have the advanced tools menu show up to the right of the main tools not below. maybe add horizontal scrolling? or hide the main tools when the advanced are open 
 - be able to shift row independently for weird cases (maybe just in the context menu?)
 - make default export to load the pattern
 - rethink colours for highlighting and bookmarking styles. maybe make the bookmark icon in chip bolder and the outline.
+- add the same functionality from the styles tab to the layers tab. i.e. bookmarking, hide/show icon, grid/scroll view (share code between the two)
 
 ## Alter
 

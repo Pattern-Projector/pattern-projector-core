@@ -45,9 +45,12 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
         const vInput = document.querySelector(".v-margin-group .stepper-input") as HTMLInputElement;
         const oInput = document.querySelector(".overlap-group .stepper-input") as HTMLInputElement;
         
-        if (hInput) hInput.value = newVal.toString();
-        if (vInput) vInput.value = newVal.toString();
-        if (oInput) oInput.value = newVal.toString();
+        const conversion = settings.overlapUnit === 'in' ? 72 : settings.overlapUnit === 'cm' ? 72 / 2.54 : 1;
+        const displayVal = Number((newVal / conversion).toFixed(2)).toString();
+        
+        if (hInput) hInput.value = displayVal;
+        if (vInput) vInput.value = displayVal;
+        if (oInput) oInput.value = displayVal;
         return false; // Prevent panning
       }
     },

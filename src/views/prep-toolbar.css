@@ -40,16 +40,6 @@
   align-items: flex-start;
 }
 
-.toolbar-menu-content {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: flex-start;
-  flex: 1;
-  min-width: 0;
-  overflow: visible;
-  padding: 0.5rem;
-}
 
 .global-controls-group {
   display: flex;
@@ -96,11 +86,11 @@
 
 .advanced-controls {
   display: flex;
-  flex-flow: row wrap;
+  flex-flow: row nowrap;
   gap: 1rem;
   align-items: flex-end;
-  flex: 1 0 100%;
-  padding-top: 0.5rem;
+  padding-left: 1rem;
+  border-left: 1px solid var(--border-main);
 }
 
 .layer-chip {

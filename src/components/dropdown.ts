@@ -20,57 +20,101 @@ export function renderDropdown(
     options.find((o) => o.value === currentValue)?.label || currentValue;
   let dropdownNode: HTMLElement;
 
-  const closeHandler = (e: MouseEvent) => {
-    if (!dropdownNode.contains(e.target as Node)) {
-      dropdownNode.classList.remove("open");
-      document.removeEventListener("click", closeHandler);
+  const triggerNode = el(
+    "div",
+    { class: "dropdown-trigger" },
+    [
+      ...(triggerPrefix ? [triggerPrefix] : []),
+      el("span", { class: "dropdown-label" }, [currentLabel]),
+      el("span", { class: "material-symbols-rounded" }, ["expand_more"]),
+    ]
+  );
+
+  const menuNode = el(
+    "div",
+    { class: "dropdown-menu" },
+    options.map((o) => {
+      const isActive = o.value === currentValue;
+      return el(
+        "div",
+        {
+          class: `dropdown-item ${isActive ? "active" : ""} ${o.disabled ? "disabled" : ""}`,
+          title: o.title || "",
+          onclick: (e: Event) => {
+            e.stopPropagation();
+            if (o.disabled) return;
+            onchange(o.value);
+            dropdownNode.classList.remove("open");
+            menuNode.remove();
+            cleanup();
+          },
+        },
+        [o.label],
+      );
+    })
+  );
+
+  const updatePosition = () => {
+    if (!triggerNode.isConnected) {
+      cleanup();
+      return;
+    }
+    const rect = triggerNode.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    
+    // If there is less than 250px below and more space above, render it upwards
+    if (spaceBelow < 250 && spaceAbove > spaceBelow) {
+      menuNode.style.top = 'auto';
+      menuNode.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+    } else {
+      menuNode.style.bottom = 'auto';
+      menuNode.style.top = `${rect.bottom + 4}px`;
+    }
+    
+    // Ensure it doesn't clip off the right edge of the screen
+    if (rect.left + 200 > window.innerWidth) { // 200 is min-width
+       menuNode.style.left = 'auto';
+       menuNode.style.right = `${window.innerWidth - rect.right}px`;
+    } else {
+       menuNode.style.right = 'auto';
+       menuNode.style.left = `${rect.left}px`;
     }
   };
 
-  dropdownNode = el("div", { class: "custom-dropdown" }, [
-    el(
-      "div",
-      {
-        class: "dropdown-trigger",
-        onclick: (e) => {
-          e.stopPropagation();
-          const isOpen = dropdownNode.classList.toggle("open");
-          if (isOpen) {
-            document.addEventListener("click", closeHandler);
-          } else {
-            document.removeEventListener("click", closeHandler);
-          }
-        },
-      },
-      [
-        ...(triggerPrefix ? [triggerPrefix] : []),
-        el("span", { class: "dropdown-label" }, [currentLabel]),
-        el("span", { class: "material-symbols-rounded" }, ["expand_more"]),
-      ],
-    ),
-    el(
-      "div",
-      { class: "dropdown-menu" },
-      options.map((o) => {
-        const isActive = o.value === currentValue;
-        return el(
-          "div",
-          {
-            class: `dropdown-item ${isActive ? "active" : ""} ${o.disabled ? "disabled" : ""}`,
-            title: o.title || "",
-            onclick: (e: Event) => {
-              e.stopPropagation();
-              if (o.disabled) return;
-              onchange(o.value);
-              dropdownNode.classList.remove("open");
-              document.removeEventListener("click", closeHandler);
-            },
-          },
-          [o.label],
-        );
-      }),
-    ),
-  ]);
+  const closeHandler = (e: MouseEvent) => {
+    if (!triggerNode.contains(e.target as Node) && !menuNode.contains(e.target as Node)) {
+      dropdownNode.classList.remove("open");
+      cleanup();
+    }
+  };
+
+  const scrollHandler = () => {
+    updatePosition();
+  };
+
+  const cleanup = () => {
+    menuNode.remove();
+    document.removeEventListener("click", closeHandler);
+    window.removeEventListener("resize", updatePosition);
+    window.removeEventListener("scroll", scrollHandler, true);
+  };
+
+  triggerNode.onclick = (e) => {
+    e.stopPropagation();
+    const isOpen = dropdownNode.classList.toggle("open");
+    if (isOpen) {
+      document.body.appendChild(menuNode);
+      updatePosition();
+      document.addEventListener("click", closeHandler);
+      window.addEventListener("resize", updatePosition);
+      window.addEventListener("scroll", scrollHandler, true);
+    } else {
+      cleanup();
+    }
+  };
+
+  dropdownNode = el("div", { class: "custom-dropdown" }, [triggerNode]);
 
   return dropdownNode;
 }
