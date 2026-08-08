@@ -1,60 +1,48 @@
 import { el } from "@/lib/dom";
-import { t } from "@/lib/i18n";
+import { createSharedList } from "./shared-list";
 
 export interface Layer {
   id: string | number;
   name: string;
   visible?: boolean;
+  bookmarked?: boolean;
 }
 
 export function createLayerList(
   getLayers: () => Layer[],
   onLayerChange: () => void
 ) {
-  const container = el("div", { class: "layer-list toolbar-menu-content" });
-
-  function render() {
-    const layers = getLayers();
-    container.innerHTML = "";
-    
-    if (layers.length === 0) {
-      container.appendChild(el("div", { 
-        style: "padding: 0.5rem; color: var(--text-muted); font-style: italic; font-size: 0.85rem;" 
-      }, [t("LayerMenu.noLayers")]));
-      return;
-    }
-    
-    const anyVisible = layers.some(l => l.visible !== false);
-    container.appendChild(el("button", { 
-      class: "layer-chip toggle-all",
-      onclick: () => { 
-        const target = !anyVisible;
-        layers.forEach(l => (l.visible = target)); 
-        render();
-        onLayerChange();
-      } 
-    }, [anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll")]));
-    
-    layers.forEach(l => {
+  const sharedList = createSharedList<Layer>({
+    getItems: getLayers,
+    onItemChange: onLayerChange,
+    renderItem: (l: Layer, list: HTMLElement, updateList: () => void) => {
       const chip = el("button", { 
-        class: `layer-chip ${l.visible ? "active" : ""}`, 
-        onclick: () => { 
+        class: `layer-chip ${l.visible ? "active" : ""} ${l.bookmarked ? "bookmarked" : ""}`, 
+        onclick: (e: MouseEvent) => { 
+          e.stopPropagation();
           l.visible = !l.visible; 
-          render(); 
+          updateList(); 
           onLayerChange(); 
         } 
       }, [l.name]);
+
+      const bookmarkBtn = el("span", {
+        class: `material-symbols-rounded shared-bookmark-btn ${l.bookmarked ? "bookmarked" : ""}`,
+        title: l.bookmarked ? "Unbookmark Layer" : "Bookmark Layer",
+        onclick: (e: MouseEvent) => {
+          e.stopPropagation();
+          l.bookmarked = !l.bookmarked;
+          if (l.bookmarked) l.visible = true;
+          updateList();
+          onLayerChange();
+        }
+      }, [l.bookmarked ? "bookmark" : "bookmark_border"]);
+      chip.appendChild(bookmarkBtn);
       
       chip.dataset.layerId = l.id.toString();
-      container.appendChild(chip);
-    });
-  }
+      list.appendChild(chip);
+    }
+  });
 
-  // Initial render
-  render();
-
-  return {
-    element: container,
-    update: render
-  };
+  return sharedList;
 }

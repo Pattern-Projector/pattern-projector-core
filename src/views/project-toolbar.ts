@@ -29,7 +29,7 @@ export interface ProjectActions {
   updateLineAngle: (angle: string) => void;
 }
 
-export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions) {
+export function renderProjectToolbar(s: Engine.ProjectSettings, actions: ProjectActions, isMetadataLoaded: boolean = true) {
   let content: HTMLElement[] = [];
 
   if (s.isCalibrating) {

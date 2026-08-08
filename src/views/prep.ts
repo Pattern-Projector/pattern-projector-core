@@ -78,7 +78,7 @@ export function renderPrepView(): ViewResult {
     () => Engine.cachedPrepData?.layers || [],
     () => { actions.triggerRender(); }
   );
-  const layerList = layerListComponent.element;
+  const layerList = layerListComponent.container;
   
   let deps: Interaction.PrepInteractionDeps;
 const pageGridComponent = createPageGrid({

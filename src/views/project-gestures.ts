@@ -697,7 +697,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const s = Engine.settings;
     
     const showGuidelineMagnifier = s.showGuideline && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine || vs.dragLineIndex >= 0);
-    const showDraftingMagnifier = s.showDraftingToolbar && ((s.draftingMode === "line" && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine)) || vs.dragDraftingLineIndex >= 0);
+    const showDraftingMagnifier = s.showDraftingToolbar && ((s.draftingMode === "line" && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine)) || (vs.dragDraftingLineIndex ?? -1) >= 0);
     const shouldShowMagnifier = (s.isMagnifying || showGuidelineMagnifier || showDraftingMagnifier) && !s.isZoomedOut;
 
     if (shouldShowMagnifier) {

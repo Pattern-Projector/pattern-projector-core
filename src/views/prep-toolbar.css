@@ -94,7 +94,10 @@
 }
 
 .layer-chip {
-  padding: 0.4rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
   border-radius: 8px;
   border: 1px solid var(--primary-contrast);
   background: var(--bg-header);
@@ -167,7 +170,7 @@
   background: var(--primary-contrast);
 }
 
-.style-list-scrollable {
+.shared-list-scrollable {
   flex-wrap: nowrap !important;
   overflow-x: auto !important;
   overflow-y: hidden !important;
@@ -177,7 +180,7 @@
   padding-bottom: 8px; /* Extra breathing room for scrollbar */
 }
 
-.style-tab-container {
+.shared-tab-container {
   display: flex;
   flex-direction: row;
   align-items: center;
@@ -186,7 +189,7 @@
   overflow: hidden;
 }
 
-.style-sticky-controls {
+.shared-sticky-controls {
   display: flex;
   gap: 0.5rem;
   flex-shrink: 0;
@@ -195,32 +198,32 @@
   align-items: center;
 }
 
-.style-bookmark-btn {
+.shared-bookmark-btn {
   font-size: 0.9rem;
   opacity: 0.3;
   transition: opacity 0.2s ease, color 0.2s ease;
   cursor: pointer;
 }
 
-.style-bookmark-btn:hover {
+.shared-bookmark-btn:hover {
   opacity: 0.8;
 }
 
-.style-bookmark-btn.bookmarked {
+.shared-bookmark-btn.bookmarked {
   opacity: 1;
   color: #b45309; /* AA compliant contrast warm corporate amber */
 }
 
-.element-style-chip.bookmarked {
+.element-style-chip.bookmarked, .layer-chip.bookmarked {
   border: 2px solid #b45309 !important;
   box-shadow: 0 0 0 2px rgba(180, 83, 9, 0.3) !important;
 }
 
-.element-style-chip.active .style-bookmark-btn.bookmarked {
+.element-style-chip.active .shared-bookmark-btn.bookmarked, .layer-chip.active .shared-bookmark-btn.bookmarked {
   color: #facc15 !important; /* Yellow/gold icon on dark/purple active background */
 }
 
-.style-tab-container.grid-layout {
+.shared-tab-container.grid-layout {
   flex-wrap: nowrap;
   align-items: flex-start;
   padding-bottom: 8px;
@@ -229,7 +232,7 @@
 .layer-list.toolbar-menu-content.grid-layout {
   flex-wrap: wrap !important;
   overflow-x: visible !important;
-  max-height: 250px;
+  max-height: 50vh;
   overflow-y: auto;
 }
 
@@ -243,7 +246,7 @@
   border-radius: 8px;
 }
 
-.style-tab-container.grid-layout .style-sticky-controls {
+.shared-tab-container.grid-layout .shared-sticky-controls {
   flex-direction: column;
   align-self: stretch;
   border-right: 1px solid var(--border-main);

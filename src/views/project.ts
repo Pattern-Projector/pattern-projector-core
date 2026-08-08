@@ -74,6 +74,7 @@ interface ProjectViewState {
   dragRectHandleIndex: number;
   isShiftKey: boolean;
   isDrawingNewLine: boolean;
+  pendingProjection: boolean;
 }
 
 export function renderProjectView(): ViewResult {
@@ -95,7 +96,8 @@ export function renderProjectView(): ViewResult {
     dragRectIndex: -1,
     dragRectHandleIndex: -1,
     isShiftKey: false,
-    isDrawingNewLine: false
+    isDrawingNewLine: false,
+    pendingProjection: false
   };
   const isFreshEntry = lastView !== "project" || lastFileName !== state.currentFileName;
   // Default to calibration mode whenever we "get to" this view from another view
@@ -335,9 +337,12 @@ export function renderProjectView(): ViewResult {
     }
     const oldHeaderToolbar = document.querySelector(".header-toolbar-container .toolbar-header-promotion");
     
-    const newToolbar = renderProjectToolbar(s, toolbarCallbacks);
+    const isMetadataLoaded = !!(PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 0);
+    const newToolbar = renderProjectToolbar(s, toolbarCallbacks, isMetadataLoaded);
     if (s.isCalibrating) newToolbar.classList.add("calibrate-toolbar");
-    toolbar.replaceWith(newToolbar);
+    if (toolbar && toolbar.parentNode) {
+      toolbar.replaceWith(newToolbar);
+    }
     toolbar = newToolbar;
 
     if (oldHeaderToolbar && state.headerToolbar) {
@@ -449,6 +454,11 @@ export function renderProjectView(): ViewResult {
         const isMultiPage = data.pageCount > 1;
         const range = isMultiPage ? "1" : "1-";
         PrepEngine.postToWorker({ type: "RENDER", pageRange: range, renderIndividual: true, pdfBuffer: PrepEngine.currentPdfBuffer, mimeType: mime, enabledLayers: getEnabledLayers(), disabledStyleIds: getDisabledStyles(), styleOverrides: getStyleOverrides() }); 
+        
+        if (vs.pendingProjection) {
+          vs.pendingProjection = false;
+          toolbarCallbacks.startProjecting();
+        }
       }
     });
     
@@ -582,15 +592,23 @@ export function renderProjectView(): ViewResult {
     },
     resetSession: Engine.resetSession, fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(); refreshView(); },
     startProjecting: () => {
-      const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
-      if (isMultiPage && vs.warnedFile !== state.currentFileName) {
-        vs.warnedFile = state.currentFileName;
-        showOnePageModal();
+      const proceed = () => {
+        const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
+        if (isMultiPage && vs.warnedFile !== state.currentFileName) {
+          vs.warnedFile = state.currentFileName;
+          showOnePageModal();
+        } else {
+          Engine.settings.isCalibrating = false;
+          Engine.settings.savedCalibrationContext = getCalibrationContext(document.fullscreenElement !== null);
+          Engine.saveSettings();
+          refreshView();
+        }
+      };
+
+      if (PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount === 0) {
+        vs.pendingProjection = true;
       } else {
-        Engine.settings.isCalibrating = false;
-        Engine.settings.savedCalibrationContext = getCalibrationContext(document.fullscreenElement !== null);
-        Engine.saveSettings();
-        refreshView();
+        proceed();
       }
     },
     toggleDraftingToolbar: interactions.toggleDraftingToolbar,
@@ -703,7 +721,8 @@ export function renderProjectView(): ViewResult {
       onDeleteSelected: interactions.deleteSelected
   };
 
-  toolbar = renderProjectToolbar(Engine.settings, toolbarCallbacks);
+  const isMetadataLoaded = !!(PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 0);
+  toolbar = renderProjectToolbar(Engine.settings, toolbarCallbacks, isMetadataLoaded);
   toolbar.classList.add("calibrate-toolbar");
   lineSettingsElement = renderLineSettings(Engine.settings, lineSettingsCallbacks);
   guidelineToolbarElement = renderGuidelineToolbar(Engine.settings, guidelineToolbarCallbacks);

@@ -1,6 +1,6 @@
 import { el } from "@/lib/dom";
-import { t } from "@/lib/i18n";
 import { openSettingsPopup } from "./style-list-popup";
+import { createSharedList } from "./shared-list";
 
 export interface LineStyle {
   id: string;
@@ -26,100 +26,38 @@ export function createStyleList(
   getStyles: () => LineStyle[],
   callbacks: StyleListCallbacks
 ) {
-  let showStylesAsGrid = false;
-  const container = el("div", { class: "style-tab-container" });
-  const list = el("div", { class: "layer-list toolbar-menu-content style-list-scrollable" });
-
-  function render() {
-    const savedScrollLeft = list.scrollLeft;
-    const savedScrollTop = list.scrollTop;
-    container.className = `style-tab-container ${showStylesAsGrid ? "grid-layout" : ""}`;
-    list.className = `layer-list toolbar-menu-content ${showStylesAsGrid ? "grid-layout" : "style-list-scrollable"}`;
-    container.innerHTML = "";
-    list.innerHTML = "";
-    const styles = getStyles();
-    if (styles.length === 0) return;
-
-    const anyVisible = styles.some((s: any) => s.visible !== false);
-    
-    const toggleAllBtn = el("button", { 
-      class: "btn-ghost icon-only",
-      title: anyVisible ? t("LayerMenu.hideAll") : t("LayerMenu.showAll"),
-      onclick: () => { 
-        callbacks.onHighlightStyle(null);
-
-        const target = !anyVisible;
-        styles.forEach((s: any) => (s.visible = target)); 
-        render(); callbacks.onStyleChange();
-      } 
-    }, [el("span", { class: "material-symbols-rounded" }, [anyVisible ? "visibility_off" : "visibility"])]);
-
-    const isIsolateActive = styles.length > 0 && styles.every((s: any) => (s.visible !== false) === !!s.bookmarked);
-
-    const isolatePinnedBtn = el("button", {
-      class: "btn-ghost icon-only",
-      title: isIsolateActive ? "Show All" : "Show Bookmarked",
-      onclick: () => {
-        callbacks.onHighlightStyle(null);
-
-        if (isIsolateActive) {
-          styles.forEach((s: any) => (s.visible = true));
-        } else {
-          styles.forEach((s: any) => {
-            s.visible = !!s.bookmarked;
-          });
-        }
-        render();
-        callbacks.onStyleChange();
-      }
-    }, [el("span", { class: "material-symbols-rounded" }, [isIsolateActive ? "bookmark_added" : "bookmark_border"])]);
-
-    const toggleGridBtn = el("button", {
-      class: "btn-ghost icon-only",
-      title: showStylesAsGrid ? "Scroll Row" : "Grid View",
-      onclick: () => {
-        showStylesAsGrid = !showStylesAsGrid;
-        render();
-      }
-    }, [el("span", { class: "material-symbols-rounded" }, [showStylesAsGrid ? "view_carousel" : "grid_view"])]);
-
-    const stickyControls = el("div", { class: "style-sticky-controls" }, [
-      toggleAllBtn,
-      isolatePinnedBtn,
-      toggleGridBtn
-    ]);
-
-    container.appendChild(stickyControls);
-    container.appendChild(list);
-    
-    // Sort styles: images first, then by ID
-    styles.sort((a: any, b: any) => {
-      if (a.type === "image") return -1;
-      if (b.type === "image") return 1;
-      return a.id.localeCompare(b.id);
-    });
-
-
-
-    styles.forEach((s: any) => {
+  const sharedList = createSharedList<LineStyle>({
+    getItems: () => {
+      const styles = getStyles();
+      // Sort styles: images first, then by ID
+      styles.sort((a, b) => {
+        if (a.type === "image") return -1;
+        if (b.type === "image") return 1;
+        return a.id.localeCompare(b.id);
+      });
+      return styles;
+    },
+    onItemChange: callbacks.onStyleChange,
+    onHighlightItem: callbacks.onHighlightStyle,
+    renderItem: (s: LineStyle, list: HTMLElement, updateList: () => void) => {
       const chip = el("button", { 
         class: `layer-chip element-style-chip ${s.visible ? "active" : ""} ${s.bookmarked ? "bookmarked" : ""}`, 
         onclick: (e: MouseEvent) => { 
           e.stopPropagation();
           s.visible = !s.visible; 
-          render(); 
+          updateList(); 
           callbacks.onStyleChange(); 
         } 
       }, [el("div", { class: "line-sample" })]);
 
       const bookmarkBtn = el("span", {
-        class: `material-symbols-rounded style-bookmark-btn ${s.bookmarked ? "bookmarked" : ""}`,
+        class: `material-symbols-rounded shared-bookmark-btn ${s.bookmarked ? "bookmarked" : ""}`,
         title: s.bookmarked ? "Unbookmark Style" : "Bookmark Style",
         onclick: (e: MouseEvent) => {
           e.stopPropagation();
           s.bookmarked = !s.bookmarked;
           if (s.bookmarked) s.visible = true;
-          render();
+          updateList();
           callbacks.onStyleChange();
         }
       }, [s.bookmarked ? "bookmark" : "bookmark_border"]);
@@ -175,21 +113,8 @@ export function createStyleList(
       });
       chip.dataset.styleId = s.id;
       list.appendChild(chip);
-    });
-
-    if (!showStylesAsGrid) {
-      list.scrollLeft = savedScrollLeft;
-    } else {
-      list.scrollTop = savedScrollTop;
     }
-  }
+  });
 
-  // Initial render
-  render();
-
-  return {
-    container,
-    list,
-    update: render
-  };
+  return sharedList;
 }

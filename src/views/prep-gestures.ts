@@ -75,7 +75,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
             setTimeout(() => {
               const chip = lineStyleList.querySelector(`.element-style-chip[data-style-group-id="${styleGroupId}"]`) as HTMLElement;
               if (chip) {
-                chip.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+                chip.scrollIntoView({ behavior: "smooth", inline: "start", block: "start" });
               }
             }, 50);
           }

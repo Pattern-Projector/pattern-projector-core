@@ -46,6 +46,7 @@ test.describe('Project View', () => {
     
     // Start projecting to enter the default view
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0); 
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -178,6 +179,7 @@ test.describe('Project View', () => {
     // 2. Finish Calibration and Change scale
     await page.waitForSelector('button:has-text("Project")');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.click('button:has(.material-symbols-rounded:has-text("menu"))');
     await page.waitForSelector('.sidebar-drawer');
@@ -229,6 +231,7 @@ test.describe('Project View', () => {
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
 
@@ -249,6 +252,7 @@ test.describe('Project View', () => {
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -332,6 +336,7 @@ test.describe('Project View', () => {
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -354,6 +359,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -402,6 +408,7 @@ test.describe('Project View', () => {
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -424,6 +431,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -462,6 +470,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -517,6 +526,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -576,6 +586,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -631,6 +642,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -719,6 +731,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -811,6 +824,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0); 
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -908,6 +922,7 @@ test.describe('Project View', () => {
     await page.waitForSelector('.view-project');
     
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg, .pattern-layer img, .pattern-layer canvas');
     
@@ -931,6 +946,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -982,6 +998,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
@@ -1040,6 +1057,7 @@ test.describe('Project View', () => {
     
     await page.waitForSelector('.view-project');
     await page.click('button:has-text("Project")');
+    try { await page.getByRole("button", { name: "Got it" }).click({ timeout: 1000 }); } catch (e) {}
     await page.mouse.move(0, 0);
     await page.waitForSelector('.pattern-layer svg');
     await page.waitForTimeout(500);
