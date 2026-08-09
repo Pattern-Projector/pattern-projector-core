@@ -6,6 +6,8 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
   const { preview, lineStyleList, vs, actions, updateLineStyleList } = deps;
   const { settings } = Engine;
 
+  let initialTapTarget: Element | null = null;
+
   return setupWorkspaceGestures({
     workspace: preview,
     getState: () => vs,
@@ -13,7 +15,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
     isCustomDragging: () => Engine.settings.isDraggingOverlap
   }, {
     onPointerDown: (e) => {
-      const target = e.target as SVGElement;
+      initialTapTarget = e.target as Element;
 
 
       if (settings.isDraggingOverlap) {
@@ -58,8 +60,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
 
 
       if (clickDist < 5 && vs.activeTab === "styles") {
-        const el = document.elementFromPoint(e.clientX, e.clientY) as HTMLElement;
-        const targetElement = el?.closest("[data-style-group-id]") as HTMLElement;
+        const targetElement = initialTapTarget?.closest("[data-style-group-id]");
         const styleGroupId = targetElement?.getAttribute("data-style-group-id")?.replace("#", "");
         if (styleGroupId) {
           const styles = Engine.cachedPrepData?.lineStyles || [];
