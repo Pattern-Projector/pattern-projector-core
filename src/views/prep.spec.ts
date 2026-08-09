@@ -321,4 +321,44 @@ test.describe('Prep View', () => {
       fullPage: true
     });
   });
+
+  test('snapshot test for embedded image visibility in prep view', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/embedded-image-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("embedded-image-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("embedded-image-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Verify "Images" chip is visible and active
+    await page.click('.tab-btn:has-text("Styles")');
+    await expect(page.locator('.tab-btn:has-text("Styles")')).toHaveClass(/active/);
+    await page.waitForSelector('.layer-chip:has-text("Images")');
+    await expect(page.locator('.layer-chip:has-text("Images")')).toHaveClass(/active/);
+    
+    // Capture snapshot of the pattern with the image properly composited
+    await expect(page).toHaveScreenshot('prep-view-embedded-image-pattern-visible.png', {
+      fullPage: true
+    });
+
+    // Toggle the Images chip OFF
+    await page.click('.layer-chip:has-text("Images")');
+    await expect(page.locator('.layer-chip:has-text("Images")')).not.toHaveClass(/active/);
+    
+    // Wait for the re-render (Loading... appears and disappears)
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Capture snapshot without the image
+    await expect(page).toHaveScreenshot('prep-view-embedded-image-pattern-hidden.png', {
+      fullPage: true
+    });
+  });
 });

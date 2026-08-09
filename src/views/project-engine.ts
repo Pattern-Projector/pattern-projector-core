@@ -171,6 +171,7 @@ if (initialLocal) {
     delete parsed.isCalibrating;
     delete parsed.patternScale;
     delete parsed.savedCalibrationContext;
+    delete parsed.isZoomedOut;
     Object.assign(settings, parsed);
   } catch (e) {}
 }
@@ -185,6 +186,7 @@ export async function saveSettings() {
   delete toSave.showLineSettings;
   delete toSave.showGuideline;
   delete toSave.isMagnifying;
+  delete toSave.isZoomedOut;
   delete toSave.isDrawing;
   delete toSave.isWaitingToDrawNewLine;
   delete toSave.isCalibrating;

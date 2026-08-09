@@ -6,7 +6,6 @@
 ## Prep
 - be able to shift row independently for weird cases (maybe just in the context menu?)
 - make default export to load the pattern
-- Something weird is happening with the images chip in the styles tab
 
 ## Alter
 

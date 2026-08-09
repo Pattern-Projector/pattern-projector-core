@@ -125,3 +125,12 @@ const pngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAfQAAAH0CAIAAABEtEjdAAAHrUlEQVR4nO3OA
 const pngOutPath = path.resolve("./tests/fixtures/test-image.png");
 fs.writeFileSync(pngOutPath, Buffer.from(pngBase64, 'base64'));
 console.log(`Generated test-image.png at ${pngOutPath}`);
+
+// Generate Embedded Image PDF
+const embeddedPngBase64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+const embeddedDoc = new jsPDF();
+embeddedDoc.text("Embedded Image Below", 10, 10);
+embeddedDoc.addImage(embeddedPngBase64, "PNG", 10, 20, 50, 50);
+const embeddedOutPath = path.resolve("./tests/fixtures/embedded-image-pattern.pdf");
+fs.writeFileSync(embeddedOutPath, Buffer.from(embeddedDoc.output('arraybuffer')));
+console.log(`Generated embedded-image-pattern.pdf at ${embeddedOutPath}`);

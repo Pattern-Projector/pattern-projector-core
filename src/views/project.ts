@@ -28,6 +28,7 @@ let lastFileName = "";
 state.onViewChange((v) => {
   if (v !== "project") {
     lastView = "";
+    Engine.settings.isZoomedOut = false;
   }
 });
 
@@ -100,6 +101,21 @@ export function renderProjectView(): ViewResult {
     pendingProjection: false
   };
   const isFreshEntry = lastView !== "project" || lastFileName !== state.currentFileName;
+  if (lastFileName !== state.currentFileName) {
+    Engine.settings.showLineSettings = false;
+    Engine.settings.showGuideline = false;
+    Engine.settings.showDraftingToolbar = false;
+    Engine.settings.showScaleMenu = false;
+    Engine.settings.rotation = 0;
+    Engine.settings.flipH = false;
+    Engine.settings.flipV = false;
+    Engine.settings.zoom = 1;
+    Engine.settings.panX = 0;
+    Engine.settings.panY = 0;
+    Engine.settings.isZoomedOut = false;
+    Engine.settings.isMagnifying = false;
+  }
+  
   // Default to calibration mode whenever we "get to" this view from another view
   lastView = "project";
   lastFileName = state.currentFileName;
@@ -255,10 +271,12 @@ export function renderProjectView(): ViewResult {
     }
     
     if (s.isZoomedOut) {
+      const scaledW = patternW_px * fitScale;
+      const scaledH = patternH_px * fitScale;
       calWrapper.style.transform = "none";
-      patternLayer.style.transform = `translate(${rect.width / 2}px, ${rect.height / 2 + 40}px) scale(${fitScale}) translate(${-patternW_px / 2}px, ${-patternH_px / 2}px)`;
-      patternLayer.style.width = `${patternW_px}px`;
-      patternLayer.style.height = `${patternH_px}px`;
+      patternLayer.style.transform = `translate(${rect.width / 2 - scaledW / 2}px, ${rect.height / 2 + 40 - scaledH / 2}px)`;
+      patternLayer.style.width = `${scaledW}px`;
+      patternLayer.style.height = `${scaledH}px`;
 
       const unitFactor = s.unit === "in" ? 1 : 2.54, pxToUnits = unitFactor / 96;
       const matW_screen = (s.width / pxToUnits) * fitScale / s.zoom, matH_screen = (s.height / pxToUnits) * fitScale / s.zoom;

@@ -141,17 +141,17 @@
   overflow: visible !important;
 }
 
+.view-prep .page-item svg image,
+.view-prep .page-item svg use {
+  mix-blend-mode: darken;
+}
+
   /* Highlighting for SVG lines */
   .highlighted-line {
     stroke: var(--highlight) !important;
-    fill: var(--highlight) !important;
-    stroke-width: 3px !important;
-    opacity: 1 !important;
-    filter: drop-shadow(0 0 2px var(--highlight));
+    filter: drop-shadow(0 0 3px var(--highlight)) drop-shadow(0 0 1px var(--highlight)) !important;
     transition:
       stroke 0.1s ease-out,
-      fill 0.1s ease-out,
-      stroke-width 0.1s ease-out,
       filter 0.1s ease-out;
   }
 

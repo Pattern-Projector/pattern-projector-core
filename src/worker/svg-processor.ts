@@ -230,7 +230,7 @@ export function extractElementStyles(svg: string): any[] {
         styleGroups.set(key, {
           id: key,
           type: "image",
-          visible: false,
+          visible: true,
           variants: new Set(["image", "use"]),
         });
       } else {

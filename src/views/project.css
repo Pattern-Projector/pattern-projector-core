@@ -145,6 +145,8 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 
 .pattern-layer > svg, .magnifier-content > svg {
   display: block; margin: 0; padding: 0;
+  width: 100% !important;
+  height: 100% !important;
   overflow: visible !important;
   background-color: var(--color-white); /* Moved here to be under the theme filter */
   filter: var(--theme-filter, none); /* Apply filter to the 2D inner svg */
