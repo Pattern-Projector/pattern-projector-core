@@ -361,4 +361,36 @@ test.describe('Prep View', () => {
       fullPage: true
     });
   });
+
+  test('snapshot test for row shifting in prep view', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/multipage-grid-pattern.pdf');
+
+    await page.waitForSelector('.recent-card:has-text("multipage-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.click('.recent-card:has-text("multipage-grid-pattern.pdf") .btn-ghost:has-text("Prep")');
+    await page.waitForSelector('.view-prep');
+    await page.waitForSelector('.page-item');
+    await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
+    await page.waitForTimeout(500);
+
+    // Click the more menu on the second page (index 1) to open the context menu
+    await page.locator('.page-item').nth(1).locator('.page-more-btn').click();
+    
+    // Fill the stepper for shifting
+    const shiftRowStepper = page.locator('.menu-item-static:has-text("Shift Row (pt)") input.stepper-input');
+    await shiftRowStepper.fill('100'); // Shift by 100 pt
+    await shiftRowStepper.press('Enter');
+
+    // Wait for the transform to apply
+    await page.waitForTimeout(500);
+
+    // Capture snapshot of the row shifted
+    await expect(page).toHaveScreenshot('prep-view-multipage-grid-shift-row.png', {
+      fullPage: true
+    });
+  });
 });

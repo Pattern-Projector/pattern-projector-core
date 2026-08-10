@@ -4,6 +4,7 @@ import * as Engine from "@/views/prep-engine";
 import { ToolbarActions } from "@/views/prep-toolbar";
 import { getFlatRangeArray, compressRangeArray } from "@/lib/pagination";
 import type { PrepViewState } from "@/views/prep";
+import { renderStepper } from "@/components/stepper";
 
 export interface PrepInteractionDeps {
   vs: PrepViewState;
@@ -44,6 +45,8 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   const { settings } = Engine;
   const isColFlow = settings.currentLineDirection === "column";
   const lineCount = settings.currentLineCount;
+  const lineIndex = isColFlow ? Math.floor(index / lineCount) : index % lineCount;
+  const currentOffset = settings.lineOffsets?.[lineIndex] || 0;
 
   const menu = el("div", { 
     class: "page-context-menu",
@@ -75,6 +78,18 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
     el("div", { class: "page-divider" }),
     el("button", { class: "menu-item", onclick: () => handlePageAction(deps, index, "fillLine") }, [
       el("span", { class: "material-symbols-rounded" }, ["last_page"]), t(`StitchMenu.fillLine.${settings.currentLineDirection === 'column' ? 'row' : 'column'}`)
+    ]),
+    el("div", { class: "page-divider" }),
+    el("div", { 
+      class: "menu-item menu-item-static",
+      onclick: (e: MouseEvent) => e.stopPropagation()
+    }, [
+      el("span", { style: "flex-grow: 1;" }, [isColFlow ? "Shift Row (pt)" : "Shift Col (pt)"]),
+      renderStepper(currentOffset, -Infinity, Infinity, (val) => {
+        settings.lineOffsets = settings.lineOffsets || {};
+        settings.lineOffsets[lineIndex] = val;
+        deps.actions.updateGridLayout(false);
+      }, 1)
     ]),
   ]);
 

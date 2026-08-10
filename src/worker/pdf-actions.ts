@@ -222,7 +222,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
 
                       const col = lineDirection === "row" ? Math.floor(idx / numRows) : idx % numCols;
                       const row = lineDirection === "row" ? idx % numRows : Math.floor(idx / numCols);
-                      const xOffset = col * (pageWidth - marginPt);
+                      let xOffset = col * (pageWidth - marginPt);
                       let finalRow = row;
                       if (verticalAlignment === "bottom") {
                         let count = 0;
@@ -235,7 +235,13 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                         const shift = numRows - count;
                         finalRow = row + shift;
                       }
-                      const yOffset = finalRow * (pageHeight - marginPt);
+                      let yOffset = finalRow * (pageHeight - marginPt);
+
+                      if (lineDirection === "column") {
+                         xOffset += eventData.lineOffsets?.[row] || 0;
+                      } else {
+                         yOffset += eventData.lineOffsets?.[col] || 0;
+                      }
 
                       const doc = mupdf.Document.openDocument(buffer, srcFormat);
                       const hasDisabledStyles = disabledStyleIds && disabledStyleIds.length > 0;
@@ -354,7 +360,9 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                 pageHeight,
                 marginPt,
                 lineDirection,
-                verticalAlignment
+                verticalAlignment,
+                false,
+                eventData.lineOffsets || {}
               );
               finalSvg = stitched;
             } else {
@@ -466,7 +474,9 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
               pageHeight,
               marginPt,
               lineDirection,
-              verticalAlignment
+              verticalAlignment,
+              false,
+              eventData.lineOffsets || {}
             );
             ctx.postMessage({
               type: "RESULT",

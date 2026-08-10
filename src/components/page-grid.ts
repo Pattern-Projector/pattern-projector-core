@@ -9,6 +9,7 @@ export interface PageGridState {
     currentLineDirection: "row" | "column";
     currentLineCount: number;
     currentVerticalAlignment: "top" | "center" | "bottom";
+    lineOffsets: Record<number, number>;
   };
   activePrepTab: "stitch" | "layers" | "styles";
   svgs: string[];
@@ -133,7 +134,20 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
 
       p.style.width = `${pageWidth}pt`;
       p.style.height = `${pageHeight}pt`;
-      p.style.transform = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
+      
+      let transformStr = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
+      
+      const isCol = settings.currentLineDirection === "column";
+      const lineIndex = isCol ? Math.floor(i / settings.currentLineCount) : i % settings.currentLineCount;
+      const offset = settings.lineOffsets?.[lineIndex] || 0;
+      if (offset !== 0) {
+        if (isCol) {
+          transformStr += ` translateX(${offset}pt)`;
+        } else {
+          transformStr += ` translateY(${offset}pt)`;
+        }
+      }
+      p.style.transform = transformStr.trim();
     });
 
     callbacks.onReapplyHighlight();

@@ -110,6 +110,7 @@ export const settings: ToolbarState = {
   pageHeight: 842,
   pageCount: 1,
   pageRotation: 0,
+  lineOffsets: {},
 }; 
 // Store initial settings to reset to
 const initialSettings = { ...settings };
@@ -497,6 +498,7 @@ export function triggerExport(
     gridDimensions: cachedPrepData?.dimensions,
     styleOverrides,
     pageRotation: settings.pageRotation || 0,
+    lineOffsets: settings.lineOffsets || {},
   }, [bufferCopy]);
 }
 

@@ -37,6 +37,7 @@ export interface ToolbarState {
   pageHeight: number;
   pageCount: number; // Add pageCount to state
   pageRotation: number;
+  lineOffsets: Record<number, number>; // Maps line index to pt offset
 }
 
 /**
@@ -230,7 +231,7 @@ export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
   let exportName = baseName + "-prepped";
   let localFormat = s.exportFormat;
   let localStitch = true; // Default to current tab context
-  let loadAfterExport = false;
+  let loadAfterExport = true;
 
   const container = el("div", { style: "display: flex; flex-direction: column; gap: 1.5rem;" });
   let modal: { close: () => void };

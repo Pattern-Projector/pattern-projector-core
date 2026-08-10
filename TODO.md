@@ -4,8 +4,7 @@
 - Instead of "Open a pattern to enable this tool" list out the types of files that can use that tool e.g. "Open a SVG or PDF to enable this tool" 
 
 ## Prep
-- be able to shift row independently for weird cases (maybe just in the context menu?)
-- make default export to load the pattern
+
 
 ## Alter
 

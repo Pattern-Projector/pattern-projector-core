@@ -33,7 +33,8 @@ export function stitchSVGs(
   marginPt: number,
   lineDirection: "column" | "row" = "column",
   verticalAlignment: "top" | "bottom" = "top",
-  htmlMode: boolean = false
+  htmlMode: boolean = false,
+  lineOffsets: Record<number, number> = {}
 ): string {
   const rows = Math.ceil(svgs.length / cols);
   const totalW = cols * pageWidthPt - (cols - 1) * marginPt;
@@ -66,7 +67,18 @@ export function stitchSVGs(
       finalRow = row + shift;
     }
 
-    const xTranslate = col * (pageWidthPt - marginPt), yTranslate = finalRow * (pageHeightPt - marginPt);
+    let xTranslate = col * (pageWidthPt - marginPt);
+    let yTranslate = finalRow * (pageHeightPt - marginPt);
+
+    if (lineDirection === "column") {
+      // lineDirection column means grid flows left-to-right, forming horizontal rows.
+      // We shift these rows horizontally.
+      xTranslate += lineOffsets[row] || 0;
+    } else {
+      // lineDirection row means grid flows top-to-bottom, forming vertical columns.
+      // We shift these columns vertically.
+      yTranslate += lineOffsets[col] || 0;
+    }
     
     let usedDOMParser = false;
     if (hasDOMParser && parser && serializer) {
