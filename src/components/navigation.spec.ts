@@ -20,7 +20,7 @@ test.describe("Navigation & Sidebar", () => {
     // Initially (no file), tools should be disabled
     const prepOption = page.locator(".dropdown-item", { hasText: "Prep" });
     await expect(prepOption).toHaveClass(/disabled/);
-    await expect(prepOption).toHaveAttribute("title", /Open a pattern to enable this tool/);
+    await expect(prepOption).toHaveAttribute("title", /Open a PDF or SVG to enable this tool/);
 
     await page.waitForTimeout(100); // Allow render to settle
     await expect(page).toHaveScreenshot("view-selector-disabled.png", {

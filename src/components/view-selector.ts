@@ -1,8 +1,18 @@
-import { state } from "@/state";
-import { t } from "@/lib/i18n";
+import { state, ViewMode } from "@/state";
+import { t, getLanguage } from "@/lib/i18n";
 import { renderDropdown, DropdownOption } from "@/components/dropdown";
 import * as Engine from "@/views/project-engine";
-import { isViewSupported } from "@/lib/file-utils";
+import { isViewSupported, getSupportedFileTypesList } from "@/lib/file-utils";
+
+function getTooltipForView(view: ViewMode | "calibrate", fileName?: string, mimeType?: string): string {
+  if (isViewSupported(view, fileName, mimeType)) return "";
+  let types = getSupportedFileTypesList(view);
+  types = types.map((type) => (type === "Image" ? t("Core.imageType") : type));
+  
+  const listFormatter = new Intl.ListFormat(getLanguage(), { type: "disjunction" });
+  const formattedTypes = listFormatter.format(types);
+  return t("Core.noFileTooltip").replace("{fileTypes}", formattedTypes);
+}
 
 export function renderViewSelector(triggerPrefix?: HTMLElement) {
   const fileName = state.currentFileName;
@@ -15,31 +25,31 @@ export function renderViewSelector(triggerPrefix?: HTMLElement) {
       value: "prep",
       label: t("Core.viewPrep"),
       disabled: !isViewSupported("prep", fileName, mimeType),
-      title: !isViewSupported("prep", fileName, mimeType) ? t("Core.noFileTooltip") : "",
+      title: getTooltipForView("prep", fileName, mimeType),
     },
     {
       value: "alter",
       label: t("Core.viewAlter"),
       disabled: !isViewSupported("alter", fileName, mimeType),
-      title: !isViewSupported("alter", fileName, mimeType) ? t("Core.noFileTooltip") : "",
+      title: getTooltipForView("alter", fileName, mimeType),
     },
     {
       value: "arrange",
       label: t("Core.viewArrange"),
       disabled: !isViewSupported("arrange", fileName, mimeType),
-      title: !isViewSupported("arrange", fileName, mimeType) ? t("Core.noFileTooltip") : "",
+      title: getTooltipForView("arrange", fileName, mimeType),
     },
     {
       value: "trace",
       label: t("Core.viewTrace"),
       disabled: !isViewSupported("trace", fileName, mimeType),
-      title: !isViewSupported("trace", fileName, mimeType) ? t("Core.noFileTooltip") : "",
+      title: getTooltipForView("trace", fileName, mimeType),
     },
     {
       value: "calibrate",
       label: t("Core.viewCalibrate"),
       disabled: !isViewSupported("calibrate", fileName, mimeType),
-      title: !isViewSupported("calibrate", fileName, mimeType) ? t("Core.noFileTooltip") : "",
+      title: getTooltipForView("calibrate", fileName, mimeType),
     },
   ];
 
@@ -49,7 +59,7 @@ export function renderViewSelector(triggerPrefix?: HTMLElement) {
       value: "project",
       label: t("Header.project"),
       disabled: !isViewSupported("project", fileName, mimeType),
-      title: !isViewSupported("project", fileName, mimeType) ? t("Core.noFileTooltip") : "",
+      title: getTooltipForView("project", fileName, mimeType),
     });
   }
 

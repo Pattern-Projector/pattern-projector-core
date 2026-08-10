@@ -183,6 +183,26 @@ export function isViewSupported(view: ViewMode | "calibrate", fileName?: string,
 }
 
 /**
+ * Returns a list of supported file types for a specific view mode.
+ */
+export function getSupportedFileTypesList(view: ViewMode | "calibrate"): string[] {
+  switch (view) {
+    case "prep":
+    case "arrange":
+      return ["PDF", "SVG"];
+    case "alter":
+      return ["SVG"];
+    case "trace":
+      return ["PDF", "Image"];
+    case "project":
+    case "calibrate":
+      return ["PDF", "SVG", "Image"];
+    default:
+      return [];
+  }
+}
+
+/**
  * Parses an SVG length attribute (e.g., "5in", "29.7cm", "100px", "100%") 
  * into Points (72 DPI). If it's a percentage or unparseable, returns the fallback.
  */
