@@ -40,6 +40,9 @@ export function el(
     ) {
       // Set as property instead of attribute for form states and innerHTML
       (element as any)[key] = value;
+      if (key === "value") {
+        element.setAttribute(key, value);
+      }
     } else {
       element.setAttribute(key, value);
     }

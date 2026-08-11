@@ -1,0 +1,81 @@
+import { Point } from "@/lib/canvas-utils";
+import { TraceLine } from "./trace-engine";
+
+export function getBezierPoint(line: TraceLine, t: number): Point {
+  const p0 = { x: line.x1, y: line.y1 };
+  const p3 = { x: line.x2, y: line.y2 };
+  
+  if (line.cx1 !== undefined && line.cy1 !== undefined && line.cx2 !== undefined && line.cy2 !== undefined) {
+    const p1 = { x: line.cx1, y: line.cy1 };
+    const p2 = { x: line.cx2, y: line.cy2 };
+    const mt = 1 - t;
+    return {
+      x: mt*mt*mt*p0.x + 3*mt*mt*t*p1.x + 3*mt*t*t*p2.x + t*t*t*p3.x,
+      y: mt*mt*mt*p0.y + 3*mt*mt*t*p1.y + 3*mt*t*t*p2.y + t*t*t*p3.y
+    };
+  }
+  
+  const legacyLine = line as any;
+  if (legacyLine.cx !== undefined && legacyLine.cy !== undefined) {
+    const p1 = { x: legacyLine.cx, y: legacyLine.cy };
+    const mt = 1 - t;
+    return {
+      x: mt*mt*p0.x + 2*mt*t*p1.x + t*t*p3.x,
+      y: mt*mt*p0.y + 2*mt*t*p1.y + t*t*p3.y
+    };
+  }
+
+  // Straight line
+  return {
+    x: p0.x + (p3.x - p0.x) * t,
+    y: p0.y + (p3.y - p0.y) * t
+  };
+}
+
+export function getBezierNormal(line: TraceLine, t: number): Point {
+  const p0 = { x: line.x1, y: line.y1 };
+  const p3 = { x: line.x2, y: line.y2 };
+  let dx = 0, dy = 0;
+  
+  if (line.cx1 !== undefined && line.cy1 !== undefined && line.cx2 !== undefined && line.cy2 !== undefined) {
+    const p1 = { x: line.cx1, y: line.cy1 };
+    const p2 = { x: line.cx2, y: line.cy2 };
+    const mt = 1 - t;
+    dx = 3*mt*mt*(p1.x - p0.x) + 6*mt*t*(p2.x - p1.x) + 3*t*t*(p3.x - p2.x);
+    dy = 3*mt*mt*(p1.y - p0.y) + 6*mt*t*(p2.y - p1.y) + 3*t*t*(p3.y - p2.y);
+  } else {
+    const legacyLine = line as any;
+    if (legacyLine.cx !== undefined && legacyLine.cy !== undefined) {
+      const p1 = { x: legacyLine.cx, y: legacyLine.cy };
+      const mt = 1 - t;
+      dx = 2*mt*(p1.x - p0.x) + 2*t*(p3.x - p1.x);
+      dy = 2*mt*(p1.y - p0.y) + 2*t*(p3.y - p1.y);
+    } else {
+      dx = p3.x - p0.x;
+      dy = p3.y - p0.y;
+    }
+  }
+  
+  // Tangent is (dx, dy). Normal (left-facing) is (-dy, dx).
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return { x: 0, y: 1 };
+  return { x: -dy / len, y: dx / len };
+}
+
+export function findClosestT(line: TraceLine, point: Point): number {
+  let bestT = 0;
+  let bestDistSq = Infinity;
+  const steps = 100;
+  
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const p = getBezierPoint(line, t);
+    const distSq = (p.x - point.x) ** 2 + (p.y - point.y) ** 2;
+    if (distSq < bestDistSq) {
+      bestDistSq = distSq;
+      bestT = t;
+    }
+  }
+  
+  return bestT;
+}

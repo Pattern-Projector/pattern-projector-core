@@ -514,3 +514,57 @@ html[data-menu-position="bottom"] .dropdown-menu {
   font-size: 1rem;
   font-weight: 600;
 }
+
+/* Shared Magnifier Styles */
+.magnifier {
+  position: fixed;
+  width: 250px;
+  height: 250px;
+  border-radius: 50%;
+  border: 3px solid var(--primary-contrast);
+  box-shadow: 0 0 20px var(--shadow-color);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1000;
+  display: none;
+  background: var(--bg-header);
+  cursor: none;
+}
+
+.magnifier-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.magnifier-crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 20px;
+  height: 20px;
+  pointer-events: none;
+  z-index: 1001;
+}
+
+.magnifier-crosshair::before,
+.magnifier-crosshair::after {
+  content: "";
+  position: absolute;
+  background: var(--primary);
+}
+
+.magnifier-crosshair::before {
+  top: 9px;
+  left: 0;
+  width: 20px;
+  height: 2px;
+}
+
+.magnifier-crosshair::after {
+  top: 0;
+  left: 9px;
+  width: 2px;
+  height: 20px;
+}

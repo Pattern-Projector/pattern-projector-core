@@ -159,7 +159,7 @@
 
 @container app (max-width: 480px) {
   .view-selector-dropdown .dropdown-label {
-    display: none;
+    display: none !important;
   }
   .view-selector-dropdown .dropdown-trigger {
     border: none;

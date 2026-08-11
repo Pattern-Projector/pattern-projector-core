@@ -6,6 +6,7 @@ import * as Engine from "@/views/trace-engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderTraceToolbar, TraceActions } from "@/views/trace-toolbar";
 import { renderStepper } from "@/components/stepper";
+import { getBezierPoint, getBezierNormal } from "./trace-math";
 
 import { setupTraceGestures } from "@/views/trace-gestures";
 
@@ -15,7 +16,7 @@ type TraceTab = "setup" | "trace";
 export async function renderTraceView(): Promise<ViewResult> {
   const refreshView = () => state.triggerNotify();
   const imageUrl = Engine.getImageUrl();
-  const isImage = state.fileData instanceof Blob && state.fileData.type.startsWith("image/") && state.fileData.type !== "image/svg+xml";
+  const isImage = /\.(jpg|jpeg|png|webp)$/i.test(state.currentFileName);
   let activeTab: TraceTab = isImage ? "setup" : "trace";
 
   const workspace = el("div", { class: "trace-workspace", style: "position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: none;" }) as HTMLElement;
@@ -30,6 +31,20 @@ export async function renderTraceView(): Promise<ViewResult> {
   
   const traceSvg = el("svg", { class: "trace-overlay", style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; z-index: 10;" }) as SVGElement;
   svgContainer.appendChild(traceSvg);
+
+  const magContent = el("div", { class: "magnifier-content trace-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: block;` });
+  const magBackgroundLayer = el("div", { 
+    class: "trace-background-layer", 
+    style: imageUrl ? `background-image: url("${imageUrl}"); position: absolute; inset: 0; background-size: contain; background-repeat: no-repeat; background-position: center; pointer-events: none;` : "position: absolute; inset: 0; pointer-events: none;" 
+  });
+  magContent.appendChild(magBackgroundLayer);
+  
+  const magTraceSvg = el("svg", { class: "trace-overlay", style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; z-index: 10; background-color: transparent !important;" }) as SVGElement;
+  magContent.appendChild(magTraceSvg);
+
+  const crosshair = el("div", { class: "magnifier-crosshair" });
+  const magnifier = el("div", { class: "magnifier" }, [magContent, crosshair]);
+  workspace.appendChild(magnifier);
 
   let setupLayer: HTMLElement | null = null;
 
@@ -47,7 +62,22 @@ export async function renderTraceView(): Promise<ViewResult> {
   }
 
   const renderTraceOverlay = () => {
-    let html = "";
+    let html = `
+      <defs>
+        <marker id="arrowhead" markerWidth="6" markerHeight="4" refX="5" refY="2" orient="auto">
+          <polygon points="0 0, 6 2, 0 4" fill="var(--contrast)" />
+        </marker>
+        <marker id="arrowhead-selected" markerWidth="6" markerHeight="4" refX="5" refY="2" orient="auto">
+          <polygon points="0 0, 6 2, 0 4" fill="var(--primary)" />
+        </marker>
+        <marker id="arrowhead-start" markerWidth="6" markerHeight="4" refX="5" refY="2" orient="auto">
+          <polygon points="6 0, 0 2, 6 4" fill="var(--contrast)" />
+        </marker>
+        <marker id="arrowhead-start-selected" markerWidth="6" markerHeight="4" refX="5" refY="2" orient="auto">
+          <polygon points="6 0, 0 2, 6 4" fill="var(--primary)" />
+        </marker>
+      </defs>
+    `;
     
     // Draw completed lines
     Engine.settings.lines.forEach((line, index) => {
@@ -55,30 +85,136 @@ export async function renderTraceView(): Promise<ViewResult> {
       const color = isSelected ? "var(--primary)" : "var(--contrast)";
       const weight = 2;
       
-      if (line.cx !== undefined && line.cy !== undefined) {
-        html += `<path d="M ${line.x1} ${line.y1} Q ${line.cx} ${line.cy} ${line.x2} ${line.y2}" stroke="${color}" stroke-width="${weight}" fill="none" />`;
+      const legacyLine = line as any;
+      
+      let markerHtml = "";
+      if (line.isGrainline) {
+        const selectedStr = isSelected ? "-selected" : "";
+        if (line.grainlineArrows === "end" || line.grainlineArrows === "both") {
+          markerHtml += `marker-end="url(#arrowhead${selectedStr})" `;
+        }
+        if (line.grainlineArrows === "start" || line.grainlineArrows === "both") {
+          markerHtml += `marker-start="url(#arrowhead-start${selectedStr})" `;
+        }
+      }
+
+      if (line.cx1 !== undefined && line.cy1 !== undefined && line.cx2 !== undefined && line.cy2 !== undefined) {
+        html += `<path d="M ${line.x1} ${line.y1} C ${line.cx1} ${line.cy1} ${line.cx2} ${line.cy2} ${line.x2} ${line.y2}" stroke="${color}" stroke-width="${weight}" fill="none" ${markerHtml}/>`;
+      } else if (legacyLine.cx !== undefined && legacyLine.cy !== undefined) {
+        html += `<path d="M ${line.x1} ${line.y1} Q ${legacyLine.cx} ${legacyLine.cy} ${line.x2} ${line.y2}" stroke="${color}" stroke-width="${weight}" fill="none" ${markerHtml}/>`;
+      } else if (line.isGrainline) {
+        html += `<path d="M ${line.x1} ${line.y1} L ${line.x2} ${line.y2}" stroke="${color}" stroke-width="${weight}" fill="none" ${markerHtml}/>`;
       } else {
-        html += `<line x1="${line.x1}" y1="${line.y1}" x2="${line.x2}" y2="${line.y2}" stroke="${color}" stroke-width="${weight}" />`;
+        html += `<line x1="${line.x1}" y1="${line.y1}" x2="${line.x2}" y2="${line.y2}" stroke="${color}" stroke-width="${weight}" ${markerHtml}/>`;
       }
       
       // Invisible hit target
-      if (line.cx !== undefined && line.cy !== undefined) {
-        html += `<path d="M ${line.x1} ${line.y1} Q ${line.cx} ${line.cy} ${line.x2} ${line.y2}" stroke="transparent" stroke-width="15" fill="none" class="trace-line-hit-target" data-line-index="${index}" style="cursor: pointer;" />`;
+      if (line.cx1 !== undefined && line.cy1 !== undefined && line.cx2 !== undefined && line.cy2 !== undefined) {
+        html += `<path d="M ${line.x1} ${line.y1} C ${line.cx1} ${line.cy1} ${line.cx2} ${line.cy2} ${line.x2} ${line.y2}" stroke="transparent" stroke-width="15" fill="none" class="trace-line-hit-target" data-line-index="${index}" style="cursor: pointer;" />`;
+      } else if (legacyLine.cx !== undefined && legacyLine.cy !== undefined) {
+        html += `<path d="M ${line.x1} ${line.y1} Q ${legacyLine.cx} ${legacyLine.cy} ${line.x2} ${line.y2}" stroke="transparent" stroke-width="15" fill="none" class="trace-line-hit-target" data-line-index="${index}" style="cursor: pointer;" />`;
       } else {
         html += `<line x1="${line.x1}" y1="${line.y1}" x2="${line.x2}" y2="${line.y2}" stroke="transparent" stroke-width="15" class="trace-line-hit-target" data-line-index="${index}" style="cursor: pointer;" />`;
       }
       
       // Handles if selected
       if (isSelected) {
-        html += `<circle cx="${line.x1}" cy="${line.y1}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="start" style="cursor: move;" />`;
-        html += `<circle cx="${line.x2}" cy="${line.y2}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="end" style="cursor: move;" />`;
+        const handleOp = line.isGrainline ? `opacity="0"` : "";
+        html += `<circle cx="${line.x1}" cy="${line.y1}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="start" style="cursor: move;" ${handleOp} />`;
+        html += `<circle cx="${line.x2}" cy="${line.y2}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="end" style="cursor: move;" ${handleOp} />`;
         
-        const cx = line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2;
-        const cy = line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2;
-        html += `<circle cx="${cx}" cy="${cy}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="control" style="cursor: move;" />`;
+        if (!line.isGrainline) {
+          let cx1 = line.cx1; let cy1 = line.cy1;
+          let cx2 = line.cx2; let cy2 = line.cy2;
+          
+          if (cx1 === undefined && legacyLine.cx !== undefined) {
+            cx1 = legacyLine.cx; cy1 = legacyLine.cy;
+            cx2 = legacyLine.cx; cy2 = legacyLine.cy;
+          }
+
+          if (cx1 !== undefined && cy1 !== undefined && cx2 !== undefined && cy2 !== undefined) {
+            html += `<line x1="${line.x1}" y1="${line.y1}" x2="${cx1}" y2="${cy1}" stroke="${color}" stroke-width="1" stroke-dasharray="2 2" />`;
+            html += `<line x1="${line.x2}" y1="${line.y2}" x2="${cx2}" y2="${cy2}" stroke="${color}" stroke-width="1" stroke-dasharray="2 2" />`;
+            html += `<circle cx="${cx1}" cy="${cy1}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="control1" style="cursor: move;" />`;
+            html += `<circle cx="${cx2}" cy="${cy2}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="control2" style="cursor: move;" />`;
+          }
+        }
+      }
+
+      if (line.notches) {
+        line.notches.forEach((notch) => {
+          const pt = getBezierPoint(line, notch.t);
+          const normal = getBezierNormal(line, notch.t);
+          
+          const length = 12;
+          const gap = 4;
+          
+          const drawTick = (offset: number) => {
+            const tangent = { x: normal.y, y: -normal.x };
+            const ox = pt.x + tangent.x * offset;
+            const oy = pt.y + tangent.y * offset;
+            const ex = ox + normal.x * length;
+            const ey = oy + normal.y * length;
+            html += `<line x1="${ox}" y1="${oy}" x2="${ex}" y2="${ey}" stroke="${color}" stroke-width="${weight}" />`;
+          };
+
+          if (notch.type === 1) {
+            drawTick(0);
+          } else if (notch.type === 2) {
+            drawTick(-gap/2);
+            drawTick(gap/2);
+          } else if (notch.type === 3) {
+            drawTick(-gap);
+            drawTick(0);
+            drawTick(gap);
+          }
+        });
       }
     });
     
+    // Draw texts
+    Engine.settings.texts.forEach((txt, index) => {
+      const isSelected = Engine.settings.selectedTextIndex === index;
+      const color = isSelected ? "var(--primary)" : "var(--contrast)";
+      const transform = txt.rotation ? `rotate(${txt.rotation} ${txt.x} ${txt.y})` : "";
+      
+      html += `<text x="${txt.x}" y="${txt.y}" font-family="sans-serif" font-size="${txt.fontSize}px" fill="${color}" transform="${transform}" dominant-baseline="middle" text-anchor="middle" style="pointer-events: none;">${txt.text}</text>`;
+      
+      const w = Math.max(20, txt.text.length * txt.fontSize * 0.6);
+      const h = txt.fontSize * 1.2;
+      html += `<rect x="${txt.x - w/2}" y="${txt.y - h/2}" width="${w}" height="${h}" fill="transparent" transform="${transform}" class="trace-text-hit-target" data-text-index="${index}" style="cursor: pointer;" />`;
+    });
+    
+    // Draw stamps
+    Engine.settings.stamps.forEach((stamp, index) => {
+      const isSelected = Engine.settings.selectedStampIndex === index;
+      const color = isSelected ? "var(--primary)" : "var(--contrast)";
+      const transform = `translate(${stamp.x} ${stamp.y}) rotate(${stamp.rotation}) scale(${stamp.size / 24})`;
+      
+      let innerHtml = "";
+      if (stamp.icon === "svg-buttonhole") {
+        innerHtml = `
+          <g stroke="${color}" stroke-width="2" fill="none">
+            <line x1="0" y1="-10" x2="0" y2="10" />
+            <line x1="-5" y1="-10" x2="5" y2="-10" />
+            <line x1="-5" y1="10" x2="5" y2="10" />
+          </g>
+        `;
+      } else if (stamp.icon === "svg-custom" && stamp.svgData) {
+        // Try to inline the imported SVG. Strip <?xml> and <!DOCTYPE> if present.
+        let cleanSvg = stamp.svgData.replace(/<\?xml.*?\?>/i, "").replace(/<!DOCTYPE.*?>/i, "").trim();
+        // Force the color to match selection state and center it roughly if possible
+        innerHtml = `<g style="color: ${color}; fill: currentColor; transform: translate(-12px, -12px); width: 24px; height: 24px;">${cleanSvg}</g>`;
+      } else {
+        innerHtml = `<text x="0" y="0" class="material-symbols-rounded" font-size="24px" fill="${color}" dominant-baseline="middle" text-anchor="middle" style="pointer-events: none;">${stamp.icon}</text>`;
+      }
+
+      html += `<g transform="${transform}">
+        ${innerHtml}
+        <rect x="-12" y="-12" width="24" height="24" fill="transparent" class="trace-stamp-hit-target" data-stamp-index="${index}" style="cursor: pointer;" />
+      </g>`;
+    });
+
     // Draw current trace points (preview)
     const pts = Engine.settings.currentTracePoints;
     for (let i = 0; i < pts.length; i++) {
@@ -86,6 +222,7 @@ export async function renderTraceView(): Promise<ViewResult> {
     }
     
     traceSvg.innerHTML = html;
+    magTraceSvg.innerHTML = html;
   };
 
   if (activeTab === "trace") {
@@ -93,7 +230,12 @@ export async function renderTraceView(): Promise<ViewResult> {
   }
 
   const actions: TraceActions = {
-    refresh: refreshView,
+    refresh: () => refreshInternal(),
+    refreshCanvas: () => {
+      if (activeTab === "trace") {
+        renderTraceOverlay();
+      }
+    },
     resetCorners: () => { 
       Engine.settings.points = []; 
       refreshView(); 
@@ -115,11 +257,11 @@ export async function renderTraceView(): Promise<ViewResult> {
     actions,
     () => {
       activeTab = activeTab === "setup" ? "trace" : "setup";
-      refreshView();
+      refreshInternal();
     }
   );
 
-  const refreshInternal = () => {
+  let refreshInternal = () => {
     if (activeTab === "trace") {
       renderTraceOverlay();
     }
@@ -130,7 +272,7 @@ export async function renderTraceView(): Promise<ViewResult> {
       actions,
       () => {
         activeTab = activeTab === "setup" ? "trace" : "setup";
-        refreshView();
+        refreshInternal();
       }
     );
     if (toolbar.parentNode) {
@@ -139,23 +281,59 @@ export async function renderTraceView(): Promise<ViewResult> {
     toolbar = newToolbar;
   };
 
-  let cleanupGestures: () => void = () => {};
-  if (activeTab === "trace") {
-    cleanupGestures = setupTraceGestures({
-      workspace,
-      svgContainer: svgContainer as any,
-      refreshView: refreshInternal,
-      updateTransform: () => {
-        svgContainer.style.transform = `translate(${Engine.settings.panX}px, ${Engine.settings.panY}px) scale(${Engine.settings.zoomScale})`;
-      }
-    });
-  }
+  let cleanupGestures = setupTraceGestures({
+    workspace,
+    svgContainer: svgContainer as any,
+    magnifier,
+    magContent,
+    refreshView: () => refreshInternal(),
+    updateTransform: () => {
+      svgContainer.style.transform = `translate(${Engine.settings.panX}px, ${Engine.settings.panY}px) scale(${Engine.settings.zoomScale})`;
+    }
+  });
+
+  const mainContainer = el("div", { style: "flex: 1; display: flex; flex-direction: column; position: relative; overflow: hidden;" }, [
+    activeTab === "setup" ? setupLayer! : workspace
+  ]);
 
   const element = el("div", { class: "view-trace", style: "width: 100%; height: 100%; display: flex; flex-direction: column;" }, [
-    el("div", { style: "flex: 1; display: flex; flex-direction: column; position: relative; overflow: hidden;" }, [
-      activeTab === "setup" ? setupLayer! : workspace
-    ])
+    mainContainer
   ]) as HTMLElement;
+
+  // Update refreshInternal to swap DOM elements and update header toolbar
+  const originalRefreshInternal = refreshInternal;
+  refreshInternal = () => {
+    originalRefreshInternal();
+    mainContainer.innerHTML = "";
+    mainContainer.appendChild(activeTab === "setup" ? setupLayer! : workspace);
+    
+    // Update magnifier visibility immediately
+    if (Engine.settings.activeTool === "trace" || Engine.settings.activeTool === "grainline") {
+      magnifier.style.display = "block";
+      if (!magnifier.style.left) {
+        // Fallback to center if pointer hasn't moved yet
+        magnifier.style.left = "calc(50% - 125px)";
+        magnifier.style.top = "calc(50% - 125px)";
+      }
+    } else {
+      magnifier.style.display = "none";
+    }
+
+    // Update the app header toolbar if it exists
+    const oldHeaderToolbar = document.querySelector(".header-toolbar-container .toolbar-header-promotion");
+    if (oldHeaderToolbar && state.headerToolbar) {
+      oldHeaderToolbar.replaceWith(state.headerToolbar);
+    }
+  };
+  // Re-assign in actions
+  actions.refresh = refreshInternal;
+
+  // Initial mount of the header toolbar
+  const oldHeaderToolbar = document.querySelector(".header-toolbar-container .toolbar-header-promotion");
+  if (oldHeaderToolbar && state.headerToolbar) {
+    oldHeaderToolbar.replaceWith(state.headerToolbar);
+  }
+
   return {
     element,
     destroy: () => {

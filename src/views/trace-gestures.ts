@@ -1,17 +1,19 @@
 import * as Engine from "@/views/trace-engine";
-import { setupWorkspaceGestures, type WorkspaceState } from "@/lib/workspace";
-import { Point, getPerspectiveMatrix, transformPoint, getNormalizedCoords } from "@/lib/canvas-utils";
-import { state } from "@/state";
+import { setupWorkspaceGestures } from "@/lib/workspace";
+import { Point } from "@/lib/canvas-utils";
+import { findClosestT } from "./trace-math";
 
 export interface TraceInteractionDeps {
   workspace: HTMLElement;
   svgContainer: SVGElement;
+  magnifier: HTMLElement;
+  magContent: HTMLElement;
   refreshView: () => void;
   updateTransform: () => void;
 }
 
 export function setupTraceGestures(deps: TraceInteractionDeps) {
-  const { workspace, refreshView, updateTransform } = deps;
+  const { workspace, magnifier, magContent, refreshView, updateTransform } = deps;
   const s = Engine.settings;
 
 
@@ -28,13 +30,17 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
     };
   };
 
-  return setupWorkspaceGestures({
+  const cleanupGestures = setupWorkspaceGestures({
     workspace,
     getState: () => Engine.settings,
     updateTransform,
     minZoom: 0.1,
     isCustomDragging: () => {
-      if (s.isTracing) return "crosshair";
+      if (s.activeTool === "trace") return "crosshair";
+      if (s.activeTool === "notch") return "crosshair";
+      if (s.activeTool === "grainline") return "crosshair";
+      if (s.activeTool === "text") return "crosshair";
+      if (s.activeTool === "stamp") return "crosshair";
       if (s.dragHandle) return "move";
       return false;
     }
@@ -52,6 +58,49 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         if (lineIdx >= 0) {
           s.selectedLineIndex = lineIdx;
           s.dragHandle = handleType;
+          if (s.lines[lineIdx].isGrainline && (handleType === "control1" || handleType === "control2")) {
+            s.dragHandle = null;
+            return false;
+          }
+          return true;
+        }
+      }
+
+      if (target.classList.contains("trace-text-hit-target")) {
+        const textIdx = parseInt(target.getAttribute("data-text-index") || "-1");
+        if (textIdx >= 0) {
+          s.selectedLineIndex = -1;
+          s.selectedStampIndex = -1;
+          s.selectedTextIndex = textIdx;
+          if (s.activeTool === "select" || s.activeTool === "text") {
+            s.dragHandle = "text";
+          }
+          s.activeTool = "text";
+          s.currentText = s.texts[textIdx].text;
+          s.textFontSize = s.texts[textIdx].fontSize;
+          s.textRotation = s.texts[textIdx].rotation;
+          refreshView();
+          return true;
+        }
+      }
+
+      if (target.classList.contains("trace-stamp-hit-target")) {
+        const stampIdx = parseInt(target.getAttribute("data-stamp-index") || "-1");
+        if (stampIdx >= 0) {
+          s.selectedLineIndex = -1;
+          s.selectedTextIndex = -1;
+          s.selectedStampIndex = stampIdx;
+          if (s.activeTool === "select" || s.activeTool === "stamp") {
+            s.dragHandle = "stamp";
+          }
+          s.activeTool = "stamp";
+          s.currentStampIcon = s.stamps[stampIdx].icon;
+          s.stampSize = s.stamps[stampIdx].size;
+          s.stampRotation = s.stamps[stampIdx].rotation;
+          if (s.stamps[stampIdx].svgData) {
+            s.importedSvgData = s.stamps[stampIdx].svgData!;
+          }
+          refreshView();
           return true;
         }
       }
@@ -59,22 +108,87 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
       if (target.classList.contains("trace-line-hit-target")) {
         const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
         if (lineIdx >= 0) {
-          if (s.selectedLineIndex === lineIdx && !s.isTracing) {
-            s.dragHandle = "control";
-            return true;
+          if (s.activeTool === "notch") {
+            const line = s.lines[lineIdx];
+            if (line.isGrainline) return false;
+            const t = findClosestT(line, docPt);
+            if (!line.notches) line.notches = [];
+            line.notches.push({ t, type: s.notchType });
+            refreshView();
+            return false;
+          }
+          if (s.selectedLineIndex === lineIdx && s.activeTool === "select") {
+            if (!s.lines[lineIdx].isGrainline) {
+              s.dragHandle = "line";
+              return true;
+            }
           }
           s.selectedLineIndex = lineIdx;
+          s.selectedTextIndex = -1;
+          s.selectedStampIndex = -1;
+          if (s.lines[lineIdx].isGrainline) {
+            s.activeTool = "grainline";
+            // Make sure the toolbar reflects the selected grainline's arrows
+            s.grainlineArrows = s.lines[lineIdx].grainlineArrows || "end";
+          }
           refreshView();
           return false;
         }
       }
 
-      if (s.isTracing) {
+      if (s.activeTool === "trace") {
         return true;
       }
 
-      if (s.selectedLineIndex >= 0) {
+      if (s.activeTool === "grainline") {
+        s.lines.push({
+          x1: docPt.x, y1: docPt.y,
+          x2: docPt.x, y2: docPt.y,
+          isGrainline: true,
+          grainlineArrows: s.grainlineArrows
+        });
+        s.selectedLineIndex = s.lines.length - 1;
+        s.dragHandle = "end";
+        return true;
+      }
+
+      if (s.activeTool === "text") {
+        s.texts.push({
+          x: docPt.x, y: docPt.y,
+          text: s.currentText,
+          fontSize: s.textFontSize,
+          rotation: s.textRotation
+        });
+        s.selectedTextIndex = s.texts.length - 1;
         s.selectedLineIndex = -1;
+        s.selectedStampIndex = -1;
+        s.dragHandle = "text";
+        refreshView();
+        return true;
+      }
+
+      if (s.activeTool === "stamp") {
+        if (!s.currentStampIcon) return true; // Don't stamp invisible empty icons
+        
+        s.stamps.push({
+          x: docPt.x, y: docPt.y,
+          icon: s.currentStampIcon,
+          size: s.stampSize,
+          rotation: s.stampRotation,
+          svgData: s.currentStampIcon === "svg-custom" ? s.importedSvgData : undefined
+        });
+        s.selectedStampIndex = s.stamps.length - 1;
+        s.selectedLineIndex = -1;
+        s.selectedTextIndex = -1;
+        s.dragHandle = "stamp";
+        refreshView();
+        return true;
+      }
+
+      if (s.selectedLineIndex >= 0 || s.selectedTextIndex >= 0 || s.selectedStampIndex >= 0) {
+        s.selectedLineIndex = -1;
+        s.selectedTextIndex = -1;
+        s.selectedStampIndex = -1;
         refreshView();
       }
 
@@ -92,15 +206,49 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         } else if (s.dragHandle === "end") {
           line.x2 = docPt.x;
           line.y2 = docPt.y;
-        } else if (s.dragHandle === "control") {
-          line.cx = docPt.x;
-          line.cy = docPt.y;
+        } else if (s.dragHandle === "control1") {
+          line.cx1 = docPt.x;
+          line.cy1 = docPt.y;
+        } else if (s.dragHandle === "control2") {
+          line.cx2 = docPt.x;
+          line.cy2 = docPt.y;
+        } else if (s.dragHandle === "line") {
+          // Use quadratic-to-cubic conversion to separate the handles
+          // while maintaining a smooth, symmetric bump shape.
+          line.cx1 = line.x1 + (2/3) * (docPt.x - line.x1);
+          line.cy1 = line.y1 + (2/3) * (docPt.y - line.y1);
+          
+          line.cx2 = line.x2 + (2/3) * (docPt.x - line.x2);
+          line.cy2 = line.y2 + (2/3) * (docPt.y - line.y2);
+          
+          // Clear legacy properties if they exist
+          const legacyLine = line as any;
+          if (legacyLine.cx !== undefined) {
+            delete legacyLine.cx;
+            delete legacyLine.cy;
+          }
         }
         refreshView();
         return false;
       }
 
-      if (s.isTracing) {
+      if (s.dragHandle === "text" && s.selectedTextIndex >= 0) {
+        const txt = s.texts[s.selectedTextIndex];
+        txt.x = docPt.x;
+        txt.y = docPt.y;
+        refreshView();
+        return false;
+      }
+
+      if (s.dragHandle === "stamp" && s.selectedStampIndex >= 0) {
+        const stamp = s.stamps[s.selectedStampIndex];
+        stamp.x = docPt.x;
+        stamp.y = docPt.y;
+        refreshView();
+        return false;
+      }
+
+      if (s.activeTool === "trace" || s.activeTool === "grainline" || s.activeTool === "text" || s.activeTool === "stamp") {
         return false;
       }
 
@@ -109,7 +257,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
     onPointerUp: (e, clickDist) => {
       s.dragHandle = null;
 
-      if (s.isTracing && clickDist < 10) {
+      if (s.activeTool === "trace" && clickDist < 10) {
         const cPt = getCanvasPt(e);
         const docPt = getDocPt(cPt);
         
@@ -125,6 +273,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
               y2: firstPt.y
             });
             s.currentTracePoints = [];
+            s.isTracing = false; // Deactivate tool and loupe
             refreshView();
             return;
           }
@@ -140,6 +289,40 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         
         refreshView();
       }
+
+      if (s.activeTool === "grainline") {
+        if (clickDist < 10 && s.selectedLineIndex >= 0) {
+          s.lines.pop();
+          s.selectedLineIndex = -1;
+        }
+        refreshView();
+      }
     }
   });
+
+  const onPointerMove = (e: PointerEvent) => {
+    const s = Engine.settings;
+    if (s.activeTool === "trace" || s.activeTool === "grainline") {
+      magnifier.style.display = "block";
+      magnifier.style.left = `${e.clientX + 20}px`;
+      magnifier.style.top = `${e.clientY + 20}px`;
+      
+      const rect = workspace.getBoundingClientRect();
+      const localX = e.clientX - rect.left;
+      const localY = e.clientY - rect.top;
+      
+      magContent.style.width = `${rect.width}px`;
+      magContent.style.height = `${rect.height}px`;
+      magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) translate(${s.panX}px, ${s.panY}px) scale(${s.zoomScale})`;
+    } else {
+      magnifier.style.display = "none";
+    }
+  };
+
+  workspace.addEventListener("pointermove", onPointerMove);
+
+  return () => {
+    cleanupGestures();
+    workspace.removeEventListener("pointermove", onPointerMove);
+  };
 }

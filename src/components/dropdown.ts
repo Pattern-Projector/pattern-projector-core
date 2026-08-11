@@ -2,7 +2,7 @@ import { el } from "@/lib/dom";
 
 export interface DropdownOption {
   value: string;
-  label: string;
+  label: string | (() => HTMLElement);
   disabled?: boolean;
   title?: string;
 }
@@ -15,9 +15,13 @@ export function renderDropdown(
   currentValue: string,
   onchange: (val: string) => void,
   triggerPrefix?: HTMLElement,
+  menuStyle?: string,
 ) {
-  const currentLabel =
-    options.find((o) => o.value === currentValue)?.label || currentValue;
+  const currentOption = options.find((o) => o.value === currentValue);
+  const currentLabelNode = currentOption 
+    ? (typeof currentOption.label === "function" ? currentOption.label() : currentOption.label)
+    : currentValue;
+    
   let dropdownNode: HTMLElement;
 
   const triggerNode = el(
@@ -25,20 +29,22 @@ export function renderDropdown(
     { class: "dropdown-trigger" },
     [
       ...(triggerPrefix ? [triggerPrefix] : []),
-      el("span", { class: "dropdown-label" }, [currentLabel]),
+      el("span", { class: "dropdown-label", style: "display: flex; align-items: center; gap: 0.5rem;" }, [currentLabelNode]),
       el("span", { class: "material-symbols-rounded" }, ["expand_more"]),
     ]
   );
 
   const menuNode = el(
     "div",
-    { class: "dropdown-menu" },
+    { class: "dropdown-menu", style: menuStyle || "" },
     options.map((o) => {
       const isActive = o.value === currentValue;
+      const labelNode = typeof o.label === "function" ? o.label() : o.label;
       return el(
         "div",
         {
           class: `dropdown-item ${isActive ? "active" : ""} ${o.disabled ? "disabled" : ""}`,
+          style: "display: flex; align-items: center; gap: 0.5rem;",
           title: o.title || "",
           onclick: (e: Event) => {
             e.stopPropagation();
@@ -49,7 +55,7 @@ export function renderDropdown(
             cleanup();
           },
         },
-        [o.label],
+        [labelNode],
       );
     })
   );

@@ -4,18 +4,55 @@ import { getPointInQuad } from "@/lib/canvas-utils";
 
 export interface Point { x: number; y: number; }
 
+export interface TraceNotch {
+  t: number;
+  type: 1 | 2 | 3;
+}
+
 export interface TraceLine {
   x1: number; y1: number;
   x2: number; y2: number;
-  cx?: number; cy?: number; // Quadratic bezier control point
+  cx1?: number; cy1?: number;
+  cx2?: number; cy2?: number;
+  notches?: TraceNotch[];
+  isGrainline?: boolean;
+  grainlineArrows?: "start" | "end" | "both";
+}
+
+export interface TraceText {
+  x: number; y: number;
+  text: string;
+  fontSize: number;
+  rotation: number;
+}
+
+export interface TraceStamp {
+  x: number; y: number;
+  icon: string; // Material symbol name or "svg-buttonhole" or "svg-custom"
+  size: number;
+  rotation: number;
+  svgData?: string;
 }
 
 export interface TraceSettings extends CalibrateSettings {
   lines: TraceLine[];
-  isTracing: boolean;
+  texts: TraceText[];
+  stamps: TraceStamp[];
+  activeTool: "select" | "trace" | "notch" | "grainline" | "text" | "stamp";
+  notchType: 1 | 2 | 3;
+  grainlineArrows: "start" | "end" | "both";
+  currentText: string;
+  textFontSize: number;
+  textRotation: number;
+  currentStampIcon: string;
+  stampSize: number;
+  stampRotation: number;
+  importedSvgData: string;
   currentTracePoints: Point[];
   selectedLineIndex: number;
-  dragHandle: "start" | "end" | "control" | null;
+  selectedTextIndex: number;
+  selectedStampIndex: number;
+  dragHandle: "start" | "end" | "control1" | "control2" | "line" | "text" | "stamp" | null;
   panX: number;
   panY: number;
   zoomScale: number;
@@ -32,9 +69,22 @@ export const settings: TraceSettings = {
   handleUnitsX: 2,
   handleUnitsY: 2,
   lines: [],
-  isTracing: false,
+  texts: [],
+  stamps: [],
+  activeTool: "select",
+  notchType: 1,
+  grainlineArrows: "end",
+  currentText: "Label",
+  textFontSize: 24,
+  textRotation: 0,
+  currentStampIcon: "svg-buttonhole",
+  stampSize: 24,
+  stampRotation: 0,
+  importedSvgData: "",
   currentTracePoints: [],
   selectedLineIndex: -1,
+  selectedTextIndex: -1,
+  selectedStampIndex: -1,
   dragHandle: null,
   panX: 0,
   panY: 0,
@@ -64,11 +114,24 @@ export function getImageUrl(): string {
       cachedImageUrl = URL.createObjectURL(state.fileData);
       return cachedImageUrl;
     }
+  } else if (state.fileData instanceof ArrayBuffer || state.fileData instanceof Uint8Array) {
+    const fileName = state.currentFileName.toLowerCase();
+    const isImage = /\.(jpg|jpeg|png|webp)$/i.test(fileName);
+    if (isImage) {
+      // Create a Blob from the ArrayBuffer
+      const blob = new Blob([state.fileData]);
+      cachedImageUrl = URL.createObjectURL(blob);
+      return cachedImageUrl;
+    }
   }
 
   // Fallback for PDFs or non-blob data using the generated thumbnail
   if (state.thumbnail) {
-    cachedImageUrl = `data:image/svg+xml;utf8,${encodeURIComponent(state.thumbnail)}`;
+    if (state.thumbnail.startsWith("data:image/")) {
+      cachedImageUrl = state.thumbnail;
+    } else {
+      cachedImageUrl = `data:image/svg+xml;utf8,${encodeURIComponent(state.thumbnail)}`;
+    }
     return cachedImageUrl;
   }
 
