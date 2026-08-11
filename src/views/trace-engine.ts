@@ -28,7 +28,7 @@ export const settings: TraceSettings = {
   width: 24,
   height: 16,
   unit: "in",
-  calibrationMode: "2in",
+  calibrationMode: "custom_grid",
   handleUnitsX: 2,
   handleUnitsY: 2,
   lines: [],

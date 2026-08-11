@@ -55,8 +55,9 @@
     "warningScaleInvalidated": "Scale is off (Calibration invalidated)",
     "warningScaleImage": "Check scale before cutting (Image file)",
     "warningScaleChanged": "Scale is off",
-    "autoFullScreenModalTitle": "Calibrate in Full Screen",
-    "autoFullScreenModalMessage": "For the largest projection area, you should calibrate and project in full screen. Remember: you must calibrate in full screen if you want to project in full screen! Auto full screen is on by default and can be toggled in the top toolbar.",
+    "autoFullScreen": "Auto Full Screen",
+    "autoFullScreenModalTitle": "Auto Full Screen",
+    "autoFullScreenModalMessage": "Auto full screen is on by default. You can change this behavior at any time in the sidebar menu.",
     "autoFullScreenModalTurnOff": "Turn Off",
     "autoFullScreenModalKeepOn": "Keep On",
     "idbWarning": "Your calibration and settings cannot be saved because your browser is blocking data storage. This often happens in Private/Incognito mode or if strict privacy settings are enabled. To fix this, try using a regular browsing window or allow site data for this site."

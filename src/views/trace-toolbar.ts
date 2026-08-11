@@ -27,7 +27,7 @@ export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, se
 }
 
 export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActions) {
-  return CalibrateGrid.renderCalibrateControls(settings, actions.refresh, actions.resetCorners, actions.refresh);
+  return CalibrateGrid.renderCalibrateControls(settings, actions.refresh, actions.resetCorners, actions.refresh, true);
 }
 
 export function renderTraceDrawingMenu(actions: TraceActions) {

@@ -82,6 +82,7 @@ html[data-theme="green"] .btn-ghost:hover,
 html[data-theme="dark"] .menu-item:hover,
 html[data-theme="green"] .menu-item:hover {
   background: var(--card-bg) !important;
+  color: var(--primary-contrast) !important;
 }
 
 html[data-theme="dark"] .dropdown-item:hover,
@@ -310,13 +311,7 @@ svg {
 }
 
 .btn-ghost.active {
-  background: var(--bg-hover);
-  border-color: var(--primary-contrast);
-  box-shadow: 2px 2px 0 var(--primary-contrast);
-}
-
-.btn-ghost.active {
-  background: var(--bg-hover);
+  color: var(--primary-contrast);
   border-color: var(--primary-contrast);
   box-shadow: 2px 2px 0 var(--primary-contrast);
   transform: translate(-2px, -2px);

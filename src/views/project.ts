@@ -576,7 +576,7 @@ export function renderProjectView(): ViewResult {
 
   const calibrateGridNode = renderCalibrateGrid(Engine.settings, { 
     onUpdate: updateTransform, 
-    isOverlay: !Engine.settings.isCalibrating, 
+    isOverlay: () => !Engine.settings.isCalibrating, 
     theme: document.documentElement.dataset.theme as any || "light",
     isLoaded: () => Engine.settingsLoaded,
     onSave: () => Engine.saveSettings(),

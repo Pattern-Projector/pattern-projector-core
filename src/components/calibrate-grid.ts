@@ -47,41 +47,23 @@ export function renderCalibrateModeSelector(s: CalibrateSettings, onUpdate: () =
 }
 
 /** Shared controls for calibration (Reset, Mode, Marker size) */
-export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => void, onReset: () => void, onSave?: () => void) {
+export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => void, onReset: () => void, onSave?: () => void, hideModeSelector: boolean = false) {
   return [
     el("button", { 
       class: "btn-ghost icon-only", 
       title: t("Header.delete"),
       onclick: () => { onReset(); onUpdate(); } 
     }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]),
-    el("button", {
-      class: `btn-ghost icon-only ${s.autoFullScreen ? 'active' : ''}`,
-      title: "Auto Full Screen",
-      onclick: (e: Event) => { 
-        s.autoFullScreen = !s.autoFullScreen; 
-        const btn = e.currentTarget as HTMLElement;
-        btn.classList.toggle("active", s.autoFullScreen);
-        if (!s.autoFullScreen && document.fullscreenElement) {
-          document.exitFullscreen().catch(err => console.error("Error exiting full-screen:", err));
-        } else if (s.autoFullScreen && !document.fullscreenElement) {
-          document.documentElement.requestFullscreen().catch(err => console.error("Error entering full-screen:", err));
-        }
-        onUpdate(); 
-        onSave?.(); 
-      }
-    }, [el("span", { class: "material-symbols-rounded" }, ["fullscreen"])]),
-    renderCalibrateModeSelector(s, onUpdate, onSave),
-    ...(s.calibrationMode === "custom_marker" ? [
+    ...(hideModeSelector ? [] : [renderCalibrateModeSelector(s, onUpdate, onSave)]),
+    ...(s.calibrationMode === "custom_marker" && !hideModeSelector ? [
       renderStepper(s.handleUnitsX, 1, 100, (val) => {
         s.handleUnitsX = val; s.handleUnitsY = val;
         if (s.points.length === 5) {
-          const { u, v } = getNormalizedCoords(s.points[4], s.points);
-          s.width = Math.max(1, val / u); s.height = Math.max(1, val / v);
+          s.points[4] = getPointInQuad(s.points, 1, 1);
         }
         onUpdate();
         onSave?.();
-      }),
-      renderUnitSelector(s, onUpdate, onSave),
+      }, "")
     ] : []),
     ...(s.calibrationMode === "custom_grid" ? [renderUnitSelector(s, onUpdate, onSave)] : []),
   ];
@@ -94,7 +76,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   isLoaded?: () => boolean,
   content?: Node[], 
   theme?: "light" | "dark" | "green",
-  isOverlay?: boolean, 
+  isOverlay?: () => boolean, 
   hideGrid?: boolean 
 }) {
   const canvas = el("canvas", { class: "calibrate-canvas" }) as HTMLCanvasElement;
@@ -126,10 +108,21 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   const svgOverlay = el("svg", { class: "calibrate-grid-svg", style: "position: absolute; inset: 0; pointer-events: none; overflow: visible; color: currentColor; width: 100%; height: 100%;" }) as SVGSVGElement;
 
   const updateUI = () => {
+    const isLoaded = options.isLoaded ? options.isLoaded() : true;
+    if (isLoaded && s.points.length === 0) {
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      if (width > 0 && height > 0) {
+        options.onResetPoints?.(width, height, s);
+        options.onSave?.(); // Ensure we save the generated points!
+      }
+    }
+
+    const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
     drawHandles(ctx, s, canvas, focusIdx, dragIdx, options.theme || document.documentElement.dataset.theme || "light");
-    updateSvgGrid(svgOverlay, s, options.theme || document.documentElement.dataset.theme || "light", options.isOverlay || false);
+    updateSvgGrid(svgOverlay, s, options.theme || document.documentElement.dataset.theme || "light", isOverlayVal);
     const pts = s.points;
-    const isGrid = s.calibrationMode === "custom_grid" && !options.isOverlay;
+    const isGrid = s.calibrationMode === "custom_grid" && !isOverlayVal;
     wOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
     hOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
 
@@ -153,7 +146,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
 
   const container = el("div", { 
-    class: `calibrate-workspace ${options.isOverlay ? "is-overlay" : ""}`,
+    class: `calibrate-workspace`,
     tabindex: "0",
     onkeydown: (e: KeyboardEvent) => {
       if (e.key === "Tab") {
@@ -199,21 +192,13 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
   // Observer to handle resizing correctly
   const ro = new ResizeObserver(() => {
-    const isLoaded = options.isLoaded ? options.isLoaded() : true;
-    if (isLoaded && s.points.length === 0) {
-      const width = container.clientWidth;
-      const height = container.clientHeight;
-      if (width > 0 && height > 0) {
-        options.onResetPoints?.(width, height, s);
-      }
-    }
     updateUI();
   });
 
   const updateHandlesVisibility = () => {
     const isCal = (s as any).isCalibrating ?? true;
     canvas.style.display = isCal ? "block" : "none";
-    
+
     const isLoaded = options.isLoaded ? options.isLoaded() : true;
     if (isCal && isLoaded && s.points.length === 0) {
       requestAnimationFrame(() => {
@@ -222,12 +207,14 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
         if (width > 0 && height > 0 && s.points.length === 0) {
           options.onResetPoints?.(width, height, s);
           updateUI();
-          options.onSave?.();
         }
       });
     } else {
       updateUI();
     }
+
+    const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
+    container.classList.toggle("is-overlay", isOverlayVal);
   };
 
   ro.observe(container); // Start observing immediately
@@ -252,11 +239,14 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   updateUI(); updateHandlesVisibility();
 
   canvas.onpointerdown = (e) => {
-    if (options.isOverlay) return;
+    const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
+    if (isOverlayVal) return;
+    
     const r = canvas.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     dragIdx = s.points.findIndex(p => Math.hypot(p.x - x, p.y - y) < 20);
     if (dragIdx !== -1) {
+      e.stopPropagation(); // prevent parent from stealing drag focus
       focusIdx = dragIdx;
       canvas.setPointerCapture(e.pointerId);
       updateUI();
