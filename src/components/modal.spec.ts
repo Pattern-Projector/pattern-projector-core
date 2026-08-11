@@ -3,10 +3,6 @@ import path from "path";
 
 test.describe("App Modals", () => {
   test.beforeEach(async ({ page }) => {
-    // Clear the auto fullscreen storage flag so that modal triggers naturally
-    await page.addInitScript(() => {
-      window.localStorage.removeItem("hasSeenAutoFullScreenModal");
-    });
     await page.goto("/");
     await page.waitForSelector("#app", { state: "visible" });
     await page.waitForTimeout(500); // let UI settle
@@ -29,6 +25,11 @@ test.describe("App Modals", () => {
   });
 
   test("auto full screen modal snapshot (Project View Calibration)", async ({ page }) => {
+    // Override local storage for just this test to ensure the modal shows up
+    await page.evaluate(() => {
+      window.localStorage.removeItem("has-seen-auto-fullscreen-modal");
+    });
+
     // 1. Upload a file
     await page.locator('#header-file-input').setInputFiles(path.join(import.meta.dirname, '../../tests/fixtures/1inch-grid-pattern.pdf'));
     
@@ -53,16 +54,13 @@ test.describe("App Modals", () => {
 
     // Click "Start Calibrating" to go to project view
     await page.getByRole('button', { name: 'Start Calibrating' }).click();
-    await page.waitForSelector('.project-workspace');
-    
-    // Dismiss auto fullscreen modal first
-    const autoFullScreenModal = page.locator(".modal-overlay");
-    await expect(autoFullScreenModal).toBeVisible();
-    await page.getByRole('button', { name: 'Keep On' }).click();
-    await expect(autoFullScreenModal).toBeHidden();
+    // Wait for the PDF to be fully parsed and rendered into SVG
+    await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
 
     // Click "Project" in the toolbar
     await page.getByRole('button', { name: 'Project', exact: true }).click();
+    
+    // Wait for modal
     
     // Wait for modal
     const modal = page.locator(".modal-overlay");

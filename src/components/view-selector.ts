@@ -81,11 +81,6 @@ export function renderViewSelector(triggerPrefix?: HTMLElement) {
       Engine.settings.isCalibrating = val === "calibrate";
       if (val === "calibrate") {
         Engine.settings.isZoomedOut = false;
-        if (Engine.settings.autoFullScreen && !document.fullscreenElement) {
-          document.documentElement.requestFullscreen().catch((err) => {
-            console.warn(`Error attempting to enable fullscreen: ${err.message}`);
-          });
-        }
       }
       if (state.view === "project") {
         state.triggerNotify();

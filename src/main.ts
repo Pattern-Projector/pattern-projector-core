@@ -132,8 +132,42 @@ async function bootstrap() {
   appRoot.replaceChildren(headerContainer, viewContainer);
 
   let activeViewDestroy: (() => void) | null = null;
+  let currentActiveView: string = state.view;
 
   const route = async () => {
+    const leavingLoad = currentActiveView === "load" && state.view !== "load";
+    currentActiveView = state.view;
+
+    if (leavingLoad && state.autoFullScreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(() => {});
+      
+      import("@/lib/storage-keys").then(({ STORAGE_KEYS }) => {
+        if (!localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) {
+          localStorage.setItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL, "true");
+          import("@/lib/i18n").then(({ t }) => {
+            import("@/components/modal").then(({ createModal }) => {
+              import("@/lib/dom").then(({ el }) => {
+                const { close } = createModal({
+                  title: t("Core.autoFullScreenModalTitle") || "Auto Full Screen",
+                  body: t("Core.autoFullScreenModalMessage") || "Auto full screen is on by default. You can change this behavior at any time in the sidebar menu.",
+                  actions: [
+                    el("button", { class: "btn-ghost", onclick: () => {
+                      state.autoFullScreen = false;
+                      if (document.fullscreenElement) {
+                        document.exitFullscreen().catch(() => {});
+                      }
+                      close();
+                    } }, [t("Core.autoFullScreenModalTurnOff") || "Turn Off"]),
+                    el("button", { class: "btn-primary", onclick: () => close() }, [t("Core.autoFullScreenModalKeepOn") || "Keep On"])
+                  ]
+                });
+              });
+            });
+          });
+        }
+      });
+    }
+
     // Destroy the previous view before rendering the new one
     if (activeViewDestroy) {
       activeViewDestroy();

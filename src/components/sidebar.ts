@@ -113,9 +113,31 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           el("span", { class: "material-symbols-rounded", style: "margin-left: auto; opacity: 0.5;" }, ["sync"]),
         ]);
 
+        const isAutoFullScreen = state.autoFullScreen;
+        const autoFullScreenButton = el("button", { 
+          class: `menu-item ${isAutoFullScreen ? "active" : ""}`,
+          onclick: () => {
+            state.autoFullScreen = !state.autoFullScreen;
+            if (state.autoFullScreen && !document.fullscreenElement) {
+              document.documentElement.requestFullscreen().catch(() => {});
+            } else if (!state.autoFullScreen && document.fullscreenElement) {
+              document.exitFullscreen().catch(() => {});
+            }
+            updateSidebar();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, [isAutoFullScreen ? "fullscreen" : "fullscreen_exit"]),
+          t(`Header.autoFullScreen`) || "Auto Fullscreen",
+          el("span", { 
+            class: "material-symbols-rounded", 
+            style: "margin-left: auto;" 
+          }, [isAutoFullScreen ? "toggle_on" : "toggle_off"]),
+        ]);
+
         return [
           themeButton,
           syncButton,
+          autoFullScreenButton,
           menuItem("language", "language", () => {
             currentSidebarSection = "language";
             updateSidebar();

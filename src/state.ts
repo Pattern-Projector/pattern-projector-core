@@ -29,7 +29,19 @@ export class AppState {
   headerActions: HTMLElement[] | null = null;
   forceShowInstallButton: boolean = false;
 
+  private _autoFullScreen: boolean = true;
+
   constructor() {
+    // Load autoFullScreen from localStorage
+    try {
+      const stored = localStorage.getItem("auto-fullscreen");
+      if (stored !== null) {
+        this._autoFullScreen = stored === "true";
+      }
+    } catch (e) {
+      // Ignore localStorage errors
+    }
+
     syncManager.onMessage((msg) => {
       if (this.syncRole === "projector" && msg.type === "SYNC_STATE") {
         const { view, currentFileName } = msg.payload;
@@ -95,6 +107,19 @@ export class AppState {
     if (this._currentFileName === newName) return;
     this._currentFileName = newName;
     this.broadcastState();
+  }
+
+  get autoFullScreen() {
+    return this._autoFullScreen;
+  }
+
+  set autoFullScreen(val: boolean) {
+    if (this._autoFullScreen === val) return;
+    this._autoFullScreen = val;
+    try {
+      localStorage.setItem("auto-fullscreen", val.toString());
+    } catch (e) {}
+    this.triggerNotify();
   }
 
   private broadcastState() {

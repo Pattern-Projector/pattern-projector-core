@@ -10,6 +10,7 @@ import { renderScaleMenu } from "@/components/scale-menu";
 import { renderWarningBanner } from "@/components/warning-banner";
 import { getIsInvalidatedCalibrationContext, getCalibrationContext } from "@/lib/calibration-context";
 import { t } from "@/lib/i18n";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import { setupProjectInteractions } from "./project-interaction";
@@ -389,8 +390,8 @@ export function renderProjectView(): ViewResult {
   vs.currentUpdateTransform = updateTransform;
 
   const showAutoFullScreenModal = () => {
-    if (localStorage.getItem("hasSeenAutoFullScreenModal")) return;
-    localStorage.setItem("hasSeenAutoFullScreenModal", "true");
+    if (localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) return;
+    localStorage.setItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL, "true");
 
     const { close } = createModal({
       title: t("Core.autoFullScreenModalTitle") || "Calibrate in Full Screen",
@@ -520,7 +521,8 @@ export function renderProjectView(): ViewResult {
           h = parseSvgLengthToPoints(svgEl.getAttribute("height"), h * (72 / 96));
           PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
         }
-        PrepEngine.updateCurrentSVGs([text]); patternLayer.innerHTML = text; (magnifier.firstChild as HTMLElement).innerHTML = text; // Update content immediately for SVG
+        const finalText = text.replace(/<svg\s/, '<svg class="pattern-page" ');
+        PrepEngine.updateCurrentSVGs([finalText]); patternLayer.innerHTML = finalText; (magnifier.firstChild as HTMLElement).innerHTML = finalText; // Update content immediately for SVG
         updateCachedPages();
         adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
         if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
@@ -540,7 +542,7 @@ export function renderProjectView(): ViewResult {
         });
         const w = img.width * (72 / 96);
         const h = img.height * (72 / 96);
-        const svg = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><image href="${dataUrl}" width="${w}" height="${h}" /></svg>`;
+        const svg = `<svg class="pattern-page" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg"><image href="${dataUrl}" width="${w}" height="${h}" /></svg>`;
         
         PrepEngine.resetSession(state.currentFileName);
         PrepEngine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: null, layers: null, pageCount: 1, lineStyles: null, dimensions: { width: w, height: h }, svgs: [svg], viewTransform: null });

@@ -69,6 +69,7 @@
     "close": "Close"
   },
   "Header": {
+    "autoFullScreen": "Auto Full Screen",
     "openPDF": "Open",
     "height": "H:",
     "width": "W:",

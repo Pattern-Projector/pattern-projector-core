@@ -35,11 +35,11 @@ export async function renderTraceView(): Promise<ViewResult> {
 
   if (activeTab === "setup") {
     setupLayer = renderCalibrateGrid(Engine.settings, { 
-      onUpdate: refreshView, 
+      onUpdate: () => {}, 
       content: [backgroundLayer],
       theme: "light", // Document imagery typically requires light-mode calibration lines
       isLoaded: () => true,
-      onSave: () => { /* no-op for trace view */ },
+      onSave: refreshView,
       onResetPoints: (width, height, s) => {
         Engine.resetCorners(width, height);
       }
@@ -113,8 +113,8 @@ export async function renderTraceView(): Promise<ViewResult> {
     isImage,
     Engine.settings,
     actions,
-    (tab) => {
-      activeTab = tab as TraceTab;
+    () => {
+      activeTab = activeTab === "setup" ? "trace" : "setup";
       refreshView();
     }
   );
@@ -128,8 +128,8 @@ export async function renderTraceView(): Promise<ViewResult> {
       isImage,
       Engine.settings,
       actions,
-      (tab) => {
-        activeTab = tab as TraceTab;
+      () => {
+        activeTab = activeTab === "setup" ? "trace" : "setup";
         refreshView();
       }
     );
@@ -152,12 +152,8 @@ export async function renderTraceView(): Promise<ViewResult> {
   }
 
   const element = el("div", { class: "view-trace", style: "width: 100%; height: 100%; display: flex; flex-direction: column;" }, [
-    toolbar,
-    el("div", { style: "flex: 1; position: relative; overflow: hidden;" }, [
+    el("div", { style: "flex: 1; display: flex; flex-direction: column; position: relative; overflow: hidden;" }, [
       activeTab === "setup" ? setupLayer! : workspace
-    ]),
-    el("div", { class: "trace-status" }, [
-      activeTab === "setup" ? "Drag pattern corners to match the grid" : "Trace the pattern lines"
     ])
   ]) as HTMLElement;
   return {

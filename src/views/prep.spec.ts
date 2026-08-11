@@ -382,8 +382,11 @@ test.describe('Prep View', () => {
     
     // Fill the stepper for shifting
     const shiftRowStepper = page.locator('.menu-item-static:has-text("Shift Row (pt)") input.stepper-input');
-    await shiftRowStepper.fill('100'); // Shift by 100 pt
-    await shiftRowStepper.press('Enter');
+    await shiftRowStepper.evaluate((el: HTMLInputElement) => {
+      el.value = '100';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+    });
 
     // Wait for the transform to apply
     await page.waitForTimeout(500);

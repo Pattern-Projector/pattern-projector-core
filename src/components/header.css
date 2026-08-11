@@ -148,7 +148,7 @@
 
 .menu-item.active {
   background-color: var(--primary-contrast) !important;
-  color: var(--color-black) !important;
+  color: var(--btn-text) !important;
   font-weight: 700;
 }
 

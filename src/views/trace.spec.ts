@@ -48,8 +48,8 @@ test.describe('Trace View', () => {
 
     await page.waitForSelector('.view-trace');
 
-    // Switch to Trace tab
-    await page.click('.tab-btn:has-text("Trace")');
+    // Switch to Trace mode
+    await page.getByRole('button', { name: 'Trace Pattern' }).click();
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('trace-view-trace-tab.png', {
@@ -68,9 +68,11 @@ test.describe('Trace View', () => {
     await page.click('.dropdown-item:has-text("Trace")');
 
     await page.waitForSelector('.view-trace');
+    // Check for a tool in the toolbar since we don't use tabs anymore
+    await expect(page.getByTitle("Trace Loupe Tool")).toBeVisible();
     await page.waitForTimeout(500);
 
-    // Verify it takes a snapshot of the trace tab without the setup tab available
+    // Verify it takes a snapshot of the trace view in drawing mode without the setup mode available
     await expect(page).toHaveScreenshot('trace-view-pdf-default.png', {
       fullPage: true,
     });

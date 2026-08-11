@@ -2,7 +2,7 @@ import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { TraceSettings } from "@/views/trace-engine";
 import * as Engine from "@/views/trace-engine";
-import { renderTabbedToolbar, ToolbarTab } from "@/components/toolbar";
+import { renderToolbar } from "@/components/toolbar";
 import * as CalibrateGrid from "@/components/calibrate-grid";
 
 export interface TraceActions {
@@ -14,16 +14,23 @@ export interface TraceActions {
 /**
  * Orchestrates the rendering of the trace toolbar based on current mode.
  */
-export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, settings: TraceSettings, actions: TraceActions, onTabChange: (id: string) => void) {
-  const tabs: ToolbarTab[] = [];
-  if (isImage) {
-    tabs.push({ id: "setup", label: "1. Image Setup", icon: "settings_overscan", active: mode === "setup", onclick: () => onTabChange("setup") });
-  }
-  tabs.push({ id: "trace", label: isImage ? "2. Trace Pattern" : "Trace Pattern", icon: "draw", active: mode === "trace", onclick: () => onTabChange("trace") });
+export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, settings: TraceSettings, actions: TraceActions, onModeToggle: () => void) {
   const content = mode === "setup" 
     ? renderTraceSetupMenu(settings, actions) 
     : renderTraceDrawingMenu(actions);
-  return renderTabbedToolbar(tabs, content);
+    
+  const globalActions: HTMLElement[] = [];
+  if (isImage) {
+    globalActions.push(el("button", { 
+      class: "btn-primary", 
+      onclick: onModeToggle,
+      style: "margin-right: 0.5rem;"
+    }, [
+      mode === "setup" ? "Trace Pattern" : "Setup Image"
+    ]));
+  }
+  
+  return renderToolbar(content, globalActions);
 }
 
 export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActions) {

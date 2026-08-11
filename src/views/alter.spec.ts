@@ -77,8 +77,9 @@ test.describe('Alter View', () => {
     await page.locator('.dropdown-trigger').filter({ hasText: 'Prep' }).click();
     await page.click('.dropdown-item:has-text("Calibrate")');
     await page.waitForSelector('.view-project');
+    await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
     await page.click('button:has-text("Project")');
-    await page.waitForSelector('.pattern-layer svg');
+    await expect(page.locator('.pattern-layer').first()).toBeVisible();
     await page.waitForTimeout(500); // Allow render to settle
 
     // Go to Alter view using the dropdown

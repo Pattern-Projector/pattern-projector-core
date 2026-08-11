@@ -32,7 +32,12 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
     workspace,
     getState: () => Engine.settings,
     updateTransform,
-    minZoom: 0.1
+    minZoom: 0.1,
+    isCustomDragging: () => {
+      if (s.isTracing) return "crosshair";
+      if (s.dragHandle) return "move";
+      return false;
+    }
   }, {
     onPointerDown: (e) => {
       const target = e.target as SVGElement;
@@ -47,35 +52,35 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         if (lineIdx >= 0) {
           s.selectedLineIndex = lineIdx;
           s.dragHandle = handleType;
-          return false;
+          return true;
         }
-      }
-
-      if (s.isTracing) {
-        return false;
       }
 
       if (target.classList.contains("trace-line-hit-target")) {
         const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
         if (lineIdx >= 0) {
-          s.selectedLineIndex = lineIdx;
-          if (s.selectedLineIndex === lineIdx) {
+          if (s.selectedLineIndex === lineIdx && !s.isTracing) {
             s.dragHandle = "control";
-            return false;
+            return true;
           }
+          s.selectedLineIndex = lineIdx;
           refreshView();
           return false;
         }
       }
 
+      if (s.isTracing) {
+        return true;
+      }
+
+      if (s.selectedLineIndex >= 0) {
+        s.selectedLineIndex = -1;
+        refreshView();
+      }
 
       return true;
     },
     onDrag: (e, dx, dy) => {
-      if (s.isPanning) {
-        return true;
-      }
-
       const cPt = getCanvasPt(e);
       const docPt = getDocPt(cPt);
 
@@ -95,7 +100,11 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         return false;
       }
 
-      return false;
+      if (s.isTracing) {
+        return false;
+      }
+
+      return true;
     },
     onPointerUp: (e, clickDist) => {
       s.dragHandle = null;

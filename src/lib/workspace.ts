@@ -14,13 +14,13 @@ export interface WorkspaceInteractionDeps {
   minZoom?: number;
   maxZoom?: number;
   disableZoom?: boolean;
-  isCustomDragging?: () => boolean;
+  isCustomDragging?: () => boolean | string;
 }
 
 export function updateWorkspaceCursor(deps: WorkspaceInteractionDeps) {
-  const isCustom = deps.isCustomDragging ? deps.isCustomDragging() : false;
-  if (isCustom) {
-    deps.workspace.style.cursor = "move";
+  const custom = deps.isCustomDragging ? deps.isCustomDragging() : false;
+  if (custom) {
+    deps.workspace.style.cursor = typeof custom === 'string' ? custom : "move";
   } else {
     const s = deps.getState();
     deps.workspace.style.cursor = s.isPanning ? "grabbing" : "grab";
