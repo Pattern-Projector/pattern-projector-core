@@ -49,6 +49,8 @@
     "text": "Text",
     "add": "Add",
     "delete": "Delete",
+    "deleteLayer": "Delete Layer",
+    "confirmDeleteLayer": "Are you sure you want to delete this layer?",
     "scale": "Scale Pattern",
     "hideScaleWarning": "Disable Warning Banner",
     "editScale": "Edit Scale",

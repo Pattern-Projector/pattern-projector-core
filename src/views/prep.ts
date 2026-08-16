@@ -13,6 +13,7 @@ import { createLayerList } from "@/components/layer-list";
 import { createStyleList } from "@/components/style-list";
 import { createPageGrid } from "@/components/page-grid";
 import * as Interaction from "@/views/prep-interaction";
+import { convertSvgsToPdf } from "@/lib/pdf-export";
 import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/lib/svg-text-spacing";
 
 export interface PrepViewState {
@@ -321,7 +322,7 @@ const pageGridComponent = createPageGrid({
       } else if (typeof svgInput === "string") {
         svgInput = adjustSvgTextSpacingOnMainThread(svgInput, lineStyles, "pdf");
       }
-      exportData = await Engine.convertSvgsToPdf(
+      exportData = await convertSvgsToPdf(
         svgInput, 
         data.dimensions.width, 
         data.dimensions.height, 

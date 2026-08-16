@@ -3,6 +3,8 @@ import { el } from "@/lib/dom";
 import * as Engine from "@/views/arrange-engine";
 import { renderArrangeToolbar } from "@/views/arrange-toolbar";
 import { setupArrangeGestures } from "@/views/arrange-gestures";
+import { renderLayersPanel } from "@/views/arrange-layers";
+import { exportSvgContent } from "@/lib/pdf-export";
 
 export async function renderArrangeView(): Promise<ViewResult> {
   const refreshView = () => state.triggerNotify();
@@ -24,10 +26,12 @@ export async function renderArrangeView(): Promise<ViewResult> {
     });
   };
 
+  // Ensure main file is added as a layer
+  Engine.ensureMainLayer();
 
   const workspace = el("div", { 
     class: "arrange-workspace", 
-    style: "position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: none; background: var(--bg-alt);" 
+    style: "position: relative; width: 100%; height: 100%; overflow: hidden; touch-action: none; background: var(--bg-app);" 
   }) as HTMLElement;
   
   const svgContainer = el("div", { 
@@ -36,8 +40,6 @@ export async function renderArrangeView(): Promise<ViewResult> {
   workspace.appendChild(svgContainer);
 
   // Render fabric boundary
-  // Determine points per inch, let's assume 72ppi or just use scale
-  // We'll treat 1 unit as 1 pixel * zoomScale, but let's base it on 72 ppi for "in".
   const ppi = Engine.settings.fabricDimensions.unit === "cm" ? 72 / 2.54 : 72;
   const fw = Engine.settings.fabricDimensions.width * ppi;
   const fh = Engine.settings.fabricDimensions.length * ppi;
@@ -47,104 +49,44 @@ export async function renderArrangeView(): Promise<ViewResult> {
   });
   svgContainer.appendChild(fabricRect);
 
+  const overlayCache: Record<string, string> = {};
+
   const renderWorkspaceContent = async () => {
     svgContainer.innerHTML = "";
     svgContainer.appendChild(fabricRect);
 
-    if (state.fileData) {
-      let mainSrc = "";
-      let isSvg = false;
-      if (state.thumbnail) {
-        if (state.thumbnail.startsWith("<svg")) {
-          mainSrc = state.thumbnail;
-          isSvg = true;
-        } else {
-          mainSrc = state.thumbnail;
-        }
-      } else {
-        mainSrc = await Engine.getOverlayImage({ id: "main", name: state.currentFileName, fileData: state.fileData, transform: {x:0, y:0, r:0} });
-        if (mainSrc && mainSrc.startsWith("<svg")) {
-          isSvg = true;
-        } else if (mainSrc && mainSrc.startsWith("data:image/svg+xml")) {
-          // If it was already encoded
-        }
-      }
-      
-      if (mainSrc) {
-        if (isSvg) {
-          const mainLayer = el("div", {
-            style: "position: absolute; top: 50px; left: 200px; opacity: 0.5;",
-            innerHTML: mainSrc
-          });
-          ensureSvgSizing(mainLayer);
-          svgContainer.appendChild(mainLayer);
-        } else {
-          const mainLayer = el("img", {
-            src: mainSrc,
-            style: "position: absolute; top: 50px; left: 200px; opacity: 0.5; pointer-events: none; max-width: none;"
-          });
-          svgContainer.appendChild(mainLayer);
-        }
+    // Pre-cache all overlay images
+    for (const overlay of Engine.settings.overlays) {
+      if (!overlayCache[overlay.id]) {
+        const src = await Engine.getOverlayImage(overlay);
+        if (src) overlayCache[overlay.id] = src;
       }
     }
 
-    const overlayCache: Record<string, string> = {};
+    // Render overlays in array order (first = bottom, last = top)
     for (const overlay of Engine.settings.overlays) {
-      const src = await Engine.getOverlayImage(overlay);
-      if (src) overlayCache[overlay.id] = src;
-    }
+      if (!overlay.visible) continue;
 
-    for (const overlay of Engine.settings.overlays) {
       const src = overlayCache[overlay.id];
       if (!src) continue;
 
-      const isSelected = Engine.settings.selectedOverlayId === overlay.id;
-      
-      const contentDiv = src.startsWith("<svg") ? el("div", { innerHTML: src }) : el("img", { src: src, style: "pointer-events: none; max-width: none;" });
+      const isActive = Engine.settings.activeLayerId === overlay.id;
+      const t = overlay.transform;
+
+      const contentDiv = src.startsWith("<svg") 
+        ? el("div", { innerHTML: src }) 
+        : el("img", { src: src, style: "pointer-events: none; max-width: none;" });
       ensureSvgSizing(contentDiv);
 
       const wrapper = el("div", {
         class: "overlay-wrapper",
         "data-overlay-id": overlay.id,
-        style: `position: absolute; top: 50px; left: 200px; transform: translate(${overlay.transform.x}px, ${overlay.transform.y}px) rotate(${overlay.transform.r}deg); cursor: move; ${isSelected ? "box-shadow: 0 0 0 2px var(--primary);" : ""}`
+        style: `position: absolute; top: 50px; left: 200px; transform: translate(${t.x}px, ${t.y}px) rotate(${t.r}deg) scale(${t.scaleX}, ${t.scaleY}); cursor: move; ${isActive ? "box-shadow: 0 0 0 2px var(--primary);" : ""} ${overlay.id === "main" ? "opacity: 0.5;" : ""}`
       }, [contentDiv]);
       svgContainer.appendChild(wrapper);
     }
 
-    for (const piece of Engine.settings.cutPieces) {
-      if (piece.inTray) continue;
-      
-      const src = overlayCache[piece.sourceOverlayId];
-      if (!src) continue;
-
-      const isSelected = Engine.settings.selectedPieceId === piece.id;
-      
-      const clipId = `clip_${piece.id}`;
-      let pathData = piece.clipPathPoints.map((p, i) => `${i===0?'M':'L'} ${p.x} ${p.y}`).join(' ') + ' Z';
-      
-      const wrapper = el("div", {
-        class: "piece-wrapper",
-        "data-piece-id": piece.id,
-        style: `position: absolute; top: 0; left: 0; transform: translate(${piece.transform.x}px, ${piece.transform.y}px) rotate(${piece.transform.r}deg) scale(${piece.transform.scaleX}, ${piece.transform.scaleY}); cursor: move; filter: drop-shadow(0 2px 5px rgba(0,0,0,0.2)); ${isSelected ? "box-shadow: 0 0 0 2px var(--primary);" : ""}`
-      });
-
-      const svgDef = `<svg style="position: absolute; width: 0; height: 0;"><defs><clipPath id="${clipId}"><path d="${pathData}" /></clipPath></defs></svg>`;
-      const content = src.startsWith("<svg") 
-        ? `<div style="clip-path: url(#${clipId});">${src}</div>` 
-        : `<img src="${src}" style="clip-path: url(#${clipId}); pointer-events: none; max-width: none;" />`;
-      
-      let grainlineOverlay = "";
-      if (piece.grainline) {
-        grainlineOverlay = `<svg style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible;">
-          <line x1="${piece.grainline.x1}" y1="${piece.grainline.y1}" x2="${piece.grainline.x2}" y2="${piece.grainline.y2}" stroke="red" stroke-width="2" />
-        </svg>`;
-      }
-        
-      wrapper.innerHTML = svgDef + content + grainlineOverlay;
-      ensureSvgSizing(wrapper);
-      svgContainer.appendChild(wrapper);
-    }
-
+    // Lasso preview
     if (Engine.settings.activeLassoPoints.length > 0) {
       const lassoSvg = el("svg", { 
         style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible;" 
@@ -158,6 +100,7 @@ export async function renderArrangeView(): Promise<ViewResult> {
       svgContainer.appendChild(lassoSvg);
     }
 
+    // Grainline preview
     if (Engine.settings.activeGrainlinePoints.length > 0) {
       const grainlineSvg = el("svg", { 
         style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible;" 
@@ -170,35 +113,74 @@ export async function renderArrangeView(): Promise<ViewResult> {
     }
   };
 
-  const renderTray = () => {
-    const trayPieces = Engine.settings.cutPieces.filter(p => p.inTray);
-    return el("div", {
-      class: "arrange-tray",
-      style: "position: absolute; left: 0; top: 0; bottom: 0; width: 150px; background: var(--bg); border-right: 1px solid var(--border); overflow-y: auto; padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; z-index: 20;"
-    }, [
-      el("div", { style: "font-weight: 500; font-size: 0.8rem; text-transform: uppercase; color: var(--text-muted); margin-bottom: 0.5rem;" }, ["Cut Pieces"]),
-      ...trayPieces.map(piece => {
-        return el("div", {
-          class: "piece-wrapper",
-          "data-piece-id": piece.id,
-          style: "width: 100%; height: 100px; background: var(--bg-alt); border: 1px solid var(--border); border-radius: var(--radius); cursor: grab; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center;"
-        }, [
-          el("div", { style: "font-size: 0.8rem; color: var(--text-muted);" }, ["Piece"])
-        ]);
-      })
-    ]);
+  const arrangeActions = {
+    refresh: () => refreshInternal(),
+    fitToScreen: () => { Engine.fitToScreen(workspace, svgContainer); refreshInternal(); },
+    export: async (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean) => {
+      let svgContent = `<g id="arrange-workspace">`;
+      
+      const ppi = Engine.settings.fabricDimensions.unit === "cm" ? 72 / 2.54 : 72;
+      const fw = Engine.settings.fabricDimensions.width * ppi;
+      const fh = Engine.settings.fabricDimensions.length * ppi;
+      
+      svgContent += `<rect x="200" y="50" width="${fw}" height="${fh}" fill="none" stroke="#ccc" stroke-dasharray="4,4" />`;
+      
+      for (const overlay of Engine.settings.overlays) {
+        if (!overlay.visible) continue;
+        const src = overlayCache[overlay.id];
+        if (!src) continue;
+        
+        const t = overlay.transform;
+        const transformStr = `translate(${200 + t.x}, ${50 + t.y}) rotate(${t.r}) scale(${t.scaleX}, ${t.scaleY})`;
+        
+        if (src.startsWith("<svg")) {
+           svgContent += `<g transform="${transformStr}">${src}</g>`;
+        } else {
+           const wrapper = svgContainer.querySelector(`[data-overlay-id="${overlay.id}"]`);
+           const img = wrapper?.querySelector("img") as HTMLImageElement;
+           let w = 1000, h = 1000;
+           if (img) {
+             w = img.naturalWidth || img.clientWidth || 1000;
+             h = img.naturalHeight || img.clientHeight || 1000;
+           }
+           svgContent += `<g transform="${transformStr}"><image href="${src}" width="${w}" height="${h}" /></g>`;
+        }
+      }
+      svgContent += `</g>`;
+      
+      const tempSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      tempSvg.style.position = "absolute";
+      tempSvg.style.visibility = "hidden";
+      tempSvg.innerHTML = svgContent;
+      document.body.appendChild(tempSvg);
+      
+      let bx = 0, by = 0, bw = 2000, bh = 2000;
+      try {
+        const g = tempSvg.firstElementChild as SVGGElement;
+        const bbox = g.getBBox();
+        bx = bbox.x - 50;
+        by = bbox.y - 50;
+        bw = bbox.width + 100;
+        bh = bbox.height + 100;
+      } catch (e) {}
+      document.body.removeChild(tempSvg);
+      
+      const fullSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${bx} ${by} ${bw} ${bh}" width="${bw}" height="${bh}">${svgContent}</svg>`;
+      
+      await exportSvgContent(fullSvg, format, fileName, loadAfterExport);
+    }
   };
 
-  let toolbar = renderArrangeToolbar({ refresh: () => refreshInternal() });
-  let tray = renderTray();
+  let toolbar = renderArrangeToolbar(arrangeActions);
+  let layersPanel = renderLayersPanel({ refresh: () => refreshInternal() });
 
   const refreshInternal = () => {
     renderWorkspaceContent();
-    const newTray = renderTray();
-    if (tray.parentNode) tray.replaceWith(newTray);
-    tray = newTray;
+    const newLayersPanel = renderLayersPanel({ refresh: () => refreshInternal() });
+    if (layersPanel.parentNode) layersPanel.replaceWith(newLayersPanel);
+    layersPanel = newLayersPanel;
 
-    const newToolbar = renderArrangeToolbar({ refresh: () => refreshInternal() });
+    const newToolbar = renderArrangeToolbar(arrangeActions);
     if (toolbar.parentNode) toolbar.replaceWith(newToolbar);
     toolbar = newToolbar;
   };
@@ -211,10 +193,15 @@ export async function renderArrangeView(): Promise<ViewResult> {
 
   renderWorkspaceContent();
 
+  // Fit to screen on initial load once layout is ready
+  requestAnimationFrame(() => {
+    Engine.fitToScreen(workspace, svgContainer);
+  });
+
   const element = el("div", { class: "view-arrange", style: "width: 100%; height: 100%; display: flex; flex-direction: column;" }, [
     toolbar,
-    el("div", { style: "flex: 1; position: relative;" }, [
-      tray,
+    el("div", { style: "flex: 1; display: flex; flex-direction: row; overflow: hidden;" }, [
+      layersPanel,
       workspace
     ])
   ]) as HTMLElement;

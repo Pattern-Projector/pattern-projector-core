@@ -6,6 +6,7 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderToolbar } from "@/components/toolbar";
+import { showExportModal } from "@/components/export-modal";
 import { t } from "@/lib/i18n";
 
 export function renderAlterToolbar(
@@ -13,7 +14,21 @@ export function renderAlterToolbar(
   actions: AlterActions,
 ) {
   const contentItems: HTMLElement[] = [];
-  const globalActions: HTMLElement[] = [];
+  const globalActions: HTMLElement[] = [
+    el("button", {
+      class: "btn-primary icon-only",
+      title: "Export Pattern",
+      style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center;",
+      onclick: () => showExportModal({
+        formats: ["pdf", "svg"],
+        defaultFormat: "svg",
+        defaultNameSuffix: "-altered",
+        onExport: (format, fileName, extraData) => actions.export(format, fileName, extraData.loadAfterExport)
+      }),
+    }, [
+      el("span", { class: "material-symbols-rounded" }, ["download"])
+    ])
+  ];
 
   if (state.mode === "none") {
     contentItems.push(
@@ -124,19 +139,6 @@ export function renderAlterToolbar(
         }, [el("span", { class: "material-symbols-rounded" }, ["check"])])
       );
     }
-    
-    if (state.slashSpreadStep === "apply") {
-       globalActions.push(
-          el("button", {
-            class: "btn-ghost",
-            title: "Export Pattern",
-            style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center;",
-            onclick: () => actions.exportSvg(),
-          }, [
-            el("span", { class: "material-symbols-rounded" }, ["download"])
-          ])
-        );
-    }
     contentItems.push(actionRow);
   } else if (state.mode === "join") {
     const actionRow = el("div", { style: "display: flex; align-items: center; gap: 8px; padding: 0 1rem 0.75rem; flex-wrap: wrap;" });
@@ -178,17 +180,6 @@ export function renderAlterToolbar(
           style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center; color: var(--primary-contrast);",
         }, [el("span", { class: "material-symbols-rounded" }, ["check"])])
       );
-      
-      globalActions.push(
-          el("button", {
-            class: "btn-ghost",
-            title: "Export Pattern",
-            style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center;",
-            onclick: () => actions.exportSvg(),
-          }, [
-            el("span", { class: "material-symbols-rounded" }, ["download"])
-          ])
-        );
     }
     contentItems.push(actionRow);
   }

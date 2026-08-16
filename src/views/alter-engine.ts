@@ -65,7 +65,7 @@ export interface AlterActions {
   setSpreadType: (type: SpreadType) => void;
   applySpread: (amount: number, unit: SpreadUnit, direction: SpreadDirection) => void;
   applyJoin: () => void;
-  exportSvg: () => void;
+  export: (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean) => void;
   done: () => void;
 }
 
@@ -191,8 +191,8 @@ export function applySpreadEngine(amount: number, unit: SpreadUnit, direction: S
   refreshUI();
 }
 
-export function exportSvgEngine(paperCore: any, paperProject: paper.Project) {
-  if (!paperProject) return;
+export function exportSvgEngine(paperCore: any, paperProject: paper.Project): string {
+  if (!paperProject) return "";
   
   const originalColors = new Map<paper.Item, paper.Color | null>();
   
@@ -261,16 +261,10 @@ export function exportSvgEngine(paperCore: any, paperProject: paper.Project) {
     finalSvg = finalSvg.replace(/<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
   }
   
-  finalSvg = finalSvg.replace(/width="([^"p]+)"/, (_, w) => `width="${w}pt"`);
-  finalSvg = finalSvg.replace(/height="([^"p]+)"/, (_, h) => `height="${h}pt"`);
+  finalSvg = finalSvg.replace(/\bwidth="([^"p]+)"/, (_, w) => `width="${w}pt"`);
+  finalSvg = finalSvg.replace(/\bheight="([^"p]+)"/, (_, h) => `height="${h}pt"`);
 
-  const blob = new Blob([finalSvg], { type: "image/svg+xml" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = (state.currentFileName.replace(/\.[^.]+$/, "") || "pattern") + "-altered.svg";
-  a.click();
-  URL.revokeObjectURL(url);
+  return finalSvg;
 }
 
 export async function importSvgEngine(paperCore: any, paperProject: paper.Project, svgData: string): Promise<void> {

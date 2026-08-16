@@ -57,7 +57,7 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
     ...(hideModeSelector ? [] : [renderCalibrateModeSelector(s, onUpdate, onSave)]),
     ...(s.calibrationMode === "custom_marker" && !hideModeSelector ? [
       renderStepper(s.handleUnitsX, 1, 100, (val) => {
-        s.handleUnitsX = val; s.handleUnitsY = val;
+        s.handleUnitsX = Number(val); s.handleUnitsY = Number(val);
         if (s.points.length === 5) {
           s.points[4] = getPointInQuad(s.points, 1, 1);
         }

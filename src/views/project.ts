@@ -3,6 +3,7 @@ import { parseSvgLengthToPoints } from "@/lib/file-utils";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/project-engine";
 import * as PrepEngine from "@/views/prep-engine";
+import { exportSvgContent } from "@/lib/pdf-export";
 import { createModal } from "@/components/modal";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderProjectToolbar } from "@/views/project-toolbar";
@@ -643,7 +644,7 @@ export function renderProjectView(): ViewResult {
     translatePatternByLine: interactions.translatePatternByLine,
     updateLineDistance: interactions.updateLineDistance,
     updateLineAngle: interactions.updateLineAngle,
-    exportSVG: () => {
+    export: (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean) => {
       let svgContent = patternLayer.innerHTML;
       if (!svgContent) return;
 
@@ -698,15 +699,7 @@ export function renderProjectView(): ViewResult {
         }
       }
 
-      const blob = new Blob([svgContent], { type: "image/svg+xml" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = (state.currentFileName.replace(/\.[^.]+$/, "") || "pattern") + "-drafted.svg";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      exportSvgContent(svgContent, format, fileName, loadAfterExport);
     }
   };
 

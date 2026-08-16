@@ -3,6 +3,7 @@ import path from "path";
 
 test.describe("App Modals", () => {
   test.beforeEach(async ({ page }) => {
+    page.on('console', msg => console.log(`[Browser] ${msg.text()}`));
     await page.goto("/");
     await page.waitForSelector("#app", { state: "visible" });
     await page.waitForTimeout(500); // let UI settle
@@ -68,25 +69,68 @@ test.describe("App Modals", () => {
     await expect(page).toHaveScreenshot("modal-app-one-page.png");
   });
 
-  test("export modal snapshot (Prep View)", async ({ page }) => {
-    // 1. Upload a file
-    await page.locator('#header-file-input').setInputFiles(path.join(import.meta.dirname, '../../tests/fixtures/1inch-grid-pattern.pdf'));
-    
-    // Wait for active card
-    await page.waitForSelector('.recent-card.active-card');
+  const exportTestCases = [
+    { name: "Prep View", file: "1inch-grid-pattern.pdf", homeBtn: "Prep Pattern", exportBtn: () => 'button:has(span:text-is("download"))' },
+    { name: "Arrange View", file: "1inch-grid-pattern.pdf", homeBtn: "Arrange Pieces", exportBtn: () => 'button[title="Export Arrangement"]' },
+    { name: "Project View", file: "1inch-grid-pattern.pdf", homeBtn: "Start Calibrating", exportBtn: () => 'button[title="Export"]', projectBtn: "Project" },
+    { name: "Trace View", file: "1inch-grid-pattern.pdf", homeBtn: "Trace Lines", exportBtn: () => 'button:has-text("Save")' },
+    { name: "Alter View", file: "1inch-grid-pattern.svg", homeBtn: "Alter Pieces", exportBtn: () => 'button[title="Export Pattern"]' },
+  ];
 
-    // Go to Prep view
-    await page.getByRole('button', { name: 'Prep Pattern' }).click();
-    await page.waitForSelector('button[title="Export"]');
-    
-    // Click the Export button
-    await page.locator('button[title="Export"]').click();
-    
-    // Take snapshot
-    const modal = page.locator(".modal-overlay");
-    await expect(modal).toBeVisible();
-    await expect(page).toHaveScreenshot("modal-app-export.png");
-  });
+  for (const { name, file, homeBtn, exportBtn, projectBtn } of exportTestCases) {
+    for (const format of ["SVG", "PDF"]) {
+      test(`loaded after export snapshot (${name} - ${format})`, async ({ page }) => {
+        // 1. Upload a file
+        await page.locator('#header-file-input').setInputFiles(path.join(import.meta.dirname, '../../tests/fixtures/', file));
+        await page.waitForSelector('.recent-card.active-card');
+
+        // Go to view
+        await page.getByRole('button', { name: homeBtn }).click();
+        await page.waitForTimeout(500);
+
+        if (projectBtn) {
+          await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
+          await page.getByRole('button', { name: projectBtn, exact: true }).click();
+          await page.waitForTimeout(500);
+        }
+
+        // Click the Export button
+        const btnSelector = exportBtn();
+        const count = await page.locator(btnSelector).count();
+        await page.locator(btnSelector).nth(count - 1).click();
+        
+        const modal = page.locator(".modal-overlay");
+        await expect(modal).toBeVisible();
+
+        // Check "Load after export"
+        const loadCheckbox = modal.getByText('Load after export');
+        const checkboxInput = loadCheckbox.locator('input[type="checkbox"]');
+        if (!(await checkboxInput.isChecked())) {
+          await loadCheckbox.click();
+        }
+
+        // Switch format if needed
+        if (format === "PDF") {
+          if (await modal.locator('.dropdown-trigger').isVisible()) {
+            await modal.locator('.dropdown-trigger').click();
+            await page.locator('.dropdown-item', { hasText: 'PDF' }).click();
+          }
+        }
+
+        // Confirm export and wait for download
+        const downloadPromise = page.waitForEvent('download');
+        await modal.getByRole('button', { name: 'Export', exact: true }).click();
+        await downloadPromise;
+        
+        await expect(modal).not.toBeVisible();
+        
+        // Wait for the new file to render in the view
+        await page.waitForTimeout(1000);
+
+        await expect(page).toHaveScreenshot(`loaded-after-export-${name.replace(" ", "-").toLowerCase()}-${format.toLowerCase()}.png`);
+      });
+    }
+  }
 
   test("install instructions snapshot (Header)", async ({ page }) => {
     // 1. By default, Playwright is Chrome desktop but we didn't dispatch beforeinstallprompt,

@@ -1,7 +1,7 @@
 import * as Engine from "@/views/trace-engine";
 import { setupWorkspaceGestures } from "@/lib/workspace";
 import { Point } from "@/lib/canvas-utils";
-import { findClosestT } from "./trace-math";
+import { findClosestT, findConnectedPath, offsetPath, parseDistanceToPixels } from "./trace-math";
 
 export interface TraceInteractionDeps {
   workspace: HTMLElement;
@@ -108,6 +108,20 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
       if (target.classList.contains("trace-line-hit-target")) {
         const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
         if (lineIdx >= 0) {
+          if (s.activeTool === "seam_allowance") {
+            const { path, isClosed } = findConnectedPath(s.lines, lineIdx);
+            if (path.length > 0) {
+              const distancePx = parseDistanceToPixels(s.seamAllowanceDistance, s);
+              if (distancePx > 0) {
+                const newLines = offsetPath(path, distancePx, isClosed);
+                s.lines.push(...newLines);
+                refreshView();
+              }
+            } else {
+              console.warn("Selected line is not part of a valid path.");
+            }
+            return false;
+          }
           if (s.activeTool === "notch") {
             const line = s.lines[lineIdx];
             if (line.isGrainline) return false;
@@ -273,7 +287,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
               y2: firstPt.y
             });
             s.currentTracePoints = [];
-            s.isTracing = false; // Deactivate tool and loupe
+            s.activeTool = "select"; // Deactivate tool and loupe
             refreshView();
             return;
           }

@@ -4,23 +4,46 @@ import { TraceSettings } from "@/views/trace-engine";
 import * as Engine from "@/views/trace-engine";
 import { renderToolbar } from "@/components/toolbar";
 import { renderDropdown } from "@/components/dropdown";
+import { showExportModal } from "@/components/export-modal";
 import * as CalibrateGrid from "@/components/calibrate-grid";
 import { renderStepper } from "@/components/stepper";
+import { findConnectedPath, offsetPath, parseDistanceToPixels } from "./trace-math";
 
 export interface TraceActions {
   refresh: () => void;
   refreshCanvas: () => void;
   resetCorners: () => void;
-  exportSVG: () => void;
+  export: (format: "pdf" | "svg", fileName: string, loadAfterExport: boolean) => void;
 }
 
 /**
  * Orchestrates the rendering of the trace toolbar based on current mode.
  */
 export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, settings: TraceSettings, actions: TraceActions, onModeToggle: () => void) {
+  const applySeamAllowance = () => {
+    if (settings.selectedLineIndex >= 0) {
+      const { path, isClosed } = findConnectedPath(settings.lines, settings.selectedLineIndex);
+      if (path.length > 0) {
+        // Only append unit if distance string is purely numeric or fractions
+        const distStr = settings.seamAllowanceDistance.trim();
+        const hasExplicitUnit = /[a-zA-Z]$/.test(distStr);
+        const finalDistStr = hasExplicitUnit ? distStr : distStr + settings.seamAllowanceUnit;
+        const distancePx = parseDistanceToPixels(finalDistStr, settings);
+        if (distancePx > 0) {
+          const newLines = offsetPath(path, distancePx, isClosed);
+          settings.lines.push(...newLines);
+          actions.refresh();
+        }
+      }
+    } else {
+      // Create a temporary flash message or simple alert? Alert is fine.
+      window.alert("Please select a line first, or simply click on a line on the canvas to apply the seam allowance.");
+    }
+  };
+
   const content = mode === "setup" 
     ? renderTraceSetupMenu(settings, actions) 
-    : renderTraceDrawingMenu(actions);
+    : renderTraceDrawingMenu(actions, applySeamAllowance);
     
   const globalActions: HTMLElement[] = [];
   if (isImage) {
@@ -40,7 +63,7 @@ export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActi
   return CalibrateGrid.renderCalibrateControls(settings, actions.refresh, actions.resetCorners, actions.refresh, true);
 }
 
-export function renderTraceDrawingMenu(actions: TraceActions) {
+export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance: () => void) {
   return [
     el("div", { class: "control-group" }, [
       el("label", {}, ["Tools"]),
@@ -80,9 +103,55 @@ export function renderTraceDrawingMenu(actions: TraceActions) {
           onclick: () => { Engine.settings.activeTool = "stamp"; actions.refresh(); } 
         }, [
           el("span", { class: "material-symbols-rounded", title: "Stamp Tool" }, ["category"])
+        ]),
+        el("button", { 
+          class: `btn-ghost ${Engine.settings.activeTool === "seam_allowance" ? "active" : ""}`, 
+          onclick: () => { Engine.settings.activeTool = "seam_allowance"; actions.refresh(); } 
+        }, [
+          el("span", { class: "material-symbols-rounded", title: "Seam Allowance Tool" }, ["border_outer"])
         ])
       ])
     ]),
+    ...(Engine.settings.activeTool === "seam_allowance" ? [
+      el("div", { class: "control-group" }, [
+        el("label", {}, ["Seam Allowance"]),
+        el("div", { style: "display: flex; gap: 0.5rem; align-items: center;" }, [
+          el("div", { class: "stepper" }, [
+            el("input", { 
+              type: "text", 
+              class: "stepper-input",
+              value: Engine.settings.seamAllowanceDistance,
+              style: "width: 60px; text-align: center; padding: 0 0.5rem;",
+              autocomplete: "off",
+              onchange: (e: any) => { 
+                Engine.settings.seamAllowanceDistance = e.target.value; 
+                applySeamAllowance();
+                actions.refresh();
+              },
+              onkeydown: (e: KeyboardEvent) => {
+                if (e.key === "Enter") {
+                  Engine.settings.seamAllowanceDistance = (e.target as HTMLInputElement).value;
+                  applySeamAllowance();
+                  actions.refresh();
+                }
+              }
+            })
+          ]),
+          renderDropdown(
+            [
+              { label: "in", value: "in" },
+              { label: "cm", value: "cm" }
+            ],
+            Engine.settings.seamAllowanceUnit || "in",
+            (val: string) => {
+              Engine.settings.seamAllowanceUnit = val as "in" | "cm";
+              applySeamAllowance();
+              actions.refresh();
+            }
+          )
+        ])
+      ])
+    ] : []),
     ...(Engine.settings.activeTool === "notch" ? [
       el("div", { class: "control-group" }, [
         el("label", {}, ["Notches"]),
@@ -286,9 +355,17 @@ export function renderTraceDrawingMenu(actions: TraceActions) {
     ] : []),
     el("div", { class: "control-group" }, [
       el("label", {}, ["Path"]),
-      el("button", { class: "btn-primary", onclick: actions.exportSVG }, [
+      el("button", { 
+        class: "btn-primary", 
+        onclick: () => showExportModal({
+          formats: ["pdf", "svg"],
+          defaultFormat: "svg",
+          defaultNameSuffix: "-traced",
+          onExport: (format, fileName, extraData) => actions.export(format, fileName, extraData.loadAfterExport)
+        }) 
+      }, [
         el("span", { class: "material-symbols-rounded" }, ["download"]),
-        "Save SVG"
+        "Save"
       ])
     ])
   ];

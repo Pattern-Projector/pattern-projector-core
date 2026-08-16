@@ -12,6 +12,7 @@ import {
   importSvgEngine
 } from "@/views/alter-engine";
 import { activateTool } from "@/views/alter-interaction";
+import { exportSvgContent } from "@/lib/pdf-export";
 
 export async function renderAlterView(): Promise<ViewResult> {
   const paper = (await import("paper")).default;
@@ -257,9 +258,10 @@ export async function renderAlterView(): Promise<ViewResult> {
     applySpread: (amount, unit, direction) => {
       applySpreadEngine(amount, unit, direction, recenterView, refreshToolbar);
     },
-    exportSvg: () => {
+    export: (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean) => {
       if (!paperProject) return;
-      exportSvgEngine(paper, paperProject);
+      const svg = exportSvgEngine(paper, paperProject);
+      exportSvgContent(svg, format, fileName, loadAfterExport);
     },
   };
 

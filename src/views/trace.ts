@@ -6,7 +6,8 @@ import * as Engine from "@/views/trace-engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderTraceToolbar, TraceActions } from "@/views/trace-toolbar";
 import { renderStepper } from "@/components/stepper";
-import { getBezierPoint, getBezierNormal } from "./trace-math";
+import { getBezierPoint, getBezierNormal, getPpi } from "./trace-math";
+import { exportSvgContent } from "@/lib/pdf-export";
 
 import { setupTraceGestures } from "@/views/trace-gestures";
 
@@ -240,13 +241,24 @@ export async function renderTraceView(): Promise<ViewResult> {
       Engine.settings.points = []; 
       refreshView(); 
     },
-    exportSVG: () => {
-      // Implement basic SVG export
-      const svgData = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1000">${traceSvg.innerHTML}</svg>`;
-      const blob = new Blob([svgData], { type: "image/svg+xml" });
-      const url = URL.createObjectURL(blob), a = document.createElement("a");
-      a.href = url; a.download = "traced-pattern.svg"; a.click();
-      URL.revokeObjectURL(url);
+    export: (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean) => {
+      let x = 0, y = 0, w = svgContainer.clientWidth || 1000, h = svgContainer.clientHeight || 1000;
+      try {
+        const bbox = (traceSvg as SVGGraphicsElement).getBBox();
+        if (bbox.width > 0 && bbox.height > 0) {
+          x = bbox.x - 20;
+          y = bbox.y - 20;
+          w = bbox.width + 40;
+          h = bbox.height + 40;
+        }
+      } catch (e) {}
+      
+      const ppi = Engine.settings ? getPpi(Engine.settings) : 72;
+      const physicalWidthInches = w / ppi;
+      const physicalHeightInches = h / ppi;
+      
+      const svgData = `<svg xmlns="http://www.w3.org/2000/svg" width="${physicalWidthInches}in" height="${physicalHeightInches}in" viewBox="${x} ${y} ${w} ${h}">${traceSvg.innerHTML}</svg>`;
+      exportSvgContent(svgData, format, fileName, loadAfterExport);
     }
   };
 

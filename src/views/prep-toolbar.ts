@@ -5,6 +5,7 @@ import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderTabbedToolbar, ToolbarTab } from "@/components/toolbar";
 import { createModal } from "@/components/modal";
+import { showExportModal } from "@/components/export-modal";
 import "@/views/prep-toolbar.css";
 import "@/components/stepper.css";
 
@@ -226,83 +227,6 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
   ];
 }
 
-export function showExportModal(s: ToolbarState, actions: ToolbarActions) {
-  const baseName = state.currentFileName.replace(/\.[^/.]+$/, "");
-  let exportName = baseName + "-prepped";
-  let localFormat = s.exportFormat;
-  let localStitch = true; // Default to current tab context
-  let loadAfterExport = true;
-
-  const container = el("div", { style: "display: flex; flex-direction: column; gap: 1.5rem;" });
-  let modal: { close: () => void };
-
-  const renderContent = () => {
-    container.replaceChildren(
-      el("div", { class: "control-group" }, [
-        el("label", {}, ["Filename"]),
-        el("input", {
-          type: "text",
-          value: exportName,
-          class: "technical-input",
-          oninput: (e: any) => (exportName = e.target.value),
-        }),
-      ]),
-      el("div", { class: "control-group" }, [
-        el("label", {}, ["Format"]),
-        renderDropdown(
-          [
-            { value: "svg", label: "SVG" },
-            { value: "pdf", label: "PDF" },
-          ],
-          localFormat,
-          (val) => {
-            localFormat = val as any;
-            renderContent();
-          },
-        ),
-      ]),
-      el("label", { class: "checkbox-label" }, [
-        el("input", {
-          type: "checkbox",
-          checked: localStitch, // Default to true for stitching
-          onchange: (e: any) => (localStitch = e.target.checked),
-        }),
-        t("SaveMenu.exportStitches"),
-      ]),
-      el("label", { class: "checkbox-label" }, [
-        el("input", {
-          type: "checkbox",
-          checked: loadAfterExport,
-          onchange: (e: any) => (loadAfterExport = e.target.checked),
-        }),
-        "Load after export",
-      ])
-    );
-  };
-
-  renderContent();
-  
-  modal = createModal({
-    title: t("SaveMenu.save") || "Save",
-    body: container,
-    actions: [
-      el("button", { class: "btn-ghost", onclick: () => modal.close() }, [
-        t("General.close"),
-      ]),
-      el(
-        "button",
-        {
-          class: "btn-primary",
-          onclick: () => {
-            actions.triggerExport(localFormat, localStitch, exportName, loadAfterExport);
-            modal.close();
-          },
-        },
-        [t("SaveMenu.save")],
-      ),
-    ]
-  });
-}
 
 export function renderGlobalControls(s: ToolbarState, actions: ToolbarActions) {
   return [
@@ -320,7 +244,15 @@ export function renderGlobalControls(s: ToolbarState, actions: ToolbarActions) {
       {
         class: "btn-primary icon-only",
         title: t("SaveMenu.save"),
-        onclick: () => showExportModal(s, actions),
+        onclick: () => showExportModal({
+          formats: ["pdf", "svg"],
+          defaultFormat: s.exportFormat,
+          defaultNameSuffix: "-prepped",
+          extraFields: { stitch: true, loadAfterExport: true },
+          onExport: (format, fileName, extraData) => {
+            actions.triggerExport(format, extraData.stitch, fileName, extraData.loadAfterExport);
+          }
+        }),
       },
       [el("span", { class: "material-symbols-rounded" }, ["download"])],
     ),

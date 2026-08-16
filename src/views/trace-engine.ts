@@ -38,7 +38,7 @@ export interface TraceSettings extends CalibrateSettings {
   lines: TraceLine[];
   texts: TraceText[];
   stamps: TraceStamp[];
-  activeTool: "select" | "trace" | "notch" | "grainline" | "text" | "stamp";
+  activeTool: "select" | "trace" | "notch" | "grainline" | "text" | "stamp" | "seam_allowance";
   notchType: 1 | 2 | 3;
   grainlineArrows: "start" | "end" | "both";
   currentText: string;
@@ -47,6 +47,8 @@ export interface TraceSettings extends CalibrateSettings {
   currentStampIcon: string;
   stampSize: number;
   stampRotation: number;
+  seamAllowanceDistance: string;
+  seamAllowanceUnit: "in" | "cm";
   importedSvgData: string;
   currentTracePoints: Point[];
   selectedLineIndex: number;
@@ -77,9 +79,11 @@ export const settings: TraceSettings = {
   currentText: "Label",
   textFontSize: 24,
   textRotation: 0,
-  currentStampIcon: "svg-buttonhole",
+  currentStampIcon: "favorite",
   stampSize: 24,
   stampRotation: 0,
+  seamAllowanceDistance: "0.5",
+  seamAllowanceUnit: "in",
   importedSvgData: "",
   currentTracePoints: [],
   selectedLineIndex: -1,
@@ -114,11 +118,10 @@ export function getImageUrl(): string {
       cachedImageUrl = URL.createObjectURL(state.fileData);
       return cachedImageUrl;
     }
-  } else if (state.fileData instanceof ArrayBuffer || state.fileData instanceof Uint8Array) {
+  } else if ((state.fileData as any) instanceof ArrayBuffer || (state.fileData as any) instanceof Uint8Array) {
     const fileName = state.currentFileName.toLowerCase();
     const isImage = /\.(jpg|jpeg|png|webp)$/i.test(fileName);
     if (isImage) {
-      // Create a Blob from the ArrayBuffer
       const blob = new Blob([state.fileData]);
       cachedImageUrl = URL.createObjectURL(blob);
       return cachedImageUrl;
