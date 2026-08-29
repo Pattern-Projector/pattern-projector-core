@@ -5,8 +5,10 @@ import "@/views/trace.css";
 import * as Engine from "@/views/trace-engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderTraceToolbar, TraceActions } from "@/views/trace-toolbar";
+import { renderHeader } from "@/components/header";
 import { renderStepper } from "@/components/stepper";
-import { getBezierPoint, getBezierNormal, getPpi } from "./trace-math";
+import { getBezierPoint, getBezierNormal, getPpi, getRectifyMatrix, getRotationMatrix } from "./trace-math";
+import { toMatrix3dString, mmul } from "@/lib/canvas-utils";
 import { exportSvgContent } from "@/lib/pdf-export";
 
 import { setupTraceGestures } from "@/views/trace-gestures";
@@ -16,10 +18,6 @@ type TraceTab = "setup" | "trace";
 
 export async function renderTraceView(): Promise<ViewResult> {
   await Engine.loadPatternSettings(state.currentFileName);
-  const refreshView = () => {
-    Engine.saveSettings();
-    state.triggerNotify();
-  };
   const imageUrl = Engine.getImageUrl();
   const isImage = /\.(jpg|jpeg|png|webp)$/i.test(state.currentFileName);
   let activeTab: TraceTab = isImage ? "setup" : "trace";
@@ -33,6 +31,11 @@ export async function renderTraceView(): Promise<ViewResult> {
     style: imageUrl ? `background-image: url("${imageUrl}"); position: absolute; inset: 0; background-size: contain; background-repeat: no-repeat; background-position: center; pointer-events: none;` : "position: absolute; inset: 0; pointer-events: none;" 
   });
   svgContainer.appendChild(backgroundLayer);
+
+  const setupBackgroundLayer = el("div", { 
+    class: "trace-background-layer", 
+    style: imageUrl ? `background-image: url("${imageUrl}"); position: absolute; inset: 0; background-size: contain; background-repeat: no-repeat; background-position: center; pointer-events: none;` : "position: absolute; inset: 0; pointer-events: none;" 
+  });
   
   const traceSvg = el("svg", { class: "trace-overlay", style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; overflow: visible; z-index: 10;" }) as SVGElement;
   svgContainer.appendChild(traceSvg);
@@ -56,29 +59,27 @@ export async function renderTraceView(): Promise<ViewResult> {
     let cachedRect: DOMRect | null = null;
     setupLayer = renderCalibrateGrid(Engine.settings, { 
       onUpdate: () => {}, 
-      content: [backgroundLayer],
+      content: [setupBackgroundLayer],
       theme: "light", // Document imagery typically requires light-mode calibration lines
       isLoaded: () => true,
       onSave: () => {
         Engine.saveSettings();
-        refreshView();
       },
       onResetPoints: (width, height, s) => {
         Engine.resetCorners(width, height);
       },
       onDragHandle: (x, y, isDragging) => {
         if (isDragging) {
-          if (!cachedRect) cachedRect = setupLayer!.getBoundingClientRect();
+          const rect = setupLayer!.getBoundingClientRect();
           magnifier.style.display = "block";
           magnifier.style.left = `${x - 125}px`;
           magnifier.style.top = `${y - 125 - 185}px`;
-          magContent.style.width = `${cachedRect.width}px`;
-          magContent.style.height = `${cachedRect.height}px`;
-          const localX = x - cachedRect.left;
-          const localY = y - cachedRect.top;
+          magContent.style.width = `${rect.width}px`;
+          magContent.style.height = `${rect.height}px`;
+          const localX = x - rect.left;
+          const localY = y - rect.top;
           magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px)`;
         } else {
-          cachedRect = null;
           magnifier.style.display = "none";
         }
       }
@@ -240,9 +241,11 @@ export async function renderTraceView(): Promise<ViewResult> {
     });
 
     // Draw current trace points (preview)
-    const pts = Engine.settings.currentTracePoints;
-    for (let i = 0; i < pts.length; i++) {
-      html += `<circle cx="${pts[i].x}" cy="${pts[i].y}" r="4" fill="var(--contrast)" />`;
+    if (Engine.settings.activeTool === "trace") {
+      const pts = Engine.settings.currentTracePoints;
+      for (let i = 0; i < pts.length; i++) {
+        html += `<circle cx="${pts[i].x}" cy="${pts[i].y}" r="4" fill="var(--contrast)" />`;
+      }
     }
     
     traceSvg.innerHTML = html;
@@ -262,7 +265,8 @@ export async function renderTraceView(): Promise<ViewResult> {
     },
     resetCorners: () => { 
       Engine.settings.points = []; 
-      refreshView(); 
+      Engine.saveSettings();
+      refreshInternal(); 
     },
     export: (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean) => {
       let x = 0, y = 0, w = svgContainer.clientWidth || 1000, h = svgContainer.clientHeight || 1000;
@@ -285,6 +289,7 @@ export async function renderTraceView(): Promise<ViewResult> {
     },
     rotate: () => {
       Engine.settings.rotation = ((Engine.settings.rotation || 0) + 90) % 360;
+      Engine.saveSettings();
       refreshInternal();
     }
   };
@@ -296,20 +301,38 @@ export async function renderTraceView(): Promise<ViewResult> {
     actions,
     () => {
       activeTab = activeTab === "setup" ? "trace" : "setup";
+      mainContainer.replaceChildren(activeTab === "setup" ? setupLayer! : workspace);
       refreshInternal();
     }
   );
 
   let refreshInternal = () => {
     const rot = Engine.settings.rotation || 0;
-    const transformStr = `rotate(${rot}deg)`;
-    backgroundLayer.style.transform = transformStr;
-    traceSvg.style.transform = transformStr;
-    magBackgroundLayer.style.transform = transformStr;
-    magTraceSvg.style.transform = transformStr;
+    const cx = (workspace.clientWidth || window.innerWidth || 1000) / 2;
+    const cy = (workspace.clientHeight || window.innerHeight || 1000) / 2;
+    const rotMat = getRotationMatrix(rot, cx, cy);
 
     if (activeTab === "trace") {
+      const rectifyMat = getRectifyMatrix(Engine.settings.points, Engine.settings.width, Engine.settings.height, Engine.settings.unit);
+      const finalMat = rectifyMat ? mmul(rectifyMat, rotMat) : (rot ? rotMat : null);
+      const bgTransform = finalMat ? toMatrix3dString(finalMat) : "";
+      backgroundLayer.style.transformOrigin = "0 0";
+      backgroundLayer.style.transform = bgTransform;
+      magBackgroundLayer.style.transformOrigin = "0 0";
+      magBackgroundLayer.style.transform = bgTransform;
+      traceSvg.style.transform = "";
+      magTraceSvg.style.transform = "";
       renderTraceOverlay();
+    } else {
+      const bgTransform = rot ? toMatrix3dString(rotMat) : "";
+      setupBackgroundLayer.style.transformOrigin = "0 0";
+      setupBackgroundLayer.style.transform = bgTransform;
+      backgroundLayer.style.transformOrigin = "0 0";
+      backgroundLayer.style.transform = bgTransform;
+      magBackgroundLayer.style.transformOrigin = "0 0";
+      magBackgroundLayer.style.transform = bgTransform;
+      traceSvg.style.transform = "";
+      magTraceSvg.style.transform = "";
     }
     const newToolbar = renderTraceToolbar(
       activeTab,
@@ -318,6 +341,7 @@ export async function renderTraceView(): Promise<ViewResult> {
       actions,
       () => {
         activeTab = activeTab === "setup" ? "trace" : "setup";
+        mainContainer.replaceChildren(activeTab === "setup" ? setupLayer! : workspace);
         refreshInternal();
       }
     );
@@ -325,6 +349,24 @@ export async function renderTraceView(): Promise<ViewResult> {
       toolbar.replaceWith(newToolbar);
     }
     toolbar = newToolbar;
+
+    // Update magnifier visibility immediately
+    if (Engine.settings.activeTool === "trace" || Engine.settings.activeTool === "grainline") {
+      magnifier.style.display = "block";
+      if (!magnifier.style.left) {
+        // Fallback to center if pointer hasn't moved yet
+        magnifier.style.left = "calc(50% - 125px)";
+        magnifier.style.top = "calc(50% - 125px)";
+      }
+    } else {
+      magnifier.style.display = "none";
+    }
+
+    // Update the app header if it exists
+    const oldHeader = document.querySelector(".app-header");
+    if (oldHeader) {
+      oldHeader.replaceWith(renderHeader());
+    }
   };
 
   let cleanupGestures = setupTraceGestures({
@@ -347,38 +389,12 @@ export async function renderTraceView(): Promise<ViewResult> {
     mainContainer
   ]) as HTMLElement;
 
-  // Update refreshInternal to swap DOM elements and update header toolbar
-  const originalRefreshInternal = refreshInternal;
-  refreshInternal = () => {
-    originalRefreshInternal();
-    mainContainer.innerHTML = "";
-    mainContainer.appendChild(activeTab === "setup" ? setupLayer! : workspace);
-    
-    // Update magnifier visibility immediately
-    if (Engine.settings.activeTool === "trace" || Engine.settings.activeTool === "grainline") {
-      magnifier.style.display = "block";
-      if (!magnifier.style.left) {
-        // Fallback to center if pointer hasn't moved yet
-        magnifier.style.left = "calc(50% - 125px)";
-        magnifier.style.top = "calc(50% - 125px)";
-      }
-    } else {
-      magnifier.style.display = "none";
-    }
-
-    // Update the app header toolbar if it exists
-    const oldHeaderToolbar = document.querySelector(".header-toolbar-container .toolbar-header-promotion");
-    if (oldHeaderToolbar && state.headerToolbar) {
-      oldHeaderToolbar.replaceWith(state.headerToolbar);
-    }
-  };
-  // Re-assign in actions
   actions.refresh = refreshInternal;
 
-  // Initial mount of the header toolbar
-  const oldHeaderToolbar = document.querySelector(".header-toolbar-container .toolbar-header-promotion");
-  if (oldHeaderToolbar && state.headerToolbar) {
-    oldHeaderToolbar.replaceWith(state.headerToolbar);
+  // Initial mount of the header
+  const oldHeader = document.querySelector(".app-header");
+  if (oldHeader) {
+    oldHeader.replaceWith(renderHeader());
   }
 
   refreshInternal();

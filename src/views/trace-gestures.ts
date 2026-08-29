@@ -24,23 +24,9 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
   };
 
   const getDocPt = (canvasPt: Point): Point => {
-    const cx = workspace.clientWidth / 2;
-    const cy = workspace.clientHeight / 2;
-    
     const dx = (canvasPt.x - s.panX) / s.zoomScale;
     const dy = (canvasPt.y - s.panY) / s.zoomScale;
-    
-    const rad = -(s.rotation || 0) * Math.PI / 180;
-    const cos = Math.cos(rad);
-    const sin = Math.sin(rad);
-    
-    const rx = dx - cx;
-    const ry = dy - cy;
-    
-    return {
-      x: rx * cos - ry * sin + cx,
-      y: rx * sin + ry * cos + cy
-    };
+    return { x: dx, y: dy };
   };
 
   const cleanupGestures = setupWorkspaceGestures({
@@ -48,13 +34,15 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
     getState: () => Engine.settings,
     updateTransform,
     minZoom: 0.1,
+    maxZoom: 10,
     isCustomDragging: () => {
+      if (s.dragHandle) return "move";
+      if (s.isPanning) return false;
       if (s.activeTool === "trace") return "crosshair";
       if (s.activeTool === "notch") return "crosshair";
       if (s.activeTool === "grainline") return "crosshair";
       if (s.activeTool === "text") return "crosshair";
       if (s.activeTool === "stamp") return "crosshair";
-      if (s.dragHandle) return "move";
       return false;
     }
   }, {
@@ -128,6 +116,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
               if (distancePx > 0) {
                 const newLines = offsetPath(path, distancePx, isClosed);
                 s.lines.push(...newLines);
+                Engine.saveSettings();
                 refreshView();
               }
             } else {
@@ -141,6 +130,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
             const t = findClosestT(line, docPt);
             if (!line.notches) line.notches = [];
             line.notches.push({ t, type: s.notchType });
+            Engine.saveSettings();
             refreshView();
             return false;
           }
@@ -176,6 +166,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         });
         s.selectedLineIndex = s.lines.length - 1;
         s.dragHandle = "end";
+        Engine.saveSettings();
         return true;
       }
 
@@ -190,6 +181,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         s.selectedLineIndex = -1;
         s.selectedStampIndex = -1;
         s.dragHandle = "text";
+        Engine.saveSettings();
         refreshView();
         return true;
       }
@@ -208,6 +200,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         s.selectedLineIndex = -1;
         s.selectedTextIndex = -1;
         s.dragHandle = "stamp";
+        Engine.saveSettings();
         refreshView();
         return true;
       }
@@ -275,7 +268,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         return false;
       }
 
-      if (s.activeTool === "trace" || s.activeTool === "grainline" || s.activeTool === "text" || s.activeTool === "stamp") {
+      if (s.activeTool === "grainline" || s.activeTool === "text" || s.activeTool === "stamp") {
         return false;
       }
 
@@ -301,6 +294,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
             });
             s.currentTracePoints = [];
             s.activeTool = "select"; // Deactivate tool and loupe
+            Engine.saveSettings();
             refreshView();
             return;
           }
@@ -314,6 +308,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
           s.lines.push({ x1: p1.x, y1: p1.y, x2: p2.x, y2: p2.y });
         }
         
+        Engine.saveSettings();
         refreshView();
       }
 
@@ -322,7 +317,10 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
           s.lines.pop();
           s.selectedLineIndex = -1;
         }
+        Engine.saveSettings();
         refreshView();
+      } else {
+        Engine.saveSettings();
       }
     }
   });
@@ -346,10 +344,65 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
     }
   };
 
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.key === "Backspace" || e.key === "Delete") {
+      if (s.activeTool === "trace") {
+        if (s.currentTracePoints.length > 1) {
+          s.currentTracePoints.pop();
+          s.lines.pop();
+          if (s.currentTracePoints.length === 1 && s.lines.length === 0) {
+            s.currentTracePoints = [];
+          }
+          Engine.saveSettings();
+          refreshView();
+        } else if (s.currentTracePoints.length === 1) {
+          s.currentTracePoints.pop();
+          Engine.saveSettings();
+          refreshView();
+        } else if (s.lines.length > 0) {
+          s.lines.pop();
+          s.currentTracePoints = [];
+          Engine.saveSettings();
+          refreshView();
+        }
+      } else if (s.selectedLineIndex >= 0) {
+        s.currentTracePoints = [];
+        const idx = s.selectedLineIndex;
+        s.lines.splice(idx, 1);
+        s.selectedLineIndex = s.lines.length > 0 ? Math.max(0, idx - 1) : -1;
+        Engine.saveSettings();
+        refreshView();
+      } else if (s.selectedTextIndex >= 0) {
+        const idx = s.selectedTextIndex;
+        s.texts.splice(idx, 1);
+        s.selectedTextIndex = s.texts.length > 0 ? Math.max(0, idx - 1) : -1;
+        Engine.saveSettings();
+        refreshView();
+      } else if (s.selectedStampIndex >= 0) {
+        const idx = s.selectedStampIndex;
+        s.stamps.splice(idx, 1);
+        s.selectedStampIndex = s.stamps.length > 0 ? Math.max(0, idx - 1) : -1;
+        Engine.saveSettings();
+        refreshView();
+      }
+    } else if (e.key === "Escape" && s.activeTool === "trace" && s.currentTracePoints.length > 0) {
+      const removeCount = s.currentTracePoints.length - 1;
+      for (let i = 0; i < removeCount; i++) {
+        s.lines.pop();
+      }
+      s.currentTracePoints = [];
+      Engine.saveSettings();
+      refreshView();
+    }
+  };
+
   workspace.addEventListener("pointermove", onPointerMove);
+  window.addEventListener("keydown", onKeyDown);
 
   return () => {
     cleanupGestures();
     workspace.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("keydown", onKeyDown);
   };
 }

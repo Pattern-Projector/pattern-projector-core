@@ -65,4 +65,43 @@ test.describe('Calibration Grid', () => {
       fullPage: true,
     });
   });
+
+  test('should render calibration grid with decimal width and height values', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('project-settings', JSON.stringify({
+        calibrationMode: 'custom_grid',
+        width: 12.5,
+        height: 6.75,
+        unit: 'in',
+        points: [
+          { x: 100, y: 100 },
+          { x: 900, y: 150 },
+          { x: 950, y: 550 },
+          { x: 50, y: 500 }
+        ]
+      }));
+    });
+
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+
+    await page.waitForSelector('.view-project');
+    await page.waitForTimeout(500);
+
+    const widthInput = page.locator('.width-stepper input');
+    const heightInput = page.locator('.height-stepper input');
+    await expect(widthInput).toHaveValue('12.5');
+    await expect(heightInput).toHaveValue('6.75');
+
+    await expect(page.locator('.calibrate-workspace svg')).toBeVisible();
+  });
 });

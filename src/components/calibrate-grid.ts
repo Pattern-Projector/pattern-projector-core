@@ -3,8 +3,9 @@ import { t } from "@/lib/i18n";
 import { state } from "@/state";
 import { renderDropdown, DropdownOption } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
-import { drawHandles, updateSvgGrid } from "./calibrate-grid-render";
-import { getPointInQuad, getNormalizedCoords } from "@/lib/canvas-utils";
+import { renderWarningBanner } from "@/components/warning-banner";
+import { updateSvgGrid } from "./calibrate-grid-render";
+import { getPointInQuad, getNormalizedCoords, isQuadConvexProjective } from "@/lib/canvas-utils";
 import type { CalibrateSettings } from "@/views/project-engine";
 import "@/components/calibrate-grid.css";
 
@@ -80,8 +81,6 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   hideGrid?: boolean,
   onDragHandle?: (x: number, y: number, isDragging: boolean) => void 
 }) {
-  const canvas = el("canvas", { class: "calibrate-canvas" }) as HTMLCanvasElement;
-  const ctx = canvas.getContext("2d")!;
   let dragIdx = -1;
   let focusIdx = -1;
   let dragOffset = { x: 0, y: 0 };
@@ -108,6 +107,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
   const hOverlay = el("div", { class: "calibrate-stepper height-stepper" }, [heightStepper]);
   const svgOverlay = el("svg", { class: "calibrate-grid-svg", style: "position: absolute; inset: 0; pointer-events: none; overflow: visible; color: currentColor; width: 100%; height: 100%;" }) as SVGSVGElement;
+  const warningBanner = renderWarningBanner(t("Core.warningCornersConvex") || "Adjust corners outward to form a 4-sided grid", false, () => {});
 
   const updateUI = () => {
     const isLoaded = options.isLoaded ? options.isLoaded() : true;
@@ -121,10 +121,13 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
 
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
-    drawHandles(ctx, s, canvas, focusIdx, dragIdx, options.theme || document.documentElement.dataset.theme || "light");
-    updateSvgGrid(svgOverlay, s, options.theme || document.documentElement.dataset.theme || "light", isOverlayVal);
+    updateSvgGrid(svgOverlay, s, options.theme || document.documentElement.dataset.theme || "light", isOverlayVal, focusIdx, dragIdx);
     const pts = s.points;
-    const isGrid = s.calibrationMode === "custom_grid" && !isOverlayVal;
+    const isConvex = isQuadConvexProjective(pts, s.width, s.height);
+    const isCal = (s as any).isCalibrating ?? true;
+    warningBanner.style.display = (!isConvex && isCal && !isOverlayVal && pts.length >= 4) ? "block" : "none";
+
+    const isGrid = s.calibrationMode === "custom_grid" && !isOverlayVal && isConvex;
     wOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
     hOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
 
@@ -145,8 +148,6 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
   };
 
-
-
   const container = el("div", { 
     class: `calibrate-workspace`,
     tabindex: "0",
@@ -161,6 +162,10 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
           focusIdx = (focusIdx >= count - 1 || focusIdx === -1) ? 0 : focusIdx + 1;
         }
         updateUI();
+        if (focusIdx !== -1 && s.points[focusIdx]) {
+          const r = container.getBoundingClientRect();
+          options.onDragHandle?.(r.left + s.points[focusIdx].x, r.top + s.points[focusIdx].y, true);
+        }
         options.onUpdate?.();
       }
       if (focusIdx !== -1 && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
@@ -180,6 +185,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
           s.height = Math.max(1, s.handleUnitsY / v);
         }
         updateUI();
+        const r = container.getBoundingClientRect();
+        options.onDragHandle?.(r.left + s.points[focusIdx].x, r.top + s.points[focusIdx].y, true);
         options.onSave?.();
         options.onUpdate?.();
       }
@@ -187,10 +194,10 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   }, [
     ...(options.content || []),
     svgOverlay,
-    canvas,
     wOverlay,
-    hOverlay
-  ]);
+    hOverlay,
+    warningBanner
+  ]) as HTMLElement;
 
   if (options.theme) {
     container.dataset.theme = options.theme;
@@ -202,10 +209,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   });
 
   const updateHandlesVisibility = () => {
-    const isCal = (s as any).isCalibrating ?? true;
-    canvas.style.display = isCal ? "block" : "none";
-
     const isLoaded = options.isLoaded ? options.isLoaded() : true;
+    const isCal = (s as any).isCalibrating ?? true;
     if (isCal && isLoaded && s.points.length === 0) {
       requestAnimationFrame(() => {
         const width = container.clientWidth;
@@ -224,10 +229,21 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   };
 
   ro.observe(container); // Start observing immediately
-  ro.observe(canvas);
+
+  const onDocPointerDown = (e: PointerEvent) => {
+    if (!container.contains(e.target as Node)) {
+      if (focusIdx !== -1) {
+        focusIdx = -1;
+        updateUI();
+        options.onDragHandle?.(0, 0, false);
+      }
+    }
+  };
+  document.addEventListener("pointerdown", onDocPointerDown);
   
   const unsub = state.onViewChange(() => {
     if (!document.body.contains(container)) {
+      document.removeEventListener("pointerdown", onDocPointerDown);
       unsub();
       ro.disconnect();
       return;
@@ -244,27 +260,31 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   
   updateUI(); updateHandlesVisibility();
 
-  canvas.onpointerdown = (e) => {
+  container.onpointerdown = (e) => {
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
     if (isOverlayVal) return;
     
-    const r = canvas.getBoundingClientRect();
+    container.focus();
+    const r = container.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    dragIdx = s.points.findIndex(p => Math.hypot(p.x - x, p.y - y) < 20);
+    dragIdx = s.points.findIndex(p => Math.hypot(p.x - x, p.y - y) < 24);
     if (dragIdx !== -1) {
       dragOffset = { x: s.points[dragIdx].x - x, y: s.points[dragIdx].y - y };
       e.stopPropagation(); // prevent parent from stealing drag focus
       focusIdx = dragIdx;
-      canvas.setPointerCapture(e.pointerId);
+      container.setPointerCapture(e.pointerId);
       updateUI();
-      options.onDragHandle?.(e.clientX, e.clientY, true);
+      options.onDragHandle?.(r.left + s.points[dragIdx].x, r.top + s.points[dragIdx].y, true);
+    } else {
+      focusIdx = -1;
+      updateUI();
+      options.onDragHandle?.(0, 0, false);
     }
   };
 
-  canvas.onpointermove = (e) => {
+  container.onpointermove = (e) => {
     if (dragIdx === -1) return;
-    options.onDragHandle?.(e.clientX, e.clientY, true);
-    const r = canvas.getBoundingClientRect();
+    const r = container.getBoundingClientRect();
     const x = e.clientX - r.left + dragOffset.x, y = e.clientY - r.top + dragOffset.y;
     if (dragIdx < 4) {
       s.points[dragIdx] = { x, y };
@@ -280,14 +300,20 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       s.height = targetHeight;
       s.points[4] = getPointInQuad(s.points, s.handleUnitsX / targetWidth, (targetHeight - s.handleUnitsY) / targetHeight);
     }
+    options.onDragHandle?.(r.left + s.points[dragIdx].x, r.top + s.points[dragIdx].y, true);
     updateUI();
     options.onUpdate?.();
   };
 
-  canvas.onpointerup = () => { 
+  container.onpointerup = () => { 
     dragIdx = -1; 
     updateUI();
-    options.onDragHandle?.(0, 0, false);
+    if (focusIdx !== -1 && s.points[focusIdx]) {
+      const r = container.getBoundingClientRect();
+      options.onDragHandle?.(r.left + s.points[focusIdx].x, r.top + s.points[focusIdx].y, true);
+    } else {
+      options.onDragHandle?.(0, 0, false);
+    }
     options.onSave?.(); 
   };
 

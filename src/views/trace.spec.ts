@@ -136,4 +136,112 @@ test.describe('Trace View', () => {
       fullPage: true,
     });
   });
+
+  test('should toggle button text between Trace Pattern and Calibrate Pattern', async ({ page }) => {
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Trace")');
+
+    await page.waitForSelector('.view-trace');
+    const traceBtn = page.getByRole('button', { name: 'Trace Pattern' });
+    await expect(traceBtn).toBeVisible();
+
+    await traceBtn.click();
+    const calibrateBtn = page.getByRole('button', { name: 'Calibrate Pattern' });
+    await expect(calibrateBtn).toBeVisible();
+
+    await calibrateBtn.click();
+    await expect(page.getByRole('button', { name: 'Trace Pattern' })).toBeVisible();
+  });
+
+  test('should show and enable delete option for trace loupe tool when tracing', async ({ page }) => {
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Trace")');
+    await page.getByRole('button', { name: 'Trace Pattern' }).click();
+
+    // Select Trace Loupe Tool
+    await page.locator('[title="Trace Loupe Tool"]').click();
+    const deleteBtn = page.getByTitle('Delete Last Point');
+    await expect(deleteBtn).toBeVisible();
+    await expect(deleteBtn).toBeDisabled();
+
+    // Click on canvas to add points
+    const workspace = page.locator('.trace-workspace');
+    await workspace.click({ position: { x: 200, y: 200 } });
+    await expect(deleteBtn).toBeEnabled();
+
+    // Delete point
+    await deleteBtn.click();
+    await expect(deleteBtn).toBeDisabled();
+  });
+
+  test('should pan workspace when dragging while trace tool is active', async ({ page }) => {
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Trace")');
+    await page.getByRole('button', { name: 'Trace Pattern' }).click();
+
+    // Select Trace Loupe Tool
+    await page.locator('[title="Trace Loupe Tool"]').click();
+
+    const workspace = page.locator('.trace-workspace');
+    const container = page.locator('.trace-workspace > div').first();
+
+    const initialTransform = await container.getAttribute('style');
+
+    // Drag to pan
+    const box = await workspace.boundingBox();
+    if (box) {
+      await page.mouse.move(box.x + 200, box.y + 200);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 300, box.y + 300, { steps: 5 });
+      await page.mouse.up();
+    }
+
+    const newTransform = await container.getAttribute('style');
+    expect(newTransform).not.toEqual(initialTransform);
+    // Trace tool is still active and no point was dropped (Delete Point is disabled)
+    const deleteBtn = page.getByTitle('Delete Last Point');
+    await expect(deleteBtn).toBeDisabled();
+  });
 });

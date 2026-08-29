@@ -185,6 +185,8 @@ export async function loadPatternSettings(fileName: string) {
   settings.panY = 0;
   settings.zoomScale = 1;
   settings.rotation = 0;
+  settings.seamAllowanceDistance = "0.5";
+  settings.seamAllowanceUnit = "in";
 
   const { getAllRecentFiles } = await import("@/lib/storage");
   const files = await getAllRecentFiles();
@@ -208,6 +210,8 @@ export async function loadPatternSettings(fileName: string) {
     if (ts.panY !== undefined) settings.panY = ts.panY;
     if (ts.zoomScale !== undefined) settings.zoomScale = ts.zoomScale;
     if (ts.rotation !== undefined) settings.rotation = ts.rotation;
+    if (ts.seamAllowanceDistance !== undefined) settings.seamAllowanceDistance = ts.seamAllowanceDistance;
+    if (ts.seamAllowanceUnit !== undefined) settings.seamAllowanceUnit = ts.seamAllowanceUnit;
     
     // Reset transient states
     settings.activeTool = "select";
@@ -242,6 +246,8 @@ export function saveSettings() {
             panY: settings.panY,
             zoomScale: settings.zoomScale,
             rotation: settings.rotation,
+            seamAllowanceDistance: settings.seamAllowanceDistance,
+            seamAllowanceUnit: settings.seamAllowanceUnit,
           }
         });
       });

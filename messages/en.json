@@ -57,6 +57,7 @@
     "warningScaleInvalidated": "Scale is off (Calibration invalidated)",
     "warningScaleImage": "Check scale before cutting (Image file)",
     "warningScaleChanged": "Scale is off",
+    "warningCornersConvex": "Adjust corners outward to form a 4-sided grid",
     "autoFullScreen": "Auto Full Screen",
     "autoFullScreenModalTitle": "Auto Full Screen",
     "autoFullScreenModalMessage": "Auto full screen is on by default. You can change this behavior at any time in the sidebar menu.",

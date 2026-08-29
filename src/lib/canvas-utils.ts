@@ -111,3 +111,37 @@ export function getNormalizedCoords(p: Point, pts: Point[]) {
   const unitP = transformPoint(p, invMat);
   return { u: Math.max(0.001, unitP.x), v: Math.max(0.001, unitP.y) };
 }
+
+export function isQuadConvex(pts: Point[]): boolean {
+  if (pts.length < 4) return false;
+  let sign = 0;
+  for (let i = 0; i < 4; i++) {
+    const pPrev = pts[(i + 3) % 4];
+    const pCurr = pts[i];
+    const pNext = pts[(i + 1) % 4];
+    const dx1 = pCurr.x - pPrev.x;
+    const dy1 = pCurr.y - pPrev.y;
+    const dx2 = pNext.x - pCurr.x;
+    const dy2 = pNext.y - pCurr.y;
+    const cp = dx1 * dy2 - dy1 * dx2;
+    if (Math.abs(cp) < 1e-6) return false;
+    if (sign === 0) {
+      sign = cp > 0 ? 1 : -1;
+    } else if ((cp > 0 ? 1 : -1) !== sign) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function isQuadConvexProjective(pts: Point[], width = 1, height = 1): boolean {
+  if (!isQuadConvex(pts)) return false;
+  const m = getPerspectiveMatrix(pts, width, height);
+  const wCorners = [
+    m[8],
+    m[6] * width + m[8],
+    m[6] * width + m[7] * height + m[8],
+    m[7] * height + m[8]
+  ];
+  return Math.min(...wCorners) > 0.05;
+}

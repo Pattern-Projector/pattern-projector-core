@@ -11,7 +11,9 @@ import {
   getNormalizedCoords,
   mmul,
   transformPoint,
-  getPerspectiveTransform
+  getPerspectiveTransform,
+  isQuadConvex,
+  isQuadConvexProjective
 } from "./canvas-utils";
 
 describe("canvas-utils", () => {
@@ -158,5 +160,64 @@ describe("canvas-utils", () => {
     expect(transform[8]).toBeCloseTo(1);
     expect(transform[2]).toBeCloseTo(0);
     expect(transform[5]).toBeCloseTo(0);
+  });
+
+  it("isQuadConvex detects convex and concave quadrilaterals", () => {
+    // Convex rectangle
+    const convexRect = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 }
+    ];
+    expect(isQuadConvex(convexRect)).toBe(true);
+
+    // Convex trapezoid
+    const convexTrap = [
+      { x: 20, y: 0 },
+      { x: 80, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 }
+    ];
+    expect(isQuadConvex(convexTrap)).toBe(true);
+
+    // Concave quad (one vertex pulled inward)
+    const concaveQuad = [
+      { x: 50, y: 50 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 }
+    ];
+    expect(isQuadConvex(concaveQuad)).toBe(false);
+
+    // Self-intersecting bow-tie quad
+    const bowTieQuad = [
+      { x: 0, y: 0 },
+      { x: 100, y: 100 },
+      { x: 100, y: 0 },
+      { x: 0, y: 100 }
+    ];
+    expect(isQuadConvex(bowTieQuad)).toBe(false);
+
+    // Less than 4 points
+    expect(isQuadConvex([])).toBe(false);
+  });
+
+  it("isQuadConvexProjective detects projective non-convex and near-degenerate homographies", () => {
+    const convexRect = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 }
+    ];
+    expect(isQuadConvexProjective(convexRect, 100, 100)).toBe(true);
+
+    const concaveQuad = [
+      { x: 50, y: 50 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 }
+    ];
+    expect(isQuadConvexProjective(concaveQuad, 100, 100)).toBe(false);
   });
 });

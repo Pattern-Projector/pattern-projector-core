@@ -1,127 +1,246 @@
 import type { CalibrateSettings } from "@/views/project-engine";
-import { getPerspectiveMatrix, transformPoint, transformSimpleLine, getPointInQuad } from "@/lib/canvas-utils";
+import { getPerspectiveMatrix, transformPoint, transformSimpleLine, getPointInQuad, transformPointSafe, isQuadConvex } from "@/lib/canvas-utils";
 
-export function drawHandles(
-  ctx: CanvasRenderingContext2D,
-  s: CalibrateSettings,
-  canvas: HTMLCanvasElement,
-  focusIdx: number,
-  dragIdx: number,
-  theme: string
-) {
-  const dpr = window.devicePixelRatio || 1;
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  if (width === 0 || height === 0) return;
-  if (canvas.width !== width * dpr || canvas.height !== height * dpr) {
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
+function clipLineAgainstHorizon(p1: { x: number, y: number }, p2: { x: number, y: number }, m: number[], minW = 0.1): [{ x: number, y: number }, { x: number, y: number }] | null {
+  const w1 = m[6] * p1.x + m[7] * p1.y + m[8];
+  const w2 = m[6] * p2.x + m[7] * p2.y + m[8];
+  if (w1 < minW && w2 < minW) return null;
+  let cp1 = { ...p1 };
+  let cp2 = { ...p2 };
+  if (w1 < minW) {
+    const t = (minW - w1) / (w2 - w1);
+    cp1.x = p1.x + t * (p2.x - p1.x);
+    cp1.y = p1.y + t * (p2.y - p1.y);
   }
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, width, height);
-  if (s.points.length === 0) return;
+  if (w2 < minW) {
+    const t = (minW - w2) / (w1 - w2);
+    cp2.x = p2.x + t * (p1.x - p2.x);
+    cp2.y = p2.y + t * (p1.y - p2.y);
+  }
+  return [cp1, cp2];
+}
 
-  const outlineColor = theme === "green" ? "#00ff00" : (theme === "light" ? "#000000" : "#ffffff");
-  const strokeBase = theme === "green" ? "0, 255, 0" : (theme === "light" ? "0, 0, 0" : "255, 255, 255");
-
-  s.points.forEach((p, i) => {
-    const isFocused = i === focusIdx || i === dragIdx;
-    const isMarker = i === 4;
-    const radius = isFocused ? 24 : 10;
-    ctx.strokeStyle = isFocused ? (isMarker ? "#9333ea" : "#7e22ce") : outlineColor;
-    ctx.lineWidth = isFocused ? 8 : 3;
-    ctx.beginPath(); ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-    ctx.stroke();
-
-    if (isMarker) {
-      ctx.fillStyle = isFocused ? ctx.strokeStyle : `rgba(${strokeBase}, 0.9)`;
-      ctx.font = "bold 56px Inter, system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText(`${s.handleUnitsX}${s.unit}`, p.x + radius + 10, p.y + 20);
+function clipLineToRect(x1: number, y1: number, x2: number, y2: number, minX: number, minY: number, maxX: number, maxY: number) {
+  let t0 = 0, t1 = 1;
+  const dx = x2 - x1, dy = y2 - y1;
+  const p = [-dx, dx, -dy, dy];
+  const q = [x1 - minX, maxX - x1, y1 - minY, maxY - y1];
+  for (let k = 0; k < 4; k++) {
+    if (p[k] === 0) {
+      if (q[k] < 0) return null;
+    } else {
+      const t = q[k] / p[k];
+      if (p[k] < 0) {
+        if (t > t1) return null;
+        if (t > t0) t0 = t;
+      } else {
+        if (t < t0) return null;
+        if (t < t1) t1 = t;
+      }
     }
-  });
+  }
+  return {
+    x1: x1 + t0 * dx,
+    y1: y1 + t0 * dy,
+    x2: x1 + t1 * dx,
+    y2: y1 + t1 * dy
+  };
+}
+
+function renderPerspectiveLine(
+  p1Grid: { x: number, y: number },
+  p2Grid: { x: number, y: number },
+  calMatrix3x3: number[],
+  wMinSafe: number,
+  vp: { minX: number, minY: number, maxX: number, maxY: number },
+  color: string,
+  width: number,
+  opacity: number
+): string {
+  const clippedGrid = clipLineAgainstHorizon(p1Grid, p2Grid, calMatrix3x3, wMinSafe);
+  if (!clippedGrid) return "";
+  const [gp1, gp2] = clippedGrid;
+  const sp1 = transformPoint(gp1, calMatrix3x3);
+  const sp2 = transformPoint(gp2, calMatrix3x3);
+  if (!isFinite(sp1.x) || !isFinite(sp1.y) || !isFinite(sp2.x) || !isFinite(sp2.y)) return "";
+  const screenClipped = clipLineToRect(sp1.x, sp1.y, sp2.x, sp2.y, vp.minX, vp.minY, vp.maxX, vp.maxY);
+  if (!screenClipped) return "";
+  if (Math.hypot(screenClipped.x2 - screenClipped.x1, screenClipped.y2 - screenClipped.y1) < 1) return "";
+  return `<line x1="${screenClipped.x1}" y1="${screenClipped.y1}" x2="${screenClipped.x2}" y2="${screenClipped.y2}" stroke="${color}" stroke-width="${width}" opacity="${opacity}" />`;
 }
 
 export function updateSvgGrid(
   svgOverlay: SVGSVGElement,
   s: CalibrateSettings,
   theme: string,
-  isOverlay: boolean
+  isOverlay: boolean,
+  focusIdx: number = -1,
+  dragIdx: number = -1
 ) {
   const pts = s.points;
   if (pts.length < 4) { svgOverlay.innerHTML = ""; return; }
 
   const gridColor = theme === "green" ? "#00ff00" : "currentColor";
   const globalAlpha = isOverlay ? 0.4 : 1.0;
-
-  const calMatrix3x3 = getPerspectiveMatrix(pts, s.width, s.height);
-  let paths = "";
-  
-  const quadD = `M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y} L${pts[2].x},${pts[2].y} L${pts[3].x},${pts[3].y} Z`;
   const sEng: any = s;
+  const isConvex = isQuadConvex(pts);
+  const calMatrix3x3 = getPerspectiveMatrix(pts, s.width, s.height);
 
-  const drawExtendedLine = (p1: {x: number, y: number}, p2: {x: number, y: number}, color: string, width: number, op: number) => {
-    const dx = p2.x - p1.x;
-    const dy = p2.y - p1.y;
-    const len = Math.hypot(dx, dy);
-    if (len === 0) return "";
-    const ux = dx / len;
-    const uy = dy / len;
-    return `<line x1="${p1.x - ux * 10000}" y1="${p1.y - uy * 10000}" x2="${p2.x + ux * 10000}" y2="${p2.y + uy * 10000}" stroke="${color}" opacity="${op}" stroke-width="${width}" />`;
-  };
+  const wCorners = [
+    calMatrix3x3[8],
+    calMatrix3x3[6] * s.width + calMatrix3x3[8],
+    calMatrix3x3[6] * s.width + calMatrix3x3[7] * s.height + calMatrix3x3[8],
+    calMatrix3x3[7] * s.height + calMatrix3x3[8]
+  ];
+  const minWCorner = Math.min(...wCorners);
+  const isConvexProjective = isConvex && minWCorner > 0.05;
+  const wMinSafe = Math.max(0.1, minWCorner * 0.25);
 
-  // Wrong side overlay is handled purely via CSS background on gridOverlay in project.ts
+  let paths = "";
+  const quadD = `M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y} L${pts[2].x},${pts[2].y} L${pts[3].x},${pts[3].y} Z`;
 
-  if (sEng.isCalibrating || sEng.showBorder || (!isOverlay)) {
-    paths += `<path d="${quadD}" fill="none" stroke="${gridColor}" stroke-width="5" opacity="${globalAlpha}" />`;
-    const dashColor = theme === 'dark' ? '#000000' : (theme === 'green' ? '#000000' : '#ffffff');
-    paths += `<path d="${quadD}" fill="none" stroke="${dashColor}" stroke-width="1" stroke-dasharray="4,4" opacity="${globalAlpha}" />`;
-  }
-
-  if (!sEng.isCalibrating && sEng.showPaper) {
-    const [text, paperW, paperH] = s.unit === "cm" ? ["A4", 29.7, 21] : ["11x8.5", 11, 8.5];
-    const offsetX = (s.width - paperW) / 2;
-    const offsetY = (s.height - paperH) / 2;
-    const [pTL, pTR, pBR, pBL] = [
-      transformPoint({ x: offsetX, y: offsetY }, calMatrix3x3),
-      transformPoint({ x: offsetX + paperW, y: offsetY }, calMatrix3x3),
-      transformPoint({ x: offsetX + paperW, y: offsetY + paperH }, calMatrix3x3),
-      transformPoint({ x: offsetX, y: offsetY + paperH }, calMatrix3x3)
-    ];
-    const paperQuad = `M${pTL.x},${pTL.y} L${pTR.x},${pTR.y} L${pBR.x},${pBR.y} L${pBL.x},${pBL.y} Z`;
-    paths += `<path d="${paperQuad}" fill="none" stroke="${gridColor}" stroke-width="4" stroke-dasharray="4,2" opacity="${globalAlpha}" />`;
-    
-    const pC = transformPoint({ x: s.width / 2, y: s.height / 2 }, calMatrix3x3);
-    paths += `<text x="${pC.x}" y="${pC.y}" fill="${gridColor}" font-weight="bold" font-size="32" font-family="monospace" text-anchor="middle" dominant-baseline="middle" opacity="${globalAlpha}">${text}</text>`;
-  }
-
-  if (!sEng.isCalibrating && sEng.showFlipLines) {
-    const pL = transformPoint({ x: 0, y: s.height / 2 }, calMatrix3x3);
-    const pR = transformPoint({ x: s.width, y: s.height / 2 }, calMatrix3x3);
-    const pT = transformPoint({ x: s.width / 2, y: 0 }, calMatrix3x3);
-    const pB = transformPoint({ x: s.width / 2, y: s.height }, calMatrix3x3);
-    paths += `<line x1="${pL.x}" y1="${pL.y}" x2="${pR.x}" y2="${pR.y}" stroke="var(--contrast-ink)" stroke-width="2" opacity="1" />`;
-    paths += `<line x1="${pT.x}" y1="${pT.y}" x2="${pB.x}" y2="${pB.y}" stroke="var(--contrast-ink)" stroke-width="2" opacity="1" />`;
-  }
-
-  const shouldHideGrid = isOverlay ? (!sEng.showGrid) : false;
-  if (!shouldHideGrid) {
-    const rows = Math.round(s.height);
-    const cols = Math.round(s.width);
-    const majorLine = 5;
-
-    for (let i = 0; i <= cols; i++) {
-      const [p1, p2] = transformSimpleLine([{ x: i, y: 0 }, { x: i, y: s.height }], calMatrix3x3);
-      const isMajor = i % majorLine === 0;
-      if (!isOverlay) paths += drawExtendedLine(p1, p2, "var(--text-main)", 2, 0.3);
-      if (i > 0 && i < cols) paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
+  if (!isConvexProjective) {
+    paths += `<path d="${quadD}" fill="#000000" stroke="${gridColor}" stroke-width="2" opacity="1" />`;
+  } else {
+    if (sEng.isCalibrating || sEng.showBorder || (!isOverlay)) {
+      paths += `<path d="${quadD}" fill="none" stroke="${gridColor}" stroke-width="2" opacity="${globalAlpha}" />`;
     }
-    for (let i = 0; i <= rows; i++) {
-      const [p1, p2] = transformSimpleLine([{ x: 0, y: i }, { x: s.width, y: i }], calMatrix3x3);
-      const isMajor = i % majorLine === 0;
-      if (!isOverlay) paths += drawExtendedLine(p1, p2, "var(--text-main)", 2, 0.3);
-      if (i > 0 && i < rows) paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
+
+    if (!sEng.isCalibrating && sEng.showPaper) {
+      const [text, paperW, paperH] = s.unit === "cm" ? ["A4", 29.7, 21] : ["11x8.5", 11, 8.5];
+      const offsetX = (s.width - paperW) / 2;
+      const offsetY = (s.height - paperH) / 2;
+      const [pTL, pTR, pBR, pBL] = [
+        transformPoint({ x: offsetX, y: offsetY }, calMatrix3x3),
+        transformPoint({ x: offsetX + paperW, y: offsetY }, calMatrix3x3),
+        transformPoint({ x: offsetX + paperW, y: offsetY + paperH }, calMatrix3x3),
+        transformPoint({ x: offsetX, y: offsetY + paperH }, calMatrix3x3)
+      ];
+      const paperQuad = `M${pTL.x},${pTL.y} L${pTR.x},${pTR.y} L${pBR.x},${pBR.y} L${pBL.x},${pBL.y} Z`;
+      paths += `<path d="${paperQuad}" fill="none" stroke="${gridColor}" stroke-width="4" stroke-dasharray="4,2" opacity="${globalAlpha}" />`;
+      
+      const pC = transformPoint({ x: s.width / 2, y: s.height / 2 }, calMatrix3x3);
+      paths += `<text x="${pC.x}" y="${pC.y}" fill="${gridColor}" font-weight="bold" font-size="32" font-family="monospace" text-anchor="middle" dominant-baseline="middle" opacity="${globalAlpha}">${text}</text>`;
     }
+
+    if (!sEng.isCalibrating && sEng.showFlipLines) {
+      const pL = transformPoint({ x: 0, y: s.height / 2 }, calMatrix3x3);
+      const pR = transformPoint({ x: s.width, y: s.height / 2 }, calMatrix3x3);
+      const pT = transformPoint({ x: s.width / 2, y: 0 }, calMatrix3x3);
+      const pB = transformPoint({ x: s.width / 2, y: s.height }, calMatrix3x3);
+      paths += `<line x1="${pL.x}" y1="${pL.y}" x2="${pR.x}" y2="${pR.y}" stroke="var(--contrast-ink)" stroke-width="2" opacity="1" />`;
+      paths += `<line x1="${pT.x}" y1="${pT.y}" x2="${pB.x}" y2="${pB.y}" stroke="var(--contrast-ink)" stroke-width="2" opacity="1" />`;
+    }
+
+    const shouldHideGrid = isOverlay ? (!sEng.showGrid) : false;
+    if (!shouldHideGrid) {
+      const rows = Math.ceil(s.height);
+      const cols = Math.ceil(s.width);
+      const majorLine = 5;
+
+      let minU = -cols;
+      let maxU = cols * 2;
+      let minV = -rows;
+      let maxV = rows * 2;
+
+      const W = svgOverlay.clientWidth || window.innerWidth || 1920;
+      const H = svgOverlay.clientHeight || window.innerHeight || 1080;
+      const vp = { minX: -W * 0.25, minY: -H * 0.25, maxX: W * 1.25, maxY: H * 1.25 };
+
+      if (!isOverlay) {
+        const revMatrix = getPerspectiveMatrix(pts, s.width, s.height, true);
+        const viewCorners = [
+          { x: -W * 0.5, y: -H * 0.5 },
+          { x: W * 1.5, y: -H * 0.5 },
+          { x: W * 1.5, y: H * 1.5 },
+          { x: -W * 0.5, y: H * 1.5 }
+        ];
+        const uVals: number[] = [];
+        const vVals: number[] = [];
+        for (const c of viewCorners) {
+          const p = transformPointSafe(c, revMatrix);
+          if (p && isFinite(p.x) && isFinite(p.y)) {
+            uVals.push(p.x);
+            vVals.push(s.height - p.y);
+          }
+        }
+        if (uVals.length > 0) {
+          minU = Math.floor(Math.min(...uVals, -cols));
+          maxU = Math.ceil(Math.max(...uVals, cols * 2));
+        }
+        if (vVals.length > 0) {
+          minV = Math.floor(Math.min(...vVals, -rows));
+          maxV = Math.ceil(Math.max(...vVals, rows * 2));
+        }
+        minU = Math.max(-100, Math.min(minU, 0));
+        maxU = Math.min(cols + 100, Math.max(maxU, cols));
+        minV = Math.max(-100, Math.min(minV, 0));
+        maxV = Math.min(rows + 100, Math.max(maxV, rows));
+      }
+
+      let lastScreenX: number | null = null;
+      for (let i = minU; i <= maxU; i++) {
+        const isInside = i > 0 && i < s.width;
+        const isMajor = i % majorLine === 0;
+
+        if (!isOverlay) {
+          const centerPt = transformPointSafe({ x: i, y: s.height / 2 }, calMatrix3x3);
+          if (centerPt && isFinite(centerPt.x)) {
+            if (lastScreenX !== null && Math.abs(centerPt.x - lastScreenX) < 3) {
+              // Too tightly compressed in perspective
+              continue;
+            }
+            lastScreenX = centerPt.x;
+          }
+          paths += renderPerspectiveLine(
+            { x: i, y: s.height - minV },
+            { x: i, y: s.height - maxV },
+            calMatrix3x3,
+            wMinSafe,
+            vp,
+            "var(--text-main)",
+            2,
+            0.3
+          );
+        }
+
+        if (isInside) {
+          const [p1, p2] = transformSimpleLine([{ x: i, y: 0 }, { x: i, y: s.height }], calMatrix3x3);
+          paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
+        }
+      }
+
+      let lastScreenY: number | null = null;
+      for (let j = minV; j <= maxV; j++) {
+        const gridY = s.height - j;
+        const isInside = gridY > 0 && gridY < s.height;
+        const isMajor = j % majorLine === 0;
+
+        if (!isOverlay) {
+          const centerPt = transformPointSafe({ x: s.width / 2, y: gridY }, calMatrix3x3);
+          if (centerPt && isFinite(centerPt.y)) {
+            if (lastScreenY !== null && Math.abs(centerPt.y - lastScreenY) < 3) {
+              continue;
+            }
+            lastScreenY = centerPt.y;
+          }
+          paths += renderPerspectiveLine(
+            { x: minU, y: gridY },
+            { x: maxU, y: gridY },
+            calMatrix3x3,
+            wMinSafe,
+            vp,
+            "var(--text-main)",
+            2,
+            0.3
+          );
+        }
+
+        if (isInside) {
+          const [p1, p2] = transformSimpleLine([{ x: 0, y: gridY }, { x: s.width, y: gridY }], calMatrix3x3);
+          paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
+        }
+      }
 
     if (s.calibrationMode !== "custom_grid" && pts.length === 5 && !isOverlay) {
       const pM = pts[4];
@@ -134,9 +253,32 @@ export function updateSvgGrid(
     if (s.calibrationMode !== "custom_grid" && !isOverlay) {
       const midTop = getPointInQuad(pts, 0.5, 0);
       const midLeft = getPointInQuad(pts, 0, 0.5);
-      paths += `<text x="${midTop.x}" y="${midTop.y + 55}" fill="${gridColor}" font-weight="bold" font-size="48" font-family="Inter, system-ui, sans-serif" text-anchor="middle" opacity="0.9">${Math.round(s.width)} ${s.unit}</text>`;
-      paths += `<text x="0" y="0" fill="${gridColor}" font-weight="bold" font-size="48" font-family="Inter, system-ui, sans-serif" text-anchor="middle" opacity="0.9" transform="translate(${midLeft.x + 65}, ${midLeft.y}) rotate(-90)">${Math.round(s.height)} ${s.unit}</text>`;
+      paths += `<text x="${midTop.x}" y="${midTop.y + 55}" fill="${gridColor}" font-weight="bold" font-size="48" font-family="Inter, system-ui, sans-serif" text-anchor="middle" opacity="0.9">${Number(s.width.toFixed(2))} ${s.unit}</text>`;
+      paths += `<text x="0" y="0" fill="${gridColor}" font-weight="bold" font-size="48" font-family="Inter, system-ui, sans-serif" text-anchor="middle" opacity="0.9" transform="translate(${midLeft.x + 65}, ${midLeft.y}) rotate(-90)">${Number(s.height.toFixed(2))} ${s.unit}</text>`;
     }
   }
+}
+
+  const isCal = sEng.isCalibrating ?? true;
+  if (isCal && !isOverlay && pts.length > 0) {
+    const outlineColor = theme === "green" ? "#00ff00" : (theme === "light" ? "#000000" : "#ffffff");
+    const strokeBase = theme === "green" ? "0, 255, 0" : (theme === "light" ? "0, 0, 0" : "255, 255, 255");
+
+    pts.forEach((p, i) => {
+      const isFocused = i === focusIdx || i === dragIdx;
+      const isMarker = i === 4;
+      const radius = isFocused ? 24 : 10;
+      const stroke = isFocused ? (isMarker ? "#9333ea" : "#7e22ce") : outlineColor;
+      const strokeWidth = isFocused ? 8 : 3;
+
+      paths += `<circle cx="${p.x}" cy="${p.y}" r="${radius}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
+
+      if (isMarker) {
+        const fill = isFocused ? stroke : `rgba(${strokeBase}, 0.9)`;
+        paths += `<text x="${p.x + radius + 10}" y="${p.y + 20}" fill="${fill}" font-weight="bold" font-size="56" font-family="Inter, system-ui, sans-serif" text-anchor="start">${s.handleUnitsX}${s.unit}</text>`;
+      }
+    });
+  }
+
   svgOverlay.innerHTML = paths;
 }

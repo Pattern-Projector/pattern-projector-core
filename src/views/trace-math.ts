@@ -1,4 +1,4 @@
-import { Point } from "@/lib/canvas-utils";
+import { Point, Matrix3x3, getPerspectiveTransform, isQuadConvex, matTranslate, matRotate, mmul } from "@/lib/canvas-utils";
 import { TraceLine } from "./trace-engine";
 
 export function getBezierPoint(line: TraceLine, t: number): Point {
@@ -81,30 +81,7 @@ export function findClosestT(line: TraceLine, point: Point): number {
 }
 
 export function getPpi(settings: import('./trace-engine').TraceSettings): number {
-  if (settings.points.length < 2) return 72; // Fallback if no calibration is set: assume 72 ppi
-
-  const dx = settings.points[1].x - settings.points[0].x;
-  const dy = settings.points[1].y - settings.points[0].y;
-  const distPx = Math.hypot(dx, dy);
-  
-  let gridUnits = 1;
-  let gridUnitType = settings.unit;
-  
-  if (settings.calibrationMode === "custom_grid") {
-    gridUnits = settings.width || 1;
-  } else if (settings.calibrationMode === "custom_marker") {
-    gridUnits = settings.handleUnitsX || 1;
-  } else if (settings.calibrationMode === "2in") {
-    gridUnits = 2;
-    gridUnitType = "in";
-  } else if (settings.calibrationMode === "5cm") {
-    gridUnits = 5;
-    gridUnitType = "cm";
-  }
-  
-  let ppi = distPx / gridUnits;
-  if (gridUnitType === 'cm') ppi *= 2.54; // normalize ppi to pixels per inch
-  return ppi;
+  return 96;
 }
 
 export function parseDistanceToPixels(input: string, settings: import('./trace-engine').TraceSettings): number {
@@ -310,4 +287,37 @@ export function findConnectedPath(lines: TraceLine[], hitIndex: number): { path:
   const isClosed = fullPath.length > 2 && isConnected(leftEnd, rightEnd);
   
   return { path: fullPath, isClosed };
+}
+
+export function getRectifyMatrix(
+  pts: Point[], 
+  width: number, 
+  height: number, 
+  unit: "in" | "cm" = "in"
+): Matrix3x3 | null {
+  if (!pts || pts.length < 4 || !isQuadConvex(pts)) return null;
+
+  const Cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
+  const Cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+
+  const pixelsPerUnit = unit === "cm" ? 96 / 2.54 : 96;
+  const targetW = (width > 0 ? width : 1) * pixelsPerUnit;
+  const targetH = (height > 0 ? height : 1) * pixelsPerUnit;
+
+  const dst = [
+    { x: Cx - targetW / 2, y: Cy - targetH / 2 },
+    { x: Cx + targetW / 2, y: Cy - targetH / 2 },
+    { x: Cx + targetW / 2, y: Cy + targetH / 2 },
+    { x: Cx - targetW / 2, y: Cy + targetH / 2 }
+  ];
+
+  return getPerspectiveTransform(pts, dst);
+}
+
+export function getRotationMatrix(rot: number, cx: number, cy: number): Matrix3x3 {
+  if (!rot) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const T1 = matTranslate(cx, cy);
+  const R = matRotate(rot);
+  const T2 = matTranslate(-cx, -cy);
+  return mmul(T1, mmul(R, T2));
 }

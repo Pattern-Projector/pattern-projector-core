@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { getBezierPoint, getBezierNormal, findClosestT, parseDistanceToPixels, offsetPath, findConnectedPath } from './trace-math';
+import { getBezierPoint, getBezierNormal, findClosestT, parseDistanceToPixels, offsetPath, findConnectedPath, getRectifyMatrix } from './trace-math';
 import { TraceLine, TraceSettings } from './trace-engine';
-import { Point } from '@/lib/canvas-utils';
+import { Point, transformPoint } from '@/lib/canvas-utils';
 
 describe('trace-math seam allowance', () => {
   it('parses distance to pixels correctly based on calibration', () => {
@@ -16,10 +16,10 @@ describe('trace-math seam allowance', () => {
       dragHandle: null, panX: 0, panY: 0, zoomScale: 1, isPanning: false, width: 0, height: 0, calibrationMode: 'custom_grid'
     };
     
-    expect(parseDistanceToPixels('0.5', settings)).toBe(50);
-    expect(parseDistanceToPixels('0.5in', settings)).toBe(50);
-    expect(parseDistanceToPixels('2.54cm', settings)).toBe(100);
-    expect(parseDistanceToPixels('1/4in', settings)).toBe(25);
+    expect(parseDistanceToPixels('0.5', settings)).toBe(48);
+    expect(parseDistanceToPixels('0.5in', settings)).toBe(48);
+    expect(parseDistanceToPixels('2.54cm', settings)).toBe(96);
+    expect(parseDistanceToPixels('1/4in', settings)).toBe(24);
   });
 
   it('offsets a simple square outwards', () => {
@@ -47,5 +47,26 @@ describe('trace-math seam allowance', () => {
     expect(offset[1].y1).toBeCloseTo(-10);
     expect(offset[1].x2).toBeCloseTo(110);
     expect(offset[1].y2).toBeCloseTo(110);
+  });
+
+  it('computes rectify matrix transforming quad to rectangle respecting aspect ratio', () => {
+    const pts = [
+      { x: 100, y: 100 },
+      { x: 300, y: 100 },
+      { x: 300, y: 200 },
+      { x: 100, y: 200 }
+    ];
+    const mat = getRectifyMatrix(pts, 20, 10);
+    expect(mat).not.toBeNull();
+    
+    // Check that transformed corners form a 2:1 rectangle
+    const pTL = transformPoint(pts[0], mat!);
+    const pTR = transformPoint(pts[1], mat!);
+    const pBR = transformPoint(pts[2], mat!);
+    const pBL = transformPoint(pts[3], mat!);
+
+    const width = Math.hypot(pTR.x - pTL.x, pTR.y - pTL.y);
+    const height = Math.hypot(pBL.x - pTL.x, pBL.y - pTL.y);
+    expect(width / height).toBeCloseTo(2.0);
   });
 });

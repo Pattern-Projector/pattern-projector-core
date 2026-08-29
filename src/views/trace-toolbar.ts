@@ -33,6 +33,7 @@ export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, se
         if (distancePx > 0) {
           const newLines = offsetPath(path, distancePx, isClosed);
           settings.lines.push(...newLines);
+          Engine.saveSettings();
           actions.refresh();
         }
       }
@@ -53,7 +54,7 @@ export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, se
       onclick: onModeToggle,
       style: "margin-right: 0.5rem;"
     }, [
-      mode === "setup" ? "Trace Pattern" : "Setup Image"
+      mode === "setup" ? "Trace Pattern" : "Calibrate Pattern"
     ]));
   }
   
@@ -61,7 +62,10 @@ export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, se
 }
 
 export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActions, isImage: boolean) {
-  const controls = CalibrateGrid.renderCalibrateControls(settings, actions.refresh, actions.resetCorners, actions.refresh, true);
+  const controls = CalibrateGrid.renderCalibrateControls(settings, actions.refresh, actions.resetCorners, () => {
+    Engine.saveSettings();
+    actions.refresh();
+  }, true);
   if (isImage) {
     controls.unshift(
       el("button", {
@@ -81,48 +85,159 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
       el("div", { style: "display: flex; gap: 0.5rem;" }, [
         el("button", { 
           class: `btn-ghost ${Engine.settings.activeTool === "select" ? "active" : ""}`, 
-          onclick: () => { Engine.settings.activeTool = "select"; actions.refresh(); } 
+          onclick: () => { 
+            Engine.settings.activeTool = "select"; 
+            Engine.settings.currentTracePoints = [];
+            actions.refresh(); 
+          } 
         }, [
           el("span", { class: "material-symbols-rounded", title: "Select / Pan Tool" }, ["near_me"])
         ]),
         el("button", { 
           class: `btn-ghost ${Engine.settings.activeTool === "trace" ? "active" : ""}`, 
-          onclick: () => { Engine.settings.activeTool = "trace"; actions.refresh(); } 
+          onclick: () => { 
+            Engine.settings.activeTool = "trace"; 
+            Engine.settings.currentTracePoints = [];
+            actions.refresh(); 
+          } 
         }, [
           el("span", { class: "material-symbols-rounded", title: "Trace Loupe Tool" }, ["edit"])
         ]),
         el("button", { 
           class: `btn-ghost ${Engine.settings.activeTool === "notch" ? "active" : ""}`, 
-          onclick: () => { Engine.settings.activeTool = "notch"; actions.refresh(); } 
+          onclick: () => { 
+            Engine.settings.activeTool = "notch"; 
+            Engine.settings.currentTracePoints = [];
+            actions.refresh(); 
+          } 
         }, [
           el("span", { class: "material-symbols-rounded", title: "Notch Tool" }, ["cut"])
         ]),
         el("button", { 
           class: `btn-ghost ${Engine.settings.activeTool === "grainline" ? "active" : ""}`, 
-          onclick: () => { Engine.settings.activeTool = "grainline"; actions.refresh(); } 
+          onclick: () => { 
+            Engine.settings.activeTool = "grainline"; 
+            Engine.settings.currentTracePoints = [];
+            actions.refresh(); 
+          } 
         }, [
           el("span", { class: "material-symbols-rounded", title: "Grainline Tool" }, ["arrow_forward"])
         ]),
         el("button", { 
           class: `btn-ghost ${Engine.settings.activeTool === "text" ? "active" : ""}`, 
-          onclick: () => { Engine.settings.activeTool = "text"; actions.refresh(); } 
+          onclick: () => { 
+            Engine.settings.activeTool = "text"; 
+            Engine.settings.currentTracePoints = [];
+            actions.refresh(); 
+          } 
         }, [
           el("span", { class: "material-symbols-rounded", title: "Text Tool" }, ["title"])
         ]),
         el("button", { 
           class: `btn-ghost ${Engine.settings.activeTool === "stamp" ? "active" : ""}`, 
-          onclick: () => { Engine.settings.activeTool = "stamp"; actions.refresh(); } 
+          onclick: () => { 
+            Engine.settings.activeTool = "stamp"; 
+            Engine.settings.currentTracePoints = [];
+            actions.refresh(); 
+          } 
         }, [
           el("span", { class: "material-symbols-rounded", title: "Stamp Tool" }, ["category"])
         ]),
         el("button", { 
           class: `btn-ghost ${Engine.settings.activeTool === "seam_allowance" ? "active" : ""}`, 
-          onclick: () => { Engine.settings.activeTool = "seam_allowance"; actions.refresh(); } 
+          onclick: () => { 
+            Engine.settings.activeTool = "seam_allowance"; 
+            Engine.settings.currentTracePoints = [];
+            actions.refresh(); 
+          } 
         }, [
           el("span", { class: "material-symbols-rounded", title: "Seam Allowance Tool" }, ["border_outer"])
-        ])
+        ]),
+        el("button", {
+          class: "btn-ghost icon-only",
+          title: t("Header.rotate90") || "Rotate 90",
+          onclick: () => actions.rotate()
+        }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])])
       ])
     ]),
+    ...(Engine.settings.activeTool === "trace" ? [
+      el("div", { class: "control-group" }, [
+        el("label", {}, ["Trace Options"]),
+        el("div", { style: "display: flex; gap: 0.5rem;" }, [
+          el("button", { 
+            class: "btn-ghost icon-only",
+            title: "Delete Last Point",
+            disabled: Engine.settings.currentTracePoints.length === 0 && Engine.settings.lines.length === 0,
+            onclick: () => {
+              if (Engine.settings.currentTracePoints.length > 1) {
+                Engine.settings.currentTracePoints.pop();
+                Engine.settings.lines.pop();
+                if (Engine.settings.currentTracePoints.length === 1 && Engine.settings.lines.length === 0) {
+                  Engine.settings.currentTracePoints = [];
+                }
+              } else if (Engine.settings.currentTracePoints.length === 1) {
+                Engine.settings.currentTracePoints.pop();
+              } else if (Engine.settings.lines.length > 0) {
+                Engine.settings.lines.pop();
+                Engine.settings.currentTracePoints = [];
+              }
+              Engine.saveSettings();
+              actions.refresh();
+            }
+          }, [
+            el("span", { class: "material-symbols-rounded" }, ["backspace"])
+          ]),
+          ...(Engine.settings.currentTracePoints.length > 0 ? [
+            el("button", { 
+              class: "btn-ghost icon-only",
+              title: "Cancel Trace",
+              onclick: () => {
+                const pointsToRemove = Engine.settings.currentTracePoints.length - 1;
+                for (let i = 0; i < pointsToRemove; i++) {
+                  Engine.settings.lines.pop();
+                }
+                Engine.settings.currentTracePoints = [];
+                Engine.saveSettings();
+                actions.refresh();
+              }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, ["close"])
+            ])
+          ] : [])
+        ])
+      ])
+    ] : []),
+    ...(Engine.settings.activeTool === "select" && (Engine.settings.selectedLineIndex >= 0 || Engine.settings.selectedTextIndex >= 0 || Engine.settings.selectedStampIndex >= 0) ? [
+      el("div", { class: "control-group" }, [
+        el("label", {}, ["Selection"]),
+        el("div", { style: "display: flex; gap: 0.5rem;" }, [
+          el("button", {
+            class: "btn-ghost danger icon-only",
+            title: "Delete Selected",
+            onclick: () => {
+              Engine.settings.currentTracePoints = [];
+              if (Engine.settings.selectedLineIndex >= 0) {
+                const idx = Engine.settings.selectedLineIndex;
+                Engine.settings.lines.splice(idx, 1);
+                Engine.settings.selectedLineIndex = Engine.settings.lines.length > 0 ? Math.max(0, idx - 1) : -1;
+              } else if (Engine.settings.selectedTextIndex >= 0) {
+                const idx = Engine.settings.selectedTextIndex;
+                Engine.settings.texts.splice(idx, 1);
+                Engine.settings.selectedTextIndex = Engine.settings.texts.length > 0 ? Math.max(0, idx - 1) : -1;
+              } else if (Engine.settings.selectedStampIndex >= 0) {
+                const idx = Engine.settings.selectedStampIndex;
+                Engine.settings.stamps.splice(idx, 1);
+                Engine.settings.selectedStampIndex = Engine.settings.stamps.length > 0 ? Math.max(0, idx - 1) : -1;
+              }
+              Engine.saveSettings();
+              actions.refresh();
+            }
+          }, [
+            el("span", { class: "material-symbols-rounded" }, ["delete"])
+          ])
+        ])
+      ])
+    ] : []),
     ...(Engine.settings.activeTool === "seam_allowance" ? [
       el("div", { class: "control-group" }, [
         el("label", {}, ["Seam Allowance"]),
@@ -137,12 +252,14 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
               onchange: (e: any) => { 
                 Engine.settings.seamAllowanceDistance = e.target.value; 
                 applySeamAllowance();
+                Engine.saveSettings();
                 actions.refresh();
               },
               onkeydown: (e: KeyboardEvent) => {
                 if (e.key === "Enter") {
                   Engine.settings.seamAllowanceDistance = (e.target as HTMLInputElement).value;
                   applySeamAllowance();
+                  Engine.saveSettings();
                   actions.refresh();
                 }
               }
@@ -157,6 +274,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
             (val: string) => {
               Engine.settings.seamAllowanceUnit = val as "in" | "cm";
               applySeamAllowance();
+              Engine.saveSettings();
               actions.refresh();
             }
           )
@@ -169,7 +287,11 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
         el("div", { style: "display: flex; gap: 0.5rem;" }, [1, 2, 3].map(n => 
           el("button", {
             class: `btn-ghost ${Engine.settings.notchType === n ? "active" : ""}`,
-            onclick: () => { Engine.settings.notchType = n as 1 | 2 | 3; actions.refresh(); }
+            onclick: () => { 
+              Engine.settings.notchType = n as 1 | 2 | 3; 
+              Engine.saveSettings();
+              actions.refresh(); 
+            }
           }, [`${n}`])
         ))
       ])
@@ -192,6 +314,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
                   selected.grainlineArrows = opt.val as "start"|"end"|"both";
                 }
               }
+              Engine.saveSettings();
               actions.refresh(); 
             }
           }, [opt.label])
@@ -218,6 +341,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
                     actions.refreshCanvas();
                   }
                 }
+                Engine.saveSettings();
               }
             })
           ]),
@@ -230,6 +354,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
                 actions.refreshCanvas();
               }
             }
+            Engine.saveSettings();
           }, 1),
           el("button", {
             class: "btn-ghost",
@@ -241,6 +366,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
                   selected.rotation = Engine.settings.textRotation;
                 }
               }
+              Engine.saveSettings();
               actions.refresh();
             }
           }, [
@@ -299,6 +425,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
                       stamp.icon = "svg-custom";
                       stamp.svgData = e3.target.result;
                     }
+                    Engine.saveSettings();
                     actions.refresh();
                   };
                   reader.readAsText(file);
@@ -311,6 +438,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
                 const stamp = Engine.settings.stamps[Engine.settings.selectedStampIndex];
                 stamp.icon = Engine.settings.currentStampIcon;
               }
+              Engine.saveSettings();
               actions.refresh();
             }
           }, undefined, "display: grid; grid-template-columns: repeat(4, 1fr); min-width: auto; padding: 0.5rem; gap: 0.25rem;"),
@@ -331,6 +459,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
                     stamp.icon = e.target.value;
                     actions.refreshCanvas();
                   }
+                  Engine.saveSettings();
                 }
               })
             ])
@@ -345,6 +474,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
                 actions.refreshCanvas();
               }
             }
+            Engine.saveSettings();
           }, 1),
           el("button", {
             class: "btn-ghost",
@@ -356,6 +486,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
                   stamp.rotation = Engine.settings.stampRotation;
                 }
               }
+              Engine.saveSettings();
               actions.refresh();
             }
           }, [
