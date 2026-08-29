@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { renderStepper } from "@/components/stepper";
+import * as Engine from "@/views/project-engine";
 import { ProjectSettings } from "@/views/project-engine";
 import { t } from "@/lib/i18n";
 
@@ -33,6 +34,7 @@ export function renderScaleMenu(
     el("div", { class: "control-group", style: "margin-top: 0; display: flex; justify-content: center; width: 100%;" }, [
       renderStepper(settings.patternScale, 1, 1000, (val) => {
         settings.patternScale = val;
+        Engine.session.isScaleWarningDismissed = false;
         actions.onUpdateTransform();
         actions.onSaveSettings();
       })

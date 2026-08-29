@@ -202,6 +202,8 @@ export function renderProjectView(): ViewResult {
     }
   };
 
+  let updateWarningBanner = () => {};
+
   const updateTransform = () => {
     // Ensure vs.currentUpdateTransform always points to the latest updateTransform function
     vs.currentUpdateTransform = updateTransform;
@@ -351,6 +353,7 @@ export function renderProjectView(): ViewResult {
       };
       requestAnimationFrame(pump);
     }
+    updateWarningBanner();
   };
 
   refreshView = () => {
@@ -771,23 +774,39 @@ export function renderProjectView(): ViewResult {
     }));
   }
 
-  const isInvalidated = s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, document.fullscreenElement !== null);
-  const isImage = !!state.currentFileName.toLowerCase().match(/\.(png|jpe?g|webp)$/i);
-  const isScaleChanged = s.patternScale !== 100;
-  
-  const shouldShowWarning = !s.isCalibrating && (isInvalidated || (!Engine.session.isScaleWarningDismissed && (isImage || isScaleChanged)));
-  
-  let warningMessage = "";
-  if (isInvalidated) warningMessage = t("Core.warningScaleInvalidated") || "Scale is off (Calibration invalidated)";
-  else if (isImage) warningMessage = t("Core.warningScaleImage") || "Check scale before cutting (Image file)";
-  else if (isScaleChanged) warningMessage = `${t("Core.warningScaleChanged") || "Scale is off"} (${s.patternScale}%)`;
-  
-  if (shouldShowWarning) {
-    mainArea.append(renderWarningBanner(warningMessage, true, () => {
-      Engine.settings.showScaleMenu = true;
-      state.triggerNotify();
-    }));
-  }
+  updateWarningBanner = () => {
+    const s = Engine.settings;
+    const isInvalidated = s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, document.fullscreenElement !== null);
+    const isImage = !!state.currentFileName.toLowerCase().match(/\.(png|jpe?g|webp)$/i);
+    const isScaleChanged = s.patternScale !== 100;
+    
+    const shouldShowWarning = !s.isCalibrating && (isInvalidated || (!Engine.session.isScaleWarningDismissed && (isImage || isScaleChanged)));
+    
+    let warningMessage = "";
+    if (isInvalidated) warningMessage = t("Core.warningScaleInvalidated") || "Scale is off (Calibration invalidated)";
+    else if (isImage) warningMessage = t("Core.warningScaleImage") || "Check scale before cutting (Image file)";
+    else if (isScaleChanged) warningMessage = `${t("Core.warningScaleChanged") || "Scale is off"} (${s.patternScale}%)`;
+    
+    const existingBanner = mainArea.querySelector(".warning-banner-container");
+    if (shouldShowWarning) {
+      const newBanner = renderWarningBanner(warningMessage, true, () => {
+        Engine.settings.showScaleMenu = true;
+        state.triggerNotify();
+      });
+      if (existingBanner) {
+        if (existingBanner.querySelector(".warning-text")?.textContent !== warningMessage) {
+          existingBanner.replaceWith(newBanner);
+        }
+      } else {
+        mainArea.append(newBanner);
+      }
+    } else {
+      if (existingBanner) {
+        existingBanner.remove();
+      }
+    }
+  };
+  updateWarningBanner();
 
   
   // Initialize ResizeObserver only once
