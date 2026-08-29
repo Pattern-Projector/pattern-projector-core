@@ -14,6 +14,7 @@ export interface TraceActions {
   refreshCanvas: () => void;
   resetCorners: () => void;
   export: (format: "pdf" | "svg", fileName: string, loadAfterExport: boolean) => void;
+  rotate: () => void;
 }
 
 /**
@@ -42,7 +43,7 @@ export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, se
   };
 
   const content = mode === "setup" 
-    ? renderTraceSetupMenu(settings, actions) 
+    ? renderTraceSetupMenu(settings, actions, isImage) 
     : renderTraceDrawingMenu(actions, applySeamAllowance);
     
   const globalActions: HTMLElement[] = [];
@@ -59,8 +60,18 @@ export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, se
   return renderToolbar(content, globalActions);
 }
 
-export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActions) {
-  return CalibrateGrid.renderCalibrateControls(settings, actions.refresh, actions.resetCorners, actions.refresh, true);
+export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActions, isImage: boolean) {
+  const controls = CalibrateGrid.renderCalibrateControls(settings, actions.refresh, actions.resetCorners, actions.refresh, true);
+  if (isImage) {
+    controls.unshift(
+      el("button", {
+        class: "btn-ghost icon-only",
+        title: t("Header.rotate90") || "Rotate 90",
+        onclick: () => actions.rotate()
+      }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])])
+    );
+  }
+  return controls;
 }
 
 export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance: () => void) {

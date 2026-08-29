@@ -1,4 +1,5 @@
 import { state } from "@/state";
+import { type Point } from "@/lib/math";
 import { CalibrateSettings } from "@/views/project-engine";
 import { getPointInQuad } from "@/lib/canvas-utils";
 
@@ -59,6 +60,7 @@ export interface TraceSettings extends CalibrateSettings {
   panY: number;
   zoomScale: number;
   isPanning: boolean;
+  rotation: number;
 }
 
 /** Initial state for the tracing engine */
@@ -94,6 +96,7 @@ export const settings: TraceSettings = {
   panY: 0,
   zoomScale: 1,
   isPanning: false,
+  rotation: 0,
 };
 
 let cachedImageUrl = "";
@@ -155,6 +158,93 @@ export function resetCorners(canvasWidth: number, canvasHeight: number) {
     { x: ox, y: oy + h },
   ];
   if (settings.calibrationMode !== "custom_grid") {
-    settings.points.push(getPointInQuad(settings.points, settings.handleUnitsX / tw, settings.handleUnitsY / th));
+    settings.points.push(getPointInQuad(settings.points, settings.handleUnitsX / tw, (th - settings.handleUnitsY) / th));
   }
+}
+
+export async function loadPatternSettings(fileName: string) {
+  // Reset all settings to defaults first to prevent leaking state from previous files
+  settings.points = [];
+  settings.width = 24;
+  settings.height = 16;
+  settings.unit = "in";
+  settings.calibrationMode = "custom_grid";
+  settings.handleUnitsX = 2;
+  settings.handleUnitsY = 2;
+  settings.lines = [];
+  settings.texts = [];
+  settings.stamps = [];
+  settings.currentTracePoints = [];
+  settings.activeTool = "select";
+  settings.selectedLineIndex = -1;
+  settings.selectedTextIndex = -1;
+  settings.selectedStampIndex = -1;
+  settings.dragHandle = null;
+  settings.isPanning = false;
+  settings.panX = 0;
+  settings.panY = 0;
+  settings.zoomScale = 1;
+  settings.rotation = 0;
+
+  const { getAllRecentFiles } = await import("@/lib/storage");
+  const files = await getAllRecentFiles();
+  const file = files.find(f => f.name === fileName);
+  if (file && file.metadata && (file.metadata as any).traceSettings) {
+    const ts = (file.metadata as any).traceSettings;
+    settings.lines = ts.lines ?? [];
+    settings.texts = ts.texts ?? [];
+    settings.stamps = ts.stamps ?? [];
+    settings.currentTracePoints = ts.currentTracePoints ?? [];
+    
+    // Also load the calibration state if present
+    if (ts.width !== undefined) settings.width = ts.width;
+    if (ts.height !== undefined) settings.height = ts.height;
+    if (ts.points !== undefined) settings.points = ts.points;
+    if (ts.unit !== undefined) settings.unit = ts.unit;
+    if (ts.calibrationMode !== undefined) settings.calibrationMode = ts.calibrationMode;
+    if (ts.handleUnitsX !== undefined) settings.handleUnitsX = ts.handleUnitsX;
+    if (ts.handleUnitsY !== undefined) settings.handleUnitsY = ts.handleUnitsY;
+    if (ts.panX !== undefined) settings.panX = ts.panX;
+    if (ts.panY !== undefined) settings.panY = ts.panY;
+    if (ts.zoomScale !== undefined) settings.zoomScale = ts.zoomScale;
+    if (ts.rotation !== undefined) settings.rotation = ts.rotation;
+    
+    // Reset transient states
+    settings.activeTool = "select";
+    settings.selectedLineIndex = -1;
+    settings.selectedTextIndex = -1;
+    settings.selectedStampIndex = -1;
+    settings.dragHandle = null;
+    settings.isPanning = false;
+  }
+}
+
+let saveTimeout: any;
+export function saveSettings() {
+  clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(() => {
+    if (state.currentFileName) {
+      import("@/lib/storage").then(({ updateFileMetadata }) => {
+        updateFileMetadata(state.currentFileName, {
+          traceSettings: {
+            lines: settings.lines,
+            texts: settings.texts,
+            stamps: settings.stamps,
+            currentTracePoints: settings.currentTracePoints,
+            width: settings.width,
+            height: settings.height,
+            points: settings.points,
+            unit: settings.unit,
+            calibrationMode: settings.calibrationMode,
+            handleUnitsX: settings.handleUnitsX,
+            handleUnitsY: settings.handleUnitsY,
+            panX: settings.panX,
+            panY: settings.panY,
+            zoomScale: settings.zoomScale,
+            rotation: settings.rotation,
+          }
+        });
+      });
+    }
+  }, 500);
 }

@@ -24,9 +24,22 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
   };
 
   const getDocPt = (canvasPt: Point): Point => {
+    const cx = workspace.clientWidth / 2;
+    const cy = workspace.clientHeight / 2;
+    
+    const dx = (canvasPt.x - s.panX) / s.zoomScale;
+    const dy = (canvasPt.y - s.panY) / s.zoomScale;
+    
+    const rad = -(s.rotation || 0) * Math.PI / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    
+    const rx = dx - cx;
+    const ry = dy - cy;
+    
     return {
-      x: (canvasPt.x - s.panX) / s.zoomScale,
-      y: (canvasPt.y - s.panY) / s.zoomScale
+      x: rx * cos - ry * sin + cx,
+      y: rx * sin + ry * cos + cy
     };
   };
 
@@ -318,8 +331,8 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
     const s = Engine.settings;
     if (s.activeTool === "trace" || s.activeTool === "grainline") {
       magnifier.style.display = "block";
-      magnifier.style.left = `${e.clientX + 20}px`;
-      magnifier.style.top = `${e.clientY + 20}px`;
+      magnifier.style.left = `${e.clientX - 125}px`;
+      magnifier.style.top = `${e.clientY - 125 - 185}px`;
       
       const rect = workspace.getBoundingClientRect();
       const localX = e.clientX - rect.left;

@@ -15,7 +15,11 @@ type TraceTab = "setup" | "trace";
 // activeTab will be determined dynamically in renderTraceView
 
 export async function renderTraceView(): Promise<ViewResult> {
-  const refreshView = () => state.triggerNotify();
+  await Engine.loadPatternSettings(state.currentFileName);
+  const refreshView = () => {
+    Engine.saveSettings();
+    state.triggerNotify();
+  };
   const imageUrl = Engine.getImageUrl();
   const isImage = /\.(jpg|jpeg|png|webp)$/i.test(state.currentFileName);
   let activeTab: TraceTab = isImage ? "setup" : "trace";
@@ -45,19 +49,38 @@ export async function renderTraceView(): Promise<ViewResult> {
 
   const crosshair = el("div", { class: "magnifier-crosshair" });
   const magnifier = el("div", { class: "magnifier" }, [magContent, crosshair]);
-  workspace.appendChild(magnifier);
 
   let setupLayer: HTMLElement | null = null;
 
   if (activeTab === "setup") {
+    let cachedRect: DOMRect | null = null;
     setupLayer = renderCalibrateGrid(Engine.settings, { 
       onUpdate: () => {}, 
       content: [backgroundLayer],
       theme: "light", // Document imagery typically requires light-mode calibration lines
       isLoaded: () => true,
-      onSave: refreshView,
+      onSave: () => {
+        Engine.saveSettings();
+        refreshView();
+      },
       onResetPoints: (width, height, s) => {
         Engine.resetCorners(width, height);
+      },
+      onDragHandle: (x, y, isDragging) => {
+        if (isDragging) {
+          if (!cachedRect) cachedRect = setupLayer!.getBoundingClientRect();
+          magnifier.style.display = "block";
+          magnifier.style.left = `${x - 125}px`;
+          magnifier.style.top = `${y - 125 - 185}px`;
+          magContent.style.width = `${cachedRect.width}px`;
+          magContent.style.height = `${cachedRect.height}px`;
+          const localX = x - cachedRect.left;
+          const localY = y - cachedRect.top;
+          magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px)`;
+        } else {
+          cachedRect = null;
+          magnifier.style.display = "none";
+        }
       }
     });
   }
@@ -259,6 +282,10 @@ export async function renderTraceView(): Promise<ViewResult> {
       
       const svgData = `<svg xmlns="http://www.w3.org/2000/svg" width="${physicalWidthInches}in" height="${physicalHeightInches}in" viewBox="${x} ${y} ${w} ${h}">${traceSvg.innerHTML}</svg>`;
       exportSvgContent(svgData, format, fileName, loadAfterExport);
+    },
+    rotate: () => {
+      Engine.settings.rotation = ((Engine.settings.rotation || 0) + 90) % 360;
+      refreshInternal();
     }
   };
 
@@ -274,6 +301,13 @@ export async function renderTraceView(): Promise<ViewResult> {
   );
 
   let refreshInternal = () => {
+    const rot = Engine.settings.rotation || 0;
+    const transformStr = `rotate(${rot}deg)`;
+    backgroundLayer.style.transform = transformStr;
+    traceSvg.style.transform = transformStr;
+    magBackgroundLayer.style.transform = transformStr;
+    magTraceSvg.style.transform = transformStr;
+
     if (activeTab === "trace") {
       renderTraceOverlay();
     }
@@ -307,6 +341,7 @@ export async function renderTraceView(): Promise<ViewResult> {
   const mainContainer = el("div", { style: "flex: 1; display: flex; flex-direction: column; position: relative; overflow: hidden;" }, [
     activeTab === "setup" ? setupLayer! : workspace
   ]);
+  document.body.appendChild(magnifier);
 
   const element = el("div", { class: "view-trace", style: "width: 100%; height: 100%; display: flex; flex-direction: column;" }, [
     mainContainer
@@ -346,10 +381,15 @@ export async function renderTraceView(): Promise<ViewResult> {
     oldHeaderToolbar.replaceWith(state.headerToolbar);
   }
 
+  refreshInternal();
+
   return {
     element,
     destroy: () => {
       cleanupGestures();
+      if (document.body.contains(magnifier)) {
+        document.body.removeChild(magnifier);
+      }
     },
   };
 }
