@@ -10,6 +10,7 @@ export interface RecentFile {
     layers?: any[];
     lineStyles?: any[];
     projectSettings?: any;
+    traceSettings?: any;
   };
 }
 

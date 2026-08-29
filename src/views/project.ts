@@ -143,7 +143,7 @@ export function renderProjectView(): ViewResult {
   const patternLayer = el("div", { class: "pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
   const magContent = el("div", { class: "magnifier-content pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
   const crosshair = el("div", { class: "magnifier-crosshair" });
-  const magnifier = el("div", { class: "magnifier" }, [magContent, crosshair]);
+  const magnifier = el("div", { class: "magnifier", style: "width: 400px; height: 400px;" }, [magContent, crosshair]);
   const viewportRect = el("div", { class: "viewport-rect", style: "display: none;" });
   const guidelinesSvg = el("svg", { class: "guidelines-overlay" }) as SVGElement;
   const draftingSvg = el("svg", { class: "drafting-overlay", style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 14;" }) as SVGElement;
@@ -164,7 +164,8 @@ export function renderProjectView(): ViewResult {
 
   const workspace = el("div", { 
     class: `project-workspace ${Engine.settings.isZoomedOut ? "zoomed-out" : ""} ${Engine.settings.isMagnifying ? "magnifying" : ""} ${Engine.settings.showGuideline && !Engine.settings.isDrawing && Engine.settings.isWaitingToDrawNewLine ? "guideline-active" : ""} ${Engine.settings.showDraftingToolbar && !Engine.settings.isDrawing && Engine.settings.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${Engine.settings.isDrawing ? "drawing" : ""}`
-  }, [calWrapper, viewportRect, magnifier, draftingSvg, guidelinesSvg]);
+  }, [calWrapper, viewportRect, draftingSvg, guidelinesSvg]);
+  document.body.appendChild(magnifier);
 
 
 
@@ -615,7 +616,7 @@ export function renderProjectView(): ViewResult {
       }
       refreshView(); 
     },
-    resetSession: Engine.resetSession, fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(); refreshView(); },
+    resetSession: () => { Engine.resetSession(); state.triggerNotify(); }, fitToScreen: () => { Engine.settings.showGuideline = false; Engine.settings.zoom = 1; Engine.settings.panX = 0; Engine.settings.panY = 0; updateTransform(); refreshView(); },
     startProjecting: () => {
       const proceed = () => {
         const isMultiPage = PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 1;
@@ -847,6 +848,9 @@ export function renderProjectView(): ViewResult {
     destroy: () => {
       unsubViewChange();
       interactions.destroy();
+      if (document.body.contains(magnifier)) {
+        document.body.removeChild(magnifier);
+      }
       if (vs.resizeObserver) {
         vs.resizeObserver.disconnect();
         vs.resizeObserver = null;

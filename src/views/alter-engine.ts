@@ -275,16 +275,19 @@ export async function importSvgEngine(paperCore: any, paperProject: paper.Projec
     const doc = parser.parseFromString(svgData, "image/svg+xml");
     const root = doc.documentElement;
     
+    // 0. Remove width and height if viewBox exists to prevent Paper.js from misinterpreting "in" or "cm" as raw pixels
+    // which scales the entire imported SVG down to sub-pixel sizes.
+    if (root.hasAttribute("viewBox")) {
+      root.removeAttribute("width");
+      root.removeAttribute("height");
+    }
+
     // 1. Physically remove elements that are hidden via CSS, because Paper.js ignores CSS
     const styleTags = Array.from(root.querySelectorAll("style"));
     const cssText = styleTags.map(s => s.textContent).join(" ");
-    const hiddenIds = new Set<string>();
-    // Use a more robust regex that allows for other selectors before the { display: none
-    const regex = /data-style-group-id="([^"]+)"[^\{]*\{\s*display:\s*none/gi;
-    let match;
-    while ((match = regex.exec(cssText)) !== null) {
-      hiddenIds.add(match[1]);
-    }
+    
+    const hiddenIds = Array.from(cssText.matchAll(/data-style-group-id="([^"]+)"[^\{]*\{\s*display:\s*none/gi))
+      .map(m => m[1]);
     hiddenIds.forEach(id => {
       const els = Array.from(root.querySelectorAll(`[data-style-group-id="${id}"]`));
       els.forEach(el => el.remove());
@@ -327,6 +330,14 @@ export async function importSvgEngine(paperCore: any, paperProject: paper.Projec
       nestedSvg.parentNode?.replaceChild(g, nestedSvg);
     });
     
+    // 4. Strip all clip-path attributes and clipPath elements to prevent Paper.js clipping bugs
+    // We were previously removing clipMasks after import, but Paper.js has bugs where un-clipping groups
+    // or removing clip masks can cause the remaining items (like lines) to become invisible or used as masks.
+    const clipPaths = Array.from(root.querySelectorAll("clipPath"));
+    clipPaths.forEach(cp => cp.remove());
+    const clippedEls = Array.from(root.querySelectorAll("[clip-path]"));
+    clippedEls.forEach(el => el.removeAttribute("clip-path"));
+
     const serializer = new XMLSerializer();
     const processedSvgData = serializer.serializeToString(doc);
 
@@ -353,16 +364,6 @@ export async function importSvgEngine(paperCore: any, paperProject: paper.Projec
           paperCore.view.bounds.height / item.bounds.height
         ) * 0.9;
         paperCore.view.zoom = ratio;
-
-
-        // Remove all clipping masks to prevent pieces from disappearing when moved
-        const clipItems = item.getItems({ match: (i: paper.Item) => i.clipMask });
-        clipItems.forEach(c => {
-          if (c.parent && c.parent.className === 'Group') {
-            (c.parent as paper.Group).clipped = false;
-          }
-          c.remove();
-        });
 
         resolve();
       }

@@ -22,7 +22,7 @@
   direction: ltr;
 }
 
-:root {
+:root, [data-theme="light"] {
   --color-purple: #7e22ce;
   --color-purple-rgb: 126, 34, 206;
   --color-lime: #00ff00;
@@ -60,6 +60,10 @@
   --overlay-bg: rgba(23, 15, 30, 0.5);
   --bg-hover: rgba(var(--color-purple-rgb), 0.08);
   --shadow-color: rgba(0, 0, 0, 0.15);
+}
+
+[data-theme="light"], [data-theme="dark"], [data-theme="green"] {
+  color: var(--text-main);
 }
 
 /* Theme overrides using higher specificity to ensure Axe-core detects them */
@@ -521,14 +525,24 @@ html[data-menu-position="bottom"] .dropdown-menu {
   width: 250px;
   height: 250px;
   border-radius: 50%;
-  border: 3px solid var(--primary-contrast);
-  box-shadow: 0 0 20px var(--shadow-color);
   overflow: hidden;
   pointer-events: none;
-  z-index: 1000;
+  z-index: 9999;
   display: none;
   background: var(--bg-header);
   cursor: none;
+  transform: translateZ(0);
+}
+
+.magnifier::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid var(--primary-contrast);
+  box-shadow: 0 0 20px var(--shadow-color);
+  pointer-events: none;
+  z-index: 2000;
 }
 
 .magnifier-content {

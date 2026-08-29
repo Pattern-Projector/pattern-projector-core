@@ -144,7 +144,7 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
     let targetItems = getSelectedItems(deps.paperProject);
     if (targetItems.length === 0) {
       targetItems = deps.paperProject.activeLayer.getItems({ 
-        match: (item: paper.Item) => item.visible && item !== alterState.slashLine && item.className !== 'Layer' && (item.className === 'Path' || item.className === 'Shape' || item.className === 'PointText' || item.className === 'Raster' || item.className === 'CompoundPath') 
+        match: (item: paper.Item) => item.visible && !item.clipMask && item !== alterState.slashLine && item.className !== 'Layer' && (item.className === 'Path' || item.className === 'Shape' || item.className === 'PointText' || item.className === 'Raster' || item.className === 'CompoundPath') 
       });
     }
     
@@ -224,6 +224,7 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
     };
 
     const processItem = (item: paper.Item) => {
+      if (item.clipMask) return;
       if (item.className === 'Path') {
         processPath(item as paper.Path);
       } else if (item.className === 'CompoundPath' || item.className === 'Group') {

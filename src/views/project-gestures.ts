@@ -552,8 +552,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             
             if (vs.dragDraftingLineHandleIndex !== 2) {
               magnifier.style.display = "block";
-              magnifier.style.left = `${e.clientX - 125}px`;
-              magnifier.style.top = `${e.clientY - 125 - 180}px`;
+              magnifier.style.left = `${e.clientX - 200}px`;
+              magnifier.style.top = `${e.clientY - 200 - 260}px`;
               
               const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
               const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
@@ -564,7 +564,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
                 const rect = workspace.getBoundingClientRect();
                 const localX = e.clientX - rect.left;
                 const localY = e.clientY - rect.top;
-                magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+                magContent.style.transform = `translate(200px, 200px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
               }
             } else {
               magnifier.style.display = "none";
@@ -702,9 +702,9 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
 
     if (shouldShowMagnifier) {
       magnifier.style.display = "block";
-      const offsetY = (showGuidelineMagnifier || showDraftingMagnifier) ? 180 : 0;
-      magnifier.style.left = `${e.clientX - 125}px`;
-      magnifier.style.top = `${e.clientY - 125 - offsetY}px`;
+      const offsetY = (showGuidelineMagnifier || showDraftingMagnifier) ? 260 : 0;
+      magnifier.style.left = `${e.clientX - 200}px`;
+      magnifier.style.top = `${e.clientY - 200 - offsetY}px`;
       const { totalW, totalH } = getStitchedDimensions();
   
       const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
@@ -715,7 +715,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (finalMatrix !== "none") {
         const rect = workspace.getBoundingClientRect();
         const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
-        magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+        magContent.style.transform = `translate(200px, 200px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
       }
     } else {
       magnifier.style.display = "none";

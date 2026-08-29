@@ -11,10 +11,10 @@ export function renderStepper(
   stepAmount: number = 1
 ) {
   const input = el("input", {
-    type: "number",
+    type: "text",
+    inputmode: "decimal",
     value: value.toString(),
-    class: "stepper-input",
-    step: stepAmount.toString()
+    class: "stepper-input"
   }) as HTMLInputElement;
   if (min !== null) input.min = min.toString();
   if (max !== null) input.max = max.toString();
@@ -30,9 +30,28 @@ export function renderStepper(
     oninput(val);
   };
 
+  const evaluateInput = () => {
+    try {
+      const sanitized = input.value.replace(/[^0-9\.\+\-\*\/\(\) ]/g, '');
+      if (!sanitized) return update(0, false);
+      const evaluated = new Function(`return ${sanitized}`)();
+      if (typeof evaluated === 'number' && !isNaN(evaluated) && isFinite(evaluated)) {
+        update(evaluated, false);
+      } else {
+        update(parseFloat(input.value) || 0, false);
+      }
+    } catch {
+      update(parseFloat(input.value) || 0, false);
+    }
+  };
+
   input.oninput = () => update(parseFloat(input.value) || 0, true);
-  input.onblur = () => {
-    input.value = (parseFloat(input.value) || 0).toString();
+  input.onblur = () => evaluateInput();
+  input.onkeydown = (e: KeyboardEvent) => {
+    if (e.key === "Enter") {
+      evaluateInput();
+      input.blur();
+    }
   };
 
   let holdTimer: number | null = null;

@@ -59,7 +59,17 @@ export function updateSvgGrid(
   
   const quadD = `M${pts[0].x},${pts[0].y} L${pts[1].x},${pts[1].y} L${pts[2].x},${pts[2].y} L${pts[3].x},${pts[3].y} Z`;
   const sEng: any = s;
-  
+
+  const drawExtendedLine = (p1: {x: number, y: number}, p2: {x: number, y: number}, color: string, width: number, op: number) => {
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const len = Math.hypot(dx, dy);
+    if (len === 0) return "";
+    const ux = dx / len;
+    const uy = dy / len;
+    return `<line x1="${p1.x - ux * 10000}" y1="${p1.y - uy * 10000}" x2="${p2.x + ux * 10000}" y2="${p2.y + uy * 10000}" stroke="${color}" opacity="${op}" stroke-width="${width}" />`;
+  };
+
   // Wrong side overlay is handled purely via CSS background on gridOverlay in project.ts
 
   if (sEng.isCalibrating || sEng.showBorder || (!isOverlay)) {
@@ -100,22 +110,24 @@ export function updateSvgGrid(
     const cols = Math.round(s.width);
     const majorLine = 5;
 
-    for (let i = 1; i < cols; i++) {
+    for (let i = 0; i <= cols; i++) {
       const [p1, p2] = transformSimpleLine([{ x: i, y: 0 }, { x: i, y: s.height }], calMatrix3x3);
       const isMajor = i % majorLine === 0;
-      paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
+      if (!isOverlay) paths += drawExtendedLine(p1, p2, "var(--text-main)", 2, 0.3);
+      if (i > 0 && i < cols) paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
     }
-    for (let i = 1; i < rows; i++) {
+    for (let i = 0; i <= rows; i++) {
       const [p1, p2] = transformSimpleLine([{ x: 0, y: i }, { x: s.width, y: i }], calMatrix3x3);
       const isMajor = i % majorLine === 0;
-      paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
+      if (!isOverlay) paths += drawExtendedLine(p1, p2, "var(--text-main)", 2, 0.3);
+      if (i > 0 && i < rows) paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
     }
 
     if (s.calibrationMode !== "custom_grid" && pts.length === 5 && !isOverlay) {
       const pM = pts[4];
       const isA = sEng.activePointIndex === 4;
-      const pT = transformPoint({ x: s.handleUnitsX, y: 0 }, calMatrix3x3);
-      const pL = transformPoint({ x: 0, y: s.handleUnitsY }, calMatrix3x3);
+      const pT = transformPoint({ x: s.handleUnitsX, y: s.height }, calMatrix3x3);
+      const pL = transformPoint({ x: 0, y: s.height - s.handleUnitsY }, calMatrix3x3);
       paths += `<polyline points="${pT.x},${pT.y} ${pM.x},${pM.y} ${pL.x},${pL.y}" fill="none" stroke="${isA ? "#9333ea" : gridColor}" stroke-width="4" stroke-linejoin="miter" opacity="${globalAlpha}" />`;
     }
 

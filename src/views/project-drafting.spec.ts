@@ -282,7 +282,7 @@ test.describe('Project View', () => {
       await page.waitForTimeout(500);
       
       // Update line thickness to see it clearly
-      await page.fill('.line-settings-toolbar input[type="number"]', '5');
+      await page.fill('.line-settings-toolbar .control-group:has-text("Weight") .stepper-input', '5');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(200);
 

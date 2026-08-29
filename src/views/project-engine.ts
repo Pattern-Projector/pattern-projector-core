@@ -204,15 +204,22 @@ export async function saveSettings() {
   localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));
   try {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open("pattern-projector");
+      const req = indexedDB.open("pattern-projector", 2);
       req.onupgradeneeded = () => {
         if (!req.result.objectStoreNames.contains("config")) req.result.createObjectStore("config");
       };
-      req.onsuccess = () => resolve(req.result);
+      req.onblocked = () => reject(new Error("IndexedDB blocked"));
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => db.close();
+        resolve(db);
+      };
       req.onerror = () => reject(req.error);
     });
     const tx = db.transaction("config", "readwrite");
     tx.objectStore("config").put(toSave, "projector-settings");
+    tx.oncomplete = () => db.close();
+    tx.onerror = () => db.close();
   } catch (e) {
     console.error("Failed to save settings to IndexedDB", e);
   }
@@ -231,6 +238,7 @@ export async function saveSettings() {
           rectangles: settings.rectangles,
           draftingLines: settings.draftingLines,
           draftingTexts: settings.draftingTexts,
+          lineWeight: settings.lineWeight,
         }
       });
     });
@@ -263,9 +271,20 @@ syncManager.onMessage((msg: SyncMessage) => {
 
 export async function loadPatternSettings(fileName: string) {
   session.isScaleWarningDismissed = false;
+  
+  // Get global default line weight
+  let defaultLineWeight = 1;
+  const globalLocal = localStorage.getItem(STORAGE_KEYS.PROJECT_SETTINGS);
+  if (globalLocal) {
+    try {
+      defaultLineWeight = JSON.parse(globalLocal).lineWeight ?? 1;
+    } catch (e) {}
+  }
+
   const { getAllRecentFiles } = await import("@/lib/storage");
   const files = await getAllRecentFiles();
   const file = files.find(f => f.name === fileName);
+  
   if (file && file.metadata && (file.metadata as any).projectSettings) {
     const ps = (file.metadata as any).projectSettings;
     settings.rotation = ps.rotation ?? 0;
@@ -274,6 +293,7 @@ export async function loadPatternSettings(fileName: string) {
     settings.zoom = ps.zoom ?? 1;
     settings.panX = ps.panX ?? 0;
     settings.panY = ps.panY ?? 0;
+    settings.lineWeight = ps.lineWeight ?? defaultLineWeight;
     settings.lines = ps.lines ?? [];
     settings.rectangles = ps.rectangles ?? [];
     settings.draftingLines = ps.draftingLines ?? [];
@@ -295,6 +315,7 @@ export async function loadPatternSettings(fileName: string) {
     settings.zoom = 1;
     settings.panX = 0;
     settings.panY = 0;
+    settings.lineWeight = defaultLineWeight;
     settings.lines = [];
     settings.rectangles = [];
     settings.draftingLines = [];
@@ -332,13 +353,15 @@ export async function loadSettings() {
     }
 
     await new Promise<void>((resolve) => {
-      const req = indexedDB.open("pattern-projector");
+      const req = indexedDB.open("pattern-projector", 2);
       req.onupgradeneeded = () => {
         if (!req.result.objectStoreNames.contains("config")) req.result.createObjectStore("config");
       };
+      req.onblocked = () => resolve();
       req.onsuccess = () => {
         const db = req.result;
-        if (!db.objectStoreNames.contains("config")) { resolve(); return; }
+        db.onversionchange = () => db.close();
+        if (!db.objectStoreNames.contains("config")) { db.close(); resolve(); return; }
         const tx = db.transaction("config", "readonly");
         const getReq = tx.objectStore("config").get("projector-settings");
         getReq.onsuccess = () => {
@@ -350,11 +373,16 @@ export async function loadSettings() {
             Object.assign(settings, res);
           }
           settingsLoaded = true;
+          db.close();
           resolve();
         };
-        getReq.onerror = () => resolve();
+        getReq.onerror = () => {
+          db.close();
+          resolve();
+        };
       };
       req.onerror = () => resolve();
+      req.onblocked = () => resolve();
     });
   })();
   return loadSettingsPromise;
@@ -461,7 +489,7 @@ export function resetPoints(width: number, height: number, customSettings = sett
     { x: ox, y: oy + h },
   ];
   if (customSettings.calibrationMode !== "custom_grid") {
-    customSettings.points.push(getPointInQuad(customSettings.points, customSettings.handleUnitsX / tw, customSettings.handleUnitsY / th));
+    customSettings.points.push(getPointInQuad(customSettings.points, customSettings.handleUnitsX / tw, (th - customSettings.handleUnitsY) / th));
   }
 }
 

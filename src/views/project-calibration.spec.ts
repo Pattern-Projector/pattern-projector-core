@@ -217,6 +217,45 @@ test.describe('Project View', () => {
     await expect(page).toHaveScreenshot('project-view-new-pattern-no-warning-chromium-darwin.png');
   });
 
+  test('should reset calibration when reset button is pressed', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    // Load pattern
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    // Go to Project view using the dropdown
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+
+    await page.waitForSelector('.view-project');
+    await page.waitForTimeout(500); // Allow render to settle
+
+    // Move the top left calibration handle
+    const wsBox = await page.locator('.project-workspace').boundingBox();
+    if (wsBox) {
+      // Original top left is {x: 200, y: 200} from beforeEach
+      await page.mouse.move(wsBox.x + 200, wsBox.y + 200);
+      await page.mouse.down();
+      await page.mouse.move(wsBox.x + 300, wsBox.y + 300);
+      await page.mouse.up();
+      await page.waitForTimeout(500);
+    }
+
+    // Press Reset button
+    await page.click('button[title="Reset calibration"]');
+    await page.waitForTimeout(500);
+
+    // Verify it resets
+    await expect(page).toHaveScreenshot('project-view-calibration-reset.png', {
+      fullPage: true,
+    });
+  });
+
   test('should load new pattern when navigating back to load and selecting another pattern', async ({ page }) => {
     await page.goto('/');
     await page.waitForSelector('.open-card');
