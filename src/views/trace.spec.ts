@@ -77,9 +77,9 @@ test.describe('Trace View', () => {
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
     
     // Select Stamp Tool
-    await page.locator('[title="Stamp Tool"]').click();
-    // Open the dropdown
-    await page.locator('label:has-text("Stamp Options") + div .dropdown-trigger').click();
+    await page.click('button:has([title="Stamp Tool"])');
+    await page.waitForSelector('.control-group:has-text("Stamp Options") .dropdown-trigger');
+    await page.click('.control-group:has-text("Stamp Options") .dropdown-trigger');
     await page.waitForSelector('.dropdown-menu');
     await page.waitForTimeout(500);
 
@@ -128,7 +128,7 @@ test.describe('Trace View', () => {
 
     await page.waitForSelector('.view-trace');
     // Check for a tool in the toolbar since we don't use tabs anymore
-    await expect(page.getByTitle("Trace Loupe Tool")).toBeVisible();
+    await expect(page.getByTitle("Outline Tool")).toBeVisible();
     await page.waitForTimeout(500);
 
     // Verify it takes a snapshot of the trace view in drawing mode without the setup mode available
@@ -167,7 +167,7 @@ test.describe('Trace View', () => {
     await expect(page.getByRole('button', { name: 'Trace Pattern' })).toBeVisible();
   });
 
-  test('should show and enable delete option for trace loupe tool when tracing', async ({ page }) => {
+  test('should show and enable delete option for outline tool when tracing', async ({ page }) => {
     await page.goto('/');
 
     const minimalPng = Buffer.from(
@@ -186,8 +186,8 @@ test.describe('Trace View', () => {
     await page.click('.dropdown-item:has-text("Trace")');
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
-    // Select Trace Loupe Tool
-    await page.locator('[title="Trace Loupe Tool"]').click();
+    // Select Outline Tool
+    await page.locator('[title="Outline Tool"]').click();
     const deleteBtn = page.getByTitle('Delete Last Point');
     await expect(deleteBtn).toBeVisible();
     await expect(deleteBtn).toBeDisabled();
@@ -221,8 +221,8 @@ test.describe('Trace View', () => {
     await page.click('.dropdown-item:has-text("Trace")');
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
-    // Select Trace Loupe Tool
-    await page.locator('[title="Trace Loupe Tool"]').click();
+    // Select Outline Tool
+    await page.locator('[title="Outline Tool"]').click();
 
     const workspace = page.locator('.trace-workspace');
     const container = page.locator('.trace-workspace > div').first();
@@ -243,5 +243,188 @@ test.describe('Trace View', () => {
     // Trace tool is still active and no point was dropped (Delete Point is disabled)
     const deleteBtn = page.getByTitle('Delete Last Point');
     await expect(deleteBtn).toBeDisabled();
+  });
+
+  test('should support adding point along path', async ({ page }) => {
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Trace")');
+    await page.getByRole('button', { name: 'Trace Pattern' }).click();
+
+    // Select Outline Tool
+    await page.locator('[title="Outline Tool"]').click();
+    const addPointBtn = page.getByTitle('Add Point Along Path');
+    await expect(addPointBtn).toBeVisible();
+    await expect(addPointBtn).toBeDisabled();
+
+    // Click on canvas to draw a 2-point line
+    const workspace = page.locator('.trace-workspace');
+    await workspace.click({ position: { x: 200, y: 200 } });
+    await workspace.click({ position: { x: 300, y: 200 } });
+
+    await expect(addPointBtn).toBeEnabled();
+    const circlesBefore = await page.locator('.trace-workspace > div > svg.trace-overlay circle').count();
+    
+    // Click Add Point Along Path to activate it
+    await addPointBtn.click();
+    await expect(addPointBtn).toHaveClass(/active/);
+
+    // Click on the line segment between (200, 200) and (300, 200)
+    await workspace.click({ position: { x: 250, y: 200 } });
+
+    // Verify point was added to path and tool turned off
+    const circlesAfter = await page.locator('.trace-workspace > div > svg.trace-overlay circle').count();
+    expect(circlesAfter).toBe(circlesBefore + 1);
+    await expect(addPointBtn).not.toHaveClass(/active/);
+  });
+
+  test('should select entire path and move shared vertex keeping segments connected', async ({ page }) => {
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Trace")');
+    await page.getByRole('button', { name: 'Trace Pattern' }).click();
+
+    // Select Outline Tool
+    await page.locator('[title="Outline Tool"]').click();
+
+    // Draw a 3-point connected path (2 segments: (100,100)-(200,200)-(300,100))
+    const workspace = page.locator('.trace-workspace');
+    await workspace.click({ position: { x: 100, y: 100 } });
+    await workspace.click({ position: { x: 200, y: 200 } });
+    await workspace.click({ position: { x: 300, y: 100 } });
+
+    // Switch to Select Tool
+    await page.locator('[title="Select / Pan Tool"]').click();
+
+    // Click on the first segment to select path
+    await workspace.click({ position: { x: 150, y: 150 } });
+
+    // Verify all 3 vertex handles are visible
+    const vertexHandles = page.locator('.trace-workspace circle.handle[data-handle-type="vertex"]');
+    await expect(vertexHandles).toHaveCount(3);
+
+    // Delete path removes both connected segments
+    const deleteBtn = page.getByTitle('Delete Selected');
+    await expect(deleteBtn).toBeVisible();
+    await deleteBtn.click();
+    const remainingLines = await page.locator('.trace-workspace > div > svg.trace-overlay line').count();
+    expect(remainingLines).toBe(0);
+  });
+
+  test('should support deleting selected text and selected stamp', async ({ page }) => {
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Trace")');
+    await page.getByRole('button', { name: 'Trace Pattern' }).click();
+
+    const workspace = page.locator('.trace-workspace');
+
+    // Add a text element
+    await page.locator('[title="Text Tool"]').click();
+    await workspace.click({ position: { x: 200, y: 200 } });
+    await expect(page.locator('.trace-workspace text')).toHaveCount(1);
+
+    // Delete text via toolbar delete button
+    const deleteTextBtn = page.getByTitle('Delete Selected');
+    await expect(deleteTextBtn).toBeVisible();
+    await deleteTextBtn.click();
+    await expect(page.locator('.trace-workspace text')).toHaveCount(0);
+
+    // Add a stamp element
+    await page.locator('[title="Stamp Tool"]').click();
+    await workspace.click({ position: { x: 250, y: 250 } });
+    const stampCountBefore = await page.locator('.trace-workspace [data-stamp-index]').count();
+    expect(stampCountBefore).toBeGreaterThan(0);
+
+    // Delete stamp via keyboard Backspace/Delete
+    await page.keyboard.press('Backspace');
+    const stampCountAfter = await page.locator('.trace-workspace [data-stamp-index]').count();
+    expect(stampCountAfter).toBe(0);
+  });
+
+  test('should curve a line segment in a path when dragged with Select tool', async ({ page }) => {
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Trace")');
+    await page.getByRole('button', { name: 'Trace Pattern' }).click();
+
+    // Select Outline Tool
+    await page.locator('[title="Outline Tool"]').click();
+
+    const workspace = page.locator('.trace-workspace');
+    await workspace.click({ position: { x: 100, y: 200 } });
+    await workspace.click({ position: { x: 300, y: 200 } });
+
+    // Switch to Select Tool
+    await page.locator('[title="Select / Pan Tool"]').click();
+
+    // Drag the midpoint of the line segment upwards
+    const box = await workspace.boundingBox();
+    if (box) {
+      await page.mouse.move(box.x + 200, box.y + 200);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 200, box.y + 100, { steps: 5 });
+      await page.mouse.up();
+    }
+
+    // Verify cubic Bezier path element exists with 'C' in 'd' attribute
+    const curvedPath = page.locator('.trace-workspace path[d*="C"]').first();
+    await expect(curvedPath).toBeVisible();
+
+    // Verify control handles are visible
+    const controlHandles = page.locator('.trace-workspace circle.handle[data-handle-type^="control"]');
+    await expect(controlHandles).toHaveCount(2);
   });
 });

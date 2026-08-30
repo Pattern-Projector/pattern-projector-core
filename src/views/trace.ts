@@ -7,7 +7,7 @@ import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderTraceToolbar, TraceActions } from "@/views/trace-toolbar";
 import { renderHeader } from "@/components/header";
 import { renderStepper } from "@/components/stepper";
-import { getBezierPoint, getBezierNormal, getPpi, getRectifyMatrix, getRotationMatrix } from "./trace-math";
+import { getBezierPoint, getBezierNormal, getPpi, getRectifyMatrix, getRotationMatrix, getPathVertices } from "./trace-math";
 import { toMatrix3dString, mmul } from "@/lib/canvas-utils";
 import { exportSvgContent } from "@/lib/pdf-export";
 
@@ -66,6 +66,7 @@ export async function renderTraceView(): Promise<ViewResult> {
         Engine.saveSettings();
       },
       onResetPoints: (width, height, s) => {
+        Engine.recordSnapshot();
         Engine.resetCorners(width, height);
       },
       onDragHandle: (x, y, isDragging) => {
@@ -104,9 +105,19 @@ export async function renderTraceView(): Promise<ViewResult> {
       </defs>
     `;
     
+    // Find selected path lines if any
+    const selectedLine = Engine.settings.selectedLineIndex >= 0 ? Engine.settings.lines[Engine.settings.selectedLineIndex] : null;
+    const activePathId = Engine.settings.selectedPathId || selectedLine?.pathId || null;
+    const selectedPathLines = activePathId 
+      ? Engine.settings.lines.filter(l => l.pathId === activePathId)
+      : (Engine.settings.selectedLineIndex >= 0 ? [Engine.settings.lines[Engine.settings.selectedLineIndex]] : []);
+
+    const selectedPathVertices = getPathVertices(selectedPathLines);
+
     // Draw completed lines
     Engine.settings.lines.forEach((line, index) => {
-      const isSelected = Engine.settings.selectedLineIndex === index;
+      const isSelected = selectedPathLines.includes(line);
+      const isDirectlySelected = Engine.settings.selectedLineIndex === index;
       const color = isSelected ? "var(--primary)" : "var(--contrast)";
       const weight = 2;
       
@@ -142,27 +153,21 @@ export async function renderTraceView(): Promise<ViewResult> {
         html += `<line x1="${line.x1}" y1="${line.y1}" x2="${line.x2}" y2="${line.y2}" stroke="transparent" stroke-width="15" class="trace-line-hit-target" data-line-index="${index}" style="cursor: pointer;" />`;
       }
       
-      // Handles if selected
-      if (isSelected) {
-        const handleOp = line.isGrainline ? `opacity="0"` : "";
-        html += `<circle cx="${line.x1}" cy="${line.y1}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="start" style="cursor: move;" ${handleOp} />`;
-        html += `<circle cx="${line.x2}" cy="${line.y2}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="end" style="cursor: move;" ${handleOp} />`;
+      // Render control handles for curved segments in selected path
+      if (isSelected && !line.isGrainline) {
+        let cx1 = line.cx1; let cy1 = line.cy1;
+        let cx2 = line.cx2; let cy2 = line.cy2;
         
-        if (!line.isGrainline) {
-          let cx1 = line.cx1; let cy1 = line.cy1;
-          let cx2 = line.cx2; let cy2 = line.cy2;
-          
-          if (cx1 === undefined && legacyLine.cx !== undefined) {
-            cx1 = legacyLine.cx; cy1 = legacyLine.cy;
-            cx2 = legacyLine.cx; cy2 = legacyLine.cy;
-          }
+        if (cx1 === undefined && legacyLine.cx !== undefined) {
+          cx1 = legacyLine.cx; cy1 = legacyLine.cy;
+          cx2 = legacyLine.cx; cy2 = legacyLine.cy;
+        }
 
-          if (cx1 !== undefined && cy1 !== undefined && cx2 !== undefined && cy2 !== undefined) {
-            html += `<line x1="${line.x1}" y1="${line.y1}" x2="${cx1}" y2="${cy1}" stroke="${color}" stroke-width="1" stroke-dasharray="2 2" />`;
-            html += `<line x1="${line.x2}" y1="${line.y2}" x2="${cx2}" y2="${cy2}" stroke="${color}" stroke-width="1" stroke-dasharray="2 2" />`;
-            html += `<circle cx="${cx1}" cy="${cy1}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="control1" style="cursor: move;" />`;
-            html += `<circle cx="${cx2}" cy="${cy2}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="control2" style="cursor: move;" />`;
-          }
+        if (cx1 !== undefined && cy1 !== undefined && cx2 !== undefined && cy2 !== undefined) {
+          html += `<line x1="${line.x1}" y1="${line.y1}" x2="${cx1}" y2="${cy1}" stroke="${color}" stroke-width="1" stroke-dasharray="2 2" />`;
+          html += `<line x1="${line.x2}" y1="${line.y2}" x2="${cx2}" y2="${cy2}" stroke="${color}" stroke-width="1" stroke-dasharray="2 2" />`;
+          html += `<circle cx="${cx1}" cy="${cy1}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="control1" style="cursor: move;" />`;
+          html += `<circle cx="${cx2}" cy="${cy2}" r="6" fill="#fff" stroke="${color}" stroke-width="2" class="handle" data-line-index="${index}" data-handle-type="control2" style="cursor: move;" />`;
         }
       }
 
@@ -195,6 +200,11 @@ export async function renderTraceView(): Promise<ViewResult> {
           }
         });
       }
+    });
+
+    // Draw vertex handles for selected path
+    selectedPathVertices.forEach((v, vIdx) => {
+      html += `<circle cx="${v.x}" cy="${v.y}" r="6" fill="#fff" stroke="var(--primary)" stroke-width="2" class="handle" data-handle-type="vertex" data-vertex-index="${vIdx}" data-vertex-x="${v.x}" data-vertex-y="${v.y}" style="cursor: move;" />`;
     });
     
     // Draw texts
@@ -264,6 +274,7 @@ export async function renderTraceView(): Promise<ViewResult> {
       }
     },
     resetCorners: () => { 
+      Engine.recordSnapshot();
       Engine.settings.points = []; 
       Engine.saveSettings();
       refreshInternal(); 
@@ -280,7 +291,9 @@ export async function renderTraceView(): Promise<ViewResult> {
         }
       } catch (e) {}
       
-      const ppi = Engine.settings ? getPpi(Engine.settings) : 72;
+      const vW = workspace.clientWidth || window.innerWidth || 1000;
+      const vH = workspace.clientHeight || window.innerHeight || 800;
+      const ppi = Engine.settings ? getPpi(Engine.settings, vW, vH) : 72;
       const physicalWidthInches = w / ppi;
       const physicalHeightInches = h / ppi;
       
@@ -288,9 +301,20 @@ export async function renderTraceView(): Promise<ViewResult> {
       exportSvgContent(svgData, format, fileName, loadAfterExport);
     },
     rotate: () => {
+      Engine.recordSnapshot();
       Engine.settings.rotation = ((Engine.settings.rotation || 0) + 90) % 360;
       Engine.saveSettings();
       refreshInternal();
+    },
+    undo: () => {
+      if (Engine.undo()) {
+        refreshInternal();
+      }
+    },
+    redo: () => {
+      if (Engine.redo()) {
+        refreshInternal();
+      }
     }
   };
 
@@ -306,15 +330,45 @@ export async function renderTraceView(): Promise<ViewResult> {
     }
   );
 
+  const fitPatternToScreen = () => {
+    const w = Engine.settings.width > 0 ? Engine.settings.width : 24;
+    const h = Engine.settings.height > 0 ? Engine.settings.height : 16;
+    const u = Engine.settings.unit || "in";
+    const widthInInches = u === "cm" ? w / 2.54 : w;
+    const heightInInches = u === "cm" ? h / 2.54 : h;
+    const targetW = widthInInches * 96;
+    const targetH = heightInInches * 96;
+    const vW = workspace.clientWidth || window.innerWidth || 1000;
+    const vH = workspace.clientHeight || window.innerHeight || 800;
+    const maxW = Math.max(100, vW - 120);
+    const maxH = Math.max(100, vH - 120);
+    const fitScale = Math.min(maxW / targetW, maxH / targetH);
+    if (fitScale > 0) {
+      Engine.settings.zoomScale = fitScale;
+      Engine.settings.panX = (vW - targetW * fitScale) / 2;
+      Engine.settings.panY = (vH - targetH * fitScale) / 2;
+    }
+  };
+
   let refreshInternal = () => {
     const rot = Engine.settings.rotation || 0;
-    const cx = (workspace.clientWidth || window.innerWidth || 1000) / 2;
-    const cy = (workspace.clientHeight || window.innerHeight || 1000) / 2;
+    const vW = workspace.clientWidth || window.innerWidth || 1000;
+    const vH = workspace.clientHeight || window.innerHeight || 800;
+    const cx = vW / 2;
+    const cy = vH / 2;
     const rotMat = getRotationMatrix(rot, cx, cy);
 
     if (activeTab === "trace") {
+      const w = Engine.settings.width > 0 ? Engine.settings.width : 24;
+      const h = Engine.settings.height > 0 ? Engine.settings.height : 16;
+      const u = Engine.settings.unit || "in";
+      const widthInInches = u === "cm" ? w / 2.54 : w;
+      const heightInInches = u === "cm" ? h / 2.54 : h;
+      const targetW = widthInInches * 96;
+      const targetH = heightInInches * 96;
+      const docRotMat = getRotationMatrix(rot, targetW / 2, targetH / 2);
       const rectifyMat = getRectifyMatrix(Engine.settings.points, Engine.settings.width, Engine.settings.height, Engine.settings.unit);
-      const finalMat = rectifyMat ? mmul(rectifyMat, rotMat) : (rot ? rotMat : null);
+      const finalMat = rectifyMat ? (rot ? mmul(docRotMat, rectifyMat) : rectifyMat) : (rot ? rotMat : null);
       const bgTransform = finalMat ? toMatrix3dString(finalMat) : "";
       backgroundLayer.style.transformOrigin = "0 0";
       backgroundLayer.style.transform = bgTransform;
@@ -322,6 +376,7 @@ export async function renderTraceView(): Promise<ViewResult> {
       magBackgroundLayer.style.transform = bgTransform;
       traceSvg.style.transform = "";
       magTraceSvg.style.transform = "";
+      svgContainer.style.transform = `translate(${Engine.settings.panX}px, ${Engine.settings.panY}px) scale(${Engine.settings.zoomScale})`;
       renderTraceOverlay();
     } else {
       const bgTransform = rot ? toMatrix3dString(rotMat) : "";
@@ -341,6 +396,9 @@ export async function renderTraceView(): Promise<ViewResult> {
       actions,
       () => {
         activeTab = activeTab === "setup" ? "trace" : "setup";
+        if (activeTab === "trace") {
+          fitPatternToScreen();
+        }
         mainContainer.replaceChildren(activeTab === "setup" ? setupLayer! : workspace);
         refreshInternal();
       }
@@ -393,8 +451,66 @@ export async function renderTraceView(): Promise<ViewResult> {
 
   // Initial mount of the header
   const oldHeader = document.querySelector(".app-header");
+  const handleKeyDown = (e: KeyboardEvent) => {
+    const active = document.activeElement;
+    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return;
+
+    if (e.metaKey || e.ctrlKey) {
+      if (e.key === "z" || e.key === "Z") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          actions.redo();
+        } else {
+          actions.undo();
+        }
+        return;
+      }
+      if (e.key === "y" || e.key === "Y") {
+        e.preventDefault();
+        actions.redo();
+        return;
+      }
+    }
+
+    if (e.key === "Delete" || e.key === "Backspace") {
+      let changed = false;
+      if (Engine.settings.selectedLineIndex >= 0 || Engine.settings.selectedPathId) {
+        Engine.recordSnapshot();
+        const pathId = Engine.settings.selectedPathId || (Engine.settings.selectedLineIndex >= 0 ? Engine.settings.lines[Engine.settings.selectedLineIndex]?.pathId : null);
+        if (pathId) {
+          Engine.settings.lines = Engine.settings.lines.filter(l => l.pathId !== pathId);
+        } else if (Engine.settings.selectedLineIndex >= 0) {
+          Engine.settings.lines.splice(Engine.settings.selectedLineIndex, 1);
+        }
+        Engine.settings.selectedLineIndex = -1;
+        Engine.settings.selectedPathId = null;
+        changed = true;
+      } else if (Engine.settings.selectedTextIndex >= 0) {
+        Engine.recordSnapshot();
+        Engine.settings.texts.splice(Engine.settings.selectedTextIndex, 1);
+        Engine.settings.selectedTextIndex = -1;
+        changed = true;
+      } else if (Engine.settings.selectedStampIndex >= 0) {
+        Engine.recordSnapshot();
+        Engine.settings.stamps.splice(Engine.settings.selectedStampIndex, 1);
+        Engine.settings.selectedStampIndex = -1;
+        changed = true;
+      }
+      if (changed) {
+        Engine.saveSettings();
+        refreshInternal();
+      }
+    }
+  };
+
+  window.addEventListener("keydown", handleKeyDown);
+
   if (oldHeader) {
     oldHeader.replaceWith(renderHeader());
+  }
+
+  if (activeTab === "trace" && Engine.settings.zoomScale === 1 && Engine.settings.panX === 0 && Engine.settings.panY === 0) {
+    fitPatternToScreen();
   }
 
   refreshInternal();
@@ -403,6 +519,7 @@ export async function renderTraceView(): Promise<ViewResult> {
     element,
     destroy: () => {
       cleanupGestures();
+      window.removeEventListener("keydown", handleKeyDown);
       if (document.body.contains(magnifier)) {
         document.body.removeChild(magnifier);
       }

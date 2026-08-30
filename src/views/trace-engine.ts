@@ -18,6 +18,7 @@ export interface TraceLine {
   notches?: TraceNotch[];
   isGrainline?: boolean;
   grainlineArrows?: "start" | "end" | "both";
+  pathId?: string;
 }
 
 export interface TraceText {
@@ -52,15 +53,19 @@ export interface TraceSettings extends CalibrateSettings {
   seamAllowanceUnit: "in" | "cm";
   importedSvgData: string;
   currentTracePoints: Point[];
+  currentTracePathId?: string;
   selectedLineIndex: number;
+  selectedPathId?: string | null;
   selectedTextIndex: number;
   selectedStampIndex: number;
-  dragHandle: "start" | "end" | "control1" | "control2" | "line" | "text" | "stamp" | null;
+  dragHandle: "start" | "end" | "control1" | "control2" | "line" | "path" | "vertex" | "text" | "stamp" | null;
+  dragVertexIndex?: number;
   panX: number;
   panY: number;
   zoomScale: number;
   isPanning: boolean;
   rotation: number;
+  isAddingPoint?: boolean;
 }
 
 /** Initial state for the tracing engine */
@@ -162,7 +167,101 @@ export function resetCorners(canvasWidth: number, canvasHeight: number) {
   }
 }
 
+export function generatePathId(): string {
+  return `path_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+}
+
+export interface TraceHistorySnapshot {
+  lines: TraceLine[];
+  texts: TraceText[];
+  stamps: TraceStamp[];
+  points: Point[];
+  width: number;
+  height: number;
+  unit: "in" | "cm";
+  rotation: number;
+}
+
+export const undoStack: TraceHistorySnapshot[] = [];
+export const redoStack: TraceHistorySnapshot[] = [];
+export const MAX_HISTORY = 50;
+
+export function getSnapshot(): TraceHistorySnapshot {
+  return structuredClone({
+    lines: settings.lines,
+    texts: settings.texts,
+    stamps: settings.stamps,
+    points: settings.points,
+    width: settings.width,
+    height: settings.height,
+    unit: settings.unit,
+    rotation: settings.rotation,
+  });
+}
+
+export function applySnapshot(snapshot: TraceHistorySnapshot) {
+  settings.lines = structuredClone(snapshot.lines);
+  settings.texts = structuredClone(snapshot.texts);
+  settings.stamps = structuredClone(snapshot.stamps);
+  settings.points = structuredClone(snapshot.points);
+  settings.width = snapshot.width;
+  settings.height = snapshot.height;
+  settings.unit = snapshot.unit;
+  settings.rotation = snapshot.rotation;
+
+  // Clear selections to avoid invalid index access
+  settings.selectedLineIndex = -1;
+  settings.selectedPathId = null;
+  settings.selectedTextIndex = -1;
+  settings.selectedStampIndex = -1;
+  settings.dragHandle = null;
+  settings.dragVertexIndex = undefined;
+}
+
+export function recordSnapshot(snapshot?: TraceHistorySnapshot) {
+  const snap = snapshot ? structuredClone(snapshot) : getSnapshot();
+  undoStack.push(snap);
+  if (undoStack.length > MAX_HISTORY) {
+    undoStack.shift();
+  }
+  redoStack.length = 0;
+}
+
+export function canUndo(): boolean {
+  return undoStack.length > 0;
+}
+
+export function canRedo(): boolean {
+  return redoStack.length > 0;
+}
+
+export function undo(): boolean {
+  if (undoStack.length === 0) return false;
+  const current = getSnapshot();
+  redoStack.push(current);
+  const prev = undoStack.pop()!;
+  applySnapshot(prev);
+  saveSettings();
+  return true;
+}
+
+export function redo(): boolean {
+  if (redoStack.length === 0) return false;
+  const current = getSnapshot();
+  undoStack.push(current);
+  const next = redoStack.pop()!;
+  applySnapshot(next);
+  saveSettings();
+  return true;
+}
+
+export function clearHistory() {
+  undoStack.length = 0;
+  redoStack.length = 0;
+}
+
 export async function loadPatternSettings(fileName: string) {
+  clearHistory();
   // Reset all settings to defaults first to prevent leaking state from previous files
   settings.points = [];
   settings.width = 24;
@@ -175,11 +274,14 @@ export async function loadPatternSettings(fileName: string) {
   settings.texts = [];
   settings.stamps = [];
   settings.currentTracePoints = [];
+  settings.currentTracePathId = undefined;
   settings.activeTool = "select";
   settings.selectedLineIndex = -1;
+  settings.selectedPathId = null;
   settings.selectedTextIndex = -1;
   settings.selectedStampIndex = -1;
   settings.dragHandle = null;
+  settings.dragVertexIndex = undefined;
   settings.isPanning = false;
   settings.panX = 0;
   settings.panY = 0;
@@ -216,9 +318,11 @@ export async function loadPatternSettings(fileName: string) {
     // Reset transient states
     settings.activeTool = "select";
     settings.selectedLineIndex = -1;
+    settings.selectedPathId = null;
     settings.selectedTextIndex = -1;
     settings.selectedStampIndex = -1;
     settings.dragHandle = null;
+    settings.dragVertexIndex = undefined;
     settings.isPanning = false;
   }
 }

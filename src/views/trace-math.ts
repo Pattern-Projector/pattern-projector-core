@@ -80,11 +80,152 @@ export function findClosestT(line: TraceLine, point: Point): number {
   return bestT;
 }
 
-export function getPpi(settings: import('./trace-engine').TraceSettings): number {
-  return 96;
+export function splitLineAtT(line: TraceLine, t: number): [TraceLine, TraceLine] {
+  const p0 = { x: line.x1, y: line.y1 };
+  const p3 = { x: line.x2, y: line.y2 };
+
+  if (line.cx1 !== undefined && line.cy1 !== undefined && line.cx2 !== undefined && line.cy2 !== undefined) {
+    const p1 = { x: line.cx1, y: line.cy1 };
+    const p2 = { x: line.cx2, y: line.cy2 };
+
+    const p01 = { x: p0.x + t * (p1.x - p0.x), y: p0.y + t * (p1.y - p0.y) };
+    const p12 = { x: p1.x + t * (p2.x - p1.x), y: p1.y + t * (p2.y - p1.y) };
+    const p23 = { x: p2.x + t * (p3.x - p2.x), y: p2.y + t * (p3.y - p2.y) };
+
+    const p012 = { x: p01.x + t * (p12.x - p01.x), y: p01.y + t * (p12.y - p01.y) };
+    const p123 = { x: p12.x + t * (p23.x - p12.x), y: p12.y + t * (p23.y - p12.y) };
+
+    const p0123 = { x: p012.x + t * (p123.x - p012.x), y: p012.y + t * (p123.y - p012.y) };
+
+    const line1: TraceLine = {
+      x1: p0.x, y1: p0.y,
+      x2: p0123.x, y2: p0123.y,
+      cx1: p01.x, cy1: p01.y,
+      cx2: p012.x, cy2: p012.y,
+      isGrainline: line.isGrainline,
+      grainlineArrows: line.grainlineArrows,
+      pathId: line.pathId
+    };
+    const line2: TraceLine = {
+      x1: p0123.x, y1: p0123.y,
+      x2: p3.x, y2: p3.y,
+      cx1: p123.x, cy1: p123.y,
+      cx2: p23.x, cy2: p23.y,
+      isGrainline: line.isGrainline,
+      grainlineArrows: line.grainlineArrows,
+      pathId: line.pathId
+    };
+    return [line1, line2];
+  }
+
+  const mid = getBezierPoint(line, t);
+  const line1: TraceLine = {
+    x1: p0.x, y1: p0.y,
+    x2: mid.x, y2: mid.y,
+    isGrainline: line.isGrainline,
+    grainlineArrows: line.grainlineArrows,
+    pathId: line.pathId
+  };
+  const line2: TraceLine = {
+    x1: mid.x, y1: mid.y,
+    x2: p3.x, y2: p3.y,
+    isGrainline: line.isGrainline,
+    grainlineArrows: line.grainlineArrows,
+    pathId: line.pathId
+  };
+  return [line1, line2];
 }
 
-export function parseDistanceToPixels(input: string, settings: import('./trace-engine').TraceSettings): number {
+export function getPathLines(lines: TraceLine[], target: number | string): TraceLine[] {
+  if (typeof target === "string") {
+    return lines.filter(l => l.pathId === target);
+  }
+  if (target < 0 || target >= lines.length) return [];
+  const line = lines[target];
+  if (line.pathId) {
+    return lines.filter(l => l.pathId === line.pathId);
+  }
+  return findConnectedPath(lines, target).path;
+}
+
+export function getPathVertices(pathLines: TraceLine[]): Point[] {
+  const vertices: Point[] = [];
+  const EPSILON = 2.0;
+  const isDuplicate = (p: Point) => vertices.some(v => Math.hypot(v.x - p.x, v.y - p.y) < EPSILON);
+
+  pathLines.forEach(l => {
+    const p1 = { x: l.x1, y: l.y1 };
+    const p2 = { x: l.x2, y: l.y2 };
+    if (!isDuplicate(p1)) vertices.push(p1);
+    if (!isDuplicate(p2)) vertices.push(p2);
+  });
+
+  return vertices;
+}
+
+export function movePathVertex(lines: TraceLine[], oldPt: Point, newPt: Point) {
+  const EPSILON = 2.0;
+  const dx = newPt.x - oldPt.x;
+  const dy = newPt.y - oldPt.y;
+  lines.forEach(l => {
+    if (Math.hypot(l.x1 - oldPt.x, l.y1 - oldPt.y) < EPSILON) {
+      l.x1 = newPt.x;
+      l.y1 = newPt.y;
+      if (l.cx1 !== undefined && l.cy1 !== undefined) {
+        l.cx1 += dx;
+        l.cy1 += dy;
+      }
+    }
+    if (Math.hypot(l.x2 - oldPt.x, l.y2 - oldPt.y) < EPSILON) {
+      l.x2 = newPt.x;
+      l.y2 = newPt.y;
+      if (l.cx2 !== undefined && l.cy2 !== undefined) {
+        l.cx2 += dx;
+        l.cy2 += dy;
+      }
+    }
+  });
+}
+
+export function movePathLines(pathLines: TraceLine[], dx: number, dy: number) {
+  pathLines.forEach(l => {
+    l.x1 += dx;
+    l.y1 += dy;
+    l.x2 += dx;
+    l.y2 += dy;
+    if (l.cx1 !== undefined && l.cy1 !== undefined) {
+      l.cx1 += dx;
+      l.cy1 += dy;
+    }
+    if (l.cx2 !== undefined && l.cy2 !== undefined) {
+      l.cx2 += dx;
+      l.cy2 += dy;
+    }
+  });
+}
+
+/**
+ * REMINDER:
+ * Display scale is standard 96 CSS pixels per inch (PPI).
+ * Calibration rectifies the pattern image to true 1:1 physical scale (96 DPI).
+ * Do NOT shrink or resize the rectified coordinates to arbitrary viewport dimensions.
+ */
+export const CSS_PPI = 96;
+
+export function getPpi(
+  _settings?: import('./trace-engine').TraceSettings,
+  _viewWidth?: number,
+  _viewHeight?: number
+): number {
+  return CSS_PPI;
+}
+
+export function parseDistanceToPixels(
+  input: string, 
+  settings: import('./trace-engine').TraceSettings,
+  _viewWidth?: number,
+  _viewHeight?: number
+): number {
   let val = 0;
   const str = input.toLowerCase().trim();
   let unit = settings.unit;
@@ -105,13 +246,11 @@ export function parseDistanceToPixels(input: string, settings: import('./trace-e
   }
   if (isNaN(val)) return 0;
   
-  let ppi = getPpi(settings);
-  
   let physicalInches = val;
   if (unit === 'cm') physicalInches = val / 2.54;
   else if ((unit as string) === 'mm') physicalInches = val / 25.4;
   
-  return physicalInches * ppi;
+  return physicalInches * CSS_PPI;
 }
 
 export function offsetPath(path: TraceLine[], distancePx: number, isClosed: boolean): TraceLine[] {
@@ -289,26 +428,38 @@ export function findConnectedPath(lines: TraceLine[], hitIndex: number): { path:
   return { path: fullPath, isClosed };
 }
 
+/**
+ * REMINDER:
+ * The calibration quad `pts` represents a physical rectangle of `width x height` in `unit`.
+ * In standard CSS coordinates, 1 inch = 96px (CSS_PPI = 96).
+ * We rectify `pts` into a fixed rectangle [0, 0] -> [targetW, targetH] in document space,
+ * where targetW = widthInInches * 96 and targetH = heightInInches * 96.
+ * This coordinate system is completely independent of dynamic viewport dimensions so that drawings
+ * never shift relative to the background image when resizing or reopening patterns.
+ */
 export function getRectifyMatrix(
   pts: Point[], 
   width: number, 
   height: number, 
-  unit: "in" | "cm" = "in"
+  unit: "in" | "cm" = "in",
+  _viewWidth?: number,
+  _viewHeight?: number
 ): Matrix3x3 | null {
   if (!pts || pts.length < 4 || !isQuadConvex(pts)) return null;
 
-  const Cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
-  const Cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+  const w = width > 0 ? width : 24;
+  const h = height > 0 ? height : 16;
+  const widthInInches = unit === "cm" ? w / 2.54 : w;
+  const heightInInches = unit === "cm" ? h / 2.54 : h;
 
-  const pixelsPerUnit = unit === "cm" ? 96 / 2.54 : 96;
-  const targetW = (width > 0 ? width : 1) * pixelsPerUnit;
-  const targetH = (height > 0 ? height : 1) * pixelsPerUnit;
+  const targetW = widthInInches * CSS_PPI;
+  const targetH = heightInInches * CSS_PPI;
 
-  const dst = [
-    { x: Cx - targetW / 2, y: Cy - targetH / 2 },
-    { x: Cx + targetW / 2, y: Cy - targetH / 2 },
-    { x: Cx + targetW / 2, y: Cy + targetH / 2 },
-    { x: Cx - targetW / 2, y: Cy + targetH / 2 }
+  const dst: Point[] = [
+    { x: 0, y: 0 },
+    { x: targetW, y: 0 },
+    { x: targetW, y: targetH },
+    { x: 0, y: targetH }
   ];
 
   return getPerspectiveTransform(pts, dst);

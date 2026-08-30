@@ -1,5 +1,18 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from "vitest";
-import { settings, loadPatternSettings, saveSettings } from "./trace-engine";
+import {
+  settings,
+  loadPatternSettings,
+  saveSettings,
+  recordSnapshot,
+  undo,
+  redo,
+  canUndo,
+  canRedo,
+  clearHistory,
+  undoStack,
+  redoStack,
+  MAX_HISTORY,
+} from "./trace-engine";
 import { state } from "@/state";
 import * as storage from "@/lib/storage";
 
@@ -12,6 +25,7 @@ describe("trace-engine settings persistence", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     state.currentFileName = "test-pattern.pdf";
+    clearHistory();
   });
 
   afterEach(() => {
@@ -88,5 +102,112 @@ describe("trace-engine settings persistence", () => {
         })
       );
     });
+  });
+});
+
+describe("trace-engine undo / redo history stack", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    state.currentFileName = "test-pattern.pdf";
+    clearHistory();
+    settings.lines = [];
+    settings.texts = [];
+    settings.stamps = [];
+    settings.points = [];
+    settings.width = 24;
+    settings.height = 16;
+    settings.unit = "in";
+    settings.rotation = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  it("should track undo and redo states when mutations occur", () => {
+    expect(canUndo()).toBe(false);
+    expect(canRedo()).toBe(false);
+
+    // Initial state: 0 lines
+    recordSnapshot();
+    settings.lines.push({ x1: 0, y1: 0, x2: 10, y2: 10 });
+
+    expect(canUndo()).toBe(true);
+    expect(canRedo()).toBe(false);
+    expect(settings.lines.length).toBe(1);
+
+    // Undo line addition
+    const undone = undo();
+    expect(undone).toBe(true);
+    expect(settings.lines.length).toBe(0);
+    expect(canUndo()).toBe(false);
+    expect(canRedo()).toBe(true);
+
+    // Redo line addition
+    const redone = redo();
+    expect(redone).toBe(true);
+    expect(settings.lines.length).toBe(1);
+    expect(settings.lines[0]).toEqual({ x1: 0, y1: 0, x2: 10, y2: 10 });
+    expect(canUndo()).toBe(true);
+    expect(canRedo()).toBe(false);
+  });
+
+  it("should clear redo stack when a new action is recorded", () => {
+    recordSnapshot();
+    settings.lines.push({ x1: 0, y1: 0, x2: 10, y2: 10 });
+
+    undo();
+    expect(canRedo()).toBe(true);
+
+    // New action performed
+    recordSnapshot();
+    settings.texts.push({ x: 5, y: 5, text: "Cut 2", fontSize: 20, rotation: 0 });
+
+    expect(canRedo()).toBe(false);
+    expect(undoStack.length).toBe(1);
+  });
+
+  it("should cap undo history at MAX_HISTORY", () => {
+    for (let i = 0; i < MAX_HISTORY + 10; i++) {
+      recordSnapshot();
+      settings.lines.push({ x1: i, y1: i, x2: i + 1, y2: i + 1 });
+    }
+
+    expect(undoStack.length).toBe(MAX_HISTORY);
+  });
+
+  it("should return false on undo/redo when stack is empty", () => {
+    expect(undo()).toBe(false);
+    expect(redo()).toBe(false);
+  });
+
+  it("should clear history when clearHistory is called", () => {
+    recordSnapshot();
+    settings.lines.push({ x1: 0, y1: 0, x2: 10, y2: 10 });
+    expect(canUndo()).toBe(true);
+
+    clearHistory();
+    expect(canUndo()).toBe(false);
+    expect(canRedo()).toBe(false);
+  });
+
+  it("should restore custom snapshots when provided to recordSnapshot", () => {
+    const preDragSnapshot = {
+      lines: [{ x1: 1, y1: 1, x2: 2, y2: 2 }],
+      texts: [],
+      stamps: [],
+      points: [],
+      width: 24,
+      height: 16,
+      unit: "in" as const,
+      rotation: 0,
+    };
+
+    settings.lines = [{ x1: 10, y1: 10, x2: 20, y2: 20 }];
+    recordSnapshot(preDragSnapshot);
+
+    undo();
+    expect(settings.lines).toEqual([{ x1: 1, y1: 1, x2: 2, y2: 2 }]);
   });
 });
