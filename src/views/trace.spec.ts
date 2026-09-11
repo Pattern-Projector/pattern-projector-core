@@ -128,7 +128,7 @@ test.describe('Trace View', () => {
 
     await page.waitForSelector('.view-trace');
     // Check for a tool in the toolbar since we don't use tabs anymore
-    await expect(page.getByTitle("Outline Tool")).toBeVisible();
+    await expect(page.getByTitle("Pen Tool")).toBeVisible();
     await page.waitForTimeout(500);
 
     // Verify it takes a snapshot of the trace view in drawing mode without the setup mode available
@@ -167,7 +167,7 @@ test.describe('Trace View', () => {
     await expect(page.getByRole('button', { name: 'Trace Pattern' })).toBeVisible();
   });
 
-  test('should show and enable delete option for outline tool when tracing', async ({ page }) => {
+  test('should show and enable delete option for pen tool when tracing', async ({ page }) => {
     await page.goto('/');
 
     const minimalPng = Buffer.from(
@@ -186,8 +186,8 @@ test.describe('Trace View', () => {
     await page.click('.dropdown-item:has-text("Trace")');
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
-    // Select Outline Tool
-    await page.locator('[title="Outline Tool"]').click();
+    // Select Pen Tool
+    await page.locator('[title="Pen Tool"]').click();
     const deleteBtn = page.getByTitle('Delete Last Point');
     await expect(deleteBtn).toBeVisible();
     await expect(deleteBtn).toBeDisabled();
@@ -221,8 +221,8 @@ test.describe('Trace View', () => {
     await page.click('.dropdown-item:has-text("Trace")');
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
-    // Select Outline Tool
-    await page.locator('[title="Outline Tool"]').click();
+    // Select Pen Tool
+    await page.locator('[title="Pen Tool"]').click();
 
     const workspace = page.locator('.trace-workspace');
     const container = page.locator('.trace-workspace > div').first();
@@ -264,8 +264,8 @@ test.describe('Trace View', () => {
     await page.click('.dropdown-item:has-text("Trace")');
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
-    // Select Outline Tool
-    await page.locator('[title="Outline Tool"]').click();
+    // Select Pen Tool
+    await page.locator('[title="Pen Tool"]').click();
     const addPointBtn = page.getByTitle('Add Point Along Path');
     await expect(addPointBtn).toBeVisible();
     await expect(addPointBtn).toBeDisabled();
@@ -310,8 +310,8 @@ test.describe('Trace View', () => {
     await page.click('.dropdown-item:has-text("Trace")');
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
-    // Select Outline Tool
-    await page.locator('[title="Outline Tool"]').click();
+    // Select Pen Tool
+    await page.locator('[title="Pen Tool"]').click();
 
     // Draw a 3-point connected path (2 segments: (100,100)-(200,200)-(300,100))
     const workspace = page.locator('.trace-workspace');
@@ -400,8 +400,8 @@ test.describe('Trace View', () => {
     await page.click('.dropdown-item:has-text("Trace")');
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
-    // Select Outline Tool
-    await page.locator('[title="Outline Tool"]').click();
+    // Select Pen Tool
+    await page.locator('[title="Pen Tool"]').click();
 
     const workspace = page.locator('.trace-workspace');
     await workspace.click({ position: { x: 100, y: 200 } });

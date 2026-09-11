@@ -1,7 +1,7 @@
 import * as Engine from "@/views/trace-engine";
 import { setupWorkspaceGestures } from "@/lib/workspace";
 import { Point } from "@/lib/canvas-utils";
-import { findClosestT, findConnectedPath, getBezierPoint, offsetPath, parseDistanceToPixels, splitLineAtT, movePathVertex, movePathLines, getPathLines } from "./trace-math";
+import { findClosestT, findConnectedPath, getBezierPoint, offsetPath, parseDistanceToPixels, splitLineAtT, movePathVertex, movePathLines, getPathLines, movePieceElements, isPointInPiece } from "./trace-math";
 
 export interface TraceInteractionDeps {
   workspace: HTMLElement;
@@ -51,8 +51,91 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
       const target = e.target as SVGElement;
       if (!e.isPrimary) return false;
 
+      const targetPieceId = target.getAttribute("data-piece-id");
+      if (targetPieceId && targetPieceId !== s.activePieceId) {
+        Engine.setActivePiece(targetPieceId);
+      }
+
       const cPt = getCanvasPt(e);
       const docPt = getDocPt(cPt);
+
+      if (s.isSelectingFoldLine) {
+        if (target.classList.contains("trace-line-hit-target")) {
+          const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
+          if (lineIdx >= 0 && lineIdx < s.lines.length) {
+            const line = s.lines[lineIdx];
+            Engine.setPieceFoldLine(Engine.getActivePiece().id, {
+              x1: line.x1,
+              y1: line.y1,
+              x2: line.x2,
+              y2: line.y2,
+              lineIndex: lineIdx,
+            });
+            s.isSelectingFoldLine = false;
+            refreshView();
+            return true;
+          }
+        }
+        s.isSelectingFoldLine = false;
+        refreshView();
+        return true;
+      }
+
+      if (s.activeTool === "grainline") {
+        if (target.classList.contains("handle")) {
+          const handleType = target.getAttribute("data-handle-type") as any;
+          const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
+          if (lineIdx >= 0 && s.lines[lineIdx]?.isGrainline) {
+            s.selectedLineIndex = lineIdx;
+            s.dragHandle = handleType;
+            preDragSnapshot = Engine.getSnapshot();
+            isDraggingElement = true;
+            return false;
+          }
+        }
+        if (target.classList.contains("trace-line-hit-target")) {
+          const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
+          if (lineIdx >= 0 && s.lines[lineIdx]?.isGrainline) {
+            s.selectedLineIndex = lineIdx;
+            s.selectedPathId = null;
+            s.grainlineArrows = s.lines[lineIdx].grainlineArrows || "end";
+            refreshView();
+            return false;
+          }
+        }
+
+        if (!s.currentGrainlineStart) {
+          s.currentGrainlineStart = { x: docPt.x, y: docPt.y };
+          s.currentGrainlineHover = { x: docPt.x, y: docPt.y };
+          preDragSnapshot = Engine.getSnapshot();
+          isDraggingElement = true;
+          refreshView();
+          return false;
+        } else {
+          const p1 = s.currentGrainlineStart;
+          const p2 = docPt;
+          if (Math.hypot(p2.x - p1.x, p2.y - p1.y) > 5) {
+            Engine.recordSnapshot();
+            s.lines.push({
+              x1: p1.x,
+              y1: p1.y,
+              x2: p2.x,
+              y2: p2.y,
+              isGrainline: true,
+              grainlineArrows: s.grainlineArrows,
+              grainlineLabel: "GRAINLINE",
+            });
+            s.selectedLineIndex = s.lines.length - 1;
+            s.selectedPathId = null;
+          }
+          s.currentGrainlineStart = null;
+          s.currentGrainlineHover = null;
+          isDraggingElement = false;
+          Engine.saveSettings();
+          refreshView();
+          return false;
+        }
+      }
 
       if (target.classList.contains("handle")) {
         const handleType = target.getAttribute("data-handle-type") as any;
@@ -191,21 +274,6 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         return true;
       }
 
-      if (s.activeTool === "grainline") {
-        preDragSnapshot = Engine.getSnapshot();
-        isDraggingElement = true;
-        s.lines.push({
-          x1: docPt.x, y1: docPt.y,
-          x2: docPt.x, y2: docPt.y,
-          isGrainline: true,
-          grainlineArrows: s.grainlineArrows
-        });
-        s.selectedLineIndex = s.lines.length - 1;
-        s.dragHandle = "end";
-        Engine.saveSettings();
-        return true;
-      }
-
       if (s.activeTool === "text") {
         Engine.recordSnapshot();
         s.texts.push({
@@ -218,6 +286,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         s.selectedLineIndex = -1;
         s.selectedStampIndex = -1;
         s.dragHandle = "text";
+        s.activeTool = "select";
         preDragSnapshot = Engine.getSnapshot();
         isDraggingElement = true;
         Engine.saveSettings();
@@ -247,6 +316,16 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         return true;
       }
 
+      if (s.activeTool === "select") {
+        const activePiece = Engine.getActivePiece();
+        if (isPointInPiece(docPt, activePiece)) {
+          preDragSnapshot = Engine.getSnapshot();
+          isDraggingElement = true;
+          s.dragHandle = "piece" as any;
+          return true;
+        }
+      }
+
       if (s.selectedLineIndex >= 0 || s.selectedTextIndex >= 0 || s.selectedStampIndex >= 0) {
         s.selectedLineIndex = -1;
         s.selectedTextIndex = -1;
@@ -259,6 +338,15 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
     onDrag: (e, dx, dy) => {
       const cPt = getCanvasPt(e);
       const docPt = getDocPt(cPt);
+
+      if (s.dragHandle === "piece") {
+        const docDx = dx / s.zoomScale;
+        const docDy = dy / s.zoomScale;
+        const activePiece = Engine.getActivePiece();
+        movePieceElements(activePiece, docDx, docDy);
+        refreshView();
+        return false;
+      }
 
       if (s.dragHandle === "vertex") {
         const oldPt = (s as any).dragVertexPt;
@@ -323,7 +411,15 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         return false;
       }
 
-      if (s.activeTool === "grainline" || s.activeTool === "text" || s.activeTool === "stamp") {
+      if (s.activeTool === "grainline") {
+        if (s.currentGrainlineStart) {
+          s.currentGrainlineHover = { x: docPt.x, y: docPt.y };
+          refreshView();
+        }
+        return false;
+      }
+
+      if (s.activeTool === "text" || s.activeTool === "stamp") {
         return false;
       }
 
@@ -338,6 +434,33 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
       }
       preDragSnapshot = null;
       isDraggingElement = false;
+
+      if (s.activeTool === "grainline") {
+        if (s.currentGrainlineStart && clickDist >= 15) {
+          const p1 = s.currentGrainlineStart;
+          const cPt = getCanvasPt(e);
+          const p2 = getDocPt(cPt);
+          if (Math.hypot(p2.x - p1.x, p2.y - p1.y) > 5) {
+            Engine.recordSnapshot();
+            s.lines.push({
+              x1: p1.x,
+              y1: p1.y,
+              x2: p2.x,
+              y2: p2.y,
+              isGrainline: true,
+              grainlineArrows: s.grainlineArrows,
+              grainlineLabel: "GRAINLINE",
+            });
+            s.selectedLineIndex = s.lines.length - 1;
+            s.selectedPathId = null;
+          }
+          s.currentGrainlineStart = null;
+          s.currentGrainlineHover = null;
+          Engine.saveSettings();
+          refreshView();
+        }
+        return;
+      }
 
       if (clickDist < 10) {
         const cPt = getCanvasPt(e);
@@ -395,13 +518,16 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
             
             if (distToFirst < 20 / s.zoomScale) { // Clicked near start, close the loop
               Engine.recordSnapshot();
+              const closedPathId = s.currentTracePathId;
               s.lines.push({
                 x1: s.currentTracePoints[s.currentTracePoints.length - 1].x,
                 y1: s.currentTracePoints[s.currentTracePoints.length - 1].y,
                 x2: firstPt.x,
                 y2: firstPt.y,
-                pathId: s.currentTracePathId
+                pathId: closedPathId
               });
+              s.selectedPathId = closedPathId;
+              s.selectedLineIndex = s.lines.length - 1;
               s.currentTracePoints = [];
               s.currentTracePathId = undefined;
               s.activeTool = "select"; // Deactivate tool and loupe
@@ -431,16 +557,7 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         }
       }
 
-      if (s.activeTool === "grainline") {
-        if (clickDist < 10 && s.selectedLineIndex >= 0) {
-          s.lines.pop();
-          s.selectedLineIndex = -1;
-        }
-        Engine.saveSettings();
-        refreshView();
-      } else {
-        Engine.saveSettings();
-      }
+      Engine.saveSettings();
     }
   });
 
@@ -448,8 +565,18 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
     const s = Engine.settings;
     if (s.activeTool === "trace" || s.activeTool === "grainline") {
       magnifier.style.display = "block";
-      magnifier.style.left = `${e.clientX - 125}px`;
-      magnifier.style.top = `${e.clientY - 125 - 185}px`;
+      const magSize = 250;
+      const halfSize = magSize / 2;
+      const margin = 12;
+      let left = e.clientX - halfSize;
+      let top = e.clientY - halfSize - 185;
+      if (top < margin) {
+        top = e.clientY + 185 - halfSize;
+      }
+      left = Math.max(margin, Math.min(window.innerWidth - magSize - margin, left));
+      top = Math.max(margin, Math.min(window.innerHeight - magSize - margin, top));
+      magnifier.style.left = `${left}px`;
+      magnifier.style.top = `${top}px`;
       
       const rect = workspace.getBoundingClientRect();
       const localX = e.clientX - rect.left;
@@ -458,6 +585,13 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
       magContent.style.width = `${rect.width}px`;
       magContent.style.height = `${rect.height}px`;
       magContent.style.transform = `translate(125px, 125px) scale(2) translate(${-localX}px, ${-localY}px) translate(${s.panX}px, ${s.panY}px) scale(${s.zoomScale})`;
+
+      if (s.activeTool === "grainline" && s.currentGrainlineStart) {
+        const cPt = getCanvasPt(e);
+        const docPt = getDocPt(cPt);
+        s.currentGrainlineHover = { x: docPt.x, y: docPt.y };
+        refreshView();
+      }
     } else {
       magnifier.style.display = "none";
     }
@@ -465,6 +599,14 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
 
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.key === "Backspace" || e.key === "Delete" || e.key === "Escape") {
+      if (s.activeTool === "grainline" && s.currentGrainlineStart) {
+        s.currentGrainlineStart = null;
+        s.currentGrainlineHover = null;
+        refreshView();
+        return;
+      }
+    }
     if (e.key === "Backspace" || e.key === "Delete") {
       if (s.activeTool === "trace") {
         if (s.currentTracePoints.length > 1) {
@@ -479,6 +621,8 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         } else if (s.currentTracePoints.length === 1) {
           Engine.recordSnapshot();
           s.currentTracePoints.pop();
+          s.lines.pop();
+          s.currentTracePoints = [];
           Engine.saveSettings();
           refreshView();
         } else if (s.lines.length > 0) {
@@ -511,15 +655,19 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
         Engine.saveSettings();
         refreshView();
       }
-    } else if (e.key === "Escape" && s.activeTool === "trace" && s.currentTracePoints.length > 0) {
-      Engine.recordSnapshot();
-      const removeCount = s.currentTracePoints.length - 1;
-      for (let i = 0; i < removeCount; i++) {
-        s.lines.pop();
+    } else if ((e.key === "Escape" || e.key === "Enter") && s.activeTool === "trace") {
+      if (s.currentTracePoints.length > 0) {
+        Engine.recordSnapshot();
+        s.isAddingPoint = false;
+        s.currentTracePoints = [];
+        s.currentTracePathId = undefined;
+        Engine.saveSettings();
+        refreshView();
+      } else if (e.key === "Escape") {
+        s.activeTool = "select";
+        Engine.saveSettings();
+        refreshView();
       }
-      s.currentTracePoints = [];
-      Engine.saveSettings();
-      refreshView();
     }
   };
 

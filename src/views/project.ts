@@ -403,7 +403,7 @@ export function renderProjectView(): ViewResult {
       body: t("Core.autoFullScreenModalMessage") || "For the largest projection area, you should calibrate and project in full screen. Remember: you must calibrate in full screen if you want to project in full screen! Auto full screen is on by default and can be toggled in the top toolbar.",
       actions: [
         el("button", { class: "btn-ghost", onclick: () => {
-          Engine.settings.autoFullScreen = false;
+          state.autoFullScreen = false;
           Engine.saveSettings();
           state.triggerNotify();
           if (document.fullscreenElement) {

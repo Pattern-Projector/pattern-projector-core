@@ -13,6 +13,7 @@ export interface TraceActions {
   refresh: () => void;
   refreshCanvas: () => void;
   resetCorners: () => void;
+  fitToScreen: () => void;
   export: (format: "pdf" | "svg", fileName: string, loadAfterExport: boolean) => void;
   rotate: () => void;
   undo: () => void;
@@ -55,34 +56,31 @@ export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, se
     ? renderTraceSetupMenu(settings, actions, isImage) 
     : renderTraceDrawingMenu(actions, applySeamAllowance);
     
-  const globalActions: HTMLElement[] = [];
-  if (isImage) {
-    globalActions.push(el("button", { 
+  const globalActions: HTMLElement[] = [
+    el("button", { 
       class: "btn-primary", 
       onclick: onModeToggle,
       style: "margin-right: 0.5rem;"
     }, [
       mode === "setup" ? "Trace Pattern" : "Calibrate Pattern"
-    ]));
-  }
+    ])
+  ];
   
   return renderToolbar(content, globalActions);
 }
 
-export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActions, isImage: boolean) {
+export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActions, isImage?: boolean) {
   const controls = CalibrateGrid.renderCalibrateControls(settings, actions.refresh, actions.resetCorners, () => {
     Engine.saveSettings();
     actions.refresh();
   }, true);
-  if (isImage) {
-    controls.unshift(
-      el("button", {
-        class: "btn-ghost icon-only",
-        title: t("Header.rotate90") || "Rotate 90",
-        onclick: () => actions.rotate()
-      }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])])
-    );
-  }
+  controls.unshift(
+    el("button", {
+      class: "btn-ghost icon-only",
+      title: t("Header.rotate90") || "Rotate 90",
+      onclick: () => actions.rotate()
+    }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])])
+  );
   return controls;
 }
 
@@ -123,12 +121,12 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
           class: `btn-ghost ${Engine.settings.activeTool === "trace" ? "active" : ""}`, 
           onclick: () => { 
             Engine.settings.activeTool = "trace"; 
-            Engine.settings.isAddingPoint = false;
+            Engine.settings.isAddingPoint = false; 
             Engine.settings.currentTracePoints = [];
             actions.refresh(); 
           } 
         }, [
-          el("span", { class: "material-symbols-rounded", title: "Outline Tool" }, ["edit"])
+          el("span", { class: "material-symbols-rounded", title: "Pen Tool" }, ["edit"])
         ]),
         el("button", { 
           class: `btn-ghost ${Engine.settings.activeTool === "notch" ? "active" : ""}`, 
@@ -189,12 +187,33 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
           class: "btn-ghost icon-only",
           title: t("Header.rotate90") || "Rotate 90",
           onclick: () => actions.rotate()
-        }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])])
+        }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
+        el("button", {
+          class: "btn-ghost icon-only",
+          title: t("Core.fitToScreen") || "Fit to Screen",
+          onclick: () => actions.fitToScreen()
+        }, [el("span", { class: "material-symbols-rounded" }, ["fit_screen"])])
       ])
     ]),
+    ...(Engine.settings.isSelectingFoldLine ? [
+      el("div", { class: "control-group", style: "background: color-mix(in srgb, var(--primary) 15%, transparent); padding: 0.25rem 0.5rem; border-radius: var(--radius); border: 1px solid var(--primary);" }, [
+        el("label", { style: "color: var(--primary); font-weight: 600;" }, ["Unfold Mode"]),
+        el("div", { style: "display: flex; gap: 0.5rem; align-items: center;" }, [
+          el("span", { style: "font-size: 0.8rem;" }, ["Click a line to mirror about"]),
+          el("button", {
+            class: "btn-ghost icon-only",
+            title: "Cancel",
+            onclick: () => {
+              Engine.settings.isSelectingFoldLine = false;
+              actions.refresh();
+            }
+          }, [el("span", { class: "material-symbols-rounded" }, ["close"])])
+        ])
+      ])
+    ] : []),
     ...(Engine.settings.activeTool === "trace" ? [
       el("div", { class: "control-group" }, [
-        el("label", {}, ["Trace Options"]),
+        el("label", {}, ["Pen Options"]),
         el("div", { style: "display: flex; gap: 0.5rem;" }, [
           el("button", { 
             class: `btn-ghost icon-only ${Engine.settings.isAddingPoint ? "active" : ""}`,
@@ -236,6 +255,20 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
           ...(Engine.settings.currentTracePoints.length > 0 ? [
             el("button", { 
               class: "btn-ghost icon-only",
+              title: "Finish Path (Enter / Esc)",
+              onclick: () => {
+                Engine.recordSnapshot();
+                Engine.settings.isAddingPoint = false;
+                Engine.settings.currentTracePoints = [];
+                Engine.settings.currentTracePathId = undefined;
+                Engine.saveSettings();
+                actions.refresh();
+              }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, ["done"])
+            ]),
+            el("button", { 
+              class: "btn-ghost icon-only",
               title: "Cancel Trace",
               onclick: () => {
                 Engine.recordSnapshot();
@@ -270,7 +303,37 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
               }
             }, [
               el("span", { class: "material-symbols-rounded" }, ["add_circle"])
-            ])
+            ]),
+            el("button", {
+              class: "btn-ghost",
+              title: "Move Selected Path to a New Piece",
+              onclick: () => {
+                const pathId = Engine.settings.selectedPathId || (Engine.settings.selectedLineIndex >= 0 ? Engine.settings.lines[Engine.settings.selectedLineIndex]?.pathId : null);
+                Engine.movePathToPiece(pathId, "new");
+                actions.refresh();
+              }
+            }, [
+              el("span", { class: "material-symbols-rounded", style: "font-size: 16px; margin-right: 4px;" }, ["drive_file_move"]),
+              "Move to New Piece"
+            ]),
+            ...(Engine.settings.pieces.length > 1 ? [
+              renderDropdown(
+                [
+                  { label: "Move to Piece...", value: "" },
+                  ...Engine.settings.pieces
+                    .filter((p) => p.id !== Engine.settings.activePieceId)
+                    .map((p) => ({ label: p.name, value: p.id }))
+                ],
+                "",
+                (val: string) => {
+                  if (val) {
+                    const pathId = Engine.settings.selectedPathId || (Engine.settings.selectedLineIndex >= 0 ? Engine.settings.lines[Engine.settings.selectedLineIndex]?.pathId : null);
+                    Engine.movePathToPiece(pathId, val);
+                    actions.refresh();
+                  }
+                }
+              )
+            ] : [])
           ] : []),
           el("button", {
             class: "btn-ghost danger icon-only",
@@ -365,13 +428,35 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
     ] : []),
     ...(Engine.settings.activeTool === "grainline" ? [
       el("div", { class: "control-group" }, [
-        el("label", {}, ["Arrows"]),
-        el("div", { style: "display: flex; gap: 0.5rem;" }, [
+        el("label", {}, ["Grainline"]),
+        el("div", { style: "display: flex; gap: 0.5rem; align-items: center;" }, [
+          el("div", { class: "stepper" }, [
+            el("input", {
+              type: "text",
+              class: "stepper-input",
+              value: (Engine.settings.selectedLineIndex >= 0 && Engine.settings.lines[Engine.settings.selectedLineIndex]?.isGrainline)
+                ? (Engine.settings.lines[Engine.settings.selectedLineIndex].grainlineLabel || "GRAINLINE")
+                : "GRAINLINE",
+              style: "width: 110px; text-align: left; padding: 0 0.5rem;",
+              placeholder: "Label",
+              autocomplete: "off",
+              oninput: (e: any) => {
+                if (Engine.settings.selectedLineIndex >= 0) {
+                  const selected = Engine.settings.lines[Engine.settings.selectedLineIndex];
+                  if (selected && selected.isGrainline) {
+                    selected.grainlineLabel = e.target.value;
+                    actions.refreshCanvas();
+                  }
+                }
+                Engine.saveSettings();
+              },
+            }),
+          ]),
           { val: "start", label: "Start" },
           { val: "end", label: "End" },
           { val: "both", label: "Both" }
         ].map(opt => 
-          el("button", {
+          typeof opt === "object" && "val" in opt ? el("button", {
             class: `btn-ghost ${Engine.settings.grainlineArrows === opt.val ? "active" : ""}`,
             onclick: () => { 
               Engine.settings.grainlineArrows = opt.val as "start"|"end"|"both";
@@ -384,8 +469,18 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
               Engine.saveSettings();
               actions.refresh(); 
             }
-          }, [opt.label])
+          }, [opt.label]) : opt as any
         )),
+        el("button", {
+          class: "btn-ghost",
+          title: "Align Piece to Grainline",
+          onclick: () => {
+            if (Engine.settings.activePieceId) {
+              Engine.alignPieceToGrainline(Engine.settings.activePieceId);
+              actions.refresh();
+            }
+          }
+        }, [el("span", { class: "material-symbols-rounded" }, ["straighten"]), "Align"]),
         ...(Engine.settings.selectedLineIndex >= 0 && Engine.settings.lines[Engine.settings.selectedLineIndex]?.isGrainline ? [
           el("button", {
             class: "btn-ghost danger icon-only",

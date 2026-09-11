@@ -549,11 +549,20 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         if (vs.drawRequestRef === null) {
           vs.drawRequestRef = requestAnimationFrame(() => {
             updateDraftingView();
-            
             if (vs.dragDraftingLineHandleIndex !== 2) {
               magnifier.style.display = "block";
-              magnifier.style.left = `${e.clientX - 200}px`;
-              magnifier.style.top = `${e.clientY - 200 - 260}px`;
+              const magSize = 400;
+              const halfSize = magSize / 2;
+              const margin = 12;
+              let left = e.clientX - halfSize;
+              let top = e.clientY - halfSize - 260;
+              if (top < margin) {
+                top = e.clientY + 260 - halfSize;
+              }
+              left = Math.max(margin, Math.min(window.innerWidth - magSize - margin, left));
+              top = Math.max(margin, Math.min(window.innerHeight - magSize - margin, top));
+              magnifier.style.left = `${left}px`;
+              magnifier.style.top = `${top}px`;
               
               const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
               const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
@@ -697,14 +706,22 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const s = Engine.settings;
     
     const showGuidelineMagnifier = s.showGuideline && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine || vs.dragLineIndex >= 0);
-    const showDraftingMagnifier = s.showDraftingToolbar && ((s.draftingMode === "line" && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine)) || (vs.dragDraftingLineIndex ?? -1) >= 0);
     const shouldShowMagnifier = (s.isMagnifying || showGuidelineMagnifier || showDraftingMagnifier) && !s.isZoomedOut;
-
     if (shouldShowMagnifier) {
       magnifier.style.display = "block";
       const offsetY = (showGuidelineMagnifier || showDraftingMagnifier) ? 260 : 0;
-      magnifier.style.left = `${e.clientX - 200}px`;
-      magnifier.style.top = `${e.clientY - 200 - offsetY}px`;
+      const magSize = 400;
+      const halfSize = magSize / 2;
+      const margin = 12;
+      let left = e.clientX - halfSize;
+      let top = e.clientY - halfSize - offsetY;
+      if (top < margin) {
+        top = e.clientY + (offsetY || 200) - halfSize;
+      }
+      left = Math.max(margin, Math.min(window.innerWidth - magSize - margin, left));
+      top = Math.max(margin, Math.min(window.innerHeight - magSize - margin, top));
+      magnifier.style.left = `${left}px`;
+      magnifier.style.top = `${top}px`;
       const { totalW, totalH } = getStitchedDimensions();
   
       const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;

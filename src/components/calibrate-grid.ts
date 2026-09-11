@@ -64,7 +64,7 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
         }
         onUpdate();
         onSave?.();
-      }, "")
+      }, 1)
     ] : []),
     ...(s.calibrationMode === "custom_grid" ? [renderUnitSelector(s, onUpdate, onSave)] : []),
   ];
