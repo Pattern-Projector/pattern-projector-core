@@ -172,6 +172,11 @@ function renderCard(file: any | "open") {
       onclick: async () => {
         if (isSelected) return; // Already active
 
+        const currentViewLoad = document.querySelector(".view-load");
+        if (currentViewLoad) {
+          lastScrollTop = currentViewLoad.scrollTop;
+        }
+
         loadingRecentId = file.id;
         state.triggerNotify();
 
@@ -232,6 +237,14 @@ async function loadRecentsLazy() {
 }
 
 export function renderLoadView(): ViewResult {
+  let isRestoringScroll = true;
+  let isDestroyed = false;
+
+  const onScroll = (e: Event) => {
+    if (isDestroyed || isRestoringScroll) return;
+    lastScrollTop = (e.target as HTMLElement).scrollTop;
+  };
+
   const viewLoad = el(
     "div",
     {
@@ -242,12 +255,10 @@ export function renderLoadView(): ViewResult {
         e.preventDefault();
         viewLoad.classList.add("drag-active");
       },
-      onscroll: (e: Event) => {
-        lastScrollTop = (e.target as HTMLElement).scrollTop;
-      },
     },
     [],
   );
+  viewLoad.addEventListener("scroll", onScroll, { passive: true });
 
   // Declare dropOverlay at the top to avoid ReferenceErrors
   const dropOverlay = el("div", { class: "drop-overlay" }, [
@@ -337,14 +348,20 @@ export function renderLoadView(): ViewResult {
   viewLoad.append(recentGridContainer, dropOverlay);
 
   const scrollRaf = requestAnimationFrame(() => {
-    viewLoad.scrollTop = lastScrollTop;
+    if (!isDestroyed) {
+      viewLoad.scrollTop = lastScrollTop;
+      requestAnimationFrame(() => {
+        isRestoringScroll = false;
+      });
+    }
   });
 
   return {
     element: viewLoad,
     destroy: () => {
+      isDestroyed = true;
+      viewLoad.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(scrollRaf);
-      lastScrollTop = viewLoad.scrollTop;
     },
   };
 }

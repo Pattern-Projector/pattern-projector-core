@@ -159,6 +159,22 @@ test.describe('Project View', () => {
     await expect(page).toHaveScreenshot('project-view-draft.png', {
       fullPage: true,
     });
+
+    // Test Idle Timeout Menu Hiding
+    await page.click('button:has(.material-symbols-rounded:has-text("gesture"))');
+    await page.waitForTimeout(500);
+    await page.waitForTimeout(8500);
+    await expect(page.locator('#header-container')).toHaveClass(/idle-hidden/);
+    await expect(page.locator('.view-project')).toHaveClass(/idle-hidden/);
+    await expect(page).toHaveScreenshot('project-view-idle-hidden.png', {
+      fullPage: true,
+    });
+
+    // Wake up on mouse move
+    await page.mouse.move(200, 200);
+    await page.waitForTimeout(500);
+    await expect(page.locator('#header-container')).not.toHaveClass(/idle-hidden/);
+    await expect(page.locator('.view-project')).not.toHaveClass(/idle-hidden/);
   });
   
   test('should not show calibration invalidated when loading a new pattern after scale change', async ({ page }) => {

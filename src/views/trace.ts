@@ -13,6 +13,7 @@ import { toMatrix3dString } from "@/lib/canvas-utils";
 import { exportSvgContent } from "@/lib/pdf-export";
 
 import { setupTraceGestures } from "@/views/trace-gestures";
+import { getMagnifierPosition } from "@/lib/magnifier";
 
 type TraceTab = "setup" | "trace";
 // activeTab will be determined dynamically in renderTraceView
@@ -107,18 +108,14 @@ export async function renderTraceView(): Promise<ViewResult> {
             Engine.settings.setupWidth = rect.width;
             Engine.settings.setupHeight = rect.height;
             magnifier.style.display = "block";
-            const magSize = 250;
-            const halfSize = magSize / 2;
-            const margin = 12;
-            let left = x - halfSize;
-            let top = y - halfSize - 185;
-            if (top < margin) {
-              top = y + 185 - halfSize;
-            }
-            left = Math.max(margin, Math.min(window.innerWidth - magSize - margin, left));
-            top = Math.max(margin, Math.min(window.innerHeight - magSize - margin, top));
-            magnifier.style.left = `${left}px`;
-            magnifier.style.top = `${top}px`;
+            const magPos = getMagnifierPosition({
+              cursorX: x,
+              cursorY: y,
+              magWidth: 250,
+              magHeight: 250,
+            });
+            magnifier.style.left = `${magPos.left}px`;
+            magnifier.style.top = `${magPos.top}px`;
             magContent.style.width = `${rect.width}px`;
             magContent.style.height = `${rect.height}px`;
             const localX = x - rect.left;

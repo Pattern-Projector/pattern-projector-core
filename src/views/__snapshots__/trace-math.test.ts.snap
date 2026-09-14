@@ -1,0 +1,37 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`trace-math seam allowance > perspective transforms skewed/perspective quad into proper rectangle (snapshot test) 1`] = `
+{
+  "matrix": [
+    8.8103,
+    1.3554,
+    -1260.5517,
+    1.0934,
+    9.8404,
+    -1607.2712,
+    0.0004,
+    0.0015,
+    1,
+  ],
+  "targetH": 1536,
+  "targetW": 2304,
+  "transformedCorners": [
+    {
+      "x": 0,
+      "y": -0,
+    },
+    {
+      "x": 2304,
+      "y": -0,
+    },
+    {
+      "x": 2304,
+      "y": 1536,
+    },
+    {
+      "x": 0,
+      "y": 1536,
+    },
+  ],
+}
+`;

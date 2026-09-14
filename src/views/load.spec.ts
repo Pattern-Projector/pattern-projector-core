@@ -266,4 +266,38 @@ test.describe("Load View Integration", () => {
       fullPage: true,
     });
   });
+
+  test('should preserve scroll position when selecting a pattern to load', async ({ page }) => {
+    page.on('console', msg => console.log('[BROWSER]', msg.text()));
+    await page.goto('/');
+    await page.setViewportSize({ width: 800, height: 400 });
+
+    for (let i = 1; i <= 6; i++) {
+      const minimalSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text y="20">Pattern ${i}</text></svg>`;
+      await page.setInputFiles('#header-file-input', {
+        name: `pattern-${i}.svg`,
+        mimeType: 'image/svg+xml',
+        buffer: Buffer.from(minimalSvg),
+      });
+      await page.waitForSelector(`.recent-card:has-text("pattern-${i}.svg")`);
+    }
+
+    await page.waitForTimeout(500);
+
+    await page.evaluate(() => {
+      const container = document.querySelector('.view-load');
+      if (container) {
+        container.scrollTop = 200;
+      }
+    });
+
+    const scrollBefore = await page.evaluate(() => document.querySelector('.view-load')?.scrollTop || 0);
+    expect(scrollBefore).toBeGreaterThan(50);
+
+    await page.locator('.recent-card:has-text("pattern-2.svg")').dispatchEvent('click');
+    await page.waitForTimeout(300);
+
+    const scrollAfter = await page.evaluate(() => document.querySelector('.view-load')?.scrollTop || 0);
+    expect(scrollAfter).toBe(scrollBefore);
+  });
 });

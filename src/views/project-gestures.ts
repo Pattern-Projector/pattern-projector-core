@@ -5,6 +5,7 @@ import { renderDraftingOverlay } from "@/components/drafting-overlay";
 import type { ProjectInteractionContext } from "./project-interaction";
 import { state } from "@/state";
 import * as Actions from "./project-actions";
+import { getMagnifierPosition } from "@/lib/magnifier";
 
 export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const { elements, state: vs, callbacks } = ctx;
@@ -551,18 +552,14 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             updateDraftingView();
             if (vs.dragDraftingLineHandleIndex !== 2) {
               magnifier.style.display = "block";
-              const magSize = 400;
-              const halfSize = magSize / 2;
-              const margin = 12;
-              let left = e.clientX - halfSize;
-              let top = e.clientY - halfSize - 260;
-              if (top < margin) {
-                top = e.clientY + 260 - halfSize;
-              }
-              left = Math.max(margin, Math.min(window.innerWidth - magSize - margin, left));
-              top = Math.max(margin, Math.min(window.innerHeight - magSize - margin, top));
-              magnifier.style.left = `${left}px`;
-              magnifier.style.top = `${top}px`;
+              const magPos = getMagnifierPosition({
+                cursorX: e.clientX,
+                cursorY: e.clientY,
+                magWidth: 400,
+                magHeight: 400,
+              });
+              magnifier.style.left = `${magPos.left}px`;
+              magnifier.style.top = `${magPos.top}px`;
               
               const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
               const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
@@ -706,22 +703,17 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const s = Engine.settings;
     
     const showGuidelineMagnifier = s.showGuideline && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine || vs.dragLineIndex >= 0);
-    const shouldShowMagnifier = (s.isMagnifying || showGuidelineMagnifier || showDraftingMagnifier) && !s.isZoomedOut;
+    const shouldShowMagnifier = (s.isMagnifying || showGuidelineMagnifier) && !s.isZoomedOut;
     if (shouldShowMagnifier) {
       magnifier.style.display = "block";
-      const offsetY = (showGuidelineMagnifier || showDraftingMagnifier) ? 260 : 0;
-      const magSize = 400;
-      const halfSize = magSize / 2;
-      const margin = 12;
-      let left = e.clientX - halfSize;
-      let top = e.clientY - halfSize - offsetY;
-      if (top < margin) {
-        top = e.clientY + (offsetY || 200) - halfSize;
-      }
-      left = Math.max(margin, Math.min(window.innerWidth - magSize - margin, left));
-      top = Math.max(margin, Math.min(window.innerHeight - magSize - margin, top));
-      magnifier.style.left = `${left}px`;
-      magnifier.style.top = `${top}px`;
+      const magPos = getMagnifierPosition({
+        cursorX: e.clientX,
+        cursorY: e.clientY,
+        magWidth: 400,
+        magHeight: 400,
+      });
+      magnifier.style.left = `${magPos.left}px`;
+      magnifier.style.top = `${magPos.top}px`;
       const { totalW, totalH } = getStitchedDimensions();
   
       const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;

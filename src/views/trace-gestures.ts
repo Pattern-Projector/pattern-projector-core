@@ -1,6 +1,7 @@
 import * as Engine from "@/views/trace-engine";
 import { setupWorkspaceGestures } from "@/lib/workspace";
 import { Point } from "@/lib/canvas-utils";
+import { getMagnifierPosition } from "@/lib/magnifier";
 import { findClosestT, findConnectedPath, getBezierPoint, offsetPath, parseDistanceToPixels, splitLineAtT, movePathVertex, movePathLines, getPathLines, movePieceElements, isPointInPiece } from "./trace-math";
 
 export interface TraceInteractionDeps {
@@ -565,18 +566,14 @@ export function setupTraceGestures(deps: TraceInteractionDeps) {
     const s = Engine.settings;
     if (s.activeTool === "trace" || s.activeTool === "grainline") {
       magnifier.style.display = "block";
-      const magSize = 250;
-      const halfSize = magSize / 2;
-      const margin = 12;
-      let left = e.clientX - halfSize;
-      let top = e.clientY - halfSize - 185;
-      if (top < margin) {
-        top = e.clientY + 185 - halfSize;
-      }
-      left = Math.max(margin, Math.min(window.innerWidth - magSize - margin, left));
-      top = Math.max(margin, Math.min(window.innerHeight - magSize - margin, top));
-      magnifier.style.left = `${left}px`;
-      magnifier.style.top = `${top}px`;
+      const magPos = getMagnifierPosition({
+        cursorX: e.clientX,
+        cursorY: e.clientY,
+        magWidth: 250,
+        magHeight: 250,
+      });
+      magnifier.style.left = `${magPos.left}px`;
+      magnifier.style.top = `${magPos.top}px`;
       
       const rect = workspace.getBoundingClientRect();
       const localX = e.clientX - rect.left;

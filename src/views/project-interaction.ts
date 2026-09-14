@@ -1,7 +1,90 @@
+import { state } from "@/state";
+import * as PrepEngine from "@/views/prep-engine";
 import * as Engine from "@/views/project-engine";
 import * as Actions from "./project-actions";
 import { setupKeyboard } from "./project-keyboard";
 import { setupProjectGestures } from "./project-gestures";
+
+const IDLE_TIMEOUT = 8000;
+
+export function setupIdleTimer(ctx: ProjectInteractionContext) {
+  let timeoutId: number | null = null;
+  let isIdle = false;
+
+  const getHeaderContainer = () => document.getElementById("header-container");
+  const { container } = ctx.elements;
+
+  const setIdleState = (idle: boolean) => {
+    const s = Engine.settings;
+    const hasPattern = !!(state.currentFileName || (PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 0));
+    const isModalOpen = !!document.querySelector(".modal-backdrop, .sidebar-overlay");
+    const isInputFocused = document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement;
+    const shouldHide = idle && !s.isCalibrating && !s.isZoomedOut && hasPattern && !isModalOpen && !isInputFocused;
+
+    const headerContainer = getHeaderContainer();
+
+    if (shouldHide) {
+      if (!isIdle) {
+        isIdle = true;
+        document.documentElement.classList.add("project-idle");
+        container.classList.add("idle-hidden", "idle-cursor-none");
+        if (headerContainer) headerContainer.classList.add("idle-hidden");
+      }
+    } else {
+      if (isIdle) {
+        isIdle = false;
+        document.documentElement.classList.remove("project-idle");
+        container.classList.remove("idle-hidden", "idle-cursor-none");
+        if (headerContainer) headerContainer.classList.remove("idle-hidden");
+      }
+    }
+  };
+
+  const resetIdle = () => {
+    setIdleState(false);
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+    timeoutId = window.setTimeout(() => {
+      setIdleState(true);
+    }, IDLE_TIMEOUT);
+  };
+
+  resetIdle();
+
+  const onActivity = () => {
+    resetIdle();
+  };
+
+  window.addEventListener("pointermove", onActivity, { passive: true });
+  window.addEventListener("pointerdown", onActivity, { passive: true });
+  window.addEventListener("keydown", onActivity, { passive: true });
+  window.addEventListener("input", onActivity, { passive: true });
+  window.addEventListener("focusin", onActivity, { passive: true });
+  window.addEventListener("wheel", onActivity, { passive: true });
+  window.addEventListener("touchstart", onActivity, { passive: true });
+
+  return {
+    resetIdle,
+    cleanup: () => {
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+        timeoutId = null;
+      }
+      document.documentElement.classList.remove("project-idle");
+      container.classList.remove("idle-hidden", "idle-cursor-none");
+      const headerContainer = getHeaderContainer();
+      if (headerContainer) headerContainer.classList.remove("idle-hidden");
+      window.removeEventListener("pointermove", onActivity);
+      window.removeEventListener("pointerdown", onActivity);
+      window.removeEventListener("keydown", onActivity);
+      window.removeEventListener("input", onActivity);
+      window.removeEventListener("focusin", onActivity);
+      window.removeEventListener("wheel", onActivity);
+      window.removeEventListener("touchstart", onActivity);
+    }
+  };
+}
 
 export interface ProjectInteractionContext {
   elements: {
@@ -38,6 +121,7 @@ export interface ProjectInteractionContext {
 export function setupProjectInteractions(ctx: ProjectInteractionContext) {
   const cleanupKeyboard = setupKeyboard(ctx);
   const cleanupGestures = setupProjectGestures(ctx);
+  const idleTimer = setupIdleTimer(ctx);
 
   return {
     rotate: () => Actions.rotate(ctx),
@@ -64,7 +148,9 @@ export function setupProjectInteractions(ctx: ProjectInteractionContext) {
     updateDraftingTextContent: (text: string) => Actions.updateDraftingTextContent(ctx, text),
     toggleMagnify: () => Actions.toggleMagnify(ctx),
     toggleZoomOut: () => Actions.toggleZoomOut(ctx),
+    resetIdle: () => idleTimer.resetIdle(),
     destroy: () => {
+      idleTimer.cleanup();
       cleanupKeyboard();
       cleanupGestures();
     }

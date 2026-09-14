@@ -1,4 +1,4 @@
-import { el, setDragImage } from "@/lib/dom";
+import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/arrange-engine";
 import { createModal, confirm } from "@/components/modal";

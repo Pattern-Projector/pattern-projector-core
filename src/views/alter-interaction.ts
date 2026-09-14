@@ -1,5 +1,6 @@
 import type paper from "paper";
 import { alterState } from "@/views/alter-engine";
+import { getMagnifierPosition } from "@/lib/magnifier";
 
 export interface ToolDependencies {
   paperCore: any;
@@ -312,15 +313,27 @@ function setupJoinTool(tool: paper.Tool, deps: ToolDependencies) {
 
   tool.onMouseMove = (event: paper.ToolEvent) => {
     const e = (event as any).event as MouseEvent;
-    deps.loupeCanvas.style.left = `${e.clientX - 100}px`;
-    deps.loupeCanvas.style.top = `${e.clientY - 280}px`;
+    const magPos = getMagnifierPosition({
+      cursorX: e.clientX,
+      cursorY: e.clientY,
+      magWidth: 200,
+      magHeight: 200,
+    });
+    deps.loupeCanvas.style.left = `${magPos.left}px`;
+    deps.loupeCanvas.style.top = `${magPos.top}px`;
     deps.drawLoupe(e.offsetX, e.offsetY);
   };
 
   tool.onMouseDrag = (event: paper.ToolEvent) => {
     const e = (event as any).event as MouseEvent;
-    deps.loupeCanvas.style.left = `${e.clientX - 100}px`;
-    deps.loupeCanvas.style.top = `${e.clientY - 280}px`;
+    const magPos = getMagnifierPosition({
+      cursorX: e.clientX,
+      cursorY: e.clientY,
+      magWidth: 200,
+      magHeight: 200,
+    });
+    deps.loupeCanvas.style.left = `${magPos.left}px`;
+    deps.loupeCanvas.style.top = `${magPos.top}px`;
     deps.drawLoupe(e.offsetX, e.offsetY);
   };
 

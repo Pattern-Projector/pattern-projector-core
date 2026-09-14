@@ -6,10 +6,11 @@ export default defineConfig({
   testDir: "./src",
   testMatch: "**/*.spec.ts",
   fullyParallel: false, // Better for 8GB RAM to avoid crashing
+  workers: 1,
   reporter: "html",
   use: {
     baseURL: "http://127.0.0.1:4175",
-    trace: "on",
+    trace: "on-first-retry",
     storageState: {
       cookies: [],
       origins: [
@@ -31,7 +32,7 @@ export default defineConfig({
       ? "npm run build && npm run preview -- --host 0.0.0.0 --port 4175"
       : "npm run build && npm run preview -- --host 127.0.0.1 --port 4175",
     url: "http://127.0.0.1:4175",
-    reuseExistingServer: false,
+    reuseExistingServer: !isDocker,
     stdout: "pipe",
     timeout: 120000,
   },
