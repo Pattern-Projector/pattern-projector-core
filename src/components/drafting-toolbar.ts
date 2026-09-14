@@ -21,19 +21,19 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
 
   const rectBtn = el("button", {
     class: `btn-ghost ${s.draftingMode === "rectangle" ? "active" : ""}`,
-    title: t("Core.rectangle") || "Rectangle",
+    title: `${t("Core.rectangle") || "Rectangle"} (1)`,
     onclick: () => actions.onSetMode(s.draftingMode === "rectangle" ? "none" : "rectangle")
   }, [el("span", { class: "material-symbols-rounded" }, ["crop_square"])]);
 
   const lineBtn = el("button", {
     class: `btn-ghost ${s.draftingMode === "line" ? "active" : ""}`,
-    title: t("Core.line") || "Line",
+    title: `${t("Core.line") || "Line"} (2)`,
     onclick: () => actions.onSetMode(s.draftingMode === "line" ? "none" : "line")
   }, [el("span", { class: "material-symbols-rounded" }, ["horizontal_rule"])]);
 
   const textBtn = el("button", {
     class: `btn-ghost ${s.draftingMode === "text" ? "active" : ""}`,
-    title: t("Core.text") || "Text",
+    title: `${t("Core.text") || "Text"} (3)`,
     onclick: () => actions.onSetMode(s.draftingMode === "text" ? "none" : "text")
   }, [el("span", { class: "material-symbols-rounded" }, ["title"])]);
 
@@ -54,7 +54,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
 
     const delBtn = el("button", {
       class: "btn-ghost",
-      title: t("Core.delete") || "Delete",
+      title: `${t("Core.delete") || "Delete"} (Del/⌫)`,
       onclick: () => actions.onDeleteSelected()
     }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]);
 
@@ -105,7 +105,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
 
     const delBtn = el("button", {
       class: "btn-ghost",
-      title: t("Core.delete") || "Delete",
+      title: `${t("Core.delete") || "Delete"} (Del/⌫)`,
       onclick: () => actions.onDeleteSelected()
     }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]);
 
@@ -138,7 +138,7 @@ export function renderDraftingToolbar(s: ProjectSettings, actions: DraftingToolb
 
     const delBtn = el("button", {
       class: "btn-ghost",
-      title: t("Core.delete") || "Delete",
+      title: `${t("Core.delete") || "Delete"} (Del/⌫)`,
       onclick: () => actions.onDeleteSelected()
     }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]);
 

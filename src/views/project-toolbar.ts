@@ -39,32 +39,32 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const quickActions = el("div", { class: "toolbar-group" }, [
       el("button", { 
         class: "btn-ghost", 
-        title: t("Header.rotate90"),
+        title: `${t("Header.rotate90") || "Rotate 90"} (R)`,
         onclick: () => actions.rotate()
       }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
       el("button", { 
         class: "btn-ghost", 
-        title: t("Header.flipHorizontal"),
+        title: `${t("Header.flipHorizontal") || "Flip Horizontal"} (H)`,
         onclick: () => actions.flipH()
       }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
       el("button", { 
         class: "btn-ghost", 
-        title: t("Header.flipVertical"),
+        title: `${t("Header.flipVertical") || "Flip Vertical"} (V)`,
         onclick: () => actions.flipV()
       }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
       el("button", { 
         class: `btn-ghost ${s.isMagnifying ? "active" : ""}`, 
-        title: t("Header.magnify"),
+        title: `${t("Header.magnify") || "Magnify"} (M)`,
         onclick: () => actions.toggleMagnify()
       }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),
       el("button", { 
         class: `btn-ghost ${s.isZoomedOut ? "active" : ""}`, 
-        title: t("Header.zoomOut"),
+        title: `${t("Header.zoomOut") || "Zoom Out"} (Z)`,
         onclick: () => actions.toggleZoomOut()
       }, [el("span", { class: "material-symbols-rounded" }, ["zoom_out"])]),
       el("button", { 
         class: "btn-ghost", 
-        title: t("Header.recenter"),
+        title: `${t("Header.recenter") || "Recenter"} (C)`,
         onclick: () => actions.recenter() 
       }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])])
     ]);
@@ -72,17 +72,17 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
     const toolModes = el("div", { class: "toolbar-group" }, [
       el("button", { 
         class: `btn-ghost btn-lineweight ${s.showLineSettings ? "active" : ""}`, 
-        title: t("Header.lineWeight"),
+        title: `${t("Header.lineWeight") || "Line Weight"} (W)`,
         onclick: () => actions.toggleLineSettings()
       }, [el("span", { class: "material-symbols-rounded" }, ["line_weight"])]),
       el("button", { 
         class: `btn-ghost btn-guideline ${s.showGuideline ? "active" : ""}`, 
-        title: t("Core.guideline"),
+        title: `${t("Core.guideline") || "Guideline"} (L)`,
         onclick: () => actions.toggleGuideline() 
       }, [el("span", { class: "material-symbols-rounded" }, ["square_foot"])]),
       el("button", { 
         class: `btn-ghost btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
-        title: t("Core.draft") || "Drafting",
+        title: `${t("Core.draft") || "Drafting"} (D)`,
         onclick: () => actions.toggleDraftingToolbar() 
       }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])])
     ]);

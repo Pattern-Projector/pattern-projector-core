@@ -49,12 +49,12 @@ export function renderGuidelineToolbar(
     ]),
     el("button", {
       class: "btn-ghost",
-      title: "Delete Line",
+      title: "Delete Line (Del/⌫)",
       onclick: () => actions.onDeleteLine()
     }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]),
     el("button", {
       class: "btn-ghost",
-      title: "Align to Center",
+      title: "Align to Center (A)",
       onclick: () => actions.onAlignToCenter()
     }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor; stroke: currentColor;" }, [
       el("path", { d: "m621-321-160-160 56-56 64 64v-7c0-66.667-23.5-123.33-70.5-170s-104.17-70-171.5-70c-17.333 0-34.333 2-51 6s-33 10-49 18l-60-60c25.333-14.667 51.333-25.667 78-33s54-11 82-11c89.333 0 165.33 31 228 93s94 137.67 94 227v7l64-64 56 56z" }),
@@ -62,12 +62,12 @@ export function renderGuidelineToolbar(
     ])]),
     el("button", {
       class: "btn-ghost",
-      title: "Flip Pattern Along Line",
+      title: "Flip Pattern Along Line (F)",
       onclick: () => actions.onFlipAlong()
     }, [el("span", { class: "material-symbols-rounded flip-icon" }, ["flip"])]),
     el("button", {
       class: "btn-ghost",
-      title: "Move Pattern by Line Length",
+      title: "Move Pattern by Line Length (T)",
       onclick: () => actions.onTranslatePatternByLine()
     }, [el("svg", { width: "24", height: "24", viewBox: "0 -960 960 960", style: "fill: currentColor;" }, [
       el("path", { d: "m700-300-57-56 84-84H120v-80h607l-83-84 57-56 179 180-180 180Z" })

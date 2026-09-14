@@ -212,6 +212,65 @@ export function updateLineAngle(ctx: ProjectInteractionContext, val: string) {
   ctx.callbacks.updateTransform();
 }
 
+export function toggleLineSettings(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  s.showLineSettings = !s.showLineSettings;
+  if (s.showLineSettings) {
+    s.showGuideline = false;
+    s.showDraftingToolbar = false;
+  }
+  ctx.callbacks.refreshView();
+}
+
+export function cancelOrDeselect(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  let changed = false;
+
+  if (s.selectedRectangleIndex >= 0 || s.selectedDraftingLineIndex >= 0 || s.selectedDraftingTextIndex >= 0) {
+    s.selectedRectangleIndex = -1;
+    s.selectedDraftingLineIndex = -1;
+    s.selectedDraftingTextIndex = -1;
+    changed = true;
+  }
+
+  if (s.draftingMode !== "none") {
+    s.draftingMode = "none";
+    s.isWaitingToDrawNewRectangle = false;
+    changed = true;
+  }
+
+  if (s.showDraftingToolbar) {
+    s.showDraftingToolbar = false;
+    changed = true;
+  }
+
+  if (s.showGuideline || s.isWaitingToDrawNewLine || s.selectedLineIndex >= 0) {
+    s.showGuideline = false;
+    s.isWaitingToDrawNewLine = false;
+    s.selectedLineIndex = -1;
+    changed = true;
+  }
+
+  if (s.showLineSettings) {
+    s.showLineSettings = false;
+    changed = true;
+  }
+
+  if (s.isMagnifying) {
+    s.isMagnifying = false;
+    changed = true;
+  }
+
+  if (s.isZoomedOut) {
+    s.isZoomedOut = false;
+    changed = true;
+  }
+
+  if (changed) {
+    ctx.callbacks.refreshView();
+  }
+}
+
 export function toggleDraftingToolbar(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
   s.showDraftingToolbar = !s.showDraftingToolbar;

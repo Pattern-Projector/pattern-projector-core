@@ -11,7 +11,6 @@
 ## Arrange
 
 ## Project
-- Add keybindings for all the tools
 - Missing parts of the pattern when I navigate away from the browser and come back (they reappear when I move my mouse over the pattern)
 - Changed "Calibration Invalidated" to something simpler
 - Add move tool for touch screens in calibrate view like old pattern projector
