@@ -73,23 +73,19 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
     if (key === "w") Actions.toggleLineSettings(ctx);
     if (key === "d") Actions.toggleDraftingToolbar(ctx);
 
-    const baseUnit = s.unit === "in" ? 1 : 2.54;
-    const moveAmount = (vs.isShiftKey ? 1 : 1 / 8) * baseUnit;
+    const moveUnit = s.moveUnit || s.unit || "in";
+    const moveAmount = vs.isShiftKey ? 1 : (moveUnit === "in" ? 1 / 8 : 0.5);
     if (key === "arrowup") {
-      s.panY -= moveAmount;
-      updateTransform();
+      Actions.nudgePattern(ctx, "up", moveAmount, moveUnit);
       e.preventDefault();
     } else if (key === "arrowdown") {
-      s.panY += moveAmount;
-      updateTransform();
+      Actions.nudgePattern(ctx, "down", moveAmount, moveUnit);
       e.preventDefault();
     } else if (key === "arrowleft") {
-      s.panX -= moveAmount;
-      updateTransform();
+      Actions.nudgePattern(ctx, "left", moveAmount, moveUnit);
       e.preventDefault();
     } else if (key === "arrowright") {
-      s.panX += moveAmount;
-      updateTransform();
+      Actions.nudgePattern(ctx, "right", moveAmount, moveUnit);
       e.preventDefault();
     }
   };

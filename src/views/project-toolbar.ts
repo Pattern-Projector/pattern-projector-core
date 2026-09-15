@@ -84,7 +84,16 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         class: `btn-ghost btn-drafting ${s.showDraftingToolbar ? "active" : ""}`, 
         title: `${t("Core.draft") || "Drafting"} (D)`,
         onclick: () => actions.toggleDraftingToolbar() 
-      }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])])
+      }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
+      el("button", { 
+        class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
+        title: s.showMovement ? (t("Header.hideMovement") || "Hide move tool") : (t("Header.showMovement") || "Show move tool"),
+        onclick: () => {
+          s.showMovement = !s.showMovement;
+          actions.refreshView();
+          Engine.saveSettings();
+        }
+      }, [el("span", { class: "material-symbols-rounded" }, ["open_with"])])
     ]);
 
     content = [quickActions, toolModes];

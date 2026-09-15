@@ -430,4 +430,63 @@ test.describe('Project View', () => {
     });
   });
 
+  test('should toggle and display move tool in calibrate and project modes', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.waitForSelector('.view-project');
+    await page.waitForTimeout(500);
+
+    // Toggle Move Tool in Calibrate mode
+    await page.click('button:has(.material-symbols-rounded:has-text("open_with"))');
+    await expect(page.locator('.movement-pad')).toBeVisible();
+    await expect(page.locator('.movement-pad .btn-ghost.move-cycle')).toBeVisible();
+    await page.waitForTimeout(500);
+    await expect(page).toHaveScreenshot('project-view-movement-pad-calibrate.png', {
+      fullPage: true,
+    });
+
+    // Enter Project mode - move tool should be closed by default
+    await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
+    await page.click('button:has-text("Project")');
+    await expect(page.locator('.pattern-layer').first()).toBeVisible();
+    await expect(page.locator('.movement-pad')).toBeHidden();
+
+    // Toggle Move Tool in Project mode
+    await page.click('button:has(.material-symbols-rounded:has-text("open_with"))');
+    await expect(page.locator('.movement-pad')).toBeVisible();
+    await expect(page.locator('.move-amount-input')).toBeVisible();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(500);
+    await expect(page).toHaveScreenshot('project-view-movement-pad-project.png', {
+      fullPage: true,
+    });
+
+    // Test dragging the movement pad
+    const handle = page.locator('.movement-pad-handle');
+    const initialBox = await page.locator('.movement-pad').boundingBox();
+    if (initialBox) {
+      const handleBox = await handle.boundingBox();
+      if (handleBox) {
+        await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(handleBox.x + handleBox.width / 2 - 200, handleBox.y + handleBox.height / 2 + 100);
+        await page.mouse.up();
+        const newBox = await page.locator('.movement-pad').boundingBox();
+        expect(newBox).not.toBeNull();
+        if (newBox) {
+          expect(newBox.x).toBeLessThan(initialBox.x);
+        }
+      }
+    }
+  });
+
 });

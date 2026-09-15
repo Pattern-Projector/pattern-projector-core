@@ -48,6 +48,27 @@ export function recenter(ctx: ProjectInteractionContext) {
   ctx.callbacks.refreshView();
 }
 
+export function nudgePattern(
+  ctx: ProjectInteractionContext,
+  direction: "up" | "down" | "left" | "right",
+  amount: number,
+  moveUnit?: "in" | "cm"
+) {
+  Engine.nudgePattern(Engine.settings, direction, amount, moveUnit);
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+}
+
+export function panPattern(
+  ctx: ProjectInteractionContext,
+  dx: number,
+  dy: number,
+  moveUnit?: "in" | "cm"
+) {
+  Engine.panPattern(Engine.settings, dx, dy, moveUnit);
+  ctx.callbacks.updateTransform();
+}
+
 export function toggleGuideline(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
   const isActive = s.isWaitingToDrawNewLine || (s.showGuideline && s.selectedLineIndex >= 0);

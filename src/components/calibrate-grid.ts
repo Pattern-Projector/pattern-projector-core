@@ -47,7 +47,7 @@ export function renderCalibrateModeSelector(s: CalibrateSettings, onUpdate: () =
   });
 }
 
-/** Shared controls for calibration (Reset, Mode, Marker size) */
+/** Shared controls for calibration (Reset, Move tool, Mode, Marker size) */
 export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => void, onReset: () => void, onSave?: () => void, hideModeSelector: boolean = false) {
   return [
     el("button", { 
@@ -55,6 +55,15 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
       title: t("Header.delete"),
       onclick: () => { onReset(); onUpdate(); } 
     }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]),
+    el("button", {
+      class: `btn-ghost icon-only ${s.showMovement ? "active" : ""}`,
+      title: s.showMovement ? (t("Header.hideMovement") || "Hide move tool") : (t("Header.showMovement") || "Show move tool"),
+      onclick: () => {
+        s.showMovement = !s.showMovement;
+        onUpdate();
+        onSave?.();
+      }
+    }, [el("span", { class: "material-symbols-rounded" }, ["open_with"])]),
     ...(hideModeSelector ? [] : [renderCalibrateModeSelector(s, onUpdate, onSave)]),
     ...(s.calibrationMode === "custom_marker" && !hideModeSelector ? [
       renderStepper(s.handleUnitsX, 1, 100, (val) => {
@@ -70,6 +79,16 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
   ];
 }
 
+function distToSegment(p: { x: number, y: number }, p1: { x: number, y: number }, p2: { x: number, y: number }): number {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return Math.hypot(p.x - p1.x, p.y - p1.y);
+  let t = ((p.x - p1.x) * dx + (p.y - p1.y) * dy) / lenSq;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(p.x - (p1.x + t * dx), p.y - (p1.y + t * dy));
+}
+
 export function renderCalibrateGrid(s: CalibrateSettings, options: { 
   onUpdate: () => void, 
   onSave?: () => void,
@@ -81,9 +100,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   hideGrid?: boolean,
   onDragHandle?: (x: number, y: number, isDragging: boolean) => void 
 }) {
-  let dragIdx = -1;
-  let focusIdx = -1;
-  let dragOffset = { x: 0, y: 0 };
+  let dragIndices: number[] = [];
+  let focusIndices: number[] = [];
+  let dragOffsets: { x: number, y: number }[] = [];
 
   const widthStepper = renderStepper(s.width, 1, 1000, (val) => {
     s.width = val;
@@ -121,7 +140,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
 
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
-    updateSvgGrid(svgOverlay, s, options.theme || document.documentElement.dataset.theme || "light", isOverlayVal, focusIdx, dragIdx);
+    updateSvgGrid(svgOverlay, s, options.theme || document.documentElement.dataset.theme || "light", isOverlayVal, focusIndices, dragIndices);
     const pts = s.points;
     const isConvex = isQuadConvexProjective(pts, s.width, s.height);
     const isCal = (s as any).isCalibrating ?? true;
@@ -156,37 +175,46 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
         e.preventDefault();
         const count = s.points.length;
         if (count === 0) return;
-        if (e.shiftKey) {
-          focusIdx = (focusIdx <= 0) ? count - 1 : focusIdx - 1;
+        if (focusIndices.length <= 1) {
+          const current = focusIndices[0] ?? -1;
+          const next = e.shiftKey
+            ? (current <= 0 ? count - 1 : current - 1)
+            : (current >= count - 1 || current === -1 ? 0 : current + 1);
+          focusIndices = [next];
         } else {
-          focusIdx = (focusIdx >= count - 1 || focusIdx === -1) ? 0 : focusIdx + 1;
+          const inc = e.shiftKey ? 3 : 1;
+          focusIndices = focusIndices.map(c => (c + inc) % 4);
         }
         updateUI();
-        if (focusIdx !== -1 && s.points[focusIdx]) {
+        if (focusIndices.length === 1 && s.points[focusIndices[0]]) {
           const r = container.getBoundingClientRect();
-          options.onDragHandle?.(r.left + s.points[focusIdx].x, r.top + s.points[focusIdx].y, true);
+          options.onDragHandle?.(r.left + s.points[focusIndices[0]].x, r.top + s.points[focusIndices[0]].y, true);
         }
         options.onUpdate?.();
       }
-      if (focusIdx !== -1 && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
+      if (focusIndices.length > 0 && ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
-        const p = s.points[focusIdx];
         const step = e.shiftKey ? 10 : 1;
-        if (e.key === "ArrowUp") p.y -= step;
-        if (e.key === "ArrowDown") p.y += step;
-        if (e.key === "ArrowLeft") p.x -= step;
-        if (e.key === "ArrowRight") p.x += step;
-        
-        if (focusIdx < 4 && s.points.length >= 5) {
-          s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
-        } else if (focusIdx === 4) {
-          const { u, v } = getNormalizedCoords(p, s.points);
+        for (const idx of focusIndices) {
+          const p = s.points[idx];
+          if (!p) continue;
+          if (e.key === "ArrowUp") p.y -= step;
+          if (e.key === "ArrowDown") p.y += step;
+          if (e.key === "ArrowLeft") p.x -= step;
+          if (e.key === "ArrowRight") p.x += step;
+        }
+        if (focusIndices.includes(4) && focusIndices.length === 1) {
+          const { u, v } = getNormalizedCoords(s.points[4], s.points);
           s.width = Math.max(1, s.handleUnitsX / u);
           s.height = Math.max(1, s.handleUnitsY / v);
+        } else if (s.points.length >= 5) {
+          s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
         }
         updateUI();
-        const r = container.getBoundingClientRect();
-        options.onDragHandle?.(r.left + s.points[focusIdx].x, r.top + s.points[focusIdx].y, true);
+        if (focusIndices.length === 1 && s.points[focusIndices[0]]) {
+          const r = container.getBoundingClientRect();
+          options.onDragHandle?.(r.left + s.points[focusIndices[0]].x, r.top + s.points[focusIndices[0]].y, true);
+        }
         options.onSave?.();
         options.onUpdate?.();
       }
@@ -231,9 +259,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   ro.observe(container); // Start observing immediately
 
   const onDocPointerDown = (e: PointerEvent) => {
-    if (!container.contains(e.target as Node)) {
-      if (focusIdx !== -1) {
-        focusIdx = -1;
+    if (!container.contains(e.target as Node) && !(e.target as HTMLElement)?.closest?.(".movement-pad")) {
+      if (focusIndices.length > 0) {
+        focusIndices = [];
         updateUI();
         options.onDragHandle?.(0, 0, false);
       }
@@ -257,60 +285,109 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   });
 
   (container as any).updateHandlesVisibility = updateHandlesVisibility;
+  (container as any).getFocusIdx = () => focusIndices[0] ?? -1;
+  (container as any).setFocusIdx = (idx: number) => { focusIndices = idx >= 0 ? [idx] : []; updateUI(); };
+  (container as any).getFocusIndices = () => focusIndices;
+  (container as any).setFocusIndices = (indices: number[]) => { focusIndices = indices; updateUI(); };
   
   updateUI(); updateHandlesVisibility();
 
   container.onpointerdown = (e) => {
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
     if (isOverlayVal) return;
+    if ((e.target as HTMLElement)?.closest?.(".movement-pad")) return;
     
     container.focus();
     const r = container.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    dragIdx = s.points.findIndex(p => Math.hypot(p.x - x, p.y - y) < 24);
-    if (dragIdx !== -1) {
-      dragOffset = { x: s.points[dragIdx].x - x, y: s.points[dragIdx].y - y };
-      e.stopPropagation(); // prevent parent from stealing drag focus
-      focusIdx = dragIdx;
+    const cornerIdx = s.points.findIndex(p => Math.hypot(p.x - x, p.y - y) < 24);
+    if (cornerIdx !== -1) {
+      dragIndices = [cornerIdx];
+      focusIndices = [cornerIdx];
+    } else {
+      let edgeIdx = -1;
+      let minEdgeDist = 20;
+      if (s.points.length >= 4) {
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4;
+          const d = distToSegment({ x, y }, s.points[i], s.points[j]);
+          if (d < minEdgeDist) {
+            minEdgeDist = d;
+            edgeIdx = i;
+          }
+        }
+      }
+      if (edgeIdx !== -1) {
+        dragIndices = [edgeIdx, (edgeIdx + 1) % 4];
+        focusIndices = [edgeIdx, (edgeIdx + 1) % 4];
+      } else if (s.points.length >= 4) {
+        const cx = (s.points[0].x + s.points[1].x + s.points[2].x + s.points[3].x) / 4;
+        const cy = (s.points[0].y + s.points[1].y + s.points[2].y + s.points[3].y) / 4;
+        if (Math.hypot(x - cx, y - cy) < 40) {
+          dragIndices = [0, 1, 2, 3];
+          focusIndices = [0, 1, 2, 3];
+        } else {
+          dragIndices = [];
+          focusIndices = [];
+        }
+      } else {
+        dragIndices = [];
+        focusIndices = [];
+      }
+    }
+
+    if (dragIndices.length > 0) {
+      dragOffsets = dragIndices.map(idx => ({ x: s.points[idx].x - x, y: s.points[idx].y - y }));
+      e.stopPropagation();
       container.setPointerCapture(e.pointerId);
       updateUI();
-      options.onDragHandle?.(r.left + s.points[dragIdx].x, r.top + s.points[dragIdx].y, true);
+      if (dragIndices.length === 1 && s.points[dragIndices[0]]) {
+        options.onDragHandle?.(r.left + s.points[dragIndices[0]].x, r.top + s.points[dragIndices[0]].y, true);
+      }
     } else {
-      focusIdx = -1;
       updateUI();
       options.onDragHandle?.(0, 0, false);
     }
   };
 
   container.onpointermove = (e) => {
-    if (dragIdx === -1) return;
+    if (dragIndices.length === 0) return;
     const r = container.getBoundingClientRect();
-    const x = e.clientX - r.left + dragOffset.x, y = e.clientY - r.top + dragOffset.y;
-    if (dragIdx < 4) {
-      s.points[dragIdx] = { x, y };
-      if (s.points.length === 5) {
-        s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, (s.height - s.handleUnitsY) / s.height);
-      }
-    } else {
-      const { u, v } = getNormalizedCoords({ x, y }, s.points);
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+
+    if (dragIndices.length === 1 && dragIndices[0] === 4) {
+      const targetPoint = { x: x + dragOffsets[0].x, y: y + dragOffsets[0].y };
+      const { u, v } = getNormalizedCoords(targetPoint, s.points);
       const targetWidth = Math.max(1, Math.min(1000, s.handleUnitsX / u));
       const targetHeight = Math.max(1, Math.min(1000, s.handleUnitsY / (1 - v)));
 
       s.width = targetWidth;
       s.height = targetHeight;
       s.points[4] = getPointInQuad(s.points, s.handleUnitsX / targetWidth, (targetHeight - s.handleUnitsY) / targetHeight);
+    } else {
+      for (let k = 0; k < dragIndices.length; k++) {
+        const idx = dragIndices[k];
+        if (idx < 4) {
+          s.points[idx] = { x: x + dragOffsets[k].x, y: y + dragOffsets[k].y };
+        }
+      }
+      if (s.points.length === 5 && !dragIndices.includes(4)) {
+        s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, (s.height - s.handleUnitsY) / s.height);
+      }
     }
-    options.onDragHandle?.(r.left + s.points[dragIdx].x, r.top + s.points[dragIdx].y, true);
+    if (dragIndices.length === 1 && s.points[dragIndices[0]]) {
+      options.onDragHandle?.(r.left + s.points[dragIndices[0]].x, r.top + s.points[dragIndices[0]].y, true);
+    }
     updateUI();
     options.onUpdate?.();
   };
 
   container.onpointerup = () => { 
-    dragIdx = -1; 
+    dragIndices = [];
     updateUI();
-    if (focusIdx !== -1 && s.points[focusIdx]) {
+    if (focusIndices.length === 1 && s.points[focusIndices[0]]) {
       const r = container.getBoundingClientRect();
-      options.onDragHandle?.(r.left + s.points[focusIdx].x, r.top + s.points[focusIdx].y, true);
+      options.onDragHandle?.(r.left + s.points[focusIndices[0]].x, r.top + s.points[focusIndices[0]].y, true);
     } else {
       options.onDragHandle?.(0, 0, false);
     }

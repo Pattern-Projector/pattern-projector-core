@@ -74,11 +74,14 @@ export function updateSvgGrid(
   s: CalibrateSettings,
   theme: string,
   isOverlay: boolean,
-  focusIdx: number = -1,
-  dragIdx: number = -1
+  focusIdx: number | number[] = -1,
+  dragIdx: number | number[] = -1
 ) {
   const pts = s.points;
   if (pts.length < 4) { svgOverlay.innerHTML = ""; return; }
+
+  const focusList = Array.isArray(focusIdx) ? focusIdx : (focusIdx >= 0 ? [focusIdx] : []);
+  const dragList = Array.isArray(dragIdx) ? dragIdx : (dragIdx >= 0 ? [dragIdx] : []);
 
   const gridColor = theme === "green" ? "#00ff00" : "currentColor";
   const globalAlpha = isOverlay ? 0.4 : 1.0;
@@ -104,6 +107,15 @@ export function updateSvgGrid(
   } else {
     if (sEng.isCalibrating || sEng.showBorder || (!isOverlay)) {
       paths += `<path d="${quadD}" fill="none" stroke="${gridColor}" stroke-width="2" opacity="${globalAlpha}" />`;
+    }
+
+    if (sEng.isCalibrating && !isOverlay && pts.length >= 4) {
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4;
+        if (focusList.includes(i) && focusList.includes(j)) {
+          paths += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#7e22ce" stroke-width="6" stroke-linecap="round" />`;
+        }
+      }
     }
 
     if (!sEng.isCalibrating && sEng.showPaper) {
@@ -265,7 +277,7 @@ export function updateSvgGrid(
     const strokeBase = theme === "green" ? "0, 255, 0" : (theme === "light" ? "0, 0, 0" : "255, 255, 255");
 
     pts.forEach((p, i) => {
-      const isFocused = i === focusIdx || i === dragIdx;
+      const isFocused = focusList.includes(i) || dragList.includes(i);
       const isMarker = i === 4;
       const radius = isFocused ? 24 : 10;
       const stroke = isFocused ? (isMarker ? "#9333ea" : "#7e22ce") : outlineColor;

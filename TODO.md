@@ -12,8 +12,7 @@
 
 ## Project
 - Missing parts of the pattern when I navigate away from the browser and come back (they reappear when I move my mouse over the pattern)
-- Changed "Calibration Invalidated" to something simpler
-- Add move tool for touch screens in calibrate view like old pattern projector
+- Change "Calibration Invalidated" wording to something simpler
 
 ## App
 - Make work better on smaller devices 

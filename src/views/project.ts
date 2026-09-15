@@ -6,6 +6,7 @@ import * as PrepEngine from "@/views/prep-engine";
 import { exportSvgContent } from "@/lib/pdf-export";
 import { createModal } from "@/components/modal";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
+import { renderMovementPad } from "@/components/movement-pad";
 import { renderProjectToolbar } from "@/views/project-toolbar";
 import { renderScaleMenu } from "@/components/scale-menu";
 import { renderWarningBanner } from "@/components/warning-banner";
@@ -203,6 +204,7 @@ export function renderProjectView(): ViewResult {
   };
 
   let updateWarningBanner = () => {};
+  let movementPad: HTMLElement;
 
   const updateTransform = () => {
     // Ensure vs.currentUpdateTransform always points to the latest updateTransform function
@@ -212,6 +214,11 @@ export function renderProjectView(): ViewResult {
     const rect = workspace.getBoundingClientRect();
     // Guard against zero dimensions to prevent the perspective matrix from collapsing to identity
     if (rect.width <= 0 || rect.height <= 0 || s.points.length < 4) return;
+
+    if (movementPad) {
+      movementPad.style.display = s.showMovement ? "grid" : "none";
+      (movementPad as any).updatePadState?.();
+    }
 
     updateFilters(); // Update filters for theme changes
     if (erodeMorphologyEl) {
@@ -390,6 +397,11 @@ export function renderProjectView(): ViewResult {
 
     workspace.className = `project-workspace ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.isDrawing ? "drawing" : ""}`;
     gridOverlay.style.pointerEvents = s.isCalibrating ? "auto" : "none";
+    if (movementPad) {
+      movementPad.style.display = s.showMovement ? "grid" : "none";
+      (movementPad as any).updatePadState?.();
+    }
+    (calibrateGridNode as any).updateHandlesVisibility?.();
     updateTransform();
   };
   vs.currentUpdateTransform = updateTransform;
@@ -592,6 +604,23 @@ export function renderProjectView(): ViewResult {
   const gridOverlay = el("div", { class: "project-grid-overlay", style: `display: block; pointer-events: ${Engine.settings.isCalibrating ? "auto" : "none"};` }, [
     calibrateGridNode
   ]);
+
+  movementPad = renderMovementPad(Engine.settings, {
+    isProjecting: () => !Engine.settings.isCalibrating,
+    getFocusIdx: () => (calibrateGridNode as any).getFocusIdx?.() ?? 0,
+    setFocusIdx: (idx) => (calibrateGridNode as any).setFocusIdx?.(idx),
+    getFocusIndices: () => (calibrateGridNode as any).getFocusIndices?.() ?? [(calibrateGridNode as any).getFocusIdx?.() ?? 0],
+    setFocusIndices: (indices) => (calibrateGridNode as any).setFocusIndices?.(indices),
+    onUpdate: () => {
+      updateTransform();
+      (calibrateGridNode as any).updateHandlesVisibility?.();
+    },
+    onSave: () => Engine.saveSettings(),
+    onDragHandle: (x, y, isDragging) => {
+      // update drag handle if needed
+    }
+  });
+  movementPad.style.display = Engine.settings.showMovement ? "grid" : "none";
   
   const interactions = setupProjectInteractions({
     elements: { container, workspace, magnifier, magContent, guidelinesSvg, draftingSvg },
@@ -628,6 +657,7 @@ export function renderProjectView(): ViewResult {
           showOnePageModal();
         } else {
           Engine.settings.isCalibrating = false;
+          Engine.settings.showMovement = false;
           Engine.settings.savedCalibrationContext = getCalibrationContext(document.fullscreenElement !== null);
           Engine.saveSettings();
           refreshView();
@@ -748,7 +778,7 @@ export function renderProjectView(): ViewResult {
   lineSettingsElement = renderLineSettings(Engine.settings, lineSettingsCallbacks);
   guidelineToolbarElement = renderGuidelineToolbar(Engine.settings, guidelineToolbarCallbacks);
   draftingToolbarElement = renderDraftingToolbar(Engine.settings, draftingToolbarCallbacks);
-  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay]);
+  const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad]);
   
   if (filtersSvg) {
     mainArea.prepend(filtersSvg); // Prepend to ensure filters are available before elements that use them

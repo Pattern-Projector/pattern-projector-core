@@ -46,6 +46,9 @@ export interface CalibrateSettings {
   calibrationMode: "2in" | "5cm" | "custom_marker" | "custom_grid";
   handleUnitsX: number;
   handleUnitsY: number;
+  showMovement?: boolean;
+  moveAmount?: string;
+  moveUnit?: "in" | "cm";
 }
 
 export interface ProjectSettings extends CalibrateSettings {
@@ -106,6 +109,15 @@ export const session = {
   isScaleWarningDismissed: false
 };
 
+export function isTouchScreenDevice(): boolean {
+  if (typeof window === "undefined") return false;
+  return (
+    "ontouchstart" in window ||
+    (navigator.maxTouchPoints != null && navigator.maxTouchPoints > 0) ||
+    (typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches)
+  );
+}
+
 export const settings: ProjectSettings = {
   // Calibration Defaults
   width: 24,
@@ -115,6 +127,8 @@ export const settings: ProjectSettings = {
   calibrationMode: "2in",
   handleUnitsX: 2,
   handleUnitsY: 2,
+  showMovement: isTouchScreenDevice(),
+  moveAmount: "1/8",
 
   // Projection Defaults
   rotation: 0,
@@ -170,6 +184,9 @@ if (initialLocal) {
     delete parsed.patternScale;
     delete parsed.savedCalibrationContext;
     delete parsed.isZoomedOut;
+    if (parsed.showMovement === undefined) {
+      parsed.showMovement = isTouchScreenDevice();
+    }
     Object.assign(settings, parsed);
   } catch (e) {}
 }
@@ -348,6 +365,9 @@ export async function loadSettings() {
         delete parsed.isCalibrating;
         delete parsed.patternScale;
         delete parsed.savedCalibrationContext;
+        if (parsed.showMovement === undefined) {
+          parsed.showMovement = isTouchScreenDevice();
+        }
         Object.assign(settings, parsed);
       } catch (e) {}
     }
@@ -370,6 +390,9 @@ export async function loadSettings() {
             delete res.isCalibrating;
             delete res.patternScale;
             delete res.savedCalibrationContext;
+            if (res.showMovement === undefined) {
+              res.showMovement = isTouchScreenDevice();
+            }
             Object.assign(settings, res);
           }
           settingsLoaded = true;
@@ -401,6 +424,48 @@ export function resetSession() {
   settings.panY = 0;
   settings.points = [];
   saveSettings();
+}
+
+/**
+ * Nudges the pattern in a given direction by an amount specified in moveUnit/unit.
+ * Automatically converts step delta into calibration units.
+ */
+export function nudgePattern(
+  s: ProjectSettings,
+  direction: "up" | "down" | "left" | "right",
+  amount: number,
+  moveUnit: "in" | "cm" = s.moveUnit || s.unit || "in"
+) {
+  let stepInCalUnits = amount;
+  if (moveUnit === "cm" && s.unit === "in") {
+    stepInCalUnits = amount / 2.54;
+  } else if (moveUnit === "in" && s.unit === "cm") {
+    stepInCalUnits = amount * 2.54;
+  }
+
+  if (direction === "up") s.panY = (s.panY ?? 0) - stepInCalUnits;
+  else if (direction === "down") s.panY = (s.panY ?? 0) + stepInCalUnits;
+  else if (direction === "left") s.panX = (s.panX ?? 0) - stepInCalUnits;
+  else if (direction === "right") s.panX = (s.panX ?? 0) + stepInCalUnits;
+}
+
+/**
+ * Pans the pattern by a delta (dx, dy) in moveUnit/unit.
+ */
+export function panPattern(
+  s: ProjectSettings,
+  dx: number,
+  dy: number,
+  moveUnit: "in" | "cm" = s.moveUnit || s.unit || "in"
+) {
+  let scale = 1;
+  if (moveUnit === "cm" && s.unit === "in") {
+    scale = 1 / 2.54;
+  } else if (moveUnit === "in" && s.unit === "cm") {
+    scale = 2.54;
+  }
+  s.panX = (s.panX ?? 0) + dx * scale;
+  s.panY = (s.panY ?? 0) + dy * scale;
 }
 
 
