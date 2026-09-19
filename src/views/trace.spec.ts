@@ -77,9 +77,9 @@ test.describe('Trace View', () => {
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
     
     // Select Stamp Tool
-    await page.click('button:has([title="Stamp Tool"])');
-    await page.waitForSelector('.control-group:has-text("Stamp Options") .dropdown-trigger');
-    await page.click('.control-group:has-text("Stamp Options") .dropdown-trigger');
+    await page.click('[title="Stamp Tool"]');
+    await page.waitForSelector('.trace-subtoolbar .dropdown-trigger');
+    await page.click('.trace-subtoolbar .dropdown-trigger');
     await page.waitForSelector('.dropdown-menu');
     await page.waitForTimeout(500);
 
@@ -426,5 +426,38 @@ test.describe('Trace View', () => {
     // Verify control handles are visible
     const controlHandles = page.locator('.trace-workspace circle.handle[data-handle-type^="control"]');
     await expect(controlHandles).toHaveCount(2);
+  });
+
+  test('snapshot of trace view in mobile layout size', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+
+    await page.locator('.dropdown-trigger').first().click();
+    await page.click('.dropdown-item:has-text("Trace")');
+
+    await page.waitForSelector('.view-trace');
+    await page.getByRole('button', { name: 'Trace Pattern' }).click();
+
+    // Select Pen Tool so subtoolbar is visible
+    await page.locator('[title="Pen Tool"]').click();
+    await page.waitForTimeout(500);
+
+    await page.addStyleTag({ content: 'body, html, #app { max-width: 375px !important; overflow-x: hidden !important; }' });
+
+    await expect(page).toHaveScreenshot('trace-view-mobile.png', {
+      fullPage: true,
+    });
   });
 });

@@ -150,14 +150,14 @@ export function renderHeader() {
     ),
   );
 
-  const header = el("header", { class: "app-header" }, [
+  const header = el("header", { class: "app-header", "data-view": state.view }, [
     el("div", { class: "header-content" }, [
       el("div", { class: "header-left" }, [
         renderViewSelector(
           el("div", { class: "logo", id: "logo-home" }, [logoIcon])
         )
       ]),
-      el("div", { class: "header-toolbar-container" }, [state.headerToolbar || ""]),
+      el("div", { class: "header-toolbar-container" }, state.headerToolbar ? [state.headerToolbar] : []),
       el("div", { class: "header-right" }, [
         el("div", { class: "header-actions" }, actions)
       ]),

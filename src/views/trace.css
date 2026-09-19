@@ -5,6 +5,14 @@
   background: var(--color-white);
 }
 
+.view-trace .toolbar-section {
+  justify-content: center;
+}
+
+.view-trace .toolbar-menu-content {
+  justify-content: safe center;
+}
+
 .trace-canvas {
   flex: 1;
   width: 100%;

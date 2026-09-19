@@ -1,4 +1,10 @@
 import { test, expect } from "@playwright/test";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
 
 test.describe("Global Layout", () => {
   test.beforeEach(async ({ page }) => {
@@ -136,6 +142,138 @@ test.describe("Global Layout", () => {
 
     await expect(page).toHaveScreenshot('layout-menu-bottom-dropdown.png', {
       fullPage: true,
+    });
+  });
+
+  test.describe("Header Toolbar Responsive Layout", () => {
+    test("should keep toolbar inline on wide viewport", async ({ page }) => {
+      await page.setViewportSize({ width: 1000, height: 700 });
+      await page.goto("/");
+
+      const complexPdf = fs.readFileSync(
+        path.resolve(__dirname, "../../tests/fixtures/multipage-grid-pattern.pdf")
+      );
+
+      await page.setInputFiles("#header-file-input", {
+        name: "multipage-grid-pattern.pdf",
+        mimeType: "application/pdf",
+        buffer: complexPdf,
+      });
+
+      const prepButton = page.locator("button", { hasText: "Prep Pattern" });
+      await expect(prepButton).toBeVisible();
+      await prepButton.click();
+      await page.waitForSelector(".view-prep");
+      await expect(page.locator(".toolbar-header-promotion")).toBeVisible();
+
+      const toolbarContainer = page.locator(".header-toolbar-container");
+      await expect(toolbarContainer).toBeVisible();
+
+      const leftBoxWide = await page.locator(".header-left").boundingBox();
+      const toolbarBoxWide = await toolbarContainer.boundingBox();
+
+      expect(leftBoxWide).not.toBeNull();
+      expect(toolbarBoxWide).not.toBeNull();
+      expect(Math.abs(toolbarBoxWide!.y - leftBoxWide!.y)).toBeLessThan(20);
+    });
+
+    test("should push toolbar down on narrow viewport", async ({ page }) => {
+      await page.setViewportSize({ width: 450, height: 700 });
+      await page.goto("/");
+
+      const complexPdf = fs.readFileSync(
+        path.resolve(__dirname, "../../tests/fixtures/multipage-grid-pattern.pdf")
+      );
+
+      await page.setInputFiles("#header-file-input", {
+        name: "multipage-grid-pattern.pdf",
+        mimeType: "application/pdf",
+        buffer: complexPdf,
+      });
+
+      const prepButton = page.locator("button", { hasText: "Prep Pattern" });
+      await expect(prepButton).toBeVisible();
+      await prepButton.click();
+      await page.waitForSelector(".view-prep");
+      await expect(page.locator(".toolbar-header-promotion")).toBeVisible();
+
+      const toolbarContainer = page.locator(".header-toolbar-container");
+
+      const leftBoxNarrow = await page.locator(".header-left").boundingBox();
+      const toolbarBoxNarrow = await toolbarContainer.boundingBox();
+
+      expect(leftBoxNarrow).not.toBeNull();
+      expect(toolbarBoxNarrow).not.toBeNull();
+      expect(toolbarBoxNarrow!.y).toBeGreaterThanOrEqual(leftBoxNarrow!.y + leftBoxNarrow!.height - 5);
+    });
+
+    test("should hide view selector dropdown label on viewports <= 850px", async ({ page }) => {
+      await page.setViewportSize({ width: 800, height: 700 });
+      await page.goto("/");
+
+      const label = page.locator(".view-selector-dropdown .dropdown-label");
+      await expect(label).toBeHidden();
+    });
+
+    test("should hide view selector dropdown label in trace view on viewports <= 1100px", async ({ page }) => {
+      await page.setViewportSize({ width: 1000, height: 700 });
+      await page.goto("/");
+
+      const minimalPng = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==",
+        "base64"
+      );
+
+      await page.setInputFiles("#header-file-input", {
+        name: "test-image.png",
+        mimeType: "image/png",
+        buffer: minimalPng,
+      });
+
+      await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+      await page.locator(".dropdown-trigger").first().click();
+      await page.click('.dropdown-item:has-text("Trace")');
+      await page.waitForSelector(".view-trace");
+
+      const label = page.locator(".view-selector-dropdown .dropdown-label");
+      await expect(label).toBeHidden();
+    });
+
+    test("should keep header-right on top row and push toolbar down on viewports <= 1000px (e.g. 855px) in trace view", async ({ page }) => {
+      await page.setViewportSize({ width: 855, height: 700 });
+      await page.goto("/");
+
+      const minimalPng = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==",
+        "base64"
+      );
+
+      await page.setInputFiles("#header-file-input", {
+        name: "test-image.png",
+        mimeType: "image/png",
+        buffer: minimalPng,
+      });
+
+      await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+      await page.locator(".dropdown-trigger").first().click();
+      await page.click('.dropdown-item:has-text("Trace")');
+      await page.waitForSelector(".view-trace");
+      await page.getByRole('button', { name: 'Trace Pattern' }).click();
+      await page.waitForTimeout(300);
+
+      const leftBox = await page.locator(".header-left").boundingBox();
+      const rightBox = await page.locator(".header-right").boundingBox();
+      const toolbarBox = await page.locator(".header-toolbar-container").boundingBox();
+
+      expect(leftBox).not.toBeNull();
+      expect(rightBox).not.toBeNull();
+      expect(toolbarBox).not.toBeNull();
+
+      // On 855px, header-left and header-right stay on row 1
+      expect(Math.abs(rightBox!.y - leftBox!.y)).toBeLessThan(20);
+
+      // toolbar is pushed down below the top row
+      expect(toolbarBox!.y).toBeGreaterThanOrEqual(leftBox!.y + leftBox!.height - 5);
     });
   });
 });

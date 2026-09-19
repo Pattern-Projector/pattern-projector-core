@@ -489,4 +489,83 @@ test.describe('Project View', () => {
     }
   });
 
+  test('snapshot of calibrate view in mobile layout size', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    await page.locator('.dropdown-trigger').first().click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+
+    await page.waitForSelector('.view-project');
+    await page.waitForTimeout(500);
+
+    await page.addStyleTag({ content: 'body, html, #app { max-width: 375px !important; overflow-x: hidden !important; }' });
+
+    await expect(page).toHaveScreenshot('project-view-calibration-mobile.png', {
+      fullPage: true,
+    });
+  });
+
+  test('snapshot of project view in mobile layout size', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    await page.locator('.dropdown-trigger').first().click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+
+    await page.waitForSelector('.view-project');
+    // Switch to Projecting mode
+    await page.click('button:has-text("Project")');
+    await page.waitForTimeout(500);
+
+    await page.addStyleTag({ content: 'body, html, #app { max-width: 375px !important; overflow-x: hidden !important; }' });
+
+    await expect(page).toHaveScreenshot('project-view-projecting-mobile.png', {
+      fullPage: true,
+    });
+  });
+
+  test('should keep header-right on top row and push toolbar down on viewports <= 650px in project view', async ({ page }) => {
+    await page.setViewportSize({ width: 550, height: 700 });
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    await page.locator('.dropdown-trigger').first().click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.waitForSelector('.view-project');
+
+    const leftBox = await page.locator('.header-left').boundingBox();
+    const rightBox = await page.locator('.header-right').boundingBox();
+    const toolbarBox = await page.locator('.header-toolbar-container').boundingBox();
+
+    expect(leftBox).not.toBeNull();
+    expect(rightBox).not.toBeNull();
+    expect(toolbarBox).not.toBeNull();
+
+    // header-left and header-right should be on the same top row
+    expect(Math.abs(rightBox!.y - leftBox!.y)).toBeLessThan(20);
+
+    // toolbar should be pushed down below the top row
+    expect(toolbarBox!.y).toBeGreaterThanOrEqual(leftBox!.y + leftBox!.height - 5);
+  });
 });

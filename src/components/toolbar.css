@@ -12,14 +12,18 @@
 
 .toolbar-header-promotion {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
   width: auto;
+  max-width: 100%;
 }
 
 .toolbar-tabs {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.25rem;
   background: transparent;
   padding: 0;
@@ -176,7 +180,9 @@
 
 .toolbar-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 0.5rem;
   padding-right: 0.75rem;
   margin-right: 0.25rem;
@@ -188,3 +194,9 @@
   padding-right: 0;
   margin-right: 0;
 }
+
+.trace-subtoolbar {
+  justify-content: center;
+  align-items: center;
+}
+

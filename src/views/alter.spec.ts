@@ -339,4 +339,28 @@ test.describe('Alter View', () => {
       fullPage: true
     });
   });
+
+  test('snapshot of alter view in mobile layout size', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    await page.locator('.dropdown-trigger').first().click();
+    await page.click('.dropdown-item:has-text("Alter")');
+
+    await page.waitForSelector('.alter-container');
+    await page.waitForTimeout(500);
+
+    await page.addStyleTag({ content: 'body, html, #app { max-width: 375px !important; overflow-x: hidden !important; }' });
+
+    await expect(page).toHaveScreenshot('alter-view-mobile.png', {
+      fullPage: true,
+    });
+  });
 });

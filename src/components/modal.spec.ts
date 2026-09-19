@@ -73,7 +73,7 @@ test.describe("App Modals", () => {
     { name: "Prep View", file: "1inch-grid-pattern.pdf", homeBtn: "Prep Pattern", exportBtn: () => 'button:has(span:text-is("download"))' },
     { name: "Arrange View", file: "1inch-grid-pattern.pdf", homeBtn: "Arrange Pieces", exportBtn: () => 'button[title="Export Arrangement"]' },
     { name: "Project View", file: "1inch-grid-pattern.pdf", homeBtn: "Start Calibrating", exportBtn: () => 'button[title="Export"]', projectBtn: "Project" },
-    { name: "Trace View", file: "1inch-grid-pattern.pdf", homeBtn: "Trace Lines", exportBtn: () => 'button:has-text("Save")' },
+    { name: "Trace View", file: "1inch-grid-pattern.pdf", homeBtn: "Trace Lines", exportBtn: () => 'button[title="Save (Export)"]' },
     { name: "Alter View", file: "1inch-grid-pattern.svg", homeBtn: "Alter Pieces", exportBtn: () => 'button[title="Export Pattern"]' },
   ];
 
