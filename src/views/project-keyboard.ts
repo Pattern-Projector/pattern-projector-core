@@ -72,6 +72,7 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
     if (key === "z") Actions.toggleZoomOut(ctx);
     if (key === "w") Actions.toggleLineSettings(ctx);
     if (key === "d") Actions.toggleDraftingToolbar(ctx);
+    if (key === "p") Actions.toggleMovement(ctx);
 
     const moveUnit = s.moveUnit || s.unit || "in";
     const moveAmount = vs.isShiftKey ? 1 : (moveUnit === "in" ? 1 / 8 : 0.5);

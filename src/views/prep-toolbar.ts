@@ -86,7 +86,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
       }),
     ]),
     // Overlap
-    el("div", { style: "display: flex; align-items: flex-end; gap: 0.5rem;" }, [
+    el("div", { style: "display: flex; align-items: flex-start; gap: 0.5rem;" }, [
       el("div", { class: "control-group overlap-group" }, [
         el("label", {}, ["Overlap"]),
         el("div", { style: "display: flex; gap: 0.25rem;" }, [
@@ -125,7 +125,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         el("button", {
           class: `btn-ghost ${s.isDraggingOverlap ? "active" : ""}`,
           style: "height: 38px; width: 38px; display: grid; place-content: center;",
-          title: "Drag pages in preview to adjust overlap",
+          title: t("StitchMenu.dragOverlap") || "Drag pages to adjust overlap",
           onclick: () => {
             s.isDraggingOverlap = !s.isDraggingOverlap;
             actions.refreshView();
@@ -144,6 +144,7 @@ export function renderStitchMenu(s: ToolbarState, actions: ToolbarActions) {
         "button",
         {
           class: `btn-ghost toggle-advanced ${s.showAdvancedStitch ? "active" : ""}`,
+          title: t("StitchMenu.advancedOptions") || "Advanced options",
           onclick: () => {
             s.showAdvancedStitch = !s.showAdvancedStitch;
             actions.refreshView();
@@ -243,7 +244,7 @@ export function renderGlobalControls(s: ToolbarState, actions: ToolbarActions) {
       "button",
       {
         class: "btn-primary icon-only",
-        title: t("SaveMenu.save"),
+        title: t("SaveMenu.save") || "Export",
         onclick: () => showExportModal({
           formats: ["pdf", "svg"],
           defaultFormat: s.exportFormat,

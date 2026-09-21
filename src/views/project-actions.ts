@@ -529,3 +529,9 @@ export function toggleZoomOut(ctx: ProjectInteractionContext) {
   }
   ctx.callbacks.refreshView();
 }
+
+export function toggleMovement(ctx: ProjectInteractionContext) {
+  Engine.settings.showMovement = !Engine.settings.showMovement;
+  Engine.saveSettings();
+  ctx.callbacks.refreshView();
+}

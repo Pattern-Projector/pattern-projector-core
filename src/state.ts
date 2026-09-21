@@ -1,5 +1,6 @@
 import { syncManager, SyncRole } from "@/lib/sync";
 import { invalidateLoadViewCache } from "@/views/load";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 export type ViewMode = "load" | "prep" | "arrange" | "trace" | "project" | "alter" | "info";
 
@@ -30,13 +31,18 @@ export class AppState {
   forceShowInstallButton: boolean = false;
 
   private _autoFullScreen: boolean = true;
+  private _showButtonLabels: boolean = false;
 
   constructor() {
-    // Load autoFullScreen from localStorage
+    // Load autoFullScreen and showButtonLabels from localStorage
     try {
-      const stored = localStorage.getItem("auto-fullscreen");
+      const stored = localStorage.getItem(STORAGE_KEYS.AUTO_FULLSCREEN);
       if (stored !== null) {
         this._autoFullScreen = stored === "true";
+      }
+      const storedLabels = localStorage.getItem(STORAGE_KEYS.SHOW_BUTTON_LABELS);
+      if (storedLabels !== null) {
+        this._showButtonLabels = storedLabels === "true";
       }
     } catch (e) {
       // Ignore localStorage errors
@@ -117,8 +123,24 @@ export class AppState {
     if (this._autoFullScreen === val) return;
     this._autoFullScreen = val;
     try {
-      localStorage.setItem("auto-fullscreen", val.toString());
+      localStorage.setItem(STORAGE_KEYS.AUTO_FULLSCREEN, val.toString());
     } catch (e) {}
+    this.triggerNotify();
+  }
+
+  get showButtonLabels() {
+    return this._showButtonLabels;
+  }
+
+  set showButtonLabels(val: boolean) {
+    if (this._showButtonLabels === val) return;
+    this._showButtonLabels = val;
+    try {
+      localStorage.setItem(STORAGE_KEYS.SHOW_BUTTON_LABELS, val.toString());
+    } catch (e) {}
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.showLabels = val ? "true" : "false";
+    }
     this.triggerNotify();
   }
 

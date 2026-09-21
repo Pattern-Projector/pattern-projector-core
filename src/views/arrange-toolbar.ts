@@ -1,4 +1,5 @@
 import { el } from "@/lib/dom";
+import { t } from "@/lib/i18n";
 import * as Engine from "@/views/arrange-engine";
 import { state } from "@/state";
 import { renderToolbar } from "@/components/toolbar";
@@ -68,7 +69,7 @@ export function renderArrangeToolbar(actions: ArrangeActions) {
     }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg);" }, ["flip"])]),
     el("button", {
       class: "btn-ghost",
-      title: "Fit to Screen",
+      title: t("Core.fitToScreen") || "Fit to Screen",
       onclick: () => actions.fitToScreen()
     }, [el("span", { class: "material-symbols-rounded" }, ["fit_screen"])])
   ]);
@@ -78,7 +79,7 @@ export function renderArrangeToolbar(actions: ArrangeActions) {
   const globalActions = [
     el("button", {
       class: "btn-primary icon-only",
-      title: "Export Arrangement",
+      title: t("SaveMenu.save") || "Export",
       onclick: () => showExportModal({
         formats: ["pdf", "svg"],
         defaultFormat: "svg",

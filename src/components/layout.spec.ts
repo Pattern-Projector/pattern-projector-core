@@ -164,6 +164,8 @@ test.describe("Global Layout", () => {
       await expect(prepButton).toBeVisible();
       await prepButton.click();
       await page.waitForSelector(".view-prep");
+      await page.waitForSelector(".page-item");
+      await page.waitForTimeout(300);
       await expect(page.locator(".toolbar-header-promotion")).toBeVisible();
 
       const toolbarContainer = page.locator(".header-toolbar-container");
@@ -195,9 +197,13 @@ test.describe("Global Layout", () => {
       await expect(prepButton).toBeVisible();
       await prepButton.click();
       await page.waitForSelector(".view-prep");
+      await page.waitForSelector(".page-item");
+      await page.waitForTimeout(300);
       await expect(page.locator(".toolbar-header-promotion")).toBeVisible();
 
       const toolbarContainer = page.locator(".header-toolbar-container");
+      await expect(page.locator(".header-left")).toBeVisible();
+      await expect(toolbarContainer).toBeVisible();
 
       const leftBoxNarrow = await page.locator(".header-left").boundingBox();
       const toolbarBoxNarrow = await toolbarContainer.boundingBox();

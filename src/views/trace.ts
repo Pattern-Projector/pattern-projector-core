@@ -742,7 +742,7 @@ export async function renderTraceView(): Promise<ViewResult> {
   const oldHeader = document.querySelector(".app-header");
   const handleKeyDown = (e: KeyboardEvent) => {
     const active = document.activeElement;
-    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return;
+    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || (active as HTMLElement).isContentEditable)) return;
 
     if (e.metaKey || e.ctrlKey) {
       if (e.key === "z" || e.key === "Z") {
@@ -758,6 +758,84 @@ export async function renderTraceView(): Promise<ViewResult> {
         e.preventDefault();
         actions.redo();
         return;
+      }
+      return;
+    }
+
+    const key = e.key.toLowerCase();
+
+    if (key === "r") {
+      actions.rotate();
+      return;
+    }
+    if (key === "c") {
+      actions.fitToScreen();
+      return;
+    }
+
+    if (activeTab === "trace") {
+      if (key === "v" || key === "s" || key === "1") {
+        Engine.settings.activeTool = "select";
+        Engine.settings.isAddingPoint = false;
+        Engine.settings.currentTracePoints = [];
+        refreshInternal();
+        return;
+      }
+      if (key === "p" || key === "2") {
+        Engine.settings.activeTool = "trace";
+        Engine.settings.isAddingPoint = false;
+        Engine.settings.currentTracePoints = [];
+        refreshInternal();
+        return;
+      }
+      if (key === "n" || key === "3") {
+        Engine.settings.activeTool = "notch";
+        Engine.settings.isAddingPoint = false;
+        Engine.settings.currentTracePoints = [];
+        refreshInternal();
+        return;
+      }
+      if (key === "g" || key === "4") {
+        Engine.settings.activeTool = "grainline";
+        Engine.settings.isAddingPoint = false;
+        Engine.settings.currentTracePoints = [];
+        refreshInternal();
+        return;
+      }
+      if (key === "t" || key === "5") {
+        Engine.settings.activeTool = "text";
+        Engine.settings.isAddingPoint = false;
+        Engine.settings.currentTracePoints = [];
+        refreshInternal();
+        return;
+      }
+      if (key === "m" || key === "6") {
+        Engine.settings.activeTool = "stamp";
+        Engine.settings.isAddingPoint = false;
+        Engine.settings.currentTracePoints = [];
+        refreshInternal();
+        return;
+      }
+      if (key === "a" || key === "7") {
+        Engine.settings.activeTool = "seam_allowance";
+        Engine.settings.isAddingPoint = false;
+        Engine.settings.currentTracePoints = [];
+        refreshInternal();
+        return;
+      }
+
+      if (key === "+" || key === "=") {
+        if (Engine.settings.activeTool === "trace" && Engine.settings.lines.length > 0) {
+          Engine.settings.isAddingPoint = !Engine.settings.isAddingPoint;
+          Engine.saveSettings();
+          refreshInternal();
+          return;
+        } else if (Engine.settings.activeTool === "select" && Engine.settings.selectedLineIndex >= 0) {
+          Engine.settings.isAddingPoint = !Engine.settings.isAddingPoint;
+          Engine.saveSettings();
+          refreshInternal();
+          return;
+        }
       }
     }
 

@@ -57,7 +57,7 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
     }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]),
     el("button", {
       class: `btn-ghost icon-only ${s.showMovement ? "active" : ""}`,
-      title: s.showMovement ? (t("Header.hideMovement") || "Hide move tool") : (t("Header.showMovement") || "Show move tool"),
+      title: s.showMovement ? `${t("Header.hideMovement") || "Hide move tool"} (P)` : `${t("Header.showMovement") || "Show move tool"} (P)`,
       onclick: () => {
         s.showMovement = !s.showMovement;
         onUpdate();

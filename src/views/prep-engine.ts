@@ -212,7 +212,7 @@ function prefetchPdfLibs() {
 
 export function initEngine(onMessage?: (data: any) => void) {
   if (onMessage) externalHandler = onMessage;
-  if (!workerInitialized && typeof window !== "undefined") { // Only initialize worker once
+  if (!workerInitialized && typeof window !== "undefined" && typeof Worker !== "undefined") { // Only initialize worker once
     workerInitialized = true;
     mainWorker = new MupdfWorker();
     mainWorker.onmessage = (event) => {

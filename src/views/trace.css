@@ -62,3 +62,19 @@
   z-index: 100;
   pointer-events: none;
 }
+
+html[data-show-labels="true"] .trace-pieces-panel button[data-icon-only="true"]::before,
+html[data-show-labels="true"] .trace-pieces-panel button.icon-only::before {
+  max-width: 34px !important;
+  font-size: 0.58rem !important;
+  line-height: 1.05 !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+}
+
+html[data-show-labels="true"] .trace-pieces-panel button[data-icon-only="true"],
+html[data-show-labels="true"] .trace-pieces-panel button.icon-only {
+  min-width: 28px !important;
+  max-width: 38px !important;
+  padding: 2px 2px !important;
+}

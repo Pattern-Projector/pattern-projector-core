@@ -77,7 +77,7 @@ test.describe('Trace View', () => {
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
     
     // Select Stamp Tool
-    await page.click('[title="Stamp Tool"]');
+    await page.click('[title^="Stamp Tool"]');
     await page.waitForSelector('.trace-subtoolbar .dropdown-trigger');
     await page.click('.trace-subtoolbar .dropdown-trigger');
     await page.waitForSelector('.dropdown-menu');
@@ -108,7 +108,7 @@ test.describe('Trace View', () => {
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
     
     // Select Seam Allowance Tool
-    await page.locator('[title="Seam Allowance Tool"]').click();
+    await page.locator('[title^="Seam Allowance Tool"]').click();
     await page.waitForTimeout(500);
 
     await expect(page).toHaveScreenshot('trace-view-seam-allowance.png', {
@@ -187,7 +187,7 @@ test.describe('Trace View', () => {
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
     // Select Pen Tool
-    await page.locator('[title="Pen Tool"]').click();
+    await page.locator('[title^="Pen Tool"]').click();
     const deleteBtn = page.getByTitle('Delete Last Point');
     await expect(deleteBtn).toBeVisible();
     await expect(deleteBtn).toBeDisabled();
@@ -222,7 +222,7 @@ test.describe('Trace View', () => {
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
     // Select Pen Tool
-    await page.locator('[title="Pen Tool"]').click();
+    await page.locator('[title^="Pen Tool"]').click();
 
     const workspace = page.locator('.trace-workspace');
     const container = page.locator('.trace-workspace > div').first();
@@ -265,8 +265,8 @@ test.describe('Trace View', () => {
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
     // Select Pen Tool
-    await page.locator('[title="Pen Tool"]').click();
-    const addPointBtn = page.getByTitle('Add Point Along Path');
+    await page.locator('[title^="Pen Tool"]').click();
+    const addPointBtn = page.locator('button[title*="Add Point Along Path"], button[data-tooltip*="Add Point Along Path"]');
     await expect(addPointBtn).toBeVisible();
     await expect(addPointBtn).toBeDisabled();
 
@@ -311,7 +311,7 @@ test.describe('Trace View', () => {
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
     // Select Pen Tool
-    await page.locator('[title="Pen Tool"]').click();
+    await page.locator('[title^="Pen Tool"]').click();
 
     // Draw a 3-point connected path (2 segments: (100,100)-(200,200)-(300,100))
     const workspace = page.locator('.trace-workspace');
@@ -320,7 +320,7 @@ test.describe('Trace View', () => {
     await workspace.click({ position: { x: 300, y: 100 } });
 
     // Switch to Select Tool
-    await page.locator('[title="Select / Pan Tool"]').click();
+    await page.locator('[title^="Select / Pan Tool"]').click();
 
     // Click on the first segment to select path
     await workspace.click({ position: { x: 150, y: 150 } });
@@ -359,7 +359,7 @@ test.describe('Trace View', () => {
     const workspace = page.locator('.trace-workspace');
 
     // Add a text element
-    await page.locator('[title="Text Tool"]').click();
+    await page.locator('[title^="Text Tool"]').click();
     await workspace.click({ position: { x: 200, y: 200 } });
     await expect(page.locator('.trace-workspace text')).toHaveCount(1);
 
@@ -370,7 +370,7 @@ test.describe('Trace View', () => {
     await expect(page.locator('.trace-workspace text')).toHaveCount(0);
 
     // Add a stamp element
-    await page.locator('[title="Stamp Tool"]').click();
+    await page.locator('[title^="Stamp Tool"]').click();
     await workspace.click({ position: { x: 250, y: 250 } });
     const stampCountBefore = await page.locator('.trace-workspace [data-stamp-index]').count();
     expect(stampCountBefore).toBeGreaterThan(0);
@@ -401,14 +401,14 @@ test.describe('Trace View', () => {
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
     // Select Pen Tool
-    await page.locator('[title="Pen Tool"]').click();
+    await page.locator('[title^="Pen Tool"]').click();
 
     const workspace = page.locator('.trace-workspace');
     await workspace.click({ position: { x: 100, y: 200 } });
     await workspace.click({ position: { x: 300, y: 200 } });
 
     // Switch to Select Tool
-    await page.locator('[title="Select / Pan Tool"]').click();
+    await page.locator('[title^="Select / Pan Tool"]').click();
 
     // Drag the midpoint of the line segment upwards
     const box = await workspace.boundingBox();
@@ -451,7 +451,7 @@ test.describe('Trace View', () => {
     await page.getByRole('button', { name: 'Trace Pattern' }).click();
 
     // Select Pen Tool so subtoolbar is visible
-    await page.locator('[title="Pen Tool"]').click();
+    await page.locator('[title^="Pen Tool"]').click();
     await page.waitForTimeout(500);
 
     await page.addStyleTag({ content: 'body, html, #app { max-width: 375px !important; overflow-x: hidden !important; }' });
@@ -459,5 +459,57 @@ test.describe('Trace View', () => {
     await expect(page).toHaveScreenshot('trace-view-mobile.png', {
       fullPage: true,
     });
+  });
+
+  test('should switch tools via keyboard shortcuts', async ({ page }) => {
+    await page.goto('/');
+
+    const minimalPng = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==',
+      'base64'
+    );
+
+    await page.setInputFiles('#header-file-input', {
+      name: 'test-image.png',
+      mimeType: 'image/png',
+      buffer: minimalPng,
+    });
+    await page.waitForSelector('.recent-card:has-text("test-image.png") img');
+
+    await page.locator('.dropdown-trigger').first().click();
+    await page.click('.dropdown-item:has-text("Trace")');
+    await page.waitForSelector('.view-trace');
+    await page.getByRole('button', { name: 'Trace Pattern' }).click();
+
+    // Default is Select tool
+    await expect(page.locator('[title^="Select / Pan Tool"]')).toHaveClass(/active/);
+
+    // Press P -> Pen tool
+    await page.keyboard.press('p');
+    await expect(page.locator('[title^="Pen Tool"]')).toHaveClass(/active/);
+
+    // Press N -> Notch tool
+    await page.keyboard.press('n');
+    await expect(page.locator('[title^="Notch Tool"]')).toHaveClass(/active/);
+
+    // Press G -> Grainline tool
+    await page.keyboard.press('g');
+    await expect(page.locator('[title^="Grainline Tool"]')).toHaveClass(/active/);
+
+    // Press T -> Text tool
+    await page.keyboard.press('t');
+    await expect(page.locator('[title^="Text Tool"]')).toHaveClass(/active/);
+
+    // Press M -> Stamp tool
+    await page.keyboard.press('m');
+    await expect(page.locator('[title^="Stamp Tool"]')).toHaveClass(/active/);
+
+    // Press A -> Seam allowance tool
+    await page.keyboard.press('a');
+    await expect(page.locator('[title^="Seam Allowance Tool"]')).toHaveClass(/active/);
+
+    // Press V -> Select tool
+    await page.keyboard.press('v');
+    await expect(page.locator('[title^="Select / Pan Tool"]')).toHaveClass(/active/);
   });
 });

@@ -17,7 +17,7 @@ export function renderAlterToolbar(
   const globalActions: HTMLElement[] = [
     el("button", {
       class: "btn-primary icon-only",
-      title: "Export Pattern",
+      title: t("SaveMenu.save") || "Export",
       style: "height: 36px; width: 36px; padding: 0; display: flex; justify-content: center; align-items: center;",
       onclick: () => showExportModal({
         formats: ["pdf", "svg"],

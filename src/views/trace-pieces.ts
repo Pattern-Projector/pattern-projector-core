@@ -25,24 +25,24 @@ export function renderPiecesPanel(actions: TracePiecesActions): HTMLElement {
         el(
           "button",
           {
-            class: "btn-icon-sm",
+            class: "btn-ghost btn-piece-action",
             title: "Add Piece",
             onclick: () => {
               Engine.addPiece();
               actions.refresh();
             },
-            style: "width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);",
+            style: "min-width: 28px; min-height: 28px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);",
           },
           [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["add"])]
         ),
       ]),
-      el("div", { style: "display: flex; gap: 0.25rem; align-items: center;" }, [
+      el("div", { style: "display: flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;" }, [
         // Rotate Piece
         el(
           "button",
           {
-            class: "btn-icon-sm",
-            title: "Rotate Active Piece 90°",
+            class: "btn-ghost btn-piece-action",
+            title: "Rotate",
             disabled: !activePiece,
             onclick: () => {
               if (activePiece) {
@@ -50,17 +50,17 @@ export function renderPiecesPanel(actions: TracePiecesActions): HTMLElement {
                 actions.refresh();
               }
             },
-            style: `width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); ${!activePiece ? "opacity: 0.3; cursor: default;" : ""}`,
+            style: `min-width: 32px; min-height: 32px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); ${!activePiece ? "opacity: 0.3; cursor: default;" : ""}`,
           },
-          [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["rotate_right"])]
+          [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["rotate_right"])]
         ),
 
         // Flip Piece
         el(
           "button",
           {
-            class: "btn-icon-sm",
-            title: "Flip Active Piece Horizontally",
+            class: "btn-ghost btn-piece-action",
+            title: "Flip",
             disabled: !activePiece,
             onclick: () => {
               if (activePiece) {
@@ -68,17 +68,17 @@ export function renderPiecesPanel(actions: TracePiecesActions): HTMLElement {
                 actions.refresh();
               }
             },
-            style: `width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); ${!activePiece ? "opacity: 0.3; cursor: default;" : ""}`,
+            style: `min-width: 32px; min-height: 32px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); ${!activePiece ? "opacity: 0.3; cursor: default;" : ""}`,
           },
-          [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["flip"])]
+          [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["flip"])]
         ),
 
         // Mirror (Duplicate & Flip) Piece
         el(
           "button",
           {
-            class: "btn-icon-sm",
-            title: "Mirror Active Piece (Duplicate & Flip)",
+            class: "btn-ghost btn-piece-action",
+            title: "Mirror",
             disabled: !activePiece,
             onclick: () => {
               if (activePiece) {
@@ -86,19 +86,17 @@ export function renderPiecesPanel(actions: TracePiecesActions): HTMLElement {
                 actions.refresh();
               }
             },
-            style: `width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); ${!activePiece ? "opacity: 0.3; cursor: default;" : ""}`,
+            style: `min-width: 32px; min-height: 32px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); ${!activePiece ? "opacity: 0.3; cursor: default;" : ""}`,
           },
-          [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["flip_to_front"])]
+          [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["flip_to_front"])]
         ),
 
         // Unfold / Fold Line
         el(
           "button",
           {
-            class: "btn-icon-sm",
-            title: isUnfolded
-              ? "Unfold Active (Click to Remove Fold Line)"
-              : "Unfold (Click to Select Fold Line)",
+            class: "btn-ghost btn-piece-action",
+            title: "Unfold",
             disabled: !activePiece,
             onclick: () => {
               if (activePiece) {
@@ -106,17 +104,17 @@ export function renderPiecesPanel(actions: TracePiecesActions): HTMLElement {
                 actions.refresh();
               }
             },
-            style: `width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: ${isUnfolded ? "var(--primary)" : isSelectingFold ? "var(--primary)" : "var(--text-muted)"}; border-radius: var(--radius);`,
+            style: `min-width: 32px; min-height: 32px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: ${isUnfolded ? "var(--primary)" : isSelectingFold ? "var(--primary)" : "var(--text-muted)"}; border-radius: var(--radius);`,
           },
-          [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["splitscreen"])]
+          [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["splitscreen"])]
         ),
 
         // Align to Grainline
         el(
           "button",
           {
-            class: "btn-icon-sm",
-            title: activeHasGrainline ? "Align Active Piece to Grainline" : "No Grainline on Active Piece",
+            class: "btn-ghost btn-piece-action",
+            title: "Grainline",
             disabled: !activeHasGrainline,
             onclick: () => {
               if (activePiece && activeHasGrainline) {
@@ -124,17 +122,17 @@ export function renderPiecesPanel(actions: TracePiecesActions): HTMLElement {
                 actions.refresh();
               }
             },
-            style: `width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); ${!activeHasGrainline ? "opacity: 0.3; cursor: default;" : ""}`,
+            style: `min-width: 32px; min-height: 32px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); ${!activeHasGrainline ? "opacity: 0.3; cursor: default;" : ""}`,
           },
-          [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["straighten"])]
+          [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["straighten"])]
         ),
 
         // Stamp Piece Name
         el(
           "button",
           {
-            class: "btn-icon-sm",
-            title: "Stamp Active Piece Name",
+            class: "btn-ghost btn-piece-action",
+            title: "Stamp",
             disabled: !activePiece,
             onclick: () => {
               if (activePiece) {
@@ -143,9 +141,9 @@ export function renderPiecesPanel(actions: TracePiecesActions): HTMLElement {
                 actions.refresh();
               }
             },
-            style: `width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); ${!activePiece ? "opacity: 0.3; cursor: default;" : ""}`,
+            style: `min-width: 32px; min-height: 32px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); ${!activePiece ? "opacity: 0.3; cursor: default;" : ""}`,
           },
-          [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["label"])]
+          [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["label"])]
         ),
       ]),
     ]
@@ -367,7 +365,7 @@ export function renderPiecesPanel(actions: TracePiecesActions): HTMLElement {
     {
       class: "trace-pieces-panel",
       style: `
-        width: 240px; flex-shrink: 0;
+        width: 260px; flex-shrink: 0;
         background: var(--bg-header); border-right: 1px solid var(--border);
         display: flex; flex-direction: column; z-index: 20;
         user-select: none;

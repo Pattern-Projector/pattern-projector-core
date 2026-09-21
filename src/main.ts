@@ -12,6 +12,7 @@ import { renderProjectView } from "@/views/project";
 import { renderAlterView } from "@/views/alter";
 import { renderArrangeView } from "@/views/arrange";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { initTooltip } from "@/components/tooltip";
 
 export let deferredInstallPrompt: any = null;
 export let wasInstalled = false;
@@ -117,6 +118,9 @@ async function bootstrap() {
 
   const savedMenuPos = localStorage.getItem("menuPosition") || "top";
   document.documentElement.dataset.menuPosition = savedMenuPos;
+  document.documentElement.dataset.showLabels = state.showButtonLabels ? "true" : "false";
+
+  initTooltip();
 
   if (!history.state) {
     history.replaceState({ view: state.view }, "", "");

@@ -92,6 +92,12 @@ describe("setupKeyboard", () => {
     expect(Engine.settings.showDraftingToolbar).toBe(false);
     sendKey("d");
     expect(Engine.settings.showDraftingToolbar).toBe(true);
+
+    Engine.settings.showMovement = false;
+    sendKey("p");
+    expect(Engine.settings.showMovement).toBe(true);
+    sendKey("p");
+    expect(Engine.settings.showMovement).toBe(false);
   });
 
   it("handles panning with arrow keys and fast panning with shift", () => {

@@ -4,12 +4,14 @@ const isDocker = process.env.NODE_ENV === "docker" || !!process.env.CI;
 
 export default defineConfig({
   testDir: "./src",
-  testMatch: "**/*.spec.ts",
-  fullyParallel: false, // Better for 8GB RAM to avoid crashing
-  workers: 1,
+  testMatch: /.*\.spec\.ts/,
+  timeout: 30000,
+  fullyParallel: true,
+  workers: process.env.CI ? 1 : "50%",
   reporter: "html",
   use: {
     baseURL: "http://127.0.0.1:4187",
+    actionTimeout: 5000,
     trace: "on-first-retry",
     storageState: {
       cookies: [],

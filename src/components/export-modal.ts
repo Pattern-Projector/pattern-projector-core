@@ -88,7 +88,7 @@ export function showExportModal(options: ExportModalOptions) {
   renderContent();
   
   modal = createModal({
-    title: t("SaveMenu.save") || "Save",
+    title: t("SaveMenu.save") || "Export",
     body: container,
     actions: [
       el("button", { class: "btn-ghost", onclick: () => modal.close() }, [
@@ -106,7 +106,7 @@ export function showExportModal(options: ExportModalOptions) {
             modal.close();
           },
         },
-        [t("SaveMenu.save") || "Save"],
+        [t("SaveMenu.save") || "Export"],
       ),
     ]
   });

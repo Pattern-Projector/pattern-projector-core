@@ -4,6 +4,9 @@ import path from "path";
 test.describe("App Modals", () => {
   test.beforeEach(async ({ page }) => {
     page.on('console', msg => console.log(`[Browser] ${msg.text()}`));
+    await page.addInitScript(() => {
+      window.localStorage.setItem("has-seen-auto-fullscreen-modal", "true");
+    });
     await page.goto("/");
     await page.waitForSelector("#app", { state: "visible" });
     await page.waitForTimeout(500); // let UI settle
@@ -70,11 +73,11 @@ test.describe("App Modals", () => {
   });
 
   const exportTestCases = [
-    { name: "Prep View", file: "1inch-grid-pattern.pdf", homeBtn: "Prep Pattern", exportBtn: () => 'button:has(span:text-is("download"))' },
-    { name: "Arrange View", file: "1inch-grid-pattern.pdf", homeBtn: "Arrange Pieces", exportBtn: () => 'button[title="Export Arrangement"]' },
+    { name: "Prep View", file: "1inch-grid-pattern.pdf", homeBtn: "Prep Pattern", exportBtn: () => 'button[title="Export"]' },
+    { name: "Arrange View", file: "1inch-grid-pattern.pdf", homeBtn: "Arrange Pieces", exportBtn: () => 'button[title="Export"]' },
     { name: "Project View", file: "1inch-grid-pattern.pdf", homeBtn: "Start Calibrating", exportBtn: () => 'button[title="Export"]', projectBtn: "Project" },
-    { name: "Trace View", file: "1inch-grid-pattern.pdf", homeBtn: "Trace Lines", exportBtn: () => 'button[title="Save (Export)"]' },
-    { name: "Alter View", file: "1inch-grid-pattern.svg", homeBtn: "Alter Pieces", exportBtn: () => 'button[title="Export Pattern"]' },
+    { name: "Trace View", file: "1inch-grid-pattern.pdf", homeBtn: "Trace Lines", exportBtn: () => 'button[title="Export"]' },
+    { name: "Alter View", file: "1inch-grid-pattern.svg", homeBtn: "Alter Pieces", exportBtn: () => 'button[title="Export"]' },
   ];
 
   for (const { name, file, homeBtn, exportBtn, projectBtn } of exportTestCases) {
@@ -92,6 +95,7 @@ test.describe("App Modals", () => {
           await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
           await page.getByRole('button', { name: projectBtn, exact: true }).click();
           await page.waitForTimeout(500);
+          await page.mouse.move(100, 100);
         }
 
         // Click the Export button

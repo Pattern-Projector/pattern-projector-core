@@ -87,7 +87,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
       el("button", { 
         class: `btn-ghost btn-move-tool ${s.showMovement ? "active" : ""}`, 
-        title: s.showMovement ? (t("Header.hideMovement") || "Hide move tool") : (t("Header.showMovement") || "Show move tool"),
+        title: s.showMovement ? `${t("Header.hideMovement") || "Hide move tool"} (P)` : `${t("Header.showMovement") || "Show move tool"} (P)`,
         onclick: () => {
           s.showMovement = !s.showMovement;
           actions.refreshView();

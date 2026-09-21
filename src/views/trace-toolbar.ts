@@ -66,7 +66,7 @@ export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, se
     globalActions.push(
       el("button", { 
         class: "btn-primary icon-only", 
-        title: "Save (Export)",
+        title: t("SaveMenu.save") || "Export",
         onclick: () => showExportModal({
           formats: ["pdf", "svg"],
           defaultFormat: "svg",
@@ -105,7 +105,7 @@ export function renderTraceSetupMenu(settings: TraceSettings, actions: TraceActi
   controls.unshift(
     el("button", {
       class: "btn-ghost icon-only",
-      title: t("Header.rotate90") || "Rotate 90",
+      title: `${t("Header.rotate90") || "Rotate 90"} (R)`,
       onclick: () => actions.rotate()
     }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])])
   );
@@ -129,19 +129,19 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
       }, [el("span", { class: "material-symbols-rounded" }, ["redo"])]),
       el("button", {
         class: "btn-ghost icon-only",
-        title: t("Header.rotate90") || "Rotate 90",
+        title: `${t("Header.rotate90") || "Rotate 90"} (R)`,
         onclick: () => actions.rotate()
       }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
       el("button", {
         class: "btn-ghost icon-only",
-        title: t("Core.fitToScreen") || "Fit to Screen",
+        title: `${t("Core.fitToScreen") || "Fit to Screen"} (C)`,
         onclick: () => actions.fitToScreen()
       }, [el("span", { class: "material-symbols-rounded" }, ["fit_screen"])])
     ]),
     el("div", { class: "toolbar-group" }, [
       el("button", { 
         class: `btn-ghost ${Engine.settings.activeTool === "select" ? "active" : ""}`, 
-        title: "Select / Pan Tool",
+        title: "Select / Pan Tool (V)",
         onclick: () => { 
           Engine.settings.activeTool = "select"; 
           Engine.settings.isAddingPoint = false;
@@ -153,7 +153,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
       ]),
       el("button", { 
         class: `btn-ghost ${Engine.settings.activeTool === "trace" ? "active" : ""}`, 
-        title: "Pen Tool",
+        title: "Pen Tool (P)",
         onclick: () => { 
           Engine.settings.activeTool = "trace"; 
           Engine.settings.isAddingPoint = false; 
@@ -165,7 +165,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
       ]),
       el("button", { 
         class: `btn-ghost ${Engine.settings.activeTool === "notch" ? "active" : ""}`, 
-        title: "Notch Tool",
+        title: "Notch Tool (N)",
         onclick: () => { 
           Engine.settings.activeTool = "notch"; 
           Engine.settings.isAddingPoint = false;
@@ -177,7 +177,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
       ]),
       el("button", { 
         class: `btn-ghost ${Engine.settings.activeTool === "grainline" ? "active" : ""}`, 
-        title: "Grainline Tool",
+        title: "Grainline Tool (G)",
         onclick: () => { 
           Engine.settings.activeTool = "grainline"; 
           Engine.settings.isAddingPoint = false;
@@ -189,7 +189,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
       ]),
       el("button", { 
         class: `btn-ghost ${Engine.settings.activeTool === "text" ? "active" : ""}`, 
-        title: "Text Tool",
+        title: "Text Tool (T)",
         onclick: () => { 
           Engine.settings.activeTool = "text"; 
           Engine.settings.isAddingPoint = false;
@@ -201,7 +201,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
       ]),
       el("button", { 
         class: `btn-ghost ${Engine.settings.activeTool === "stamp" ? "active" : ""}`, 
-        title: "Stamp Tool",
+        title: "Stamp Tool (M)",
         onclick: () => { 
           Engine.settings.activeTool = "stamp"; 
           Engine.settings.isAddingPoint = false;
@@ -213,7 +213,7 @@ export function renderTraceDrawingMenu(actions: TraceActions, applySeamAllowance
       ]),
       el("button", { 
         class: `btn-ghost ${Engine.settings.activeTool === "seam_allowance" ? "active" : ""}`, 
-        title: "Seam Allowance Tool",
+        title: "Seam Allowance Tool (A)",
         onclick: () => { 
           Engine.settings.activeTool = "seam_allowance"; 
           Engine.settings.isAddingPoint = false;

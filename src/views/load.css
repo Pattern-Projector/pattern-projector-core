@@ -96,9 +96,9 @@
 }
 
 .btn-delete-card {
-  position: absolute;
-  top: 0.5rem;
-  right: 0.5rem;
+  position: relative;
+  flex-shrink: 0;
+  margin-left: auto;
   background: none;
   border: none;
   color: var(--text-muted);
@@ -157,6 +157,14 @@
   flex-grow: 1;
   display: flex;
   align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.recent-card .name-area .name {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
 }
 
 .recent-card .date-area {

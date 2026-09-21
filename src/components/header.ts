@@ -55,9 +55,9 @@ export function renderHeader() {
   const isMobile = isIOS || isAndroid;
 
   const isStandalone = 
-    window.matchMedia("(display-mode: standalone)").matches ||
+    (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) ||
     (navigator as any).standalone === true ||
-    (isMobile && (window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches));
+    (isMobile && typeof window.matchMedia === "function" && (window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches));
     
   const isPwaInstalled = localStorage.getItem(STORAGE_KEYS.PWA_INSTALLED) === "true";
   const isChromeAndroid =
@@ -95,7 +95,6 @@ export function renderHeader() {
       {
         id: "btn-install",
         class: "btn-ghost",
-        title: looksInstalled ? t("Core.openInApp") : t("InstallButton.title"),
         onclick: async () => {
           if (looksInstalled) {
             if (isChromeAndroid) {
@@ -164,5 +163,58 @@ export function renderHeader() {
     ]),
   ]);
 
+  setupHeaderAutoWrap(header);
+
   return header;
+}
+
+function setupHeaderAutoWrap(header: HTMLElement) {
+  const checkWrap = () => {
+    if (!header.isConnected) return;
+    const content = header.querySelector(".header-content") as HTMLElement | null;
+    const left = header.querySelector(".header-left") as HTMLElement | null;
+    const toolbarContainer = header.querySelector(".header-toolbar-container") as HTMLElement | null;
+    const right = header.querySelector(".header-right") as HTMLElement | null;
+
+    if (!content || !left || !right) return;
+
+    const toolbarChild = toolbarContainer?.firstElementChild as HTMLElement | null;
+    if (!toolbarChild || toolbarContainer?.children.length === 0) {
+      header.removeAttribute("data-wrapped");
+      return;
+    }
+
+    const leftWidth = left.offsetWidth;
+    const rightWidth = right.offsetWidth;
+    const availableWidth = content.clientWidth;
+
+    const container = (toolbarChild.firstElementChild?.classList.contains("toolbar-tabs"))
+      ? (toolbarChild.firstElementChild as HTMLElement)
+      : toolbarChild;
+    const items = Array.from(container.children) as HTMLElement[];
+    const toolbarNaturalWidth = items.length > 0
+      ? items.reduce((sum, item) => sum + item.offsetWidth, 0) + Math.max(0, items.length - 1) * 8
+      : toolbarChild.scrollWidth;
+
+    const gapSafety = 32;
+    if (leftWidth + toolbarNaturalWidth + rightWidth + gapSafety > availableWidth) {
+      header.setAttribute("data-wrapped", "true");
+    } else {
+      header.removeAttribute("data-wrapped");
+    }
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    const ro = new ResizeObserver(() => {
+      checkWrap();
+    });
+    ro.observe(header);
+    const content = header.querySelector(".header-content");
+    if (content) ro.observe(content);
+    const toolbarContainer = header.querySelector(".header-toolbar-container");
+    if (toolbarContainer) ro.observe(toolbarContainer);
+  }
+
+  queueMicrotask(() => checkWrap());
+  requestAnimationFrame(() => checkWrap());
 }

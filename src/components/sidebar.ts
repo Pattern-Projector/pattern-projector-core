@@ -258,6 +258,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         ];
       case "settings": {
         const isMenuBottom = document.documentElement.dataset.menuPosition === "bottom";
+        const isShowLabels = state.showButtonLabels;
         return [
           el("button", { 
             class: `menu-item ${isMenuBottom ? "active" : ""}`,
@@ -275,6 +276,20 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               class: "material-symbols-rounded", 
               style: "margin-left: auto;" 
             }, [isMenuBottom ? "toggle_on" : "toggle_off"]),
+          ]),
+          el("button", {
+            class: `menu-item ${isShowLabels ? "active" : ""}`,
+            onclick: () => {
+              state.showButtonLabels = !state.showButtonLabels;
+              updateSidebar();
+            }
+          }, [
+            el("span", { class: "material-symbols-rounded" }, ["label"]),
+            t("Header.showButtonLabels") || "Show Button Labels",
+            el("span", { 
+              class: "material-symbols-rounded", 
+              style: "margin-left: auto;" 
+            }, [isShowLabels ? "toggle_on" : "toggle_off"]),
           ])
         ];
       }

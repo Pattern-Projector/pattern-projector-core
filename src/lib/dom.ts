@@ -43,17 +43,31 @@ export function el(
       if (key === "value") {
         element.setAttribute(key, value);
       }
+    } else if (key === "title") {
+      element.setAttribute("title", value);
+      element.setAttribute("data-tooltip", value);
     } else {
       element.setAttribute(key, value);
     }
   });
 
+  let hasTextNode = false;
   children.forEach((child) => {
     if (!child) return;
-    element.append(
-      typeof child === "string" ? document.createTextNode(child) : child,
-    );
+    if (typeof child === "string") {
+      if (child.trim().length > 0) {
+        hasTextNode = true;
+      }
+      element.append(document.createTextNode(child));
+    } else {
+      element.append(child);
+    }
   });
+
+  if (tag === "button" && !hasTextNode && (attrs.title || attrs["data-tooltip"])) {
+    element.setAttribute("data-icon-only", "true");
+  }
+
   return element;
 }
 

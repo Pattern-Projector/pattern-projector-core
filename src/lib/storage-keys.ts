@@ -13,4 +13,5 @@ export const STORAGE_KEYS = {
   SPREAD_TYPE: "spread_type",
   AUTO_FULLSCREEN: "auto-fullscreen",
   HAS_SEEN_AUTO_FULLSCREEN_MODAL: "has-seen-auto-fullscreen-modal",
+  SHOW_BUTTON_LABELS: "show-button-labels",
 } as const;

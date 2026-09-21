@@ -16,6 +16,5 @@
 
 ## App
 - Make work better on smaller devices 
-- Add custom tooltip to use instead of browser tooltip
 - Show modal when any error occurs with the error in it. (maybe with directions for where/how to report error and have an option to download an obfuscated version of the pattern to send)
 - Switching between views sometimes results in the pattern not rendering or rendering incorrectly. e.g. a multipage pattern will render just with one page when switching between project and prep.

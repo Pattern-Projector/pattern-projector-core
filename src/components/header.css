@@ -244,7 +244,24 @@
   }
 }
 
-/* Base wrap for small mobile screens (Prep, Alter, Load, etc.) */
+/* Responsive Header Wrap */
+.app-header[data-wrapped="true"] .header-left {
+  order: 1;
+}
+
+.app-header[data-wrapped="true"] .header-right {
+  order: 2;
+  margin-left: auto;
+}
+
+.app-header[data-wrapped="true"] .header-toolbar-container {
+  order: 3;
+  flex-basis: 100%;
+  width: 100%;
+  min-width: 0;
+  padding: 0.25rem 0 0 0;
+}
+
 @container app (max-width: 480px) {
   .header-left {
     order: 1;
