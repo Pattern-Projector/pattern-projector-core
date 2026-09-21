@@ -166,3 +166,29 @@ test.describe("App Modals", () => {
     await expect(page).toHaveScreenshot("modal-app-unsupported-browser.png");
   });
 });
+
+test.describe("Global Error Modal", () => {
+  test.beforeEach(async ({ page }) => {
+    page.on('console', msg => console.log(`[Browser] ${msg.text()}`));
+    await page.goto("/");
+    await page.waitForSelector("#app", { state: "visible" });
+    await page.waitForTimeout(500); // let UI settle
+  });
+
+  test("global error modal snapshot", async ({ page }) => {
+    // Inject a global error
+    await page.evaluate(() => {
+      setTimeout(() => {
+        throw new Error("Testing the global error modal! This is a mock error for screenshot testing.");
+      }, 0);
+    });
+
+    // Wait for modal
+    const modal = page.locator(".modal-overlay");
+    await expect(modal).toBeVisible();
+
+    // The copy button should be visible in the textarea
+    await expect(modal.getByRole('button', { name: 'Copy Error' })).toBeVisible();
+    await expect(page).toHaveScreenshot("modal-app-global-error.png", { maxDiffPixelRatio: 0.05 });
+  });
+});

@@ -64,7 +64,12 @@
     "autoFullScreenModalMessage": "Auto full screen is on by default. You can change this behavior at any time in the sidebar menu.",
     "autoFullScreenModalTurnOff": "Turn Off",
     "autoFullScreenModalKeepOn": "Keep On",
-    "idbWarning": "Your calibration and settings cannot be saved because your browser is blocking data storage. This often happens in Private/Incognito mode or if strict privacy settings are enabled. To fix this, try using a regular browsing window or allow site data for this site."
+    "idbWarning": "Your calibration and settings cannot be saved because your browser is blocking data storage. This often happens in Private/Incognito mode or if strict privacy settings are enabled. To fix this, try using a regular browsing window or allow site data for this site.",
+    "errorModalTitle": "An unexpected error occurred",
+    "errorModalDescription": "Something went wrong! Please help fix it by copying the error below and attaching an obfuscated pattern to a GitHub issue. Alternatively, you can email them to courtney@patternprojector.com.",
+    "reportIssue": "Report Issue",
+    "copyError": "Copy Error",
+    "downloadObfuscated": "Obfuscate & Save"
   },
   "InstallButton": {
     "title": "Install App"

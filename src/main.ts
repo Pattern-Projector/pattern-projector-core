@@ -13,6 +13,15 @@ import { renderAlterView } from "@/views/alter";
 import { renderArrangeView } from "@/views/arrange";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { initTooltip } from "@/components/tooltip";
+import { handleGlobalError } from "@/lib/error-handler";
+
+window.addEventListener("error", (event) => {
+  handleGlobalError(event.error || new Error(event.message));
+});
+
+window.addEventListener("unhandledrejection", (event) => {
+  handleGlobalError(event.reason);
+});
 
 export let deferredInstallPrompt: any = null;
 export let wasInstalled = false;

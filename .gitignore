@@ -27,8 +27,8 @@ Thumbs.db
 /playwright/.auth/
 
 .aiexclude
-.antigravity
+.antigravity/
 .antigravityignore
-.gemini
+.gemini/
 
 coverage/
