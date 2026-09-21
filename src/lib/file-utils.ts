@@ -202,21 +202,4 @@ export function getSupportedFileTypesList(view: ViewMode | "calibrate"): string[
   }
 }
 
-/**
- * Parses an SVG length attribute (e.g., "5in", "29.7cm", "100px", "100%") 
- * into Points (72 DPI). If it's a percentage or unparseable, returns the fallback.
- */
-export function parseSvgLengthToPoints(val: string | null | undefined, fallback: number): number {
-  if (!val || val.includes("%")) return fallback;
-  const num = parseFloat(val);
-  if (isNaN(num)) return fallback;
-  const lowerVal = val.toLowerCase();
-  if (lowerVal.endsWith("in")) return num * 72;
-  if (lowerVal.endsWith("cm")) return num * (72 / 2.54);
-  if (lowerVal.endsWith("mm")) return num * (72 / 25.4);
-  if (lowerVal.endsWith("pt")) return num;
-  if (lowerVal.endsWith("pc")) return num * 12;
-  // If unit is px or no unit, SVG standard assumes 96 DPI (CSS pixels).
-  // Convert from 96 DPI CSS pixels to 72 DPI points:
-  return num * (72 / 96);
-}
+

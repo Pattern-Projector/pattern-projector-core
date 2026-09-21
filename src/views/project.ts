@@ -1,5 +1,5 @@
 import { state, type ViewResult } from "@/state";
-import { parseSvgLengthToPoints } from "@/lib/file-utils";
+import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { el } from "@/lib/dom";
 import * as Engine from "@/views/project-engine";
 import * as PrepEngine from "@/views/prep-engine";
@@ -534,8 +534,8 @@ export function renderProjectView(): ViewResult {
           const vb = svgEl.viewBox.baseVal;
           let w = vb.width || 1000;
           let h = vb.height || 800;
-          w = parseSvgLengthToPoints(svgEl.getAttribute("width"), w * (72 / 96));
-          h = parseSvgLengthToPoints(svgEl.getAttribute("height"), h * (72 / 96));
+          w = parseSvgLengthToPixels(svgEl.getAttribute("width"), w * (72 / 96));
+          h = parseSvgLengthToPixels(svgEl.getAttribute("height"), h * (72 / 96));
           PrepEngine.cachedPrepData.dimensions = { width: w, height: h };
         }
         const finalText = text.replace(/<svg\s/, '<svg class="pattern-page" ');

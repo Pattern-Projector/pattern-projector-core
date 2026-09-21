@@ -1,5 +1,6 @@
-import { describe, test, expect } from "vitest";
-import { sniffMimeType, parseSvgLengthToPoints } from "./file-utils";
+import { parseSvgLengthToPixels } from "@/lib/unit-utils";
+import { describe, test, expect, it } from "vitest";
+import { sniffMimeType } from "./file-utils";
 
 describe("sniffMimeType", () => {
   test("identifies PDF from magic bytes", () => {
@@ -32,40 +33,39 @@ describe("sniffMimeType", () => {
   });
 });
 
-describe("parseSvgLengthToPoints", () => {
-  test("converts inches to points", () => {
-    expect(parseSvgLengthToPoints("5in", 0)).toBe(360);
-  });
+describe("parseSvgLengthToPixels", () => {
+    it("should parse inches", () => {
+        expect(parseSvgLengthToPixels("5in", 0)).toBe(480);
+    });
 
-  test("converts centimeters to points", () => {
-    expect(parseSvgLengthToPoints("2.54cm", 0)).toBeCloseTo(72);
-  });
+    it("should parse centimeters", () => {
+        expect(parseSvgLengthToPixels("2.54cm", 0)).toBeCloseTo(96);
+    });
 
-  test("converts millimeters to points", () => {
-    expect(parseSvgLengthToPoints("25.4mm", 0)).toBeCloseTo(72);
-  });
+    it("should parse millimeters", () => {
+        expect(parseSvgLengthToPixels("25.4mm", 0)).toBeCloseTo(96);
+    });
 
-  test("treats pt as points", () => {
-    expect(parseSvgLengthToPoints("72pt", 0)).toBe(72);
-  });
+    it("should parse points", () => {
+        expect(parseSvgLengthToPixels("72pt", 0)).toBe(96);
+    });
 
-  test("treats pica as 12 points", () => {
-    expect(parseSvgLengthToPoints("6pc", 0)).toBe(72);
-  });
+    it("should parse picas", () => {
+        expect(parseSvgLengthToPixels("6pc", 0)).toBe(96);
+    });
 
+    it("should parse pixels (and unitless)", () => {
+        expect(parseSvgLengthToPixels("100", 0)).toBe(100);
+        expect(parseSvgLengthToPixels("100px", 0)).toBe(100);
+    });
 
-  test("assumes 96 DPI for missing units or px", () => {
-    expect(parseSvgLengthToPoints("100", 0)).toBe(75);
-    expect(parseSvgLengthToPoints("100px", 0)).toBe(75);
-  });
+    it("should return fallback for missing values", () => {
+        expect(parseSvgLengthToPixels(null, 42)).toBe(42);
+        expect(parseSvgLengthToPixels(undefined, 42)).toBe(42);
+        expect(parseSvgLengthToPixels("", 42)).toBe(42);
+    });
 
-  test("returns fallback for null/undefined/empty", () => {
-    expect(parseSvgLengthToPoints(null, 42)).toBe(42);
-    expect(parseSvgLengthToPoints(undefined, 42)).toBe(42);
-    expect(parseSvgLengthToPoints("", 42)).toBe(42);
-  });
-
-  test("returns fallback for non-numeric string", () => {
-    expect(parseSvgLengthToPoints("abc", 42)).toBe(42);
-  });
+    it("should return fallback for unparseable values", () => {
+        expect(parseSvgLengthToPixels("abc", 42)).toBe(42);
+    });
 });

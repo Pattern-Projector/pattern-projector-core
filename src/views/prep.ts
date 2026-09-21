@@ -1,3 +1,4 @@
+import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { state, type ViewResult } from "@/state";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
@@ -6,7 +7,7 @@ import "@/views/prep.css";
 import {
   renderPrepToolbar, ToolbarActions
 } from "@/views/prep-toolbar";
-import { handleFileSelection, sniffMimeType, parseSvgLengthToPoints } from "@/lib/file-utils";
+import { handleFileSelection, sniffMimeType } from "@/lib/file-utils";
 import { invalidateLoadViewCache } from "@/views/load";
 import { saveFileToIDB } from "@/lib/storage";
 import { createLayerList } from "@/components/layer-list";
@@ -475,8 +476,8 @@ const pageGridComponent = createPageGrid({
             const vb = svgEl.viewBox.baseVal;
             let w = vb.width || 1000;
             let h = vb.height || 1000;
-            w = parseSvgLengthToPoints(svgEl.getAttribute("width"), w * (72 / 96));
-            h = parseSvgLengthToPoints(svgEl.getAttribute("height"), h * (72 / 96));
+            w = parseSvgLengthToPixels(svgEl.getAttribute("width"), w);
+            h = parseSvgLengthToPixels(svgEl.getAttribute("height"), h);
             Engine.cachedPrepData.dimensions = { width: w, height: h };
           }
           Engine.updateCurrentSVGs([text]);

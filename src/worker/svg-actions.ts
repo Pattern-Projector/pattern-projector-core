@@ -4,6 +4,7 @@ import {
   extractElementStyles,
   processSvgContent
 } from "./svg-processor";
+import { parseSvgLengthToPixels } from "../lib/unit-utils";
 
 export interface WorkerContext {
   postMessage: (msg: any, transfer?: Transferable[]) => void;
@@ -17,15 +18,15 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
 
   // Extract dimensions from SVG string
   const vbMatch = text.match(/viewBox\s*=\s*"\s*([\d\.-]+)[\s,]+([\d\.-]+)[\s,]+([\d\.-]+)[\s,]+([\d\.-]+)\s*"/i);
-  const wMatch = text.match(/width\s*=\s*"\s*([\d\.-]+)(?:px|pt|cm|in|mm)?\s*"/i);
-  const hMatch = text.match(/height\s*=\s*"\s*([\d\.-]+)(?:px|pt|cm|in|mm)?\s*"/i);
+  const wMatch = text.match(/width\s*=\s*"([^"]+)"/i);
+  const hMatch = text.match(/height\s*=\s*"([^"]+)"/i);
 
-  if (vbMatch) {
+  if (wMatch && hMatch && wMatch[1] && hMatch[1] && !wMatch[1].includes("%") && !hMatch[1].includes("%")) {
+    width = parseSvgLengthToPixels(wMatch[1], width);
+    height = parseSvgLengthToPixels(hMatch[1], height);
+  } else if (vbMatch) {
     width = parseFloat(vbMatch[3]);
     height = parseFloat(vbMatch[4]);
-  } else if (wMatch && hMatch) {
-    width = parseFloat(wMatch[1]);
-    height = parseFloat(hMatch[1]);
   }
 
   const pageRotation = eventData.pageRotation || 0;

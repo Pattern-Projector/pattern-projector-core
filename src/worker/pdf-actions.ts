@@ -72,6 +72,10 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
         }
 
       if (dimensions.width === 0) { dimensions.width = 595; dimensions.height = 842; }
+        
+        dimensions.width *= (96 / 72);
+        dimensions.height *= (96 / 72);
+        
         ctx.postMessage({ type: "METADATA", pageCount, dimensions });
       } finally {
         doc.destroy();
@@ -99,8 +103,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
           const b = page.getBounds();
           ctx.postMessage({
             type: "DIMENSIONS",
-            width: Math.abs(b[2] - b[0]),
-            height: Math.abs(b[3] - b[1]),
+            width: Math.abs(b[2] - b[0]) * (96 / 72),
+            height: Math.abs(b[3] - b[1]) * (96 / 72),
           });
         } finally {
           page.destroy();
@@ -190,8 +194,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
           
           if (pagesToRender.length === 0) throw new Error("No pages found in specified range");
 
-          let rawWidth = gridDimensions?.width || 0;
-          let rawHeight = gridDimensions?.height || 0;
+          let rawWidth = gridDimensions ? gridDimensions.width * (72 / 96) : 0;
+          let rawHeight = gridDimensions ? gridDimensions.height * (72 / 96) : 0;
           const isRotated = pageRotation === 90 || pageRotation === 270;
           if (rawWidth === 0 || rawHeight === 0) {
             const firstPage = metadataDoc.loadPage(pagesToRender[0] === -1 ? 0 : pagesToRender[0]);
@@ -378,7 +382,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                  format: "pdf", 
                  isSvgIntermediate: true, 
                  fileName, 
-                 dimensions: { width: exportWidth, height: exportHeight } 
+                 dimensions: { width: exportWidth * (96 / 72), height: exportHeight * (96 / 72) } 
                });
                return;
             }
@@ -411,8 +415,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
         const metadataDoc = mupdf.Document.openDocument(buffer, srcFormat);
         
         let pagesToRender: number[] = [];
-        let rawWidth = gridDimensions?.width || 0;
-        let rawHeight = gridDimensions?.height || 0;
+        let rawWidth = gridDimensions ? gridDimensions.width * (72 / 96) : 0;
+        let rawHeight = gridDimensions ? gridDimensions.height * (72 / 96) : 0;
         const isRotated = pageRotation === 90 || pageRotation === 270;
 
         try {
