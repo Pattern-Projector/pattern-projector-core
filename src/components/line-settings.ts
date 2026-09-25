@@ -1,6 +1,6 @@
 import { el } from "@/lib/dom";
 import { renderStepper } from "@/components/stepper";
-import { ProjectSettings } from "@/views/project-engine";
+import { ProjectSettings } from "@/views/project/engine";
 
 export interface LineSettingsActions {
   onUpdateTransform: () => void;

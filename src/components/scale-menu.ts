@@ -1,7 +1,7 @@
 import { el } from "@/lib/dom";
 import { renderStepper } from "@/components/stepper";
-import * as Engine from "@/views/project-engine";
-import { ProjectSettings } from "@/views/project-engine";
+import * as Engine from "@/views/project/engine";
+import { ProjectSettings } from "@/views/project/engine";
 import { t } from "@/lib/i18n";
 
 export interface ScaleMenuActions {

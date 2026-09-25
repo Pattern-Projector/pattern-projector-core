@@ -6,9 +6,9 @@ import {
   SUPPORTED_LANGS,
   getLanguageName,
 } from "@/lib/i18n";
-import { el } from "@/lib/dom";
+import { el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
-import * as Engine from "@/views/project-engine";
+import * as Engine from "@/views/project/engine";
 import docsSections from "@/docs.md";
 
 type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays" | "scale" | "docs";
@@ -119,10 +119,10 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           class: `menu-item ${isAutoFullScreen ? "active" : ""}`,
           onclick: () => {
             state.autoFullScreen = !state.autoFullScreen;
-            if (state.autoFullScreen && !document.fullscreenElement) {
-              document.documentElement.requestFullscreen().catch(() => {});
-            } else if (!state.autoFullScreen && document.fullscreenElement) {
-              document.exitFullscreen().catch(() => {});
+            if (state.autoFullScreen && !isFullscreen()) {
+              requestFullscreen();
+            } else if (!state.autoFullScreen && isFullscreen()) {
+              exitFullscreen();
             }
             updateSidebar();
           }

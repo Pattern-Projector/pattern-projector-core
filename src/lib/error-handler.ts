@@ -6,9 +6,16 @@ import { scrambleSvg } from "@/lib/obfuscate";
 import { downloadBlob } from "@/lib/pdf-export";
 
 export function handleGlobalError(error: any) {
+  const errorMessage = error instanceof Error ? error.message : String(error);
+  if (
+    errorMessage.includes("ResizeObserver loop completed with undelivered notifications") ||
+    errorMessage.includes("ResizeObserver loop limit exceeded")
+  ) {
+    return;
+  }
+
   console.error("Global Error Caught:", error);
 
-  const errorMessage = error instanceof Error ? error.message : String(error);
   const stackTrace = error instanceof Error && error.stack ? error.stack : "";
 
   const title = t("Core.errorModalTitle") || "An unexpected error occurred";

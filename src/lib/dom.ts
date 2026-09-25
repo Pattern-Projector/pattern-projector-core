@@ -195,3 +195,43 @@ export function showToast(message: string, durationMs: number = 3000): void {
     setTimeout(() => toast.remove(), 300);
   }, durationMs);
 }
+
+export function isFullscreen(): boolean {
+  return Boolean(
+    document.fullscreenElement ||
+    (document as any).webkitFullscreenElement
+  );
+}
+
+export function requestFullscreen(element: Element = document.documentElement): Promise<void> {
+  const el = element as HTMLElement & {
+    webkitRequestFullscreen?: () => Promise<void> | void;
+  };
+  if (typeof el.requestFullscreen === "function") {
+    return el.requestFullscreen().catch(() => {});
+  }
+  if (typeof el.webkitRequestFullscreen === "function") {
+    try {
+      const res = el.webkitRequestFullscreen();
+      if (res instanceof Promise) return res.catch(() => {});
+    } catch {}
+  }
+  return Promise.resolve();
+}
+
+export function exitFullscreen(): Promise<void> {
+  const doc = document as Document & {
+    webkitExitFullscreen?: () => Promise<void> | void;
+  };
+  if (typeof doc.exitFullscreen === "function") {
+    return doc.exitFullscreen().catch(() => {});
+  }
+  if (typeof doc.webkitExitFullscreen === "function") {
+    try {
+      const res = doc.webkitExitFullscreen();
+      if (res instanceof Promise) return res.catch(() => {});
+    } catch {}
+  }
+  return Promise.resolve();
+}
+

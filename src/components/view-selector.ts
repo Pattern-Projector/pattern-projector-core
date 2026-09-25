@@ -1,7 +1,7 @@
 import { state, ViewMode } from "@/state";
 import { t, getLanguage } from "@/lib/i18n";
 import { renderDropdown, DropdownOption } from "@/components/dropdown";
-import * as Engine from "@/views/project-engine";
+import * as Engine from "@/views/project/engine";
 import { isViewSupported, getSupportedFileTypesList } from "@/lib/file-utils";
 
 function getTooltipForView(view: ViewMode | "calibrate", fileName?: string, mimeType?: string): string {

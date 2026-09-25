@@ -1,7 +1,7 @@
 import { state, type ViewMode } from "@/state";
 import { saveFileToIDB } from "@/lib/storage";
-import MupdfWorker from "@/mupdf-worker.ts?worker";
-import { preRenderPDF, resetSession } from "@/views/prep-engine";
+import MupdfWorker from "@/worker/mupdf-worker.ts?worker";
+import { preRenderPDF, resetSession } from "@/views/prep/engine";
 
 export function sniffMimeType(buf: ArrayBuffer): string | null {
   const bytes = new Uint8Array(buf.slice(0, 12));

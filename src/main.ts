@@ -14,11 +14,18 @@ import { renderArrangeView } from "@/views/arrange";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { initTooltip } from "@/components/tooltip";
 import { handleGlobalError } from "@/lib/error-handler";
-import { isStandalonePWA, showToast, el } from "@/lib/dom";
+import { isStandalonePWA, showToast, el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { createModal } from "@/components/modal";
 
 window.addEventListener("error", (event) => {
+  if (
+    event.message?.includes("ResizeObserver loop completed with undelivered notifications") ||
+    event.message?.includes("ResizeObserver loop limit exceeded")
+  ) {
+    event.stopImmediatePropagation();
+    return;
+  }
   handleGlobalError(event.error || new Error(event.message));
 });
 
@@ -36,9 +43,7 @@ window.addEventListener("beforeinstallprompt", (e) => {
   state.triggerNotify(); // Re-render to show install button
 });
 
-if (import.meta.env.DEV) {
-  (window as any).state = state;
-}
+(window as any).state = state;
 
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
@@ -117,8 +122,8 @@ async function bootstrap() {
     const leavingLoad = currentActiveView === "load" && state.view !== "load";
     currentActiveView = state.view;
 
-    if (leavingLoad && state.autoFullScreen && !document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
+    if (leavingLoad && state.autoFullScreen && !isFullscreen()) {
+      requestFullscreen();
       
       if (!localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) {
         localStorage.setItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL, "true");
@@ -128,8 +133,8 @@ async function bootstrap() {
           actions: [
             el("button", { class: "btn-ghost", onclick: () => {
               state.autoFullScreen = false;
-              if (document.fullscreenElement) {
-                document.exitFullscreen().catch(() => {});
+              if (isFullscreen()) {
+                exitFullscreen();
               }
               close();
             } }, [t("Core.autoFullScreenModalTurnOff") || "Turn Off"]),
