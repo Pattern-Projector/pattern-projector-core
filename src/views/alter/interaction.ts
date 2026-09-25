@@ -42,7 +42,7 @@ function setupSelectTool(tool: paper.Tool, deps: ToolDependencies) {
     if (selectionBox) selectionBox.remove();
     selectionBox = new deps.paperCore.Path({
       segments: [event.point],
-      strokeColor: new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#d97706'),
+      strokeColor: new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#2563eb'),
       dashArray: [4, 4],
       fillColor: new deps.paperCore.Color(0, 0.6, 1, 0.1),
       closed: false
@@ -255,7 +255,7 @@ function setupSlashTool(tool: paper.Tool, deps: ToolDependencies) {
     for (const item of sideAItems) {
       if (!('originalStrokeColor' in item.data)) item.data.originalStrokeColor = item.strokeColor;
       if (item.className === 'Path' || item.className === 'Shape') {
-        item.strokeColor = new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#d97706');
+        item.strokeColor = new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#2563eb');
       }
       alterState.splitSideA.push(item);
     }
@@ -286,7 +286,7 @@ function setupSpreadTool(tool: paper.Tool, deps: ToolDependencies) {
       alterState.pivotPoint = new deps.paperCore.Path.Circle({
         center: nearestPoint,
         radius: 6 / deps.paperCore.view.zoom,
-        fillColor: new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#d97706'),
+        fillColor: new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#2563eb'),
         strokeColor: new deps.paperCore.Color("white"),
         strokeWidth: 1.5 / deps.paperCore.view.zoom,
       });
@@ -297,7 +297,7 @@ function setupSpreadTool(tool: paper.Tool, deps: ToolDependencies) {
       alterState.spreadPoint = new deps.paperCore.Path.Circle({
         center: nearestPoint,
         radius: 6 / deps.paperCore.view.zoom,
-        fillColor: new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#d97706'),
+        fillColor: new deps.paperCore.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#2563eb'),
         strokeColor: new deps.paperCore.Color("white"),
         strokeWidth: 1.5 / deps.paperCore.view.zoom,
       });

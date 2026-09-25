@@ -213,7 +213,7 @@ export async function renderAlterView(): Promise<ViewResult> {
                alterState.piece1Items.push(item);
                item.selected = false;
                if (!('originalStrokeColor' in item.data)) item.data.originalStrokeColor = item.strokeColor;
-               item.strokeColor = new paper.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#d97706');
+               item.strokeColor = new paper.Color(getComputedStyle(document.documentElement).getPropertyValue('--contrast-ink').trim() || '#2563eb');
             }
           };
           paperProject.activeLayer.children.forEach(gatherSelected);

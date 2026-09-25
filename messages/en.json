@@ -151,14 +151,14 @@
     "horizontal": "Horizontal Overlap",
     "vertical": "Vertical Overlap",
     "fillLine": {
-      "row": "Fill Row With Blank Pages",
-      "column": "Fill Column With Blank Pages"
+      "row": "End Row At This Page",
+      "column": "End Column At This Page"
     },
     "deletePage": "Delete Page",
     "insertLeft": "Insert Blank Left/Before",
     "insertRight": "Insert Blank Right/After",
-    "insertUp": "Insert Blank Up",
-    "insertDown": "Insert Blank Down",
+    "insertUp": "Insert Blank Above",
+    "insertDown": "Insert Blank Below",
     "dragOverlap": "Drag page to overlap",
     "advancedOptions": "Advanced options"
   },
