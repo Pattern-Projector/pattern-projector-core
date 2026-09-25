@@ -193,7 +193,6 @@ export function renderProjectView(): ViewResult {
   const updateFilters = () => {
     const theme = document.documentElement.dataset.theme || "light";
     if (theme === lastFilterTheme) return; // Only update if theme actually changed
-    console.log("[ProjectView] Updating SVG recolor filter for theme:", theme);
     lastFilterTheme = theme;
     
     const recolourHex = theme === "green" ? "#00ff00" : (theme === "dark" ? "#ffffff" : undefined);
@@ -228,7 +227,6 @@ export function renderProjectView(): ViewResult {
         erodeMorphologyEl.setAttribute("radius", newRadius);
       }
     }
-    // console.log("[ProjectView] updateTransform called. Workspace dimensions:", rect.width, rect.height, "isCalibrating:", s.isCalibrating);
     if (patternLayer.style.display !== (s.isCalibrating ? "none" : "block")) {
       patternLayer.style.display = s.isCalibrating ? "none" : "block";
     }
@@ -846,7 +844,6 @@ export function renderProjectView(): ViewResult {
       const ws = document.querySelector(".project-workspace");
       if (!entry || !ws) { 
         if (vs.resizeObserver) vs.resizeObserver.disconnect(); // Disconnect if workspace is no longer in DOM
-        console.log("[ProjectView] ResizeObserver disconnected due to detached workspace.");
         return;
       }
       const { width, height } = entry.contentRect;
@@ -861,7 +858,6 @@ export function renderProjectView(): ViewResult {
       const s = Engine.settings;
       const isInvalidated = s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, document.fullscreenElement !== null);
       const wasInvalidated = container.querySelector('.warning-banner-container .warning-text')?.textContent?.includes('invalidated');
-      console.log('Resize:', {isInvalidated, wasInvalidated, width, height});
       if (isInvalidated && !wasInvalidated && !s.isCalibrating) {
         state.triggerNotify();
       }

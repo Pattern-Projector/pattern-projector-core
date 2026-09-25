@@ -1,4 +1,4 @@
-import { state } from "@/state";
+import { state, type ViewMode } from "@/state";
 import { saveFileToIDB } from "@/lib/storage";
 import MupdfWorker from "@/mupdf-worker.ts?worker";
 import { preRenderPDF, resetSession } from "@/views/prep-engine";
@@ -148,9 +148,6 @@ export async function handleFileSelection(
     preRenderPDF(trueFile);
   }
 }
-
-import type { ViewMode } from "@/state";
-
 /**
  * Determines whether a given view is supported for a specific file name.
  */

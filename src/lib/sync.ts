@@ -2,7 +2,7 @@ export type SyncRole = "standalone" | "controller" | "projector";
 
 export type SyncMessage =
   | { type: "SYNC_STATE"; payload: { view: string; currentFileName: string } }
-  | { type: "SYNC_SETTINGS"; payload: { settings: any } };
+  | { type: "SYNC_SETTINGS"; payload: { settings: unknown } };
 
 class SyncManager {
   private channel: BroadcastChannel;

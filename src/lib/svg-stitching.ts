@@ -54,12 +54,14 @@ export function stitchSVGs(
     const svg = svgs[i];
     const col = i % cols, row = Math.floor(i / cols);
 
+const MIN_SVG_CONTENT_LENGTH = 150;
+    
     let finalRow = row;
     if (verticalAlignment === "bottom") {
       let count = 0;
       for (let r = 0; r < rows; r++) {
         const checkIdx = r * cols + col;
-        if (checkIdx < svgs.length && svgs[checkIdx] && svgs[checkIdx].length > 150) {
+        if (checkIdx < svgs.length && svgs[checkIdx] && svgs[checkIdx].length > MIN_SVG_CONTENT_LENGTH) {
           count++;
         }
       }

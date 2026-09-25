@@ -107,7 +107,6 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
     }
 
     case "EXPORT": {
-      console.log("[Worker] SVG Bypass: Handling type EXPORT for SVG");
       const { format: exportFormat, disabledStyleIds: dsIds } = eventData;
       let exportSvg = processedSvg;
       if (dsIds?.length) {

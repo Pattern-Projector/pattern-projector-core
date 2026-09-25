@@ -3,6 +3,7 @@ import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { createModal, alert as showAlert } from "@/components/modal";
 import { scrambleSvg } from "@/lib/obfuscate";
+import { downloadBlob } from "@/lib/pdf-export";
 
 export function handleGlobalError(error: any) {
   console.error("Global Error Caught:", error);
@@ -110,7 +111,7 @@ async function downloadObfuscatedPattern() {
     if (state.currentSvg) {
       const scrambled = scrambleSvg(state.currentSvg);
       const newBlob = new Blob([scrambled], { type: "image/svg+xml" });
-      triggerDownload(newBlob, fileName, "svg");
+      downloadBlob(newBlob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
     } else {
       if (blob) {
          try {
@@ -121,10 +122,10 @@ async function downloadObfuscatedPattern() {
            const svgString = renderWithLayers(doc, null, 0, mupdf);
            const scrambled = scrambleSvg(svgString);
            const newBlob = new Blob([scrambled], { type: "image/svg+xml" });
-           triggerDownload(newBlob, fileName, "svg");
+           downloadBlob(newBlob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
          } catch (e) {
            console.error("Failed to parse PDF for obfuscation", e);
-           triggerDownload(blob, fileName, "pdf");
+           downloadBlob(blob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.pdf`);
          }
       }
     }
@@ -133,26 +134,15 @@ async function downloadObfuscatedPattern() {
         const text = await blob.text();
         const scrambled = scrambleSvg(text);
         const newBlob = new Blob([scrambled], { type: "image/svg+xml" });
-        triggerDownload(newBlob, fileName, "svg");
+        downloadBlob(newBlob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
     } else if (state.currentSvg) {
         const scrambled = scrambleSvg(state.currentSvg);
         const newBlob = new Blob([scrambled], { type: "image/svg+xml" });
-        triggerDownload(newBlob, fileName, "svg");
+        downloadBlob(newBlob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.svg`);
     }
   } else {
     if (blob) {
-        triggerDownload(blob, fileName, "bin");
+        downloadBlob(blob, `obfuscated-${fileName.replace(/\.[^/.]+$/, "")}.bin`);
     }
   }
-}
-
-function triggerDownload(blob: Blob, baseName: string, ext: string) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `obfuscated-${baseName.replace(/\.[^/.]+$/, "")}.${ext}`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }

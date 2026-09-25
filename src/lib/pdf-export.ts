@@ -35,8 +35,6 @@ export async function convertSvgsToPdf(
       }
       return match;
     });
-    console.log("SVG_EXPORT:", svgStr);
-    
     const svgDoc = parser.parseFromString(svgStr, "image/svg+xml");
     const element = svgDoc.documentElement;
     

@@ -2,7 +2,7 @@ import { state } from "@/state";
 import { deferredInstallPrompt, wasInstalled } from "@/main";
 import { handleFileSelection } from "@/lib/file-utils";
 import { t } from "@/lib/i18n";
-import { el } from "@/lib/dom";
+import { el, isStandalonePWA } from "@/lib/dom";
 import { renderViewSelector } from "@/components/view-selector";
 import { invalidateLoadViewCache } from "@/views/load";
 import { toggleSidebar } from "@/components/sidebar";
@@ -54,10 +54,7 @@ export function renderHeader() {
   const isAndroid = /Android/.test(navigator.userAgent);
   const isMobile = isIOS || isAndroid;
 
-  const isStandalone = 
-    (typeof window.matchMedia === "function" && window.matchMedia("(display-mode: standalone)").matches) ||
-    (navigator as any).standalone === true ||
-    (isMobile && typeof window.matchMedia === "function" && (window.matchMedia("(display-mode: fullscreen)").matches || window.matchMedia("(display-mode: minimal-ui)").matches));
+  const isStandalone = isStandalonePWA();
     
   const isPwaInstalled = localStorage.getItem(STORAGE_KEYS.PWA_INSTALLED) === "true";
   const isChromeAndroid =
@@ -77,13 +74,9 @@ export function renderHeader() {
 
   const isChromium = /Chrome|Edg/.test(navigator.userAgent);
   
-  // Show the install button on all browsers, but warn non-Chromium desktop users.
-  const showInstallBtn = true;
-
   if (
     state.view === "load" &&
-    !isStandalone &&
-    showInstallBtn
+    !isStandalone
   ) {
     const isInstallable = !!deferredInstallPrompt;
     const looksInstalled = isPwaInstalled && !state.forceShowInstallButton;
@@ -135,8 +128,6 @@ export function renderHeader() {
     );
     actions.push(installBtn);
   }
-
-
 
   actions.push(
     el(

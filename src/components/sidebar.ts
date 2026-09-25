@@ -7,6 +7,7 @@ import {
   getLanguageName,
 } from "@/lib/i18n";
 import { el } from "@/lib/dom";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/project-engine";
 import docsSections from "@/docs.md";
 
@@ -76,7 +77,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             const nextTheme =
               themes[(themes.indexOf(currentTheme as any) + 1) % themes.length];
             document.documentElement.dataset.theme = nextTheme;
-            localStorage.setItem("theme", nextTheme);
+            localStorage.setItem(STORAGE_KEYS.THEME, nextTheme);
             state.triggerNotify();
             updateSidebar();
           }
@@ -257,16 +258,13 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           ])
         ];
       case "settings": {
-        const isMenuBottom = document.documentElement.dataset.menuPosition === "bottom";
+        const isMenuBottom = state.menuPosition === "bottom";
         const isShowLabels = state.showButtonLabels;
         return [
           el("button", { 
             class: `menu-item ${isMenuBottom ? "active" : ""}`,
             onclick: () => {
-              const newPos = isMenuBottom ? "top" : "bottom";
-              document.documentElement.dataset.menuPosition = newPos;
-              localStorage.setItem("menuPosition", newPos);
-              state.triggerNotify();
+              state.menuPosition = isMenuBottom ? "top" : "bottom";
               updateSidebar();
             }
           }, [

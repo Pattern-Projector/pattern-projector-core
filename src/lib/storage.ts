@@ -6,17 +6,17 @@ export interface RecentFile {
   data: Blob;
   thumbnail?: string;
   metadata?: {
-    settings?: any;
-    layers?: any[];
-    lineStyles?: any[];
-    projectSettings?: any;
-    traceSettings?: any;
+    settings?: unknown;
+    layers?: unknown[];
+    lineStyles?: unknown[];
+    projectSettings?: unknown;
+    traceSettings?: unknown;
   };
 }
 
 const DB_NAME = "PatternProjectorDB";
 const STORE_NAME = "files";
-const MAX_RECENT_FILES = 11;
+const MAX_RECENT_FILES = 11; // 1 open card + 10 recent files to fit grid nicely
 
 let idbDisabledCache: boolean | null = null;
 
@@ -95,7 +95,7 @@ export async function saveFileToIDB(
       };
     });
   } catch (error: any) {
-    if (error.message === "QuotaExceededError" || error.name === "QuotaExceededError") {
+    if (error instanceof Error && (error.message === "QuotaExceededError" || error.name === "QuotaExceededError")) {
       // If we hit quota, try to delete the oldest file and retry once
       const allFiles = await getAllRecentFiles();
       if (allFiles.length > 0) {

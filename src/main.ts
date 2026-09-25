@@ -14,6 +14,9 @@ import { renderArrangeView } from "@/views/arrange";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { initTooltip } from "@/components/tooltip";
 import { handleGlobalError } from "@/lib/error-handler";
+import { isStandalonePWA, showToast, el } from "@/lib/dom";
+import { t } from "@/lib/i18n";
+import { createModal } from "@/components/modal";
 
 window.addEventListener("error", (event) => {
   handleGlobalError(event.error || new Error(event.message));
@@ -33,8 +36,9 @@ window.addEventListener("beforeinstallprompt", (e) => {
   state.triggerNotify(); // Re-render to show install button
 });
 
-(window as any).state = state;
-
+if (import.meta.env.DEV) {
+  (window as any).state = state;
+}
 
 window.addEventListener("appinstalled", () => {
   deferredInstallPrompt = null;
@@ -48,10 +52,6 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
     navigator.serviceWorker
       .register("/sw.js")
       .then((registration) => {
-        console.log(
-          "Service Worker registered with scope:",
-          registration.scope,
-        );
         
         registration.addEventListener("updatefound", () => {
           const newWorker = registration.installing;
@@ -60,36 +60,7 @@ if ("serviceWorker" in navigator && import.meta.env.PROD) {
             if (newWorker.state === "installed" && !navigator.serviceWorker.controller) {
               if (navigator.webdriver && !window.location.search.includes("test-toast=true")) return;
               
-              const toast = document.createElement("div");
-              toast.textContent = "App is ready to be used offline.";
-              toast.style.cssText = `
-                position: fixed;
-                bottom: 20px;
-                left: 50%;
-                transform: translateX(-50%);
-                background: var(--text-main, #333);
-                color: var(--bg-header, #fff);
-                padding: 12px 24px;
-                border-radius: 8px;
-                font-family: inherit;
-                font-weight: 500;
-                box-shadow: 0 4px 6px rgba(0,0,0,0.1);
-                z-index: 10000;
-                opacity: 0;
-                transition: opacity 0.3s ease-in-out;
-              `;
-              document.body.appendChild(toast);
-              
-              // Fade in
-              requestAnimationFrame(() => {
-                toast.style.opacity = "1";
-              });
-              
-              // Remove after 3 seconds
-              setTimeout(() => {
-                toast.style.opacity = "0";
-                setTimeout(() => toast.remove(), 300);
-              }, 3000);
+              showToast("App is ready to be used offline.");
             }
           });
         });
@@ -107,11 +78,7 @@ async function bootstrap() {
   if (sessionStorage.getItem("pwa_open_attempt") === "true") {
     sessionStorage.removeItem("pwa_open_attempt");
     // If the browser tab reloaded instead of opening the standalone app, the intent failed.
-    const isStandalone = 
-      window.matchMedia("(display-mode: standalone)").matches ||
-      window.matchMedia("(display-mode: fullscreen)").matches ||
-      window.matchMedia("(display-mode: minimal-ui)").matches ||
-      (navigator as any).standalone === true;
+    const isStandalone = isStandalonePWA();
 
     if (!isStandalone) {
       localStorage.removeItem(STORAGE_KEYS.PWA_INSTALLED);
@@ -125,8 +92,7 @@ async function bootstrap() {
       : "light");
   document.documentElement.dataset.theme = savedTheme;
 
-  const savedMenuPos = localStorage.getItem("menuPosition") || "top";
-  document.documentElement.dataset.menuPosition = savedMenuPos;
+  document.documentElement.dataset.menuPosition = state.menuPosition;
   document.documentElement.dataset.showLabels = state.showButtonLabels ? "true" : "false";
 
   initTooltip();
@@ -154,31 +120,23 @@ async function bootstrap() {
     if (leavingLoad && state.autoFullScreen && !document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
       
-      import("@/lib/storage-keys").then(({ STORAGE_KEYS }) => {
-        if (!localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) {
-          localStorage.setItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL, "true");
-          import("@/lib/i18n").then(({ t }) => {
-            import("@/components/modal").then(({ createModal }) => {
-              import("@/lib/dom").then(({ el }) => {
-                const { close } = createModal({
-                  title: t("Core.autoFullScreenModalTitle") || "Auto Full Screen",
-                  body: t("Core.autoFullScreenModalMessage") || "Auto full screen is on by default. You can change this behavior at any time in the sidebar menu.",
-                  actions: [
-                    el("button", { class: "btn-ghost", onclick: () => {
-                      state.autoFullScreen = false;
-                      if (document.fullscreenElement) {
-                        document.exitFullscreen().catch(() => {});
-                      }
-                      close();
-                    } }, [t("Core.autoFullScreenModalTurnOff") || "Turn Off"]),
-                    el("button", { class: "btn-primary", onclick: () => close() }, [t("Core.autoFullScreenModalKeepOn") || "Keep On"])
-                  ]
-                });
-              });
-            });
-          });
-        }
-      });
+      if (!localStorage.getItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL)) {
+        localStorage.setItem(STORAGE_KEYS.HAS_SEEN_AUTO_FULLSCREEN_MODAL, "true");
+        const { close } = createModal({
+          title: t("Core.autoFullScreenModalTitle") || "Auto Full Screen",
+          body: t("Core.autoFullScreenModalMessage") || "Auto full screen is on by default. You can change this behavior at any time in the sidebar menu.",
+          actions: [
+            el("button", { class: "btn-ghost", onclick: () => {
+              state.autoFullScreen = false;
+              if (document.fullscreenElement) {
+                document.exitFullscreen().catch(() => {});
+              }
+              close();
+            } }, [t("Core.autoFullScreenModalTurnOff") || "Turn Off"]),
+            el("button", { class: "btn-primary", onclick: () => close() }, [t("Core.autoFullScreenModalKeepOn") || "Keep On"])
+          ]
+        });
+      }
     }
 
     // Destroy the previous view before rendering the new one

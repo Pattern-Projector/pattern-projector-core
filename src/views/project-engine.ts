@@ -5,6 +5,7 @@ export const PDF_TO_CSS_UNITS = 1; // Kept for backwards compatibility if needed
 
 export * from "@/lib/canvas-utils";
 import { Point, Matrix3x3, getPerspectiveMatrix, matTranslate, matScale, matRotate, mmul, toMatrix3dString, getPointInQuad, getPerspectiveTransform, transformPoint, getNormalizedCoords } from "@/lib/canvas-utils";
+import { type CalibrationContext } from "@/lib/calibration-context";
 
 export interface Line {
   points: [Point, Point];
@@ -83,7 +84,7 @@ export interface ProjectSettings extends CalibrateSettings {
   isWaitingToDrawNewLine: boolean;
 
   patternScale: number;
-  savedCalibrationContext: any;
+  savedCalibrationContext: CalibrationContext | null;
   showScaleMenu: boolean;
 
   // Drafting properties

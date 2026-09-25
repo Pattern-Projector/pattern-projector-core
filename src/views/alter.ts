@@ -13,6 +13,7 @@ import {
 } from "@/views/alter-engine";
 import { activateTool } from "@/views/alter-interaction";
 import { exportSvgContent } from "@/lib/pdf-export";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 
 export async function renderAlterView(): Promise<ViewResult> {
   const paper = (await import("paper")).default;
@@ -130,7 +131,7 @@ export async function renderAlterView(): Promise<ViewResult> {
     },
     setSpreadType: (type) => {
       alterState.spreadType = type;
-      localStorage.setItem("spread_type", type);
+      localStorage.setItem(STORAGE_KEYS.SPREAD_TYPE, type);
       if (alterState.mode === "slash_spread" && alterState.slashLine) {
         if (type === "parallel") {
           if (alterState.pivotPoint) { alterState.pivotPoint.remove(); alterState.pivotPoint = null; }

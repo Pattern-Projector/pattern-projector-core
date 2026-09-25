@@ -1,8 +1,11 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import path from "path";
+import { fileURLToPath } from "url";
 import { marked } from "marked";
 
-function markdownDocsPlugin() {
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+function markdownDocsPlugin(): Plugin {
   return {
     name: "markdown-docs",
     transform(code, id) {
@@ -48,8 +51,7 @@ export default defineConfig({
   },
   preview: {
     headers: {
-      // This applies to all files in preview mode.
-      // It helps prevent the "stale code" issue during testing.
+      // Prevents stale code during testing
       "Cache-Control": "no-cache",
       "Cross-Origin-Opener-Policy": "same-origin",
       "Cross-Origin-Embedder-Policy": "require-corp",

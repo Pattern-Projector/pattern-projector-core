@@ -13,25 +13,27 @@ export function logCalibrationContextDifferences(
   context: CalibrationContext,
   fullScreen: boolean,
 ): void {
-  const current = getCalibrationContext(fullScreen);
-  console.log("CalibrationContext differences:");
-  if (context.windowInnerWidth !== current.windowInnerWidth) {
-    console.log("windowInnerWidth:", context.windowInnerWidth, current.windowInnerWidth);
-  }
-  if (context.windowInnerHeight !== current.windowInnerHeight) {
-    console.log("windowInnerHeight:", context.windowInnerHeight, current.windowInnerHeight);
-  }
-  if (context.windowScreenTop !== current.windowScreenTop) {
-    console.log("windowScreenTop:", context.windowScreenTop, current.windowScreenTop);
-  }
-  if (context.windowScreenLeft !== current.windowScreenLeft) {
-    console.log("windowScreenLeft:", context.windowScreenLeft, current.windowScreenLeft);
-  }
-  if (context.devicePixelRatio !== current.devicePixelRatio) {
-    console.log("devicePixelRatio:", context.devicePixelRatio, current.devicePixelRatio);
-  }
-  if (context.fullScreen !== current.fullScreen) {
-    console.log("fullScreen:", context.fullScreen, current.fullScreen);
+  if (import.meta.env.DEV) {
+    const current = getCalibrationContext(fullScreen);
+    console.log("CalibrationContext differences:");
+    if (context.windowInnerWidth !== current.windowInnerWidth) {
+      console.log("windowInnerWidth:", context.windowInnerWidth, current.windowInnerWidth);
+    }
+    if (context.windowInnerHeight !== current.windowInnerHeight) {
+      console.log("windowInnerHeight:", context.windowInnerHeight, current.windowInnerHeight);
+    }
+    if (context.windowScreenTop !== current.windowScreenTop) {
+      console.log("windowScreenTop:", context.windowScreenTop, current.windowScreenTop);
+    }
+    if (context.windowScreenLeft !== current.windowScreenLeft) {
+      console.log("windowScreenLeft:", context.windowScreenLeft, current.windowScreenLeft);
+    }
+    if (context.devicePixelRatio !== current.devicePixelRatio) {
+      console.log("devicePixelRatio:", context.devicePixelRatio, current.devicePixelRatio);
+    }
+    if (context.fullScreen !== current.fullScreen) {
+      console.log("fullScreen:", context.fullScreen, current.fullScreen);
+    }
   }
 }
 
@@ -108,11 +110,5 @@ export function getIsInvalidatedCalibrationContextWithPointerEvent(
       ? false
       : Math.abs(context.clientScreenLeft - current.clientScreenLeft) > 3;
       
-  if (context.clientScreenTop !== current.clientScreenTop) {
-    console.log("clientScreenTop:", context.clientScreenTop, current.clientScreenTop);
-  }
-  if (context.clientScreenLeft !== current.clientScreenLeft) {
-    console.log("clientScreenLeft:", context.clientScreenLeft, current.clientScreenLeft);
-  }
   return (topDiff || leftDiff) && !context.fullScreen;
 }

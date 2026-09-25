@@ -324,10 +324,14 @@ export function filterSvgByStyles(svg: string, disabledStyleIds: string[]): stri
     .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"], image[data-style-group-id="${gid}"], use[data-style-group-id="${gid}"] { display: none !important; }`)
     .join("\n");
 
-  return filteredSvg.replace(/<svg([^>]*)>/, (match, attrs) => {
+  return ensureSvgNamespaces(filteredSvg, css);
+}
+
+function ensureSvgNamespaces(svg: string, injectedCss?: string): string {
+  return svg.replace(/<svg([^>]*)>/, (match, attrs) => {
     const xmlns = attrs.includes("xmlns=") ? "" : ' xmlns="http://www.w3.org/2000/svg"';
     const xlink = attrs.includes("xmlns:xlink=") ? "" : ' xmlns:xlink="http://www.w3.org/1999/xlink"';
-    return `<svg${xmlns}${xlink}${attrs}><style>${css}</style>`;
+    return `<svg${xmlns}${xlink}${attrs}>${injectedCss ? `<style>${injectedCss}</style>` : ""}`;
   });
 }
 
@@ -354,11 +358,7 @@ export function applyStyleOverridesToSvg(svg: string, overrides: Record<string, 
   if (svg.includes("<style>")) {
     return svg.replace("<style>", `<style>\n${css}`);
   } else {
-    return svg.replace(/<svg([^>]*)>/, (match, attrs) => {
-      const xmlns = attrs.includes("xmlns=") ? "" : ' xmlns="http://www.w3.org/2000/svg"';
-      const xlink = attrs.includes("xmlns:xlink=") ? "" : ' xmlns:xlink="http://www.w3.org/1999/xlink"';
-      return `<svg${xmlns}${xlink}${attrs}><style>${css}</style>`;
-    });
+    return ensureSvgNamespaces(svg, css);
   }
 }
 

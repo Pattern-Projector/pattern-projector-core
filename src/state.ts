@@ -32,9 +32,10 @@ export class AppState {
 
   private _autoFullScreen: boolean = true;
   private _showButtonLabels: boolean = false;
+  private _menuPosition: "top" | "bottom" = "top";
 
   constructor() {
-    // Load autoFullScreen and showButtonLabels from localStorage
+    // Load persisted settings from localStorage
     try {
       const stored = localStorage.getItem(STORAGE_KEYS.AUTO_FULLSCREEN);
       if (stored !== null) {
@@ -43,6 +44,10 @@ export class AppState {
       const storedLabels = localStorage.getItem(STORAGE_KEYS.SHOW_BUTTON_LABELS);
       if (storedLabels !== null) {
         this._showButtonLabels = storedLabels === "true";
+      }
+      const storedMenuPos = localStorage.getItem(STORAGE_KEYS.MENU_POSITION);
+      if (storedMenuPos === "top" || storedMenuPos === "bottom") {
+        this._menuPosition = storedMenuPos;
       }
     } catch (e) {
       // Ignore localStorage errors
@@ -140,6 +145,22 @@ export class AppState {
     } catch (e) {}
     if (typeof document !== "undefined") {
       document.documentElement.dataset.showLabels = val ? "true" : "false";
+    }
+    this.triggerNotify();
+  }
+
+  get menuPosition() {
+    return this._menuPosition;
+  }
+
+  set menuPosition(val: "top" | "bottom") {
+    if (this._menuPosition === val) return;
+    this._menuPosition = val;
+    try {
+      localStorage.setItem(STORAGE_KEYS.MENU_POSITION, val);
+    } catch (e) {}
+    if (typeof document !== "undefined") {
+      document.documentElement.dataset.menuPosition = val;
     }
     this.triggerNotify();
   }

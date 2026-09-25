@@ -283,8 +283,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         workspace.classList.add("dragging-handle");
         document.documentElement.classList.add("dragging-handle-active");
         
-        console.log("[project-gestures] NEW RECTANGLE CREATED. rectIndex:", s.selectedRectangleIndex, "handleIndex:", 2);
-
         updateDraftingView();
         return true;
       }
@@ -465,7 +463,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }
 
       if (s.showDraftingToolbar && s.isDrawing && vs.dragRectIndex >= 0 && vs.dragRectHandleIndex >= 0) {
-        console.log("[project-gestures] onDrag rect drawing. dx:", dx, "dy:", dy, "handleIndex:", vs.dragRectHandleIndex);
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const { totalW, totalH } = getStitchedDimensions();
     
@@ -474,7 +471,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const patternPt = Engine.transformPoint(matPt, matToPattern);
 
         const rectObj = s.rectangles[vs.dragRectIndex];
-        console.log("[project-gestures] onDrag pt:", patternPt.x, patternPt.y, "rect start:", rectObj.x, rectObj.y);
         
         // dragRectHandleIndex: 0=TL, 1=TR, 2=BR, 3=BL, 4=center
         if (vs.dragRectHandleIndex === 4) { // Center drag

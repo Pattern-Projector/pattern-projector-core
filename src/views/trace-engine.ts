@@ -1,9 +1,7 @@
 import { state } from "@/state";
 import { CalibrateSettings } from "@/views/project-engine";
-import { getPointInQuad } from "@/lib/canvas-utils";
+import { getPointInQuad, Point } from "@/lib/canvas-utils";
 import { mirrorPieceElements, rotatePieceElements, movePieceElements } from "./trace-math";
-
-export interface Point { x: number; y: number; }
 
 export interface TraceNotch {
   t: number;
