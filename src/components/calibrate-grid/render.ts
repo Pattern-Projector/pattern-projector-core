@@ -69,19 +69,26 @@ function renderPerspectiveLine(
   return `<line x1="${screenClipped.x1}" y1="${screenClipped.y1}" x2="${screenClipped.x2}" y2="${screenClipped.y2}" stroke="${color}" stroke-width="${width}" opacity="${opacity}" />`;
 }
 
+function renderChevron(pQuad: { u: number, v: number }, angleDeg: number, pts: { x: number, y: number }[], color: string): string {
+  const ctr = getPointInQuad(pts, pQuad.u, pQuad.v);
+  return `<g transform="translate(${ctr.x}, ${ctr.y}) rotate(${angleDeg})"><path d="M20,-20 L10,0 L20,20" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" /></g>`;
+}
+
 export function updateSvgGrid(
   svgOverlay: SVGSVGElement,
   s: CalibrateSettings,
   theme: string,
   isOverlay: boolean,
   focusIdx: number | number[] = -1,
-  dragIdx: number | number[] = -1
+  dragIdx: number | number[] = -1,
+  hoverIdx: number | number[] = -1
 ) {
   const pts = s.points;
   if (pts.length < 4) { svgOverlay.innerHTML = ""; return; }
 
   const focusList = Array.isArray(focusIdx) ? focusIdx : (focusIdx >= 0 ? [focusIdx] : []);
   const dragList = Array.isArray(dragIdx) ? dragIdx : (dragIdx >= 0 ? [dragIdx] : []);
+  const hoverList = Array.isArray(hoverIdx) ? hoverIdx : (hoverIdx >= 0 ? [hoverIdx] : []);
 
   const gridColor = theme === "green" ? "#00ff00" : "currentColor";
   const globalAlpha = isOverlay ? 0.4 : 1.0;
@@ -106,7 +113,16 @@ export function updateSvgGrid(
     paths += `<path d="${quadD}" fill="#000000" stroke="${gridColor}" stroke-width="2" opacity="1" />`;
   } else {
     if (sEng.isCalibrating || sEng.showBorder || (!isOverlay)) {
-      paths += `<path d="${quadD}" fill="none" stroke="${gridColor}" stroke-width="2" opacity="${globalAlpha}" />`;
+      if (sEng.isCalibrating && !isOverlay) {
+        for (let i = 0; i < 4; i++) {
+          const j = (i + 1) % 4;
+          const isHovered = hoverList.includes(i) && hoverList.includes(j);
+          const dashAttr = isHovered ? ' stroke-dasharray="4,4"' : "";
+          paths += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="${gridColor}" stroke-width="2" opacity="${globalAlpha}"${dashAttr} />`;
+        }
+      } else {
+        paths += `<path d="${quadD}" fill="none" stroke="${gridColor}" stroke-width="2" opacity="${globalAlpha}" />`;
+      }
     }
 
     if (sEng.isCalibrating && !isOverlay && pts.length >= 4) {
@@ -116,6 +132,17 @@ export function updateSvgGrid(
           paths += `<line x1="${pts[i].x}" y1="${pts[i].y}" x2="${pts[j].x}" y2="${pts[j].y}" stroke="#7e22ce" stroke-width="6" stroke-linecap="round" />`;
         }
       }
+
+      const hasTop = focusList.includes(0) && focusList.includes(1);
+      const hasRight = focusList.includes(1) && focusList.includes(2);
+      const hasBottom = focusList.includes(2) && focusList.includes(3);
+      const hasLeft = focusList.includes(0) && focusList.includes(3);
+      const chevronColor = theme === "green" ? "#00ff00" : "#7e22ce";
+
+      if (hasTop) paths += renderChevron({ u: 0.5, v: 0 }, 90, pts, chevronColor);
+      if (hasBottom) paths += renderChevron({ u: 0.5, v: 1 }, 270, pts, chevronColor);
+      if (hasLeft) paths += renderChevron({ u: 0, v: 0.5 }, 0, pts, chevronColor);
+      if (hasRight) paths += renderChevron({ u: 1, v: 0.5 }, 180, pts, chevronColor);
     }
 
     if (!sEng.isCalibrating && sEng.showPaper) {
@@ -277,13 +304,15 @@ export function updateSvgGrid(
     const strokeBase = theme === "green" ? "0, 255, 0" : (theme === "light" ? "0, 0, 0" : "255, 255, 255");
 
     pts.forEach((p, i) => {
-      const isFocused = focusList.includes(i) || dragList.includes(i);
+      const isFocused = (focusList.includes(i) || dragList.includes(i)) && focusList.length === 1;
       const isMarker = i === 4;
       const radius = isFocused ? 24 : 10;
       const stroke = isFocused ? (isMarker ? "#9333ea" : "#7e22ce") : outlineColor;
       const strokeWidth = isFocused ? 8 : 3;
+      const isHovered = hoverList.length === 1 && hoverList.includes(i);
+      const dash = isHovered ? ' stroke-dasharray="4,4"' : "";
 
-      paths += `<circle cx="${p.x}" cy="${p.y}" r="${radius}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}" />`;
+      paths += `<circle cx="${p.x}" cy="${p.y}" r="${radius}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dash} />`;
 
       if (isMarker) {
         const fill = isFocused ? stroke : `rgba(${strokeBase}, 0.9)`;

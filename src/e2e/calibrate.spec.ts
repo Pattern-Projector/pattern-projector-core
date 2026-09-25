@@ -162,4 +162,98 @@ test.describe('Calibration Grid', () => {
       expect(Number(y2)).toBeLessThan(100);
     }
   });
+
+  test('should drag calibration edge with axis constraint and show chevron', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('project-settings', JSON.stringify({
+        calibrationMode: 'custom_grid',
+        width: 10,
+        height: 10,
+        unit: 'in',
+        points: [
+          { x: 100, y: 100 },
+          { x: 500, y: 100 },
+          { x: 500, y: 500 },
+          { x: 100, y: 500 }
+        ]
+      }));
+    });
+
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.waitForSelector('.view-project');
+    await page.waitForTimeout(500);
+
+    const workspace = page.locator('.calibrate-workspace');
+    const box = await workspace.boundingBox();
+    if (box) {
+      await page.mouse.move(box.x + 300, box.y + 100);
+      await page.mouse.down();
+      // Move diagonally; horizontal motion will be ignored by constraint
+      await page.mouse.move(box.x + 350, box.y + 160);
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+
+      await expect(page.locator('.calibrate-workspace svg line[stroke="#7e22ce"]')).toBeAttached();
+
+      await expect(page).toHaveScreenshot('calibrate-grid-edge-drag.png', {
+        fullPage: true,
+      });
+    }
+  });
+
+  test('should pan entire calibration grid when dragging inside grid', async ({ page }) => {
+    await page.addInitScript(() => {
+      window.localStorage.setItem('project-settings', JSON.stringify({
+        calibrationMode: 'custom_grid',
+        width: 10,
+        height: 10,
+        unit: 'in',
+        points: [
+          { x: 150, y: 150 },
+          { x: 550, y: 150 },
+          { x: 550, y: 550 },
+          { x: 150, y: 550 }
+        ]
+      }));
+    });
+
+    await page.goto('/');
+    await page.waitForSelector('.open-card');
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.click('.open-card');
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles('tests/fixtures/layered-pattern.svg');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
+
+    await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
+    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.waitForSelector('.view-project');
+    await page.waitForTimeout(500);
+
+    const workspace = page.locator('.calibrate-workspace');
+    const box = await workspace.boundingBox();
+    if (box) {
+      // Drag inside grid to pan
+      await page.mouse.move(box.x + 350, box.y + 350);
+      await page.mouse.down();
+      await page.mouse.move(box.x + 450, box.y + 400);
+      await page.mouse.up();
+      await page.waitForTimeout(300);
+
+      await expect(page).toHaveScreenshot('calibrate-grid-pan.png', {
+        fullPage: true,
+      });
+    }
+  });
 });

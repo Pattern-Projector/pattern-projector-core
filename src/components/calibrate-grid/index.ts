@@ -89,6 +89,56 @@ function distToSegment(p: { x: number, y: number }, p1: { x: number, y: number }
   return Math.hypot(p.x - (p1.x + t * dx), p.y - (p1.y + t * dy));
 }
 
+export function isPointInQuad(p: { x: number, y: number }, pts: { x: number, y: number }[]): boolean {
+  if (pts.length < 4) return false;
+  let positive = false;
+  let negative = false;
+  for (let i = 0; i < 4; i++) {
+    const p1 = pts[i];
+    const p2 = pts[(i + 1) % 4];
+    const cross = (p2.x - p1.x) * (p.y - p1.y) - (p2.y - p1.y) * (p.x - p1.x);
+    if (cross > 0) positive = true;
+    if (cross < 0) negative = true;
+    if (positive && negative) return false;
+  }
+  return true;
+}
+
+export function isNearCenter(p: { x: number, y: number }, pts: { x: number, y: number }[], cornerMargin = 96): boolean {
+  if (pts.length < 4) return false;
+  const cx = (pts[0].x + pts[1].x + pts[2].x + pts[3].x) / 4;
+  const cy = (pts[0].y + pts[1].y + pts[2].y + pts[3].y) / 4;
+  return Math.hypot(p.x - cx, p.y - cy) < 2 * cornerMargin;
+}
+
+export function selectIndicesAt(x: number, y: number, pts: { x: number, y: number }[]): number[] {
+  if (pts.length === 0) return [];
+  const cornerIdx = pts.findIndex(p => Math.hypot(p.x - x, p.y - y) < 24);
+  if (cornerIdx !== -1) return [cornerIdx];
+
+  let edgeIdx = -1;
+  let minEdgeDist = 24;
+  if (pts.length >= 4) {
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      const d = distToSegment({ x, y }, pts[i], pts[j]);
+      if (d < minEdgeDist) {
+        minEdgeDist = d;
+        edgeIdx = i;
+      }
+    }
+  }
+  if (edgeIdx !== -1) {
+    return [edgeIdx, (edgeIdx + 1) % 4];
+  }
+
+  if (pts.length >= 4 && (isPointInQuad({ x, y }, pts) || isNearCenter({ x, y }, pts))) {
+    return [0, 1, 2, 3];
+  }
+
+  return [];
+}
+
 export function renderCalibrateGrid(s: CalibrateSettings, options: { 
   onUpdate: () => void, 
   onSave?: () => void,
@@ -102,7 +152,10 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 }) {
   let dragIndices: number[] = [];
   let focusIndices: number[] = [];
+  let hoverIndices: number[] = [];
   let dragOffsets: { x: number, y: number }[] = [];
+  let startDragPos = { x: 0, y: 0 };
+  let startPoints: { x: number, y: number }[] = [];
 
   const widthStepper = renderStepper(s.width, 1, 1000, (val) => {
     s.width = val;
@@ -140,7 +193,21 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
 
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
-    updateSvgGrid(svgOverlay, s, options.theme || document.documentElement.dataset.theme || "light", isOverlayVal, focusIndices, dragIndices);
+    updateSvgGrid(svgOverlay, s, options.theme || document.documentElement.dataset.theme || "light", isOverlayVal, focusIndices, dragIndices, hoverIndices);
+
+    if (dragIndices.length > 0) {
+      container.style.cursor = "grabbing";
+    } else if (hoverIndices.length === 4) {
+      container.style.cursor = "grab";
+    } else if (hoverIndices.length === 2) {
+      const isTB = (hoverIndices.includes(0) && hoverIndices.includes(1)) || (hoverIndices.includes(2) && hoverIndices.includes(3));
+      container.style.cursor = isTB ? "ns-resize" : "ew-resize";
+    } else if (hoverIndices.length === 1) {
+      container.style.cursor = "move";
+    } else {
+      container.style.cursor = "";
+    }
+
     const pts = s.points;
     const isConvex = isQuadConvexProjective(pts, s.width, s.height);
     const isCal = (s as any).isCalibrating ?? true;
@@ -171,6 +238,13 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     class: `calibrate-workspace`,
     tabindex: "0",
     onkeydown: (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (focusIndices.length > 0) {
+          focusIndices = [];
+          updateUI();
+          options.onDragHandle?.(0, 0, false);
+        }
+      }
       if (e.key === "Tab") {
         e.preventDefault();
         const count = s.points.length;
@@ -297,48 +371,20 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
     if (isOverlayVal) return;
     if ((e.target as HTMLElement)?.closest?.(".movement-pad")) return;
+    if ((e.target as HTMLElement)?.closest?.(".calibrate-stepper")) return;
     
     container.focus();
     const r = container.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
-    const cornerIdx = s.points.findIndex(p => Math.hypot(p.x - x, p.y - y) < 24);
-    if (cornerIdx !== -1) {
-      dragIndices = [cornerIdx];
-      focusIndices = [cornerIdx];
-    } else {
-      let edgeIdx = -1;
-      let minEdgeDist = 20;
-      if (s.points.length >= 4) {
-        for (let i = 0; i < 4; i++) {
-          const j = (i + 1) % 4;
-          const d = distToSegment({ x, y }, s.points[i], s.points[j]);
-          if (d < minEdgeDist) {
-            minEdgeDist = d;
-            edgeIdx = i;
-          }
-        }
-      }
-      if (edgeIdx !== -1) {
-        dragIndices = [edgeIdx, (edgeIdx + 1) % 4];
-        focusIndices = [edgeIdx, (edgeIdx + 1) % 4];
-      } else if (s.points.length >= 4) {
-        const cx = (s.points[0].x + s.points[1].x + s.points[2].x + s.points[3].x) / 4;
-        const cy = (s.points[0].y + s.points[1].y + s.points[2].y + s.points[3].y) / 4;
-        if (Math.hypot(x - cx, y - cy) < 40) {
-          dragIndices = [0, 1, 2, 3];
-          focusIndices = [0, 1, 2, 3];
-        } else {
-          dragIndices = [];
-          focusIndices = [];
-        }
-      } else {
-        dragIndices = [];
-        focusIndices = [];
-      }
-    }
+    const selected = selectIndicesAt(x, y, s.points);
+    dragIndices = [...selected];
+    focusIndices = [...selected];
+    hoverIndices = [];
 
     if (dragIndices.length > 0) {
       dragOffsets = dragIndices.map(idx => ({ x: s.points[idx].x - x, y: s.points[idx].y - y }));
+      startDragPos = { x, y };
+      startPoints = s.points.map(p => ({ ...p }));
       e.stopPropagation();
       container.setPointerCapture(e.pointerId);
       updateUI();
@@ -352,9 +398,20 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   };
 
   container.onpointermove = (e) => {
-    if (dragIndices.length === 0) return;
     const r = container.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
+
+    if (dragIndices.length === 0) {
+      const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
+      if (isOverlayVal) return;
+      const newHover = selectIndicesAt(x, y, s.points);
+      const changed = newHover.length !== hoverIndices.length || newHover.some((v, i) => v !== hoverIndices[i]);
+      if (changed) {
+        hoverIndices = newHover;
+        updateUI();
+      }
+      return;
+    }
 
     if (dragIndices.length === 1 && dragIndices[0] === 4) {
       const targetPoint = { x: x + dragOffsets[0].x, y: y + dragOffsets[0].y };
@@ -366,10 +423,17 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       s.height = targetHeight;
       s.points[4] = getPointInQuad(s.points, s.handleUnitsX / targetWidth, (targetHeight - s.handleUnitsY) / targetHeight);
     } else {
-      for (let k = 0; k < dragIndices.length; k++) {
-        const idx = dragIndices[k];
-        if (idx < 4) {
-          s.points[idx] = { x: x + dragOffsets[k].x, y: y + dragOffsets[k].y };
+      let dx = x - startDragPos.x;
+      let dy = y - startDragPos.y;
+      if (dragIndices.length === 2) {
+        const isTB = (dragIndices.includes(0) && dragIndices.includes(1)) || (dragIndices.includes(2) && dragIndices.includes(3));
+        const isLR = (dragIndices.includes(0) && dragIndices.includes(3)) || (dragIndices.includes(1) && dragIndices.includes(2));
+        if (isTB) dx = 0;
+        else if (isLR) dy = 0;
+      }
+      for (const idx of dragIndices) {
+        if (idx < 4 && startPoints[idx]) {
+          s.points[idx] = { x: startPoints[idx].x + dx, y: startPoints[idx].y + dy };
         }
       }
       if (s.points.length === 5 && !dragIndices.includes(4)) {
@@ -381,6 +445,13 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
     updateUI();
     options.onUpdate?.();
+  };
+
+  container.onpointerleave = () => {
+    if (dragIndices.length === 0 && hoverIndices.length > 0) {
+      hoverIndices = [];
+      updateUI();
+    }
   };
 
   container.onpointerup = () => { 

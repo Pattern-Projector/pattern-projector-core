@@ -8,6 +8,8 @@
   overflow: hidden;
   touch-action: none;
   pointer-events: auto;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 .calibrate-workspace.is-overlay {
