@@ -17,6 +17,19 @@ export function scrambleSvg(svgString: string): string {
     return scrambledNum.toFixed(2);
   };
 
+  // Convert images to rects
+  const imageElements = doc.querySelectorAll("image");
+  imageElements.forEach((el) => {
+    const rect = doc.createElementNS("http://www.w3.org/2000/svg", "rect");
+    Array.from(el.attributes).forEach((attr) => {
+      if (attr.name !== "href" && attr.name !== "xlink:href") {
+        rect.setAttribute(attr.name, attr.value);
+      }
+    });
+    rect.setAttribute("fill", "#cccccc");
+    el.replaceWith(rect);
+  });
+
   // Scramble paths
   const pathElements = doc.querySelectorAll("path");
   pathElements.forEach((el) => {
