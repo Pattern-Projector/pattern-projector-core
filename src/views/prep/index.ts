@@ -167,11 +167,19 @@ const pageGridComponent = createPageGrid({
       }
     });
 
+    const disabledStyleGroupIds = new Set(
+      styles
+        .filter((s: any) => s.visible === false)
+        .map((s: any) => s.id.split(":::")[0].replace("#", ""))
+    );
+
     allSvgElements.forEach(svgEl => {
       const elementsToHighlight = svgEl.querySelectorAll("[data-style-group-id]");
       elementsToHighlight.forEach(el => {
-        if (el.closest(".hit-targets-group")) return;
         const elementStyleGroupId = el.getAttribute("data-style-group-id");
+        const isHidden = elementStyleGroupId ? disabledStyleGroupIds.has(elementStyleGroupId) : false;
+        (el as SVGElement).style.display = isHidden ? "none" : "";
+        if (el.closest(".hit-targets-group")) return;
         if (vs.highlightedStyleGroupId && elementStyleGroupId === vs.highlightedStyleGroupId) {
           el.classList.add("highlighted-line");
         } else {
@@ -241,8 +249,18 @@ const pageGridComponent = createPageGrid({
   const triggerRender = () => {
     vs.highlightedStyleGroupId = null; // Clear highlights on new render cycle
     applyHighlightToSVGs();
-    status.style.display = "flex";
-    loadingText.textContent = t("Core.loading") || "";
+
+    const expectedPages = Engine.cachedPrepData?.pageCount
+      ? getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount, settings.currentLineCount).length
+      : 0;
+    const hasExistingContent = Engine.currentPageSVGs.length > 0 &&
+      Engine.currentPageSVGs.length === expectedPages &&
+      !Engine.currentPageSVGs.some(s => s.includes("Loading..."));
+
+    if (!hasExistingContent) {
+      status.style.display = "flex";
+      loadingText.textContent = t("Core.loading") || "";
+    }
     
     const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
     
@@ -252,7 +270,9 @@ const pageGridComponent = createPageGrid({
     }
 
     Engine.requestRender(runMime, disabledStyleIds, (placeholders) => {
-      handleWorkerData({ type: "RESULT", svgs: placeholders });
+      if (!hasExistingContent) {
+        handleWorkerData({ type: "RESULT", svgs: placeholders });
+      }
     });
   };
 
