@@ -55,7 +55,7 @@
     "scale": "Scale Pattern",
     "hideScaleWarning": "Disable Warning Banner",
     "editScale": "Edit Scale",
-    "warningScaleInvalidated": "Scale is off (Calibration invalidated)",
+    "warningScaleInvalidated": "Scale is off (Calibration needed)",
     "warningScaleImage": "Check scale before cutting (Image file)",
     "warningScaleChanged": "Scale is off",
     "warningCornersConvex": "Adjust corners outward to form a 4-sided grid",

@@ -514,7 +514,7 @@ export function renderProjectView(): ViewResult {
           const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, "column", "top", true);
           patternLayer.innerHTML = stitchedSvg;
           updateCachedPages();
-          (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
+          if (magnifier.firstChild) (magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
           adjustMultilineTextSpacing(patternLayer, PrepEngine.cachedPrepData?.lineStyles || []);
           if (magnifier.firstChild) adjustMultilineTextSpacing(magnifier.firstChild as HTMLElement, PrepEngine.cachedPrepData?.lineStyles || []);
           updateTransform();
@@ -813,7 +813,7 @@ export function renderProjectView(): ViewResult {
     const shouldShowWarning = !s.isCalibrating && (isInvalidated || (!Engine.session.isScaleWarningDismissed && (isImage || isScaleChanged)));
     
     let warningMessage = "";
-    if (isInvalidated) warningMessage = t("Core.warningScaleInvalidated") || "Scale is off (Calibration invalidated)";
+    if (isInvalidated) warningMessage = t("Core.warningScaleInvalidated") || "Scale is off (Calibration needed)";
     else if (isImage) warningMessage = t("Core.warningScaleImage") || "Check scale before cutting (Image file)";
     else if (isScaleChanged) warningMessage = `${t("Core.warningScaleChanged") || "Scale is off"} (${s.patternScale}%)`;
     

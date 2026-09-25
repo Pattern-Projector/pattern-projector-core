@@ -1,4 +1,5 @@
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
+import { getPageNumbers } from "@/lib/pagination";
 import { state, type ViewResult } from "@/state";
 import { t } from "@/lib/i18n";
 import { el } from "@/lib/dom";
@@ -506,7 +507,8 @@ const pageGridComponent = createPageGrid({
       startWorkerTasks(Engine.currentPdfBuffer);
     }
 
-    if (Engine.currentPageSVGs.length === 0 && Engine.cachedPrepData?.pageCount) {
+    const expectedPages = getPageNumbers(settings.currentPageRange, Engine.cachedPrepData?.pageCount || 1).length;
+    if (Engine.currentPageSVGs.length !== expectedPages && Engine.cachedPrepData?.pageCount) {
       triggerRender();
     }
   }
