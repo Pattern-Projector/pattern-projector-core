@@ -190,14 +190,12 @@ async function bootstrap() {
     // replaceChildren is an atomic way to update content and prevent layout flickering.
     headerContainer.replaceChildren(renderHeader());
 
-    const nodes: (Node | string)[] = [viewNode];
-
     if (showFooter) {
-      nodes.push(renderFooter());
+      viewNode.appendChild(renderFooter());
     }
-    
+
     // Clearing and updating in one step prevents footers or views from stacking if route() overlaps
-    viewContainer.replaceChildren(...nodes);
+    viewContainer.replaceChildren(viewNode);
   };
 
   window.addEventListener("popstate", (event) => {

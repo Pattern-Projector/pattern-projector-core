@@ -6,6 +6,7 @@
   flex: 1;
   overflow-y: auto;
   touch-action: pan-y;
+  display: flex;
   flex-direction: column;
 }
 

@@ -39,6 +39,10 @@
   transform: translate(-50%, -50%) rotate(-90deg);
 }
 
+.height-stepper .stepper-input {
+  transform: rotate(90deg);
+}
+
 .movement-pad {
   position: fixed;
   top: 50%;

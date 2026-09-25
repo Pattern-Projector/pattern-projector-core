@@ -1,5 +1,6 @@
 .app-footer {
   margin-top: auto;
+  flex-shrink: 0;
   padding: 1rem 1.5rem calc(1rem + env(safe-area-inset-bottom, 0px));
   display: flex;
   flex-flow: row wrap;

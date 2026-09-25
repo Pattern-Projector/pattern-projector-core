@@ -300,6 +300,55 @@ test.describe("Load View Integration", () => {
     const scrollAfter = await page.evaluate(() => document.querySelector('.view-load')?.scrollTop || 0);
     expect(scrollAfter).toBe(scrollBefore);
   });
+
+  test('should sit at bottom of page when empty and be pushed below patterns when they fill the screen', async ({ page }) => {
+    await page.setViewportSize({ width: 800, height: 500 });
+    await page.goto('/');
+
+    const footer = page.locator('.app-footer');
+    await expect(footer).toBeVisible();
+
+    // When empty, footer sits at bottom of viewport
+    const emptyFooterBox = await footer.boundingBox();
+    expect(emptyFooterBox).not.toBeNull();
+    if (emptyFooterBox) {
+      expect(emptyFooterBox.y + emptyFooterBox.height).toBeCloseTo(500, -1);
+    }
+
+    // Upload patterns to fill and overflow the screen
+    for (let i = 1; i <= 6; i++) {
+      const minimalSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text y="20">Pattern ${i}</text></svg>`;
+      await page.setInputFiles('#header-file-input', {
+        name: `pattern-overflow-${i}.svg`,
+        mimeType: 'image/svg+xml',
+        buffer: Buffer.from(minimalSvg),
+      });
+      await page.waitForSelector(`.recent-card:has-text("pattern-overflow-${i}.svg")`);
+    }
+
+    // At top of scroll, footer should be pushed down beyond initial viewport
+    const initialScrollTop = await page.evaluate(() => document.querySelector('.view-load')?.scrollTop || 0);
+    expect(initialScrollTop).toBe(0);
+    await expect(footer).not.toBeInViewport();
+
+    // Scroll to the bottom of the view
+    await page.evaluate(() => {
+      const container = document.querySelector('.view-load');
+      if (container) {
+        container.scrollTop = container.scrollHeight;
+      }
+    });
+
+    // After scrolling down, footer should be visible and positioned below the patterns grid
+    await expect(footer).toBeInViewport();
+    const gridBox = await page.locator('.recent-grid').boundingBox();
+    const scrolledFooterBox = await footer.boundingBox();
+    expect(scrolledFooterBox).not.toBeNull();
+    expect(gridBox).not.toBeNull();
+    if (scrolledFooterBox && gridBox) {
+      expect(scrolledFooterBox.y).toBeGreaterThanOrEqual(gridBox.y + gridBox.height - 1);
+    }
+  });
 });
 
 
