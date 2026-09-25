@@ -158,7 +158,8 @@
   align-items: center;
   width: 100%;
   gap: 1rem;
-  overflow: hidden;
+  overflow: visible;
+  padding: 0 4px;
 }
 
 .shared-sticky-controls {
@@ -166,7 +167,7 @@
   gap: 0.5rem;
   flex-shrink: 0;
   border-right: 1px solid var(--border-main);
-  padding-right: 1rem;
+  padding: 0 1rem 0 0;
   align-items: center;
 }
 
@@ -253,68 +254,61 @@
   opacity: 1 !important;
 }
 
-/* Settings Popup styling */
-.style-chip-popup {
-  position: absolute;
-  z-index: 10000;
-  background-color: var(--card-bg);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  box-shadow: 0 4px 12px var(--shadow-color), 0 2px 4px var(--shadow-color);
-  padding: 12px;
-  width: 220px;
-  animation: popupFadeIn 0.15s ease-out;
-}
-
-@keyframes popupFadeIn {
-  from { opacity: 0; transform: translateY(-4px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.style-chip-popup-content {
+/* Styles Toolbar Inspector */
+.styles-tab-container {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.popup-header {
-  display: flex;
-  justify-content: space-between;
+  flex-direction: row;
   align-items: center;
+  width: 100%;
+  gap: 1rem;
+  overflow: visible;
+  padding: 0 4px;
+}
+
+.styles-controls-content {
+  display: flex;
+  align-items: center;
+  flex: 1;
+}
+
+.styles-inspector {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.styles-sample {
+  height: 38px;
+  min-width: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.2);
+  border-radius: 8px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  opacity: 1;
+}
+
+.styles-inspector .reset-btn {
+  height: 38px;
+  width: 38px;
+  display: grid;
+  place-content: center;
+}
+
+.keep-selected-btn {
+  height: 38px;
+  padding: 0 12px;
   font-size: 0.85rem;
   font-weight: 600;
+  white-space: nowrap;
+}
+
+.styles-empty-hint {
+  font-size: 0.85rem;
   color: var(--text-muted);
-}
-
-.popup-value-display {
-  font-family: monospace;
-  font-weight: bold;
-  color: var(--text-main);
-}
-
-.popup-slider-container {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.popup-slider {
-  flex-grow: 1;
-  cursor: pointer;
-  accent-color: var(--text-main);
-}
-
-.popup-reset-btn {
-  font-size: 0.75rem;
-  background-color: var(--bg-app);
-  color: var(--text-main);
-  border: 1px solid var(--border-color);
-  padding: 3px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-
-.popup-reset-btn:hover {
-  background-color: var(--bg-hover);
+  font-style: italic;
+  white-space: nowrap;
 }

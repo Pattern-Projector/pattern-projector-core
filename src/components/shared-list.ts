@@ -17,15 +17,13 @@ export interface SharedListCallbacks<T extends SharedListItem> {
 export function createSharedList<T extends SharedListItem>(
   callbacks: SharedListCallbacks<T>
 ) {
-  let showAsGrid = true;
   const container = el("div", { class: "shared-tab-container" });
   const list = el("div", { class: "layer-list toolbar-menu-content shared-list-scrollable" });
 
   function render() {
     const savedScrollLeft = list.scrollLeft;
-    const savedScrollTop = list.scrollTop;
-    container.className = `shared-tab-container ${showAsGrid ? "grid-layout" : ""}`;
-    list.className = `layer-list toolbar-menu-content ${showAsGrid ? "grid-layout" : "shared-list-scrollable"}`;
+    container.className = "shared-tab-container";
+    list.className = "layer-list toolbar-menu-content shared-list-scrollable";
     container.innerHTML = "";
     list.innerHTML = "";
     const items = callbacks.getItems();
@@ -51,39 +49,8 @@ export function createSharedList<T extends SharedListItem>(
       } 
     }, [el("span", { class: "material-symbols-rounded" }, [anyVisible ? "visibility_off" : "visibility"])]);
 
-    const isIsolateActive = items.length > 0 && items.every((item) => (item.visible !== false) === !!item.bookmarked);
-
-    const isolatePinnedBtn = el("button", {
-      class: "btn-ghost icon-only",
-      title: isIsolateActive ? "Show All" : "Show Bookmarked",
-      onclick: () => {
-        if (callbacks.onHighlightItem) callbacks.onHighlightItem(null);
-
-        if (isIsolateActive) {
-          items.forEach((item) => (item.visible = true));
-        } else {
-          items.forEach((item) => {
-            item.visible = !!item.bookmarked;
-          });
-        }
-        render();
-        callbacks.onItemChange();
-      }
-    }, [el("span", { class: "material-symbols-rounded" }, [isIsolateActive ? "bookmark_border" : "bookmark_added"])]);
-
-    const toggleGridBtn = el("button", {
-      class: "btn-ghost icon-only",
-      title: showAsGrid ? "Scroll Row" : "Grid View",
-      onclick: () => {
-        showAsGrid = !showAsGrid;
-        render();
-      }
-    }, [el("span", { class: "material-symbols-rounded" }, [showAsGrid ? "view_carousel" : "grid_view"])]);
-
     const stickyControls = el("div", { class: "shared-sticky-controls" }, [
-      toggleAllBtn,
-      isolatePinnedBtn,
-      toggleGridBtn
+      toggleAllBtn
     ]);
 
     container.appendChild(stickyControls);
@@ -93,11 +60,7 @@ export function createSharedList<T extends SharedListItem>(
       callbacks.renderItem(item, list, render);
     });
 
-    if (!showAsGrid) {
-      list.scrollLeft = savedScrollLeft;
-    } else {
-      list.scrollTop = savedScrollTop;
-    }
+    list.scrollLeft = savedScrollLeft;
   }
 
   // Initial render

@@ -146,27 +146,17 @@
   mix-blend-mode: darken;
 }
 
-  /* Highlighting for SVG lines */
-  .highlighted-line {
-    stroke: var(--highlight) !important;
-    filter: drop-shadow(0 0 3px var(--highlight)) drop-shadow(0 0 1px var(--highlight)) !important;
-    transition:
-      stroke 0.1s ease-out,
-      filter 0.1s ease-out;
-  }
-
-  /* Highlight for style chips */
-  .element-style-chip.hover-highlight {
-    border-color: var(--highlight) !important;
-    box-shadow: inset 0 0 0 1px var(--highlight) !important;
-    opacity: 1;
-  }
-
   .active-tab-styles .page-item svg [data-style-group-id] {
     cursor: pointer;
   }
 
+  /* Selected SVG lines (green) */
   .bookmarked-line {
-    filter: drop-shadow(0 0 3px var(--contrast)) drop-shadow(0 0 1px var(--contrast)) !important;
+    stroke: var(--highlight) !important;
+  }
+
+  /* Highlighting for SVG lines (hover / most recently selected - blue) */
+  .highlighted-line {
     stroke: var(--contrast) !important;
+    transition: stroke 0.1s ease-out;
   }

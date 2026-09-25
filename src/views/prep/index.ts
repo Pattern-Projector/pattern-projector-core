@@ -21,6 +21,7 @@ import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/
 export interface PrepViewState {
   activeTab: "stitch" | "layers" | "styles";
   highlightedStyleGroupId: string | null;
+  selectedStyleGroupId: string | null;
   showStylesAsGrid: boolean;
   loadPendingExport: boolean;
   mime: string;
@@ -54,6 +55,7 @@ export function renderPrepView(): ViewResult {
   const vs: PrepViewState = {
     activeTab: activePrepTab,
     highlightedStyleGroupId: null,
+    selectedStyleGroupId: null,
     showStylesAsGrid: false,
     loadPendingExport: false,
     mime: state.fileData instanceof File ? state.fileData.type : "",
@@ -103,6 +105,7 @@ const pageGridComponent = createPageGrid({
         vs.highlightedStyleGroupId = styleGroupId;
         applyHighlightToSVGs();
       },
+      getSelectedStyleGroupId: () => vs.selectedStyleGroupId,
       onLiveUpdateStyle: (styleGroupId, isText, val) => {
         const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
         allSvgElements.forEach(svgEl => {
@@ -180,7 +183,9 @@ const pageGridComponent = createPageGrid({
         const isHidden = elementStyleGroupId ? disabledStyleGroupIds.has(elementStyleGroupId) : false;
         (el as SVGElement).style.display = isHidden ? "none" : "";
         if (el.closest(".hit-targets-group")) return;
-        if (vs.highlightedStyleGroupId && elementStyleGroupId === vs.highlightedStyleGroupId) {
+        const isHovered = vs.highlightedStyleGroupId && elementStyleGroupId === vs.highlightedStyleGroupId;
+        const isMostRecentlySelected = vs.activeTab === "styles" && vs.selectedStyleGroupId && elementStyleGroupId === vs.selectedStyleGroupId;
+        if (isHovered || isMostRecentlySelected) {
           el.classList.add("highlighted-line");
         } else {
           el.classList.remove("highlighted-line");
@@ -211,17 +216,6 @@ const pageGridComponent = createPageGrid({
           (el as SVGElement).style.strokeWidth = "";
         }
       });
-    });
-
-    // Also highlight the corresponding chip
-    const allChips = lineStyleList.querySelectorAll(".element-style-chip");
-    allChips.forEach(chip => {
-      const chipStyleGroupId = chip.getAttribute("data-style-group-id");
-      if (vs.highlightedStyleGroupId && chipStyleGroupId === vs.highlightedStyleGroupId) {
-        chip.classList.add("hover-highlight");
-      } else {
-        chip.classList.remove("hover-highlight");
-      }
     });
 
     adjustMultilineTextSpacing(pageGrid, styles);
@@ -262,7 +256,9 @@ const pageGridComponent = createPageGrid({
       loadingText.textContent = t("Core.loading") || "";
     }
     
-    const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
+    const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || [])
+      .filter((s: any) => s.visible === false)
+      .map((s: any) => s.id);
     
     let runMime = vs.mime;
     if (Engine.currentPdfBuffer) {
@@ -409,7 +405,9 @@ const pageGridComponent = createPageGrid({
       const enabledLayers = layers.length > 0 
         ? layers.filter((l: any) => l.visible !== false).map((l: any) => l.id)
         : null;
-      const disabledStyleIds = Array.from(lineStyleList.querySelectorAll(".layer-chip[data-style-id]:not(.active)")).map((chip) => (chip as HTMLElement).dataset.styleId || "");
+      const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || [])
+        .filter((s: any) => s.visible === false)
+        .map((s: any) => s.id);
       Engine.triggerExport(enabledLayers, disabledStyleIds, format, stitch, fileName);
     },
   };

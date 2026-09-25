@@ -337,20 +337,19 @@ test.describe('Prep View', () => {
     await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
     await page.waitForTimeout(500);
 
-    // Verify "Images" chip is visible and active
+    // Verify Styles tab is active
     await page.click('.tab-btn:has-text("Styles")');
     await expect(page.locator('.tab-btn:has-text("Styles")')).toHaveClass(/active/);
-    await page.waitForSelector('.layer-chip:has-text("Images")');
-    await expect(page.locator('.layer-chip:has-text("Images")')).toHaveClass(/active/);
+    await page.waitForSelector('.styles-tab-container');
+    await expect(page.locator('.styles-tab-container')).toBeVisible();
     
     // Capture snapshot of the pattern with the image properly composited
     await expect(page).toHaveScreenshot('prep-view-embedded-image-pattern-visible.png', {
       fullPage: true
     });
 
-    // Toggle the Images chip OFF
-    await page.click('.layer-chip:has-text("Images")');
-    await expect(page.locator('.layer-chip:has-text("Images")')).not.toHaveClass(/active/);
+    // Toggle Hide all to hide styles including the image
+    await page.click('.styles-tab-container button[title="Hide all"]');
     
     // Wait for the re-render (Loading... appears and disappears)
     await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });

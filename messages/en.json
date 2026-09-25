@@ -170,7 +170,9 @@
     "title": "Layers",
     "showAll": "Show all",
     "hideAll": "Hide all",
-    "noLayers": "No layers in this PDF"
+    "noLayers": "No layers in this PDF",
+    "keepSelected": "Keep Selected",
+    "selectLinesAndTextToKeep": "Select all the lines and text you want to keep, then click \"Keep Selected\""
   },
   "MovementPad": {
     "up": "Up",

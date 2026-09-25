@@ -67,18 +67,19 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
           const groupStyles = styles.filter((s: any) => s.id.split(":::")[0].replace("#", "") === styleGroupId);
           if (groupStyles.length > 0) {
             const anyBookmarked = groupStyles.some((s: any) => s.bookmarked);
+            const willBookmark = !anyBookmarked;
             groupStyles.forEach((s: any) => {
-               s.bookmarked = !anyBookmarked;
+               s.bookmarked = willBookmark;
                if (s.bookmarked) s.visible = true; // Bookmarked visible by default
             });
+            if (willBookmark) {
+              vs.selectedStyleGroupId = styleGroupId;
+            } else if (vs.selectedStyleGroupId === styleGroupId) {
+              const remainingSelected = styles.find((s: any) => s.bookmarked && s.id.split(":::")[0].replace("#", "") !== styleGroupId);
+              vs.selectedStyleGroupId = remainingSelected ? remainingSelected.id.split(":::")[0].replace("#", "") : null;
+            }
             updateLineStyleList();
             actions.triggerRender();
-            setTimeout(() => {
-              const chip = lineStyleList.querySelector(`.element-style-chip[data-style-group-id="${styleGroupId}"]`) as HTMLElement;
-              if (chip) {
-                chip.scrollIntoView({ behavior: "smooth", inline: "start", block: "start" });
-              }
-            }, 50);
           }
         }
       }
