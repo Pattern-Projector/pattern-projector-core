@@ -53,7 +53,7 @@ export async function renderTraceView(): Promise<ViewResult> {
   magContent.appendChild(magTraceSvg);
 
   const crosshair = el("div", { class: "magnifier-crosshair" });
-  const magnifier = el("div", { class: "magnifier" }, [magContent, crosshair]);
+  const magnifier = el("div", { class: "magnifier magnifier-trace" }, [magContent, crosshair]);
 
   const piecesPanel = el("div"); // placeholder to be replaced immediately in refreshInternal
   const traceWorkspaceContainer = el("div", { style: "flex: 1; display: flex; flex-direction: row; overflow: hidden; width: 100%; height: 100%;" }, [

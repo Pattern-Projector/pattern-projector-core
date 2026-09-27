@@ -5,6 +5,10 @@
   background: var(--color-white);
 }
 
+.magnifier-trace {
+  background: var(--color-white);
+}
+
 .view-trace .toolbar-section {
   justify-content: center;
 }

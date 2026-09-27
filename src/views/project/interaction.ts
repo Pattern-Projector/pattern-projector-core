@@ -92,6 +92,7 @@ export interface ProjectInteractionContext {
     workspace: HTMLElement;
     magnifier: HTMLElement;
     magContent: HTMLElement;
+    crosshair: HTMLElement;
     guidelinesSvg: SVGElement;
     draftingSvg: SVGElement;
   };

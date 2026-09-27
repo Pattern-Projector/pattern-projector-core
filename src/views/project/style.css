@@ -102,7 +102,7 @@ html[data-menu-position="bottom"] .line-settings-toolbar {
 
 .view-project .project-workspace.magnifying,
 .view-project .project-workspace.magnifying * {
-  cursor: zoom-out !important;
+  cursor: none !important;
 }
 
 .view-project .project-workspace.guideline-active,

@@ -9,7 +9,7 @@ import { getMagnifierPosition } from "@/lib/magnifier";
 
 export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const { elements, state: vs, callbacks } = ctx;
-  const { workspace, magnifier, magContent, guidelinesSvg, draftingSvg } = elements;
+  const { workspace, magnifier, magContent, crosshair, guidelinesSvg, draftingSvg } = elements;
   const { updateTransform, refreshView, getStitchedDimensions } = callbacks;
 
   const updateDraftingView = () => {
@@ -702,16 +702,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const shouldShowMagnifier = (s.isMagnifying || showGuidelineMagnifier) && !s.isZoomedOut;
     if (shouldShowMagnifier) {
       magnifier.style.display = "block";
-      const magPos = getMagnifierPosition({
-        cursorX: e.clientX,
-        cursorY: e.clientY,
-        magWidth: 400,
-        magHeight: 400,
-      });
-      magnifier.style.left = `${magPos.left}px`;
-      magnifier.style.top = `${magPos.top}px`;
       const { totalW, totalH } = getStitchedDimensions();
-  
       const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
       const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
       magContent.style.width = `${patternW_px}px`;
@@ -721,6 +712,23 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const rect = workspace.getBoundingClientRect();
         const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
         magContent.style.transform = `translate(200px, 200px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+      }
+      if (s.isMagnifying && !showGuidelineMagnifier) {
+        // Center the lens on the cursor; hide crosshair and system cursor
+        magnifier.style.left = `${e.clientX - 200}px`;
+        magnifier.style.top = `${e.clientY - 200}px`;
+        crosshair.style.display = "none";
+      } else {
+        // Keep lens away from cursor; show crosshair for precision drawing
+        const magPos = getMagnifierPosition({
+          cursorX: e.clientX,
+          cursorY: e.clientY,
+          magWidth: 400,
+          magHeight: 400,
+        });
+        magnifier.style.left = `${magPos.left}px`;
+        magnifier.style.top = `${magPos.top}px`;
+        crosshair.style.display = "";
       }
     } else {
       magnifier.style.display = "none";

@@ -221,7 +221,7 @@ export function renderProjectView(): ViewResult {
   calWrapper.appendChild(calibrateGridNode);
 
   const interactions = setupProjectInteractions({
-    elements: { container, workspace, magnifier, magContent, guidelinesSvg, draftingSvg },
+    elements: { container, workspace, magnifier, magContent, crosshair, guidelinesSvg, draftingSvg },
     state: vs,
     callbacks: { updateTransform: () => updateTransform(ctx), refreshView: ctx.refreshView, getStitchedDimensions }
   });
