@@ -47,14 +47,18 @@ export function renderTraceToolbar(mode: "setup" | "trace", isImage: boolean, se
     }
   };
 
-  const globalActions: HTMLElement[] = [
-    el("button", { 
-      class: "btn-primary", 
-      onclick: onModeToggle,
-    }, [
-      mode === "setup" ? "Trace Pattern" : "Calibrate Pattern"
-    ])
-  ];
+  const globalActions: HTMLElement[] = [];
+
+  if (mode === "setup" || isImage) {
+    globalActions.push(
+      el("button", { 
+        class: "btn-primary", 
+        onclick: onModeToggle,
+      }, [
+        mode === "setup" ? "Trace Pattern" : "Calibrate Pattern"
+      ])
+    );
+  }
 
   if (mode === "trace") {
     globalActions.push(
