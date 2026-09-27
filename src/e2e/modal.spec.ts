@@ -40,8 +40,7 @@ test.describe("App Modals", () => {
     // Wait for active card
     await page.waitForSelector('.recent-card.active-card');
 
-    // Click "Start Calibrating" to trigger the modal which happens on project view entry
-    await page.getByRole('button', { name: 'Start Calibrating' }).click();
+    await page.getByRole('button', { name: 'Start Projecting' }).click();
     
     // Wait for modal
     const modal = page.locator(".modal-overlay");
@@ -56,8 +55,8 @@ test.describe("App Modals", () => {
     // Wait for active card
     await page.waitForSelector('.recent-card.active-card');
 
-    // Click "Start Calibrating" to go to project view
-    await page.getByRole('button', { name: 'Start Calibrating' }).click();
+    // Click "Start Projecting" to go to project view
+    await page.getByRole('button', { name: 'Start Projecting' }).click();
     // Wait for the PDF to be fully parsed and rendered into SVG
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
 
@@ -75,7 +74,7 @@ test.describe("App Modals", () => {
   const exportTestCases = [
     { name: "Prep View", file: "1inch-grid-pattern.pdf", homeBtn: "Prep Pattern", exportBtn: () => 'button[title="Export"]' },
     { name: "Arrange View", file: "1inch-grid-pattern.pdf", homeBtn: "Arrange Pieces", exportBtn: () => 'button[title="Export"]' },
-    { name: "Project View", file: "1inch-grid-pattern.pdf", homeBtn: "Start Calibrating", exportBtn: () => 'button[title="Export"]', projectBtn: "Project" },
+    { name: "Project View", file: "1inch-grid-pattern.pdf", homeBtn: "Start Projecting", exportBtn: () => 'button[title="Export"]', projectBtn: "Project" },
     { name: "Trace View", file: "1inch-grid-pattern.pdf", homeBtn: "Trace Lines", exportBtn: () => 'button[title="Export"]' },
     { name: "Alter View", file: "1inch-grid-pattern.svg", homeBtn: "Alter Pieces", exportBtn: () => 'button[title="Export"]' },
   ];

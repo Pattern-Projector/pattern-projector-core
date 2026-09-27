@@ -45,21 +45,21 @@ export function renderViewSelector(triggerPrefix?: HTMLElement) {
       disabled: !isViewSupported("trace", fileName, mimeType),
       title: getTooltipForView("trace", fileName, mimeType),
     },
-    {
+  ];
+
+  views.push({
+    value: "project",
+    label: t("Header.project"),
+    disabled: !isViewSupported("project", fileName, mimeType),
+    title: getTooltipForView("project", fileName, mimeType),
+  });
+
+  if (state.view === "project") {
+    views.push({
       value: "calibrate",
       label: t("Core.viewCalibrate"),
       disabled: !isViewSupported("calibrate", fileName, mimeType),
       title: getTooltipForView("calibrate", fileName, mimeType),
-    },
-  ];
-
-  // "Project" (projection mode) should only be an option when already on the calibrate/project view
-  if (state.view === "project") {
-    views.push({
-      value: "project",
-      label: t("Header.project"),
-      disabled: !isViewSupported("project", fileName, mimeType),
-      title: getTooltipForView("project", fileName, mimeType),
     });
   }
 
@@ -78,13 +78,14 @@ export function renderViewSelector(triggerPrefix?: HTMLElement) {
 
   const dropdownNode = renderDropdown(views, currentVal, (val) => {
     if (val === "calibrate" || val === "project") {
-      Engine.settings.isCalibrating = val === "calibrate";
-      if (val === "calibrate") {
-        Engine.settings.isZoomedOut = false;
-      }
       if (state.view === "project") {
+        Engine.settings.isCalibrating = val === "calibrate";
+        if (val === "calibrate") {
+          Engine.settings.isZoomedOut = false;
+        }
         state.triggerNotify();
       } else {
+        Engine.settings.isCalibrating = true;
         state.view = "project";
       }
     } else if (state.view === val) {

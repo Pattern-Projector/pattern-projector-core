@@ -144,14 +144,14 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
                 ["Alter Pieces"],
               )
             : null,
-          isViewSupported("calibrate", file.name, file.mimeType)
+          isViewSupported("project", file.name, file.mimeType)
             ? el(
                 "button",
                 { class: "btn-ghost", onclick: () => {
                   Engine.settings.isCalibrating = true;
                   state.view = "project";
-                } },
-                [t("Core.startCalibrating")],
+                }, "aria-label": "Start Projecting" },
+                [t("Core.startProjecting") || "Start Projecting"],
               )
             : null,
         ]),

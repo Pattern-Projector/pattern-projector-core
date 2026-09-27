@@ -57,7 +57,7 @@ test.describe('Project View', () => {
 
     // Navigate to Project view to see the scale
     await page.locator('.view-selector-dropdown .dropdown-trigger').click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
     await page.click('button:has-text("Project")');
@@ -79,8 +79,8 @@ test.describe('Project View', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
 
-    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
-    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
     
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
@@ -119,8 +119,8 @@ test.describe('Project View', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.svg');
 
-    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
-    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Projecting")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Projecting")');
     
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
@@ -176,8 +176,8 @@ test.describe('Project View', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.svg');
 
-    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
-    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Projecting")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Projecting")');
     
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
@@ -237,8 +237,8 @@ test.describe('Project View', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
 
-    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
-    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
     
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
@@ -293,8 +293,8 @@ test.describe('Project View', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.svg');
 
-    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
-    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Projecting")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.svg") .btn-ghost:has-text("Start Projecting")');
     
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });

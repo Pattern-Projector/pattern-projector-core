@@ -75,7 +75,7 @@ test.describe('Alter View', () => {
 
     // Now go to Project view using the dropdown
     await page.locator('.dropdown-trigger').filter({ hasText: 'Prep' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
     await page.click('button:has-text("Project")');

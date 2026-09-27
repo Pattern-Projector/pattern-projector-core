@@ -15,7 +15,7 @@ test.describe('Calibration Grid', () => {
 
     // Go to Project/Calibrate view
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.getByRole('button', { name: 'Start Projecting' }).click();
 
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500);
@@ -56,7 +56,7 @@ test.describe('Calibration Grid', () => {
     await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.getByRole('button', { name: 'Start Projecting' }).click();
 
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500);
@@ -92,7 +92,7 @@ test.describe('Calibration Grid', () => {
     await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.getByRole('button', { name: 'Start Projecting' }).click();
 
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500);
@@ -131,7 +131,7 @@ test.describe('Calibration Grid', () => {
     await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500);
 
@@ -189,7 +189,7 @@ test.describe('Calibration Grid', () => {
     await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500);
 
@@ -237,7 +237,7 @@ test.describe('Calibration Grid', () => {
     await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500);
 

@@ -34,7 +34,7 @@ test.describe('Project View', () => {
 
     // Go to Project view using the dropdown
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
 
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500); // Allow render to settle
@@ -188,8 +188,8 @@ test.describe('Project View', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
 
-    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
-    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
     
     await page.waitForSelector('.view-project');
 
@@ -221,8 +221,8 @@ test.describe('Project View', () => {
     const fileChooser2 = await fileChooserPromise2;
     await fileChooser2.setFiles('tests/fixtures/layered-pattern.svg');
 
-    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
-    await page.click('.recent-card:has-text("layered-pattern.svg") .btn-ghost:has-text("Start Calibrating")');
+    await page.waitForSelector('.recent-card:has-text("layered-pattern.svg") .btn-ghost:has-text("Start Projecting")');
+    await page.click('.recent-card:has-text("layered-pattern.svg") .btn-ghost:has-text("Start Projecting")');
     
     // Wait for project view to render
     await page.waitForSelector('.project-workspace');
@@ -246,7 +246,7 @@ test.describe('Project View', () => {
 
     // Go to Project view using the dropdown
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
 
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500); // Allow render to settle
@@ -285,7 +285,7 @@ test.describe('Project View', () => {
 
     // Go to Project view
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
     await page.click('button:has-text("Project")');
@@ -307,7 +307,7 @@ test.describe('Project View', () => {
 
     // Calibrate -> Project
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
     await page.click('button:has-text("Project")');
@@ -351,7 +351,7 @@ test.describe('Project View', () => {
 
     // Go directly to Calibrate view
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500);
 
@@ -392,7 +392,7 @@ test.describe('Project View', () => {
 
     // Navigate to Project view to see the scale
     await page.locator('.view-selector-dropdown .dropdown-trigger').click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
     await page.click('button:has-text("Project")');
@@ -414,8 +414,8 @@ test.describe('Project View', () => {
     const fileChooser = await fileChooserPromise;
     await fileChooser.setFiles('tests/fixtures/1inch-grid-pattern.pdf');
 
-    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
-    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    await page.waitForSelector('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
+    await page.click('.recent-card:has-text("1inch-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
     
     await page.waitForSelector('.view-project');
     await page.waitForSelector('.pattern-layer svg.pattern-page', { state: 'attached' });
@@ -441,7 +441,7 @@ test.describe('Project View', () => {
     await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     await page.locator('.dropdown-trigger').filter({ hasText: 'Home' }).click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500);
 
@@ -501,7 +501,7 @@ test.describe('Project View', () => {
     await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     await page.locator('.dropdown-trigger').first().click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
 
     await page.waitForSelector('.view-project');
     await page.waitForTimeout(500);
@@ -525,7 +525,7 @@ test.describe('Project View', () => {
     await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     await page.locator('.dropdown-trigger').first().click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
 
     await page.waitForSelector('.view-project');
     // Switch to Projecting mode
@@ -551,7 +551,7 @@ test.describe('Project View', () => {
     await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
 
     await page.locator('.dropdown-trigger').first().click();
-    await page.click('.dropdown-item:has-text("Calibrate")');
+    await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
 
     const leftBox = await page.locator('.header-left').boundingBox();
@@ -601,7 +601,7 @@ test.describe("Show Button Labels Mode", () => {
       await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
   
       await page.locator(".dropdown-trigger").filter({ hasText: "Home" }).click();
-      await page.click('.dropdown-item:has-text("Calibrate")');
+      await page.click('.dropdown-item:has-text("Project")');
   
       await page.waitForSelector(".view-project");
       await page.waitForTimeout(500);
@@ -622,7 +622,7 @@ test.describe("Show Button Labels Mode", () => {
       await page.waitForSelector('.recent-card:has-text("layered-pattern.svg")');
   
       await page.locator(".dropdown-trigger").filter({ hasText: "Home" }).click();
-      await page.click('.dropdown-item:has-text("Calibrate")');
+      await page.click('.dropdown-item:has-text("Project")');
   
       await page.waitForSelector(".view-project");
       await page.waitForSelector(".pattern-layer svg.pattern-page", { state: "attached" });

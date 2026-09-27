@@ -48,7 +48,7 @@ test.describe("Multi-Tab Synchronization", () => {
     await expect(page2.locator(".name-area .name").filter({ hasText: "multipage-grid-pattern.pdf" })).toBeVisible({ timeout: 10000 });
 
     // Go to project view on page1
-    await page1.click('.recent-card:has-text("multipage-grid-pattern.pdf") .btn-ghost:has-text("Start Calibrating")');
+    await page1.click('.recent-card:has-text("multipage-grid-pattern.pdf") .btn-ghost:has-text("Start Projecting")');
     await expect(page1.locator(".view-project")).toBeVisible();
 
     // Verify page2 automatically went to project view

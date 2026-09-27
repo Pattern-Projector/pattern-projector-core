@@ -110,8 +110,8 @@ html[data-theme="green"] .menu-item:not(.active):hover {
   color: var(--primary-contrast) !important;
 }
 
-html[data-theme="dark"] .dropdown-item:hover,
-html[data-theme="green"] .dropdown-item:hover {
+html[data-theme="dark"] .dropdown-item:not(.active):hover,
+html[data-theme="green"] .dropdown-item:not(.active):hover {
   background: rgba(255, 255, 255, 0.1) !important;
 }
 
