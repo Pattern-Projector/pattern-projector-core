@@ -174,7 +174,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     updateUI();
     options.onUpdate?.();
     options.onSave?.();
-  });
+  }, 1, true);
+
 
   const wOverlay = el("div", { class: "calibrate-stepper width-stepper" }, [widthStepper]);
   const hOverlay = el("div", { class: "calibrate-stepper height-stepper" }, [heightStepper]);
@@ -372,6 +373,11 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     if (isOverlayVal) return;
     if ((e.target as HTMLElement)?.closest?.(".movement-pad")) return;
     if ((e.target as HTMLElement)?.closest?.(".calibrate-stepper")) return;
+    // If a text input has focus (soft keyboard is open), the tap that dismisses
+    // the keyboard should not start a pan/drag.
+    if (document.activeElement instanceof HTMLInputElement ||
+        document.activeElement instanceof HTMLTextAreaElement) return;
+
     
     container.focus();
     const r = container.getBoundingClientRect();

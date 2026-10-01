@@ -2,13 +2,15 @@ import { el } from "@/lib/dom";
 
 /**
  * Reusable Stepper component for numerical inputs.
+ * @param vertical - When true, rotates the decrease button icon 90° (for height dimensions).
  */
 export function renderStepper(
   value: number,
   min: number | null,
   max: number | null,
   oninput: (val: number) => void,
-  stepAmount: number = 1
+  stepAmount: number = 1,
+  vertical: boolean = false
 ) {
   const input = el("input", {
     type: "text",
@@ -32,20 +34,25 @@ export function renderStepper(
 
   const evaluateInput = () => {
     try {
-      const sanitized = input.value.replace(/[^0-9\.\+\-\*\/\(\) ]/g, '');
-      if (!sanitized) return update(0, false);
+      const sanitized = input.value.replace(/[^0-9\.+\-*\/() ]/g, '');
+      if (!sanitized) return update(1, false);
       const evaluated = new Function(`return ${sanitized}`)();
       if (typeof evaluated === 'number' && !isNaN(evaluated) && isFinite(evaluated)) {
         update(evaluated, false);
       } else {
-        update(parseFloat(input.value) || 0, false);
+        update(parseFloat(input.value) || 1, false);
       }
     } catch {
-      update(parseFloat(input.value) || 0, false);
+      update(parseFloat(input.value) || 1, false);
     }
   };
 
-  input.oninput = () => update(parseFloat(input.value) || 0, true);
+  input.oninput = () => {
+    const raw = input.value;
+    // Allow the user to clear the field or start typing a negative number
+    if (raw === '' || raw === '-') return;
+    update(parseFloat(raw) || 1, true);
+  };
   input.onblur = () => evaluateInput();
   input.onkeydown = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -56,41 +63,57 @@ export function renderStepper(
 
   let holdTimer: number | null = null;
   let holdInterval: number | null = null;
+  let activePointerId: number | null = null;
+  let cleanupDocListeners: (() => void) | null = null;
 
-  const stopHold = (e?: PointerEvent) => {
-    if (holdTimer) {
+  const stopHold = () => {
+    activePointerId = null;
+    cleanupDocListeners?.();
+    cleanupDocListeners = null;
+    if (holdTimer !== null) {
       clearTimeout(holdTimer);
       holdTimer = null;
     }
-    if (holdInterval) {
+    if (holdInterval !== null) {
       clearInterval(holdInterval);
       holdInterval = null;
-    }
-    if (e?.target) {
-      (e.target as HTMLElement).releasePointerCapture(e.pointerId);
     }
   };
 
   const startHold = (e: PointerEvent, delta: number) => {
-    if (e.button !== 0) return;
+    // Only primary button for mouse; ignore if already holding
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (activePointerId !== null) return;
     e.preventDefault();
-    stopHold();
 
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    activePointerId = e.pointerId;
+
+    // Listen at document level so we always catch the release,
+    // even if the pointer leaves the button or the browser doesn't
+    // deliver pointerup/pointercancel to the button itself.
+    const onRelease = (ev: PointerEvent) => {
+      if (ev.pointerId === activePointerId) stopHold();
+    };
+    document.addEventListener('pointerup', onRelease);
+    document.addEventListener('pointercancel', onRelease);
+    cleanupDocListeners = () => {
+      document.removeEventListener('pointerup', onRelease);
+      document.removeEventListener('pointercancel', onRelease);
+    };
 
     const step = () => {
       if (!input.isConnected) return stopHold();
-      update((parseFloat(input.value) || 0) + delta);
+      update((parseFloat(input.value) || 1) + delta);
     };
 
     step();
 
     holdTimer = window.setTimeout(() => {
-      holdInterval = window.setInterval(() => {
-        step();
-      }, 60);
+      holdInterval = window.setInterval(step, 60);
     }, 250);
   };
+
+  const decreaseIconStyle = vertical ? "transform: rotate(90deg); display: inline-block;" : "";
 
   return el("div", { class: "stepper" }, [
     el(
@@ -98,11 +121,9 @@ export function renderStepper(
       {
         class: "stepper-btn",
         onpointerdown: (e: PointerEvent) => startHold(e, -stepAmount),
-        onpointerup: (e: PointerEvent) => stopHold(e),
-        onpointercancel: (e: PointerEvent) => stopHold(e),
-        oncontextmenu: (e: Event) => e.preventDefault(), // Prevent mobile context menu
+        oncontextmenu: (e: Event) => e.preventDefault(),
       },
-      [el("span", { class: "material-symbols-rounded" }, ["remove"])],
+      [el("span", { class: "material-symbols-rounded", style: decreaseIconStyle }, ["remove"])],
     ),
     input,
     el(
@@ -110,8 +131,6 @@ export function renderStepper(
       {
         class: "stepper-btn",
         onpointerdown: (e: PointerEvent) => startHold(e, stepAmount),
-        onpointerup: (e: PointerEvent) => stopHold(e),
-        onpointercancel: (e: PointerEvent) => stopHold(e),
         oncontextmenu: (e: Event) => e.preventDefault(),
       },
       [el("span", { class: "material-symbols-rounded" }, ["add"])],

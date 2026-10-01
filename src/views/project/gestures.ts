@@ -331,8 +331,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }
 
       if (s.isMagnifying) {
-        s.isMagnifying = false;
-        workspace.classList.remove("magnifying");
+        return false;
       }
 
       if (s.isZoomedOut) {
@@ -735,10 +734,41 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     }
   };
 
+  let magnifyPointerDownPos: { x: number; y: number } | null = null;
+
+  const onMagnifyPointerDown = (e: PointerEvent) => {
+    if (!e.isPrimary) return;
+    const s = Engine.settings;
+    if (s.isMagnifying) {
+      magnifyPointerDownPos = { x: e.clientX, y: e.clientY };
+    }
+  };
+
+  const onMagnifyPointerUp = (e: PointerEvent) => {
+    if (!e.isPrimary) return;
+    const s = Engine.settings;
+    if (s.isMagnifying && magnifyPointerDownPos !== null) {
+      const dist = Math.hypot(e.clientX - magnifyPointerDownPos.x, e.clientY - magnifyPointerDownPos.y);
+      if (dist < 10) {
+        s.isMagnifying = false;
+        workspace.classList.remove("magnifying");
+        magnifier.style.display = "none";
+        refreshView();
+      }
+      magnifyPointerDownPos = null;
+    }
+  };
+
   workspace.addEventListener("pointermove", onPointerMove);
+  workspace.addEventListener("pointerdown", onMagnifyPointerDown);
+  workspace.addEventListener("pointerup", onMagnifyPointerUp);
+  workspace.addEventListener("pointercancel", onMagnifyPointerUp);
 
   return () => {
     cleanupGestures();
     workspace.removeEventListener("pointermove", onPointerMove);
+    workspace.removeEventListener("pointerdown", onMagnifyPointerDown);
+    workspace.removeEventListener("pointerup", onMagnifyPointerUp);
+    workspace.removeEventListener("pointercancel", onMagnifyPointerUp);
   };
 }
