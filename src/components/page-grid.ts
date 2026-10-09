@@ -48,7 +48,9 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
   function update(state: PageGridState, refreshContent = true) {
     const { settings, activePrepTab, svgs } = state;
     const { pageWidth, pageHeight, currentHorizontalMargin, currentVerticalMargin } = settings;
-    const trackWidth = `${pageWidth - currentHorizontalMargin}pt`, trackHeight = `${pageHeight - currentVerticalMargin}pt`;
+    const pageWidthPt = pageWidth * (72 / 96);
+    const pageHeightPt = pageHeight * (72 / 96);
+    const trackWidth = `${pageWidthPt - currentHorizontalMargin}pt`, trackHeight = `${pageHeightPt - currentVerticalMargin}pt`;
     element.style.gridAutoFlow = settings.currentLineDirection === "column" ? "row" : "column";
     element.classList.toggle("active-tab-stitch", activePrepTab === "stitch");
     element.classList.toggle("active-tab-styles", activePrepTab === "styles");
@@ -115,6 +117,9 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
             hitTargetsGroup.style.pointerEvents = "auto";
 
             interactiveElements.forEach((el) => {
+              const tagName = el.tagName.toLowerCase();
+              if (tagName === "image" || tagName === "use") return;
+              
               const clone = el.cloneNode(true) as SVGElement;
               clone.removeAttribute("id");
               clone.style.stroke = "rgba(0, 0, 0, 0)";
@@ -132,8 +137,8 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
         }
       }
 
-      p.style.width = `${pageWidth}pt`;
-      p.style.height = `${pageHeight}pt`;
+      p.style.width = `${pageWidth * (72 / 96)}pt`;
+      p.style.height = `${pageHeight * (72 / 96)}pt`;
       
       let transformStr = settings.currentVerticalAlignment === "bottom" ? "scaleY(-1)" : "";
       

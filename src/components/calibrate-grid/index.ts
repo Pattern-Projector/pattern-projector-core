@@ -148,6 +148,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   theme?: "light" | "dark" | "green",
   isOverlay?: () => boolean, 
   hideGrid?: boolean,
+  hideWarning?: boolean,
   onDragHandle?: (x: number, y: number, isDragging: boolean) => void 
 }) {
   let dragIndices: number[] = [];
@@ -194,7 +195,17 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     }
 
     const isOverlayVal = options.isOverlay ? options.isOverlay() : false;
-    updateSvgGrid(svgOverlay, s, options.theme || document.documentElement.dataset.theme || "light", isOverlayVal, focusIndices, dragIndices, hoverIndices);
+    const isImage = !!state.currentFileName.toLowerCase().match(/\.(png|jpe?g|gif|webp)$/i);
+    
+    if (isImage && !isOverlayVal) {
+      container.style.backgroundColor = "var(--color-white, #ffffff)";
+    } else {
+      container.style.backgroundColor = "";
+    }
+    
+    const currentTheme = (isImage && !isOverlayVal) ? "light" : (options.theme || document.documentElement.dataset.theme || "light");
+    
+    updateSvgGrid(svgOverlay, s, currentTheme, isOverlayVal, focusIndices, dragIndices, hoverIndices);
 
     if (dragIndices.length > 0) {
       container.style.cursor = "grabbing";
@@ -212,7 +223,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     const pts = s.points;
     const isConvex = isQuadConvexProjective(pts, s.width, s.height);
     const isCal = (s as any).isCalibrating ?? true;
-    warningBanner.style.display = (!isConvex && isCal && !isOverlayVal && pts.length >= 4) ? "block" : "none";
+    warningBanner.style.display = (!options.hideWarning && !isConvex && isCal && !isOverlayVal && pts.length >= 4) ? "block" : "none";
 
     const isGrid = s.calibrationMode === "custom_grid" && !isOverlayVal && isConvex;
     wOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";

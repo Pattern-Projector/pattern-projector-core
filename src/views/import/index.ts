@@ -1,0 +1,821 @@
+import { parseSvgLengthToPixels } from "@/lib/unit-utils";
+import { getPageNumbers } from "@/lib/pagination";
+import { state, type ViewResult } from "@/state";
+import { t } from "@/lib/i18n";
+import { el } from "@/lib/dom";
+import * as Engine from "@/views/import/engine";
+import "@/views/import/style.css";
+import {
+  renderImportToolbar, ToolbarActions
+} from "@/views/import/toolbar";
+import { getWizardSteps } from "./wizard-steps";
+import { handleFileSelection, sniffMimeType } from "@/lib/file-utils";
+import { invalidateLoadViewCache } from "@/views/load";
+import { saveFileToIDB } from "@/lib/storage";
+import { createLayerList } from "@/components/layer-list";
+import { createStyleList } from "@/components/style-list";
+import { createPageGrid } from "@/components/page-grid";
+import * as Interaction from "@/views/import/interaction";
+import { convertSvgsToPdf } from "@/lib/pdf-export";
+import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/lib/svg-text-spacing";
+
+export interface ImportViewState {
+  highlightedStyleGroupId: string | null;
+  selectedStyleGroupId: string | null;
+  showStylesAsGrid: boolean;
+  loadPendingExport: boolean;
+  mime: string;
+  zoomScale: number;
+  panX: number;
+  panY: number;
+  isPanning: boolean;
+  cachedImg?: HTMLImageElement;
+  setupLayer?: HTMLElement;
+  calibrateSettings?: any;
+  overlapDragStart: { x: number; y: number; h: number; v: number; o: number };
+  renderTimeout: number | null;
+  isReadingFile: boolean;
+  initialTransformX: number;
+  initialTransformY: number;
+  activeTab: "stitch" | "layers" | "styles"; // kept for pageGrid
+}
+
+let isReadingFile = false;
+let stepIndex = 0;
+let outputMode: "svg" | "pdf" = "svg";
+
+state.onViewChange((newView) => {
+  if (newView !== "import") {
+    stepIndex = 0;
+  }
+});
+
+let currentUpdateGridLayout: ((refresh?: boolean) => void) | null = null;
+let currentApplyHighlight: (() => void) | null = null;
+let currentUpdateTransform: (() => void) | null = null;
+let currentFitToScreen: (() => void) | null = null;
+let currentSetStatus: ((text: string) => void) | null = null;
+let currentUpdateLayerList: (() => void) | null = null;
+let currentUpdateLineStyleList: (() => void) | null = null;
+
+export function renderImportView(): ViewResult {
+  const transform = Engine.cachedPrepData?.viewTransform || { zoom: 1, x: 0, y: 0 };
+  const vs: ImportViewState = {
+    highlightedStyleGroupId: null,
+    selectedStyleGroupId: null,
+    showStylesAsGrid: false,
+    loadPendingExport: false,
+    mime: (state.fileData && (state.fileData as any).type) ? (state.fileData as any).type : "",
+    zoomScale: Engine.cachedPrepData?.viewTransform?.zoom || 1,
+    panX: Engine.cachedPrepData?.viewTransform?.x || 0,
+    panY: Engine.cachedPrepData?.viewTransform?.y || 0,
+    isReadingFile: false,
+    isPanning: false,
+    calibrateSettings: {
+      points: [],
+      width: 8.5,
+      height: 11,
+      unit: "in",
+      calibrationMode: "custom_grid",
+      handleUnitsX: 8.5,
+      handleUnitsY: 11
+    },
+    overlapDragStart: { x: 0, y: 0, h: 0, v: 0, o: 0 },
+    renderTimeout: null,
+    initialTransformX: 0,
+    initialTransformY: 0,
+    activeTab: "stitch",
+  };
+
+  if (!vs.mime) {
+    const name = state.currentFileName.toLowerCase();
+    if (name.endsWith(".svg")) vs.mime = "image/svg+xml";
+    else if (name.endsWith(".png")) vs.mime = "image/png";
+    else if (name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp") || name.endsWith(".gif")) vs.mime = "image/jpeg";
+    else vs.mime = "application/pdf";
+  }
+
+  const name = state.currentFileName.toLowerCase();
+  const isImage = (vs.mime.startsWith("image/") || name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".webp") || name.endsWith(".gif")) && vs.mime !== "image/svg+xml" && !name.endsWith(".svg");
+
+  const { settings } = Engine;
+
+  const refreshView = () => state.triggerNotify();
+  const spinner = el("span", { class: "material-symbols-rounded spinning spinner" }, ["progress_activity"]);
+  const loadingText = el("div", { class: "loading-text" }, [t("Core.loading")]);
+  const status = el("div", { class: "full-page-loader" }, [spinner, loadingText]);
+  
+  const layerListComponent = createLayerList(
+    () => Engine.cachedPrepData?.layers || [],
+    () => { actions.triggerRender(); }
+  );
+  const layerList = layerListComponent.container;
+  
+  let deps: Interaction.PrepInteractionDeps;
+  const pageGridComponent = createPageGrid({
+    onShowPageMenu: (pageIdx, e) => Interaction.showPageMenu(deps, pageIdx, e),
+    onHighlightStyle: (styleGroupId) => {
+      vs.highlightedStyleGroupId = styleGroupId;
+      applyHighlightToSVGs();
+    },
+    onReapplyHighlight: () => applyHighlightToSVGs(),
+    onUpdateTransform: () => updateTransform()
+  });
+  const pageGrid = pageGridComponent.element;
+  const zoomWrapper = el("div", { class: "zoom-wrapper" }, [pageGrid]);
+  
+  const styleListComponent = createStyleList(
+    () => Engine.cachedPrepData?.lineStyles || [],
+    {
+      onStyleChange: () => actions.triggerRender(),
+      onHighlightStyle: (styleGroupId) => {
+        vs.highlightedStyleGroupId = styleGroupId;
+        applyHighlightToSVGs();
+      },
+      getSelectedStyleGroupId: () => vs.selectedStyleGroupId,
+      onLiveUpdateStyle: (styleGroupId, isText, val) => {
+        const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
+        allSvgElements.forEach(svgEl => {
+          const elements = svgEl.querySelectorAll(`[data-style-group-id="${styleGroupId}"]`);
+          elements.forEach(el => {
+            if (el.closest(".hit-targets-group")) return;
+            if (isText) {
+              (el as SVGElement).style.fontSize = `${val}px`;
+              el.querySelectorAll("tspan").forEach(t => (t as SVGElement).style.fontSize = `${val}px`);
+            } else {
+              (el as SVGElement).style.strokeWidth = `${val}px`;
+            }
+          });
+        });
+        adjustMultilineTextSpacing(pageGrid as HTMLElement, Engine.cachedPrepData?.lineStyles || []);
+      }
+    }
+  );
+  const lineStyleContainer = styleListComponent.container;
+  const lineStyleList = styleListComponent.list;
+  
+  const preview = el("div", { class: "output-preview import-preview-area" }, [zoomWrapper]);
+
+  const updateTransform = (saveToCache: boolean = true) => {
+    zoomWrapper.style.transform = `translate(${vs.panX}px, ${vs.panY}px) scale(${vs.zoomScale})`;
+    pageGrid.querySelectorAll<HTMLElement>(".page-more-btn").forEach(btn => {
+      btn.style.transform = `translate(-50%, -50%) scale(${1 / vs.zoomScale})`;
+    });
+    if (saveToCache && Engine.cachedPrepData) {
+      Engine.cachedPrepData.viewTransform = { zoom: vs.zoomScale, x: vs.panX, y: vs.panY };
+    }
+  };
+
+  const applyHighlightToSVGs = () => {
+    const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
+    const hasLayersForStyles = (Engine.cachedPrepData?.layers?.length || 0) > 0;
+    const currentStepsForStyles = getWizardSteps(outputMode, hasLayersForStyles, isImage);
+    const stepNameForStyles = currentStepsForStyles[stepIndex];
+    const isStylesStep = stepNameForStyles === "Styles";
+    if (!isStylesStep) {
+      vs.highlightedStyleGroupId = null;
+    }
+    const styles = Engine.cachedPrepData?.lineStyles || [];
+    const bookmarkedGroupIds = isStylesStep
+      ? new Set(styles.filter((s: any) => s.bookmarked).map((s: any) => s.id.split(":::")[0].replace("#", "")))
+      : new Set();
+    const styleOverrides = new Map<string, { fontSize?: number, strokeWidth?: number }>();
+    styles.forEach((s: any) => {
+      const styleGroupId = s.id.split(":::")[0].replace("#", "");
+      if (s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined) {
+        styleOverrides.set(styleGroupId, { fontSize: s.fontSizeOverride, strokeWidth: s.strokeWidthOverride });
+      }
+    });
+
+    const disabledStyleGroupIds = new Set(
+      styles.filter((s: any) => s.visible === false).map((s: any) => s.id.split(":::")[0].replace("#", ""))
+    );
+
+    allSvgElements.forEach(svgEl => {
+      const elementsToHighlight = svgEl.querySelectorAll("[data-style-group-id]");
+      elementsToHighlight.forEach(el => {
+        const elementStyleGroupId = el.getAttribute("data-style-group-id");
+        const isHidden = elementStyleGroupId ? disabledStyleGroupIds.has(elementStyleGroupId) : false;
+        (el as SVGElement).style.display = isHidden ? "none" : "";
+        if (el.closest(".hit-targets-group")) return;
+        const isHovered = vs.highlightedStyleGroupId && elementStyleGroupId === vs.highlightedStyleGroupId;
+        const isMostRecentlySelected = isStylesStep && vs.selectedStyleGroupId && elementStyleGroupId === vs.selectedStyleGroupId;
+        if (isHovered || isMostRecentlySelected) {
+          el.classList.add("highlighted-line");
+        } else {
+          el.classList.remove("highlighted-line");
+        }
+        if (elementStyleGroupId && bookmarkedGroupIds.has(elementStyleGroupId)) {
+          el.classList.add("bookmarked-line");
+        } else {
+          el.classList.remove("bookmarked-line");
+        }
+
+        const overrides = elementStyleGroupId ? styleOverrides.get(elementStyleGroupId) : null;
+        if (overrides) {
+          if (overrides.fontSize !== undefined) {
+            (el as SVGElement).style.fontSize = `${overrides.fontSize}px`;
+            el.querySelectorAll("tspan").forEach(t => t.style.fontSize = `${overrides.fontSize}px`);
+          } else {
+            (el as SVGElement).style.fontSize = "";
+            el.querySelectorAll("tspan").forEach(t => t.style.fontSize = "");
+          }
+          if (overrides.strokeWidth !== undefined) {
+            (el as SVGElement).style.strokeWidth = `${overrides.strokeWidth}px`;
+          } else {
+            (el as SVGElement).style.strokeWidth = "";
+          }
+        } else {
+          (el as SVGElement).style.fontSize = "";
+          el.querySelectorAll("tspan").forEach(t => t.style.fontSize = "");
+          (el as SVGElement).style.strokeWidth = "";
+        }
+      });
+    });
+
+    adjustMultilineTextSpacing(pageGrid, styles);
+  };
+
+  const updateGridLayout = (refreshContent = true) => {
+    const _hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
+    const _steps = getWizardSteps(outputMode, _hasLayers, isImage);
+    vs.activeTab = _steps[stepIndex] === "Layout" ? "stitch" : "styles";
+    pageGridComponent.update({
+      settings: Engine.settings as any,
+      activePrepTab: vs.activeTab,
+      svgs: Engine.currentPageSVGs
+    }, refreshContent);
+  };
+
+  const updateLayerList = layerListComponent.update;
+  const updateLineStyleList = styleListComponent.update;
+
+  const triggerRender = () => {
+    vs.highlightedStyleGroupId = null;
+    applyHighlightToSVGs();
+
+    const expectedPages = Engine.cachedPrepData?.pageCount
+      ? getPageNumbers(settings.currentPageRange, Engine.cachedPrepData.pageCount, settings.currentLineCount).length
+      : 0;
+    const hasExistingContent = Engine.currentPageSVGs.length > 0 &&
+      Engine.currentPageSVGs.length === expectedPages &&
+      !Engine.currentPageSVGs.some(s => s.includes("Loading..."));
+
+    if (!hasExistingContent && stepIndex > 0) {
+      status.style.display = "flex";
+      loadingText.textContent = t("Core.loading") || "Loading...";
+    }
+    
+    const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || [])
+      .filter((s: any) => s.visible === false)
+      .map((s: any) => s.id);
+    
+    let runMime = vs.mime;
+    if (Engine.currentPdfBuffer) {
+      runMime = sniffMimeType(Engine.currentPdfBuffer) || vs.mime;
+    }
+
+    Engine.requestRender(runMime, disabledStyleIds, (placeholders) => {
+      if (!hasExistingContent) {
+        handleWorkerData({ type: "RESULT", svgs: placeholders });
+      }
+    });
+  };
+
+  const handleMetadata = (data: any) => {
+    if (stepIndex > 0 && currentSetStatus) currentSetStatus(`PDF: ${data.pageCount} pages loaded.`);
+    if (Engine.cachedPrepData) {
+      Engine.cachedPrepData.pageCount = data.pageCount;
+      Engine.cachedPrepData.dimensions = data.dimensions;
+    }
+    settings.pageWidth = data.dimensions.width;
+    settings.pageHeight = data.dimensions.height;
+    if (stepIndex > 0) triggerRender();
+    else status.style.display = "none";
+  };
+
+  const handleLayers = (data: any) => {
+    if (stepIndex > 0 && currentSetStatus) currentSetStatus(`Layers loaded: ${data.layers.length}`);
+    if (currentUpdateLayerList) currentUpdateLayerList();
+    if (stepIndex > 0) triggerRender();
+    else status.style.display = "none";
+  };
+
+  const handleStyles = (data: any) => {
+    if (currentUpdateLineStyleList) currentUpdateLineStyleList();
+    if (stepIndex > 0) triggerRender();
+    else status.style.display = "none";
+    Engine.debouncedPersist();
+  };
+
+  const handleResult = (data: any) => {
+    const isFirst = !Engine.cachedPrepData?.viewTransform || (vs.panX === 0 && vs.panY === 0 && vs.zoomScale === 1);
+    Engine.updateCurrentSVGs(data.svgs || [data.svg]);
+    if (Engine.cachedPrepData) Engine.cachedPrepData.svgs = [...Engine.currentPageSVGs];
+    
+    if (currentApplyHighlight) currentApplyHighlight();
+    if (currentUpdateGridLayout) currentUpdateGridLayout(true);
+
+    if (isFirst || (vs.panX === 0 && vs.panY === 0)) {
+      if (currentFitToScreen) currentFitToScreen();
+    } else {
+      if (currentUpdateTransform) currentUpdateTransform();
+    }
+    
+    const isStitchStep = outputMode === "svg" && stepIndex === 1;
+    if (isStitchStep && Engine.cachedPrepData && Engine.cachedPrepData.lineStyles === null) {
+      setTimeout(() => {
+        Engine.fetchStyles(refreshView);
+      }, 500);
+    } else {
+      status.style.display = "none";
+    }
+  };
+
+  const handleExportResult = async (data: any) => {
+    let exportData = data.data;
+    const lineStyles = Engine.cachedPrepData?.lineStyles || [];
+    if (data.format === "svg" && exportData) {
+      const svgString = new TextDecoder().decode(exportData);
+      const adjustedSvg = adjustSvgTextSpacingOnMainThread(svgString, lineStyles, "svg");
+      exportData = new TextEncoder().encode(adjustedSvg);
+    } else if (data.isSvgIntermediate) {
+      status.style.display = "flex";
+      loadingText.textContent = "Finalizing PDF...";
+      let svgInput = data.svgs || data.svg;
+      if (Array.isArray(svgInput)) {
+        svgInput = svgInput.map((s: string) => adjustSvgTextSpacingOnMainThread(s, lineStyles, "pdf"));
+      } else if (typeof svgInput === "string") {
+        svgInput = adjustSvgTextSpacingOnMainThread(svgInput, lineStyles, "pdf");
+      }
+      exportData = await convertSvgsToPdf(svgInput, data.dimensions.width, data.dimensions.height, data.fileName);
+    }
+    const blob = new Blob([exportData], { type: data.format === "pdf" ? "application/pdf" : "image/svg+xml" });
+    const fileName = `${data.fileName || "pattern"}.${data.format}`;
+    
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = fileName;
+    a.click(); URL.revokeObjectURL(url);
+
+    const file = new File([blob], fileName, { type: blob.type });
+
+    if (vs.loadPendingExport) {
+      vs.loadPendingExport = false;
+      
+      if (data.format === "svg") {
+        state.currentSvg = new TextDecoder().decode(exportData);
+      } else {
+        state.currentSvg = "";
+      }
+      Engine.setPdfBuffer(undefined as any);
+      Engine.updateCurrentSVGs([]);
+      handleFileSelection(file, () => {
+          invalidateLoadViewCache();
+          state.currentFileName = file.name;
+          state.view = "edit";
+      });
+    } else {
+      saveFileToIDB(file).then(() => {
+        invalidateLoadViewCache();
+        state.view = "load";
+      });
+    }
+    
+    status.style.display = "none";
+  };
+
+  const handleError = (data: any) => {
+    console.error("[ImportView] Worker reported error:", data.message);
+    status.style.display = "flex";
+    loadingText.textContent = `Error: ${data.message}`;
+    alert(`Export failed: ${data.message}`);
+  };
+
+  async function handleWorkerData(data: any) {
+    if (data.sessionId && data.sessionId !== Engine.currentSessionId) return;
+    if (data.renderIndividual === false && Engine.currentPageSVGs.length > 1) return;
+    
+    switch (data.type) {
+      case "METADATA": handleMetadata(data); break;
+      case "LAYERS": handleLayers(data); break;
+      case "STYLES": handleStyles(data); break;
+      case "RESULT": handleResult(data); break;
+      case "EXPORT_RESULT": await handleExportResult(data); break;
+      case "ERROR": handleError(data); break;
+    }
+  }
+
+  const actions: ToolbarActions = {
+    triggerRender: () => { triggerRender(); Engine.debouncedPersist(); }, 
+    updateGridLayout: (refresh) => { updateGridLayout(refresh); Engine.debouncedPersist(); },
+    fitToScreen: () => Interaction.fitToScreen(deps), 
+    refreshView: () => { refreshView(); Engine.debouncedPersist(); },
+    rotateImage: async () => {
+      if (!state.fileData) return;
+      // Do not show the full-screen loader to avoid flashing the screen
+      try {
+        const { rotateImageBlob } = await import("@/lib/image-unwarp");
+        const newBlob = await rotateImageBlob(state.fileData as Blob, 90);
+        state.fileData = newBlob;
+        
+        import("@/lib/storage").then(({ saveFileToIDB }) => {
+          saveFileToIDB(new File([newBlob], state.currentFileName, { type: newBlob.type || "image/jpeg" })).catch(console.error);
+        });
+
+        if (vs.cachedImg) {
+          const newUrl = URL.createObjectURL(newBlob);
+          const tempImg = new Image();
+          tempImg.onload = () => {
+            if (vs.cachedImg) {
+              URL.revokeObjectURL(vs.cachedImg.src);
+              vs.cachedImg.src = newUrl;
+              
+              const tmp = vs.calibrateSettings.width;
+              vs.calibrateSettings.width = vs.calibrateSettings.height;
+              vs.calibrateSettings.height = tmp;
+              
+              const tmp2 = vs.calibrateSettings.handleUnitsX;
+              vs.calibrateSettings.handleUnitsX = vs.calibrateSettings.handleUnitsY;
+              vs.calibrateSettings.handleUnitsY = tmp2;
+
+              if (vs.setupLayer && (vs.setupLayer as any).updateUI) {
+                (vs.setupLayer as any).updateUI();
+              }
+            }
+          };
+          tempImg.src = newUrl;
+        }
+      } catch (err) {
+        console.error("Failed to rotate image:", err);
+      }
+    }
+  };
+
+  deps = {
+    vs, preview, pageGrid, lineStyleList: styleListComponent.list, 
+    actions: actions, updateTransform, updateLineStyleList: styleListComponent.update
+  };
+  const cleanupGestures = Interaction.setupPrepInteractions(deps);
+
+  Engine.initEngine(handleWorkerData);
+
+  currentUpdateGridLayout = updateGridLayout;
+  currentApplyHighlight = applyHighlightToSVGs;
+  currentUpdateTransform = updateTransform;
+  currentFitToScreen = () => Interaction.fitToScreen(deps);
+  currentUpdateLayerList = updateLayerList;
+  currentUpdateLineStyleList = updateLineStyleList;
+  currentSetStatus = (text: string) => { 
+    status.style.display = "flex";
+    loadingText.textContent = text; 
+  };
+
+  const startWorkerTasks = (buf: ArrayBuffer) => {
+    if (!Engine.cachedPrepData) {
+      Engine.setCachedPrepData({
+        fileName: state.currentFileName, pdfBuffer: buf, layers: null,
+        dimensions: null, lineStyles: null, pageCount: 0, svgs: null,
+        viewTransform: transform,
+      });
+    }
+
+    let actualMime = sniffMimeType(buf) || "application/pdf";
+    vs.mime = actualMime;
+
+    if (actualMime === "image/svg+xml") {
+      const text = new TextDecoder().decode(buf);
+      Engine.postToWorker({ type: "GET_SVG_METADATA", svgString: text, mimeType: actualMime, sessionId: Engine.currentSessionId });
+    } else {
+      Engine.postToWorker({ type: "GET_METADATA", pdfBuffer: buf, mimeType: actualMime, sessionId: Engine.currentSessionId });
+    }
+    Engine.postToWorker({ type: "GET_LAYERS", pdfBuffer: buf, mimeType: actualMime, sessionId: Engine.currentSessionId });
+  };
+
+  const isNewFile = state.fileData && Engine.cachedPrepData?.fileName !== state.currentFileName;
+  
+  if (isNewFile) {
+    stepIndex = 0;
+    if (isReadingFile) {
+       status.style.display = "flex";
+       loadingText.textContent = t("Core.loading") || "Loading...";
+    } else {
+      isReadingFile = true;
+      if (state.fileData) {
+        const fileToProcess = state.fileData instanceof File ? state.fileData : new File([state.fileData], state.currentFileName, { type: state.fileData.type });
+        Engine.resetSession(state.currentFileName);
+        
+        const reader = new FileReader();
+        reader.onerror = () => { isReadingFile = false; };
+        reader.onload = () => { 
+          isReadingFile = false;
+          const buf = reader.result as ArrayBuffer;
+          let actualMime = sniffMimeType(buf) || "application/pdf";
+          vs.mime = actualMime;
+
+          if (actualMime === "image/svg+xml") {
+            const text = new TextDecoder().decode(buf);
+            Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: new ArrayBuffer(0), layers: null, pageCount: 1, lineStyles: null, dimensions: { width: 1000, height: 1000 }, svgs: [text], viewTransform: transform });
+            const parser = new DOMParser(), doc = parser.parseFromString(text, "image/svg+xml"), svgEl = doc.querySelector("svg");
+            if (svgEl && Engine.cachedPrepData) {
+              const vb = svgEl.viewBox.baseVal;
+              let w = vb.width || 1000;
+              let h = vb.height || 1000;
+              w = parseSvgLengthToPixels(svgEl.getAttribute("width"), w);
+              h = parseSvgLengthToPixels(svgEl.getAttribute("height"), h);
+              Engine.cachedPrepData.dimensions = { width: w, height: h };
+            }
+            Engine.updateCurrentSVGs([text]);
+            updateGridLayout(true); 
+            if (stepIndex > 0) Interaction.fitToScreen(deps);
+            Engine.setPdfBuffer(buf);
+            startWorkerTasks(buf);
+          } else {
+            Engine.setCachedPrepData({ fileName: state.currentFileName, pdfBuffer: buf, layers: null, pageCount: 0, lineStyles: null, dimensions: null, svgs: null, viewTransform: null });
+            Engine.setPdfBuffer(buf); 
+            startWorkerTasks(buf);
+          }
+          if (stepIndex === 0) status.style.display = "none";
+        };
+        reader.readAsArrayBuffer(fileToProcess);
+        status.style.display = "flex";
+        loadingText.textContent = t("Core.loading") || "Loading...";
+      } else {
+        isReadingFile = false;
+      }
+    }
+  } else if (Engine.currentPdfBuffer) {
+    updateLayerList(); 
+    updateLineStyleList();
+    if (!Engine.cachedPrepData?.pageCount || !Engine.cachedPrepData?.layers) {
+      startWorkerTasks(Engine.currentPdfBuffer);
+    }
+    const expectedPages = getPageNumbers(settings.currentPageRange, Engine.cachedPrepData?.pageCount || 1).length;
+    if (Engine.currentPageSVGs.length !== expectedPages && Engine.cachedPrepData?.pageCount) {
+      if (stepIndex > 0) triggerRender();
+    }
+  }
+
+  function renderChooseStep(): HTMLElement {
+    if (isImage) {
+      const cardAsIs = el("div", {
+        class: `import-choice-card`,
+        onclick: () => {
+          vs.loadPendingExport = true;
+          status.style.display = "flex";
+          loadingText.textContent = "Importing...";
+          const url = URL.createObjectURL(state.fileData as Blob);
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement("canvas");
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            canvas.getContext("2d")!.drawImage(img, 0, 0);
+            const dataUrl = canvas.toDataURL("image/jpeg", 1.0);
+            const w = img.naturalWidth;
+            const h = img.naturalHeight;
+            const svgString = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}pt" height="${h}pt">\n  <image href="${dataUrl}" x="0" y="0" width="${w}" height="${h}" />\n</svg>`;
+            const blob = new Blob([svgString], { type: "image/svg+xml" });
+            blob.arrayBuffer().then(buf => {
+              handleExportResult({ format: "svg", data: new Uint8Array(buf), fileName: state.currentFileName.replace(/\.[^/.]+$/, "") });
+            });
+          };
+          img.src = url;
+        }
+      }, [
+        el("span", { class: "material-symbols-rounded" }, ["image"]),
+        el("h3", {}, ["Import As Is"]),
+        el("p", {}, ["Import the image directly into the workspace without any perspective correction."]),
+        el("button", { class: "btn-ghost", style: "margin-top: 1.25rem; width: 100%; pointer-events: none;" }, ["Import →"])
+      ]);
+
+      const cardWarp = el("div", {
+        class: `import-choice-card ${outputMode === "svg" ? "selected" : ""}`,
+        onclick: () => {
+          stepIndex = 1;
+          refreshView();
+        }
+      }, [
+        el("span", { class: "material-symbols-rounded" }, ["transform"]),
+        el("h3", {}, ["Perspective Warp"]),
+        el("p", {}, ["Correct a skewed photo of a pattern by matching the corners to a grid before importing."]),
+        el("button", { class: "btn-primary", style: "margin-top: 1.25rem; width: 100%; pointer-events: none;" }, ["Calibrate →"])
+      ]);
+
+      return el("div", { class: "import-choose-container" }, [cardAsIs, cardWarp]);
+    }
+
+    const cardSvg = el("div", {
+      class: `import-choice-card ${outputMode === "svg" ? "selected" : ""}`,
+      onclick: () => {
+        outputMode = "svg";
+        stepIndex = 1;
+        refreshView();
+      }
+    }, [
+      el("span", { class: "material-symbols-rounded" }, ["gesture"]),
+      el("h3", {}, ["Projector Sewing (SVG)"]),
+      el("p", {}, ["Stitch pages together, filter layers, and change line styles to import a clean pattern into the app for projecting."]),
+      el("button", { class: outputMode === "svg" ? "btn-primary" : "btn-ghost", style: "margin-top: 1.25rem; width: 100%; pointer-events: none;" }, ["Import for Projector →"])
+    ]);
+
+    const cardPdf = el("div", {
+      class: `import-choice-card ${outputMode === "pdf" ? "selected" : ""}`,
+      onclick: () => {
+        outputMode = "pdf";
+        stepIndex = 1;
+        Engine.fetchLayers(refreshView);
+        Engine.fetchStyles(refreshView);
+        refreshView();
+        triggerRender();
+      }
+    }, [
+      el("span", { class: "material-symbols-rounded" }, ["picture_as_pdf"]),
+      el("h3", {}, ["Print (PDF)"]),
+      el("p", {}, ["Skip importing into the app and simply export a new PDF with layers hidden or line styles modified for printing."]),
+      el("button", { class: outputMode === "pdf" ? "btn-primary" : "btn-ghost", style: "margin-top: 1.25rem; width: 100%; pointer-events: none;" }, ["Export for Printing →"])
+    ]);
+
+    return el("div", { class: "import-choose-container" }, [cardSvg, cardPdf]);
+  }
+
+  const hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
+  const toolbar = renderImportToolbar(
+    settings as any,
+    actions,
+    stepIndex,
+    outputMode,
+    layerList,
+    styleListComponent.container,
+    hasLayers,
+    isImage,
+    vs.calibrateSettings,
+    (index) => {
+      // Don't allow navigating past the end or to uninitialized SVG
+      const steps = getWizardSteps(outputMode, hasLayers, isImage);
+      if (index >= steps.length) return;
+      if (index > 0 && stepIndex === 0) {
+        if (outputMode === "pdf" && index > 0) {
+          Engine.fetchLayers(refreshView);
+          Engine.fetchStyles(refreshView);
+        }
+      }
+      stepIndex = index;
+      refreshView();
+    },
+    () => {
+      
+      if (isImage) {
+        vs.loadPendingExport = true;
+        status.style.display = "flex";
+        loadingText.textContent = "Unwarping & Importing...";
+        import("@/lib/image-unwarp").then(({ unwarpImageToSvg }) => {
+          const cw = vs.setupLayer!.clientWidth;
+          const ch = vs.setupLayer!.clientHeight;
+          const imgRatio = vs.cachedImg!.naturalWidth / vs.cachedImg!.naturalHeight;
+          const containerRatio = cw / ch;
+          let renderW, renderH, offsetX, offsetY;
+          if (imgRatio > containerRatio) {
+            renderW = cw;
+            renderH = cw / imgRatio;
+            offsetX = 0;
+            offsetY = (ch - renderH) / 2;
+          } else {
+            renderW = ch * imgRatio;
+            renderH = ch;
+            offsetX = (cw - renderW) / 2;
+            offsetY = 0;
+          }
+
+          const mappedPoints = vs.calibrateSettings.points.map((p: any) => ({
+            x: (p.x - offsetX) / renderW,
+            y: (p.y - offsetY) / renderH
+          }));
+
+          const exportSettings = {
+            ...vs.calibrateSettings,
+            points: mappedPoints
+          };
+
+          unwarpImageToSvg(state.fileData as Blob, state.currentFileName, exportSettings).then(async (svgFile) => {
+            const arrayBuffer = await svgFile.arrayBuffer();
+            const uint8Array = new Uint8Array(arrayBuffer);
+            handleExportResult({ 
+              format: "svg", 
+              data: uint8Array,
+              fileName: state.currentFileName.replace(/\.[^/.]+$/, "") 
+            });
+          }).catch((err) => {
+            console.error("Failed to unwarp image:", err);
+            status.style.display = "none";
+          });
+        });
+        return;
+      }
+
+      if (outputMode === "svg") {
+        const layers = Engine.cachedPrepData?.layers || [];
+        const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).map((l: any) => l.id) : null;
+        const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false).map((s: any) => s.id);
+        vs.loadPendingExport = true;
+        status.style.display = "flex";
+        loadingText.textContent = "Importing...";
+        Engine.triggerExport(enabledLayers, disabledStyleIds, "svg", true, undefined);
+      } else {
+        const layers = Engine.cachedPrepData?.layers || [];
+        const enabledLayers = layers.length > 0 ? layers.filter((l: any) => l.visible !== false).map((l: any) => l.id) : null;
+        const disabledStyleIds = (Engine.cachedPrepData?.lineStyles || []).filter((s: any) => s.visible === false).map((s: any) => s.id);
+        status.style.display = "flex";
+        loadingText.textContent = "Exporting...";
+        Engine.triggerExport(enabledLayers, disabledStyleIds, "pdf", false, undefined);
+      }
+    }
+  );
+
+  const body = el("div", { class: "import-wizard-body" }, []);
+  const hasLayersBody = (Engine.cachedPrepData?.layers?.length || 0) > 0;
+  const bodySteps = getWizardSteps(outputMode, hasLayersBody, isImage);
+  const stepName = bodySteps[stepIndex];
+  
+  if (stepName === "Output") {
+    body.appendChild(renderChooseStep());
+    if (!isReadingFile) {
+      status.style.display = "none";
+    }
+  } else if (stepName === "Calibrate") {
+    if (!vs.cachedImg) {
+      vs.cachedImg = el("img", {
+        style: "position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; pointer-events: none;"
+      }) as HTMLImageElement;
+      if (state.fileData) {
+        vs.cachedImg.src = URL.createObjectURL(state.fileData);
+      }
+    }
+    
+    if (!vs.setupLayer) {
+      import("@/components/calibrate-grid").then(({ renderCalibrateGrid }) => {
+        vs.setupLayer = renderCalibrateGrid(vs.calibrateSettings, {
+          onUpdate: () => {},
+          content: [vs.cachedImg!],
+          theme: "light",
+          isLoaded: () => true,
+          hideWarning: true,
+          onResetPoints: (width, height, s) => {
+            const padding = Math.min(width, height) * 0.05;
+            s.points = [
+              { x: padding, y: padding },
+              { x: width - padding, y: padding },
+              { x: width - padding, y: height - padding },
+              { x: padding, y: height - padding }
+            ];
+          },
+          onSave: () => {}
+        });
+        body.appendChild(vs.setupLayer);
+      });
+    } else {
+      body.appendChild(vs.setupLayer);
+    }
+    if (!isReadingFile) status.style.display = "none";
+  } else {
+    if (Engine.currentPageSVGs.length > 0) {
+      updateGridLayout();
+      const isFullyLoaded = !Engine.currentPageSVGs.some(svg => svg.includes("Loading..."));
+      if (!Engine.cachedPrepData?.viewTransform) {
+        Interaction.fitToScreen(deps, isFullyLoaded);
+      } else {
+        updateTransform();
+      }
+      if (isFullyLoaded && !vs.loadPendingExport && !isReadingFile) {
+        status.style.display = "none";
+      }
+    }
+    body.appendChild(preview);
+  }
+
+  const viewContainer = el("div", { 
+    class: `view-import view-prep ${
+      stepName === "Layout" ? "active-tab-stitch" : 
+      stepName === "Styles" ? "active-tab-styles" : 
+      stepName === "Layers" ? "active-tab-layers" : ""
+    }` 
+  }, [
+    toolbar,
+    body,
+    status
+  ]) as HTMLElement;
+
+  return {
+    element: viewContainer,
+    destroy: () => {
+      cleanupGestures();
+      currentUpdateGridLayout = null;
+      currentApplyHighlight = null;
+      currentUpdateTransform = null;
+      currentFitToScreen = null;
+      currentUpdateLayerList = null;
+      currentUpdateLineStyleList = null;
+      currentSetStatus = null;
+      // Do not reset stepIndex here so that reloading the same file resumes where the user left off.
+    }
+  };
+}

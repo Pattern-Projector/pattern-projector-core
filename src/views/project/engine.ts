@@ -185,6 +185,7 @@ if (initialLocal) {
     delete parsed.patternScale;
     delete parsed.savedCalibrationContext;
     delete parsed.isZoomedOut;
+    delete parsed.lineWeight;
     if (parsed.showMovement === undefined) {
       parsed.showMovement = isTouchScreenDevice();
     }
@@ -218,6 +219,7 @@ export async function saveSettings() {
   delete toSave.selectedDraftingLineIndex;
   delete toSave.selectedDraftingTextIndex;
   delete toSave.textModalState;
+  delete toSave.lineWeight;
 
   localStorage.setItem(STORAGE_KEYS.PROJECT_SETTINGS, JSON.stringify(toSave));
   try {
@@ -290,14 +292,7 @@ syncManager.onMessage((msg: SyncMessage) => {
 export async function loadPatternSettings(fileName: string) {
   session.isScaleWarningDismissed = false;
   
-  // Get global default line weight
-  let defaultLineWeight = 1;
-  const globalLocal = localStorage.getItem(STORAGE_KEYS.PROJECT_SETTINGS);
-  if (globalLocal) {
-    try {
-      defaultLineWeight = JSON.parse(globalLocal).lineWeight ?? 1;
-    } catch (e) {}
-  }
+  const defaultLineWeight = 1;
 
   const { getAllRecentFiles } = await import("@/lib/storage");
   const files = await getAllRecentFiles();
@@ -366,6 +361,7 @@ export async function loadSettings() {
         delete parsed.isCalibrating;
         delete parsed.patternScale;
         delete parsed.savedCalibrationContext;
+        delete parsed.lineWeight;
         if (parsed.showMovement === undefined) {
           parsed.showMovement = isTouchScreenDevice();
         }
@@ -391,6 +387,7 @@ export async function loadSettings() {
             delete res.isCalibrating;
             delete res.patternScale;
             delete res.savedCalibrationContext;
+            delete res.lineWeight;
             if (res.showMovement === undefined) {
               res.showMovement = isTouchScreenDevice();
             }

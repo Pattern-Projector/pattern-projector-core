@@ -9,6 +9,8 @@ import {
 import { el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/project/engine";
+import { isViewSupported } from "@/lib/file-utils";
+
 import docsSections from "@/docs.md";
 
 type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays" | "scale" | "docs";
@@ -53,6 +55,53 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
   const renderSectionContent = (): Node[] => {
     switch (currentSidebarSection) {
       case "main": {
+        const fileName = state.currentFileName;
+        const mimeType = state.fileData?.type;
+
+        // Navigation section
+        const navItems = [];
+        navItems.push(
+          el("button", {
+            class: `menu-item ${state.view === "load" ? "active" : ""}`,
+            onclick: () => { toggleSidebar(); state.view = "load"; }
+          }, [
+            el("span", { class: "material-symbols-rounded" }, ["home"]),
+            t("Core.viewLoad") || "Home"
+          ])
+        );
+
+        
+        const canEdit = isViewSupported("edit", fileName, mimeType);
+        if (canEdit) {
+          navItems.push(
+            el("button", {
+              class: `menu-item ${state.view === "edit" ? "active" : ""}`,
+              onclick: () => { toggleSidebar(); state.view = "edit"; }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, ["edit"]),
+              t("Core.viewEdit") || "Edit"
+            ])
+          );
+        }
+
+        const canProject = isViewSupported("project", fileName, mimeType);
+        if (canProject) {
+          navItems.push(
+            el("button", {
+              class: `menu-item ${state.view === "project" ? "active" : ""}`,
+              onclick: () => { toggleSidebar(); state.view = "project"; }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, ["videocam"]),
+              t("Header.project") || "Project"
+            ])
+          );
+        }
+
+        const navSection = [
+          ...navItems,
+          el("hr", { class: "menu-divider" })
+        ];
+
         const themes = ["light", "dark", "green"] as const;
         const currentTheme =
           (document.documentElement.dataset.theme as (typeof themes)[number]) ||
@@ -136,6 +185,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         ]);
 
         return [
+          ...navSection,
           themeButton,
           syncButton,
           autoFullScreenButton,

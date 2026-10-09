@@ -19,6 +19,7 @@ describe("setupKeyboard", () => {
         workspace: document.createElement("div"),
         magnifier: document.createElement("div"),
         magContent: document.createElement("div"),
+        crosshair: document.createElement("div"),
         guidelinesSvg: document.createElementNS("http://www.w3.org/2000/svg", "svg"),
         draftingSvg: document.createElementNS("http://www.w3.org/2000/svg", "svg")
       },

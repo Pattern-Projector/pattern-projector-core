@@ -1,5 +1,5 @@
 import { state } from "@/state";
-import * as PrepEngine from "@/views/prep/engine";
+import * as PrepEngine from "@/views/import/engine";
 import { parseSvgLengthToPixels } from "@/lib/unit-utils";
 import { adjustMultilineTextSpacing } from "@/lib/svg-text-spacing";
 import type { ProjectContext } from "./types";
@@ -42,7 +42,7 @@ export const initPattern = async (
       
       const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
       const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
-      const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, "column", "top", true);
+      const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
       dom.patternLayer.innerHTML = stitchedSvg;
       updateCachedPages();
       if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;
@@ -74,7 +74,7 @@ export const initPattern = async (
       } else {
         const pageWidth = PrepEngine.cachedPrepData?.dimensions?.width || 1000;
         const pageHeight = PrepEngine.cachedPrepData?.dimensions?.height || 1000;
-        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, "column", "top", true);
+        const stitchedSvg = PrepEngine.stitchSVGs(PrepEngine.currentPageSVGs, PrepEngine.settings.currentLineCount, pageWidth, pageHeight, PrepEngine.settings.currentHorizontalMargin, PrepEngine.settings.currentVerticalMargin, "column", "top", true);
         dom.patternLayer.innerHTML = stitchedSvg;
         updateCachedPages();
         if (dom.magnifier.firstChild) (dom.magnifier.firstChild as HTMLElement).innerHTML = stitchedSvg;

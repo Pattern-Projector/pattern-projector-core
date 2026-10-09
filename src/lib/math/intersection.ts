@@ -1,5 +1,5 @@
 import { Point } from "@/lib/canvas-utils";
-import type { TraceLine, TracePiece, TraceText, TraceStamp, TraceFoldLine } from "@/views/trace/engine";
+import type { EditLine, PatternGroup, EditText, EditStamp, EditFoldLine } from "@/views/edit/engine";
 import { findClosestT, getBezierPoint } from "./bezier";
 import { getMirroredElements, getPieceBounds } from "./geometry";
 
@@ -18,7 +18,7 @@ export function isPointInPolygon(pt: Point, polygon: Point[]): boolean {
 }
 export function isPointInPiece(
   pt: Point,
-  piece: { lines: TraceLine[]; texts: TraceText[]; stamps: TraceStamp[]; foldLine?: TraceFoldLine | null }
+  piece: { lines: EditLine[]; texts: EditText[]; stamps: EditStamp[]; foldLine?: EditFoldLine | null }
 ): boolean {
   let foldLine = piece.foldLine;
   if (
@@ -55,7 +55,7 @@ export function isPointInPiece(
 }
 function isPointInPieceDirect(
   pt: Point,
-  piece: { lines: TraceLine[]; texts: TraceText[]; stamps: TraceStamp[] }
+  piece: { lines: EditLine[]; texts: EditText[]; stamps: EditStamp[] }
 ): boolean {
   const bounds = getPieceBounds(piece);
   const margin = 20;
@@ -137,7 +137,7 @@ function isPointInPieceDirect(
 
   return false;
 }
-export function findConnectedPath(lines: TraceLine[], hitIndex: number): { path: TraceLine[], isClosed: boolean } {
+export function findConnectedPath(lines: EditLine[], hitIndex: number): { path: EditLine[], isClosed: boolean } {
   if (hitIndex < 0 || hitIndex >= lines.length) return { path: [], isClosed: false };
   
   const EPSILON = 10.0; // max pixel distance to consider endpoints connected
@@ -147,7 +147,7 @@ export function findConnectedPath(lines: TraceLine[], hitIndex: number): { path:
   const visited = new Set<number>();
   visited.add(hitIndex);
   
-  let rightPath: TraceLine[] = [];
+  let rightPath: EditLine[] = [];
   let rightEnd = { x: hitLine.x2, y: hitLine.y2 };
   
   // Walk forwards
@@ -176,7 +176,7 @@ export function findConnectedPath(lines: TraceLine[], hitIndex: number): { path:
     }
   }
 
-  let leftPath: TraceLine[] = [];
+  let leftPath: EditLine[] = [];
   let leftEnd = { x: hitLine.x1, y: hitLine.y1 };
   
   // Walk backwards

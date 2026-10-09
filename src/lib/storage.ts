@@ -11,6 +11,8 @@ export interface RecentFile {
     lineStyles?: unknown[];
     projectSettings?: unknown;
     traceSettings?: unknown;
+    editSettings?: unknown;
+    importSettings?: unknown;
   };
 }
 

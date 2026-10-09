@@ -1,6 +1,7 @@
-import * as PrepEngine from "@/views/prep/engine";
+import * as PrepEngine from "@/views/import/engine";
 import { state, type ViewResult } from "@/state";
 import { el, isFullscreen } from "@/lib/dom";
+import { renderLayerStyleMenu } from "@/components/layer-style-menu";
 import * as Engine from "@/views/project/engine";
 import { renderCalibrateGrid } from "@/components/calibrate-grid";
 import { renderMovementPad } from "@/components/movement-pad";
@@ -279,60 +280,73 @@ export function renderProjectView(): ViewResult {
     updateLineAngle: interactions.updateLineAngle,
     export: (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean) => {
       import("@/lib/pdf-export").then(({ exportSvgContent }) => {
-        let svgContent = dom.patternLayer.innerHTML;
-        if (!svgContent) return;
+        const originalSvg = dom.patternLayer.querySelector("svg");
+        if (!originalSvg) return;
+        
+        const svgEl = originalSvg.cloneNode(true) as SVGSVGElement;
 
         if (Engine.settings.rectangles.length > 0 || Engine.settings.draftingLines.length > 0 || Engine.settings.draftingTexts.length > 0) {
-          const parser = new DOMParser();
-          const doc = parser.parseFromString(svgContent, "image/svg+xml");
-          const svgEl = doc.querySelector("svg");
-          if (svgEl) {
-            Engine.settings.rectangles.forEach((rect) => {
-              const rectEl = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-              rectEl.setAttribute("x", rect.x.toString());
-              rectEl.setAttribute("y", rect.y.toString());
-              rectEl.setAttribute("width", rect.w.toString());
-              rectEl.setAttribute("height", rect.h.toString());
-              rectEl.setAttribute("fill", "none");
-              rectEl.setAttribute("stroke", "#000");
-              rectEl.setAttribute("stroke-width", "4");
-              rectEl.setAttribute("vector-effect", "non-scaling-stroke");
-              svgEl.appendChild(rectEl);
+          Engine.settings.rectangles.forEach((rect) => {
+            const rectEl = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+            rectEl.setAttribute("x", rect.x.toString());
+            rectEl.setAttribute("y", rect.y.toString());
+            rectEl.setAttribute("width", rect.w.toString());
+            rectEl.setAttribute("height", rect.h.toString());
+            rectEl.setAttribute("fill", "none");
+            rectEl.setAttribute("stroke", "#000");
+            rectEl.setAttribute("stroke-width", "4");
+            rectEl.setAttribute("vector-effect", "non-scaling-stroke");
+            svgEl.appendChild(rectEl);
+          });
+          Engine.settings.draftingLines.forEach((line) => {
+            const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            const cx = line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2;
+            const cy = line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2;
+            const d = `M ${line.x1} ${line.y1} Q ${cx} ${cy} ${line.x2} ${line.y2}`;
+            pathEl.setAttribute("d", d);
+            pathEl.setAttribute("fill", "none");
+            pathEl.setAttribute("stroke", "#000");
+            pathEl.setAttribute("stroke-width", (line.lineWeight || 2).toString());
+            pathEl.setAttribute("vector-effect", "non-scaling-stroke");
+            svgEl.appendChild(pathEl);
+          });
+          Engine.settings.draftingTexts.forEach((textObj) => {
+            const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            textEl.setAttribute("x", textObj.x.toString());
+            textEl.setAttribute("y", textObj.y.toString());
+            textEl.setAttribute("font-size", textObj.fontSize.toString());
+            textEl.setAttribute("font-family", "sans-serif");
+            textEl.setAttribute("fill", "#000");
+            const lines = textObj.text.split("\n");
+            lines.forEach((l, i) => {
+              const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+              tspan.setAttribute("x", textObj.x.toString());
+              if (i > 0) tspan.setAttribute("dy", "1.2em");
+              tspan.textContent = l;
+              textEl.appendChild(tspan);
             });
-            Engine.settings.draftingLines.forEach((line) => {
-              const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
-              const cx = line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2;
-              const cy = line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2;
-              const d = `M ${line.x1} ${line.y1} Q ${cx} ${cy} ${line.x2} ${line.y2}`;
-              pathEl.setAttribute("d", d);
-              pathEl.setAttribute("fill", "none");
-              pathEl.setAttribute("stroke", "#000");
-              pathEl.setAttribute("stroke-width", (line.lineWeight || 2).toString());
-              pathEl.setAttribute("vector-effect", "non-scaling-stroke");
-              svgEl.appendChild(pathEl);
-            });
-            Engine.settings.draftingTexts.forEach((textObj) => {
-              const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
-              textEl.setAttribute("x", textObj.x.toString());
-              textEl.setAttribute("y", textObj.y.toString());
-              textEl.setAttribute("font-size", textObj.fontSize.toString());
-              textEl.setAttribute("font-family", "sans-serif");
-              textEl.setAttribute("fill", "#000");
-              const lines = textObj.text.split("\n");
-              lines.forEach((l, i) => {
-                const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
-                tspan.setAttribute("x", textObj.x.toString());
-                if (i > 0) tspan.setAttribute("dy", "1.2em");
-                tspan.textContent = l;
-                textEl.appendChild(tspan);
-              });
-              svgEl.appendChild(textEl);
-            });
-            const serializer = new XMLSerializer();
-            svgContent = serializer.serializeToString(svgEl);
-          }
+            svgEl.appendChild(textEl);
+          });
         }
-        exportSvgContent(svgContent, format, fileName, loadAfterExport);
+
+        let svgContent = "";
+        try {
+          const serializer = new XMLSerializer();
+          svgContent = serializer.serializeToString(svgEl);
+        } catch (e) {
+          console.error("XMLSerializer failed, falling back to innerHTML", e);
+        }
+        
+        if (!svgContent || svgContent === "undefined") {
+          svgContent = dom.patternLayer.innerHTML;
+        }
+
+        // Ensure xmlns is present if missing
+        if (svgContent && !svgContent.includes('xmlns="http://www.w3.org/2000/svg"')) {
+            svgContent = svgContent.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+        }
+        
+        exportSvgContent(svgContent || "<svg></svg>", format, fileName, loadAfterExport);
       });
     }
   };
@@ -380,6 +394,47 @@ export function renderProjectView(): ViewResult {
   
   if (filtersSvg) {
     mainArea.prepend(filtersSvg);
+  }
+
+  const layerStyleMenu = renderLayerStyleMenu({
+    getLayers: () => PrepEngine.cachedPrepData?.layers || [],
+    onLayerChange: () => {
+      const layers = PrepEngine.cachedPrepData?.layers || [];
+      layers.forEach((l) => {
+        const els = patternLayer.querySelectorAll(`[data-layer-id="${l.id}"]`);
+        els.forEach((el) => {
+          (el as HTMLElement).style.display = l.visible === false ? "none" : "";
+        });
+      });
+    },
+    getStyles: () => PrepEngine.cachedPrepData?.lineStyles || [],
+    styleCallbacks: {
+      onStyleChange: () => {
+        const styles = PrepEngine.cachedPrepData?.lineStyles || [];
+        styles.forEach((s) => {
+          const groupId = s.id.split(":::")[0].replace("#", "");
+          const els = patternLayer.querySelectorAll(`[data-style-group-id="${groupId}"]`);
+          els.forEach((el) => {
+            (el as HTMLElement).style.display = s.visible === false ? "none" : "";
+          });
+        });
+      },
+      onHighlightStyle: () => {},
+      onLiveUpdateStyle: () => {},
+    },
+  });
+
+  if (Engine.settings.isCalibrating) {
+    const projectBtn = el("button", {
+      class: "btn-primary",
+      onclick: () => {
+        Engine.settings.isCalibrating = false;
+        state.triggerNotify();
+      },
+    }, [t("Header.project") || "Project"]);
+    state.headerActions = [projectBtn];
+  } else {
+    state.headerActions = [layerStyleMenu];
   }
   
   container.append(toolbar);
@@ -468,6 +523,7 @@ export function renderProjectView(): ViewResult {
         clearTimeout(vs.resizeDebounceTimer);
         vs.resizeDebounceTimer = null;
       }
+      state.headerActions = null;
     },
   };
 }

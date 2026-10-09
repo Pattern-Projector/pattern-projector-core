@@ -60,6 +60,7 @@ export function downloadBlob(blob: Blob, fileName: string) {
 }
 
 export async function exportSvgContent(svgContent: string, format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean) {
+  console.log("PDF-EXPORT - exportSvgContent called:", { format, fileName, loadAfterExport, contentType: typeof svgContent, contentLen: svgContent?.length, isExactUndefinedString: svgContent === "undefined" });
   let blob: Blob;
   if (format === "svg") {
     blob = new Blob([svgContent], { type: "image/svg+xml" });

@@ -99,6 +99,7 @@ export function showExportModal(options: ExportModalOptions) {
         {
           class: "btn-primary",
           onclick: () => {
+            console.log("EXPORT MODAL TRIGGERED:", { localFormat, exportName, localStitch, loadAfterExport });
             options.onExport(localFormat, exportName, {
               stitch: localStitch,
               loadAfterExport: loadAfterExport

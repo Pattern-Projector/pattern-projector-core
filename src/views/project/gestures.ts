@@ -547,11 +547,13 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             updateDraftingView();
             if (vs.dragDraftingLineHandleIndex !== 2) {
               magnifier.style.display = "block";
+              magnifier.style.width = "200px";
+              magnifier.style.height = "200px";
               const magPos = getMagnifierPosition({
                 cursorX: e.clientX,
                 cursorY: e.clientY,
-                magWidth: 400,
-                magHeight: 400,
+                magWidth: 200,
+                magHeight: 200,
               });
               magnifier.style.left = `${magPos.left}px`;
               magnifier.style.top = `${magPos.top}px`;
@@ -565,7 +567,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
                 const rect = workspace.getBoundingClientRect();
                 const localX = e.clientX - rect.left;
                 const localY = e.clientY - rect.top;
-                magContent.style.transform = `translate(200px, 200px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+                magContent.style.transform = `translate(100px, 100px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
               }
             } else {
               magnifier.style.display = "none";
@@ -700,7 +702,14 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     const showGuidelineMagnifier = s.showGuideline && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine || vs.dragLineIndex >= 0);
     const shouldShowMagnifier = (s.isMagnifying || showGuidelineMagnifier) && !s.isZoomedOut;
     if (shouldShowMagnifier) {
+      const isGuideline = showGuidelineMagnifier && !s.isMagnifying;
+      const magSize = isGuideline ? 200 : 400;
+      const magHalf = magSize / 2;
+      
       magnifier.style.display = "block";
+      magnifier.style.width = `${magSize}px`;
+      magnifier.style.height = `${magSize}px`;
+      
       const { totalW, totalH } = getStitchedDimensions();
       const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
       const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
@@ -710,20 +719,20 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       if (finalMatrix !== "none") {
         const rect = workspace.getBoundingClientRect();
         const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
-        magContent.style.transform = `translate(200px, 200px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+        magContent.style.transform = `translate(${magHalf}px, ${magHalf}px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
       }
       if (s.isMagnifying && !showGuidelineMagnifier) {
         // Center the lens on the cursor; hide crosshair and system cursor
-        magnifier.style.left = `${e.clientX - 200}px`;
-        magnifier.style.top = `${e.clientY - 200}px`;
+        magnifier.style.left = `${e.clientX - magHalf}px`;
+        magnifier.style.top = `${e.clientY - magHalf}px`;
         crosshair.style.display = "none";
       } else {
         // Keep lens away from cursor; show crosshair for precision drawing
         const magPos = getMagnifierPosition({
           cursorX: e.clientX,
           cursorY: e.clientY,
-          magWidth: 400,
-          magHeight: 400,
+          magWidth: magSize,
+          magHeight: magSize,
         });
         magnifier.style.left = `${magPos.left}px`;
         magnifier.style.top = `${magPos.top}px`;

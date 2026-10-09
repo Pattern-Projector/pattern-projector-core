@@ -76,7 +76,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
         dimensions.width *= (96 / 72);
         dimensions.height *= (96 / 72);
         
-        ctx.postMessage({ type: "METADATA", pageCount, dimensions });
+        ctx.postMessage({ type: "METADATA", pageCount, dimensions, sessionId: eventData.sessionId });
       } finally {
         doc.destroy();
       }
@@ -87,7 +87,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
       const doc = mupdf.Document.openDocument(buffer, srcFormat);
       try {
         const layers = getLayers(doc);
-        ctx.postMessage({ type: "LAYERS", layers });
+        ctx.postMessage({ type: "LAYERS", layers, sessionId: eventData.sessionId });
       } finally {
         doc.destroy();
       }
@@ -163,7 +163,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
             doc.destroy();
           }
         }
-        ctx.postMessage({ type: "STYLES", styles: Array.from(stylesMap.values()) });
+        ctx.postMessage({ type: "STYLES", styles: Array.from(stylesMap.values()), sessionId: eventData.sessionId });
       }
       break;
 
@@ -171,7 +171,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
       {
         const {
           cols, // This is currentLineCount from UI
-          marginPt,
+          marginPtX,
+          marginPtY,
           pageRange,
           format: exportFormat,
           lineDirection,
@@ -209,8 +210,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
 
             const numCols = lineDirection === "row" ? Math.ceil(pagesToRender.length / cols) : cols;
             const numRows = lineDirection === "row" ? cols : Math.ceil(pagesToRender.length / cols);
-            const totalWidth = numCols * pageWidth - (numCols - 1) * marginPt;
-            const totalHeight = numRows * pageHeight - (numRows - 1) * marginPt;
+            const totalWidth = numCols * pageWidth - (numCols - 1) * marginPtX;
+            const totalHeight = numRows * pageHeight - (numRows - 1) * marginPtY;
 
             if (exportFormat === "pdf" && !isFilteredPdf) {
               const buf = new mupdf.Buffer();
@@ -226,7 +227,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
 
                       const col = lineDirection === "row" ? Math.floor(idx / numRows) : idx % numCols;
                       const row = lineDirection === "row" ? idx % numRows : Math.floor(idx / numCols);
-                      let xOffset = col * (pageWidth - marginPt);
+                      let xOffset = col * (pageWidth - marginPtX);
                       let finalRow = row;
                       if (verticalAlignment === "bottom") {
                         let count = 0;
@@ -239,7 +240,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                         const shift = numRows - count;
                         finalRow = row + shift;
                       }
-                      let yOffset = finalRow * (pageHeight - marginPt);
+                      let yOffset = finalRow * (pageHeight - marginPtY);
 
                       if (lineDirection === "column") {
                          xOffset += eventData.lineOffsets?.[row] || 0;
@@ -362,7 +363,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                 numCols,
                 pageWidth,
                 pageHeight,
-                marginPt,
+                marginPtX,
+                marginPtY,
                 lineDirection,
                 verticalAlignment,
                 false,
@@ -401,7 +403,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
           enabledLayers,
           disabledStyleIds,
           cols,
-          marginPt,
+          marginPtX,
+          marginPtY,
           lineDirection,
           verticalAlignment,
           renderIndividual,
@@ -467,7 +470,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
           }
 
           if (renderIndividual) {
-            ctx.postMessage({ type: "RESULT", svgs, renderIndividual: true, mimeType: "image/svg+xml" });
+            ctx.postMessage({ type: "RESULT", svgs, renderIndividual: true, mimeType: "image/svg+xml", sessionId: eventData.sessionId });
           } else {
             const numCols = lineDirection === "row" ? Math.ceil(pagesToRender.length / cols) : cols;
             const numRows = lineDirection === "row" ? cols : Math.ceil(pagesToRender.length / cols);
@@ -476,7 +479,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
               numCols,
               pageWidth,
               pageHeight,
-              marginPt,
+              marginPtX,
+              marginPtY,
               lineDirection,
               verticalAlignment,
               false,

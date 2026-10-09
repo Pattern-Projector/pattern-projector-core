@@ -1,7 +1,7 @@
 import { state, type ViewMode } from "@/state";
 import { saveFileToIDB } from "@/lib/storage";
 import MupdfWorker from "@/worker/mupdf-worker.ts?worker";
-import { preRenderPDF, resetSession } from "@/views/prep/engine";
+import { preRenderPDF, resetSession } from "@/views/import/engine";
 
 export function sniffMimeType(buf: ArrayBuffer): string | null {
   const bytes = new Uint8Array(buf.slice(0, 12));
@@ -94,6 +94,7 @@ export async function getImageThumbnail(file: File): Promise<string> {
 export async function handleFileSelection(
   file: File,
   reRenderCallback: () => void,
+  switchView: boolean = true
 ) {
   state.isLoading = true;
   reRenderCallback();
@@ -107,7 +108,19 @@ export async function handleFileSelection(
   const trueFile = new File([file], file.name, { type: realMimeType, lastModified: file.lastModified });
 
   // 1. Save to IDB immediately (without waiting for thumbnail)
-  const savedFile = await saveFileToIDB(trueFile);
+  // Only save if it's not a PDF, because PDFs are meant to be imported to SVG
+  let savedFile;
+  if (realMimeType === "application/pdf") {
+    savedFile = {
+      id: "temp",
+      name: trueFile.name,
+      mimeType: trueFile.type,
+      lastOpened: Date.now(),
+      data: trueFile
+    };
+  } else {
+    savedFile = await saveFileToIDB(trueFile);
+  }
 
   // 2. Update state so buttons/tools are available right away
   state.fileData = savedFile.data;
@@ -143,11 +156,20 @@ export async function handleFileSelection(
     }
   }
 
-  // 4. Trigger background rendering for Prep view if it's a PDF
+  // 4. Trigger background rendering for Import view if it's a PDF
   if (trueFile.type.includes("pdf")) {
     preRenderPDF(trueFile);
   }
+
+  // 5. Auto-route: if SVG, set currentSvg and route to edit; otherwise route to import
+  if (trueFile.type.includes("svg") || trueFile.name.toLowerCase().endsWith(".svg")) {
+    state.currentSvg = await trueFile.text();
+    if (switchView) state.view = "edit";
+  } else {
+    if (switchView) state.view = "import";
+  }
 }
+
 /**
  * Determines whether a given view is supported for a specific file name.
  */
@@ -164,16 +186,13 @@ export function isViewSupported(view: ViewMode | "calibrate", fileName?: string,
     : (lowerName.endsWith(".png") || lowerName.endsWith(".jpg") || lowerName.endsWith(".jpeg"));
 
   switch (view) {
-    case "prep":
-    case "arrange":
-      return isPDF || isSVG;
-    case "alter":
-      return isSVG;
-    case "trace":
+    case "import":
       return isPDF || isImage;
+    case "edit":
+      return isSVG;
     case "project":
     case "calibrate":
-      return isPDF || isSVG || isImage;
+      return isSVG;
     default:
       return false;
   }
@@ -184,13 +203,10 @@ export function isViewSupported(view: ViewMode | "calibrate", fileName?: string,
  */
 export function getSupportedFileTypesList(view: ViewMode | "calibrate"): string[] {
   switch (view) {
-    case "prep":
-    case "arrange":
-      return ["PDF", "SVG"];
-    case "alter":
-      return ["SVG"];
-    case "trace":
+    case "import":
       return ["PDF", "Image"];
+    case "edit":
+      return ["SVG"];
     case "project":
     case "calibrate":
       return ["PDF", "SVG", "Image"];

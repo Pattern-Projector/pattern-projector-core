@@ -1,10 +1,10 @@
 import { Point, Matrix3x3, getPerspectiveTransform, transformPoint, isQuadConvex, matTranslate, matRotate, mmul } from "@/lib/canvas-utils";
-import type { TraceLine, TracePiece, TraceText, TraceStamp, TraceFoldLine } from "@/views/trace/engine";
+import type { EditLine, PatternGroup, EditText, EditStamp, EditFoldLine } from "@/views/edit/engine";
 import { getBezierNormal } from "./bezier";
 import { findConnectedPath } from "./intersection";
 
 
-export function getPathLines(lines: TraceLine[], target: number | string): TraceLine[] {
+export function getPathLines(lines: EditLine[], target: number | string): EditLine[] {
   if (typeof target === "string") {
     return lines.filter(l => l.pathId === target);
   }
@@ -16,7 +16,7 @@ export function getPathLines(lines: TraceLine[], target: number | string): Trace
   return findConnectedPath(lines, target).path;
 }
 
-export function getPathVertices(pathLines: TraceLine[]): Point[] {
+export function getPathVertices(pathLines: EditLine[]): Point[] {
   const vertices: Point[] = [];
   const EPSILON = 2.0;
   const isDuplicate = (p: Point) => vertices.some(v => Math.hypot(v.x - p.x, v.y - p.y) < EPSILON);
@@ -31,7 +31,7 @@ export function getPathVertices(pathLines: TraceLine[]): Point[] {
   return vertices;
 }
 
-export function movePathVertex(lines: TraceLine[], oldPt: Point, newPt: Point) {
+export function movePathVertex(lines: EditLine[], oldPt: Point, newPt: Point) {
   const EPSILON = 2.0;
   const dx = newPt.x - oldPt.x;
   const dy = newPt.y - oldPt.y;
@@ -55,7 +55,7 @@ export function movePathVertex(lines: TraceLine[], oldPt: Point, newPt: Point) {
   });
 }
 
-export function movePathLines(pathLines: TraceLine[], dx: number, dy: number) {
+export function movePathLines(pathLines: EditLine[], dx: number, dy: number) {
   pathLines.forEach(l => {
     l.x1 += dx;
     l.y1 += dy;
@@ -81,7 +81,7 @@ export function movePathLines(pathLines: TraceLine[], dx: number, dy: number) {
 export const CSS_PPI = 96;
 
 export function getPpi(
-  _settings?: import('@/views/trace/engine').TraceSettings,
+  _settings?: import('@/views/edit/engine').EditSettings,
   _viewWidth?: number,
   _viewHeight?: number
 ): number {
@@ -90,13 +90,13 @@ export function getPpi(
 
 export function parseDistanceToPixels(
   input: string, 
-  settings: import('@/views/trace/engine').TraceSettings,
+  settings: import('@/views/edit/engine').EditSettings,
   _viewWidth?: number,
   _viewHeight?: number
 ): number {
   let val = 0;
   const str = input.toLowerCase().trim();
-  let unit = settings.unit;
+  let unit = settings.fabricDimensions.unit;
   
   const match = str.match(/^([\d./]+)\s*(in|cm|mm)?$/);
   if (match) {
@@ -121,82 +121,101 @@ export function parseDistanceToPixels(
   return physicalInches * CSS_PPI;
 }
 
-export function offsetPath(path: TraceLine[], distancePx: number, isClosed: boolean): TraceLine[] {
+export function offsetPath(path: EditLine[], distancesPx: number | number[], isClosed: boolean): EditLine[] {
   if (path.length === 0) return [];
+  
+  const getDist = (i: number) => {
+    return Array.isArray(distancesPx) ? (distancesPx[i] || 0) : distancesPx as number;
+  };
+
   if (path.length === 1 && !isClosed) {
-    // Single line offset
     const curr = path[0];
+    const d = getDist(0);
     const n = getBezierNormal(curr, 0.5);
     const isBezier = curr.cx1 !== undefined;
     if (isBezier) {
       return [{
-        x1: curr.x1 + n.x * distancePx, y1: curr.y1 + n.y * distancePx,
-        x2: curr.x2 + n.x * distancePx, y2: curr.y2 + n.y * distancePx,
-        cx1: curr.cx1! + n.x * distancePx, cy1: curr.cy1! + n.y * distancePx,
-        cx2: curr.cx2! + n.x * distancePx, cy2: curr.cy2! + n.y * distancePx
+        x1: curr.x1 + n.x * d, y1: curr.y1 + n.y * d,
+        x2: curr.x2 + n.x * d, y2: curr.y2 + n.y * d,
+        cx1: curr.cx1! + n.x * d, cy1: curr.cy1! + n.y * d,
+        cx2: curr.cx2! + n.x * d, cy2: curr.cy2! + n.y * d
       }];
     }
     return [{
-      x1: curr.x1 + n.x * distancePx, y1: curr.y1 + n.y * distancePx,
-      x2: curr.x2 + n.x * distancePx, y2: curr.y2 + n.y * distancePx
+      x1: curr.x1 + n.x * d, y1: curr.y1 + n.y * d,
+      x2: curr.x2 + n.x * d, y2: curr.y2 + n.y * d
     }];
   }
-  
-  let area = 0;
+
+  let isClockwise = false;
   if (isClosed) {
+    let area = 0;
     for (let i = 0; i < path.length; i++) {
       const l1 = path[i];
       area += (l1.x2 - l1.x1) * (l1.y2 + l1.y1);
     }
-    const isClockwise = area < 0;
-    if (isClockwise) distancePx = -distancePx;
+    isClockwise = area < 0;
   }
+  
+  const dist = (i: number) => isClockwise ? -getDist(i) : getDist(i);
 
-  const offsetLines: TraceLine[] = [];
+  const intersect = (p1: Point, v1: Point, p2: Point, v2: Point): Point => {
+    const det = v1.x * v2.y - v1.y * v2.x;
+    if (Math.abs(det) < 1e-6) return { x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2 };
+    const dx = p2.x - p1.x;
+    const dy = p2.y - p1.y;
+    const t = (dx * v2.y - dy * v2.x) / det;
+    return { x: p1.x + v1.x * t, y: p1.y + v1.y * t };
+  };
+
+  const offsetLines: EditLine[] = [];
   const miters: Point[] = [];
   
   for (let i = 0; i < path.length + (isClosed ? 0 : 1); i++) {
     if (i === 0 && !isClosed) {
       const curr = path[0];
+      const d = dist(0);
       const n = getBezierNormal(curr, 0);
-      miters.push({ x: curr.x1 + n.x * distancePx, y: curr.y1 + n.y * distancePx });
+      miters.push({ x: curr.x1 + n.x * d, y: curr.y1 + n.y * d });
       continue;
     }
-    
     if (i === path.length && !isClosed) {
       const prev = path[path.length - 1];
+      const d = dist(path.length - 1);
       const n = getBezierNormal(prev, 1);
-      miters.push({ x: prev.x2 + n.x * distancePx, y: prev.y2 + n.y * distancePx });
+      miters.push({ x: prev.x2 + n.x * d, y: prev.y2 + n.y * d });
       continue;
     }
     
-    const curr = path[i % path.length];
-    const prev = path[(i - 1 + path.length) % path.length];
+    const currIdx = i % path.length;
+    const prevIdx = (i - 1 + path.length) % path.length;
+    
+    const curr = path[currIdx];
+    const prev = path[prevIdx];
     
     const currStartNormal = getBezierNormal(curr, 0);
     const prevEndNormal = getBezierNormal(prev, 1);
     
-    let mx = currStartNormal.x + prevEndNormal.x;
-    let my = currStartNormal.y + prevEndNormal.y;
-    const mLen = Math.hypot(mx, my);
+    const dCurr = dist(currIdx);
+    const dPrev = dist(prevIdx);
     
-    let miterPt: Point;
-    if (mLen < 1e-5) {
-      miterPt = { x: curr.x1 + currStartNormal.x * distancePx, y: curr.y1 + currStartNormal.y * distancePx };
-    } else {
-      mx /= mLen;
-      my /= mLen;
-      const dot = currStartNormal.x * mx + currStartNormal.y * my;
-      const miterDist = distancePx / dot;
-      miterPt = { x: curr.x1 + mx * miterDist, y: curr.y1 + my * miterDist };
-    }
-    miters.push(miterPt);
+    // Offset points
+    const pPrev = { x: prev.x2 + prevEndNormal.x * dPrev, y: prev.y2 + prevEndNormal.y * dPrev };
+    const pCurr = { x: curr.x1 + currStartNormal.x * dCurr, y: curr.y1 + currStartNormal.y * dCurr };
+    
+    // Tangents
+    const tPrev = { x: prevEndNormal.y, y: -prevEndNormal.x };
+    const tCurr = { x: currStartNormal.y, y: -currStartNormal.x };
+    
+    // Intersect the two offset lines
+    miters.push(intersect(pPrev, tPrev, pCurr, tCurr));
   }
   
   for (let i = 0; i < path.length; i++) {
     const curr = path[i];
+    const d = dist(i);
     const startMiter = miters[i];
-    const endMiter = miters[i + 1] || miters[0]; // if closed, last segment goes to miter 0
+    const endMiter = miters[i + 1] || miters[0];
     
     const isBezier = curr.cx1 !== undefined && curr.cy1 !== undefined && curr.cx2 !== undefined && curr.cy2 !== undefined;
     if (isBezier) {
@@ -205,8 +224,8 @@ export function offsetPath(path: TraceLine[], distancePx: number, isClosed: bool
       offsetLines.push({
         x1: startMiter.x, y1: startMiter.y,
         x2: endMiter.x, y2: endMiter.y,
-        cx1: curr.cx1! + n1.x * distancePx, cy1: curr.cy1! + n1.y * distancePx,
-        cx2: curr.cx2! + n2.x * distancePx, cy2: curr.cy2! + n2.y * distancePx
+        cx1: curr.cx1! + n1.x * d, cy1: curr.cy1! + n1.y * d,
+        cx2: curr.cx2! + n2.x * d, cy2: curr.cy2! + n2.y * d
       });
     } else {
       offsetLines.push({
@@ -215,7 +234,6 @@ export function offsetPath(path: TraceLine[], distancePx: number, isClosed: bool
       });
     }
   }
-  
   return offsetLines;
 }
 
@@ -476,7 +494,7 @@ export interface PieceBounds {
   height: number;
 }
 
-export function getPieceBounds(piece: { lines: TraceLine[]; texts: TraceText[]; stamps: TraceStamp[] }): PieceBounds {
+export function getPieceBounds(piece: { lines: EditLine[]; texts: EditText[]; stamps: EditStamp[] }): PieceBounds {
   let minX = Infinity;
   let minY = Infinity;
   let maxX = -Infinity;
@@ -488,6 +506,21 @@ export function getPieceBounds(piece: { lines: TraceLine[]; texts: TraceText[]; 
     if (x > maxX) maxX = x;
     if (y > maxY) maxY = y;
   };
+  const group = piece as any;
+  if (group.clipSrc) {
+    const svgMatch = group.clipSrc.match(/viewBox=["']\s*[\-\d\.]+[,\s]+[\-\d\.]+[,\s]+([\-\d\.]+)[,\s]+([\-\d\.]+)\s*["']/);
+    if (svgMatch) {
+      includePoint(0, 0);
+      includePoint(parseFloat(svgMatch[1]), parseFloat(svgMatch[2]));
+    } else {
+      const wMatch = group.clipSrc.match(/width=["']([\d\.]+)["']/);
+      const hMatch = group.clipSrc.match(/height=["']([\d\.]+)["']/);
+      if (wMatch && hMatch) {
+        includePoint(0, 0);
+        includePoint(parseFloat(wMatch[1]), parseFloat(hMatch[1]));
+      }
+    }
+  }
 
   piece.lines.forEach((l) => {
     includePoint(l.x1, l.y1);
@@ -528,14 +561,15 @@ export function getPieceBounds(piece: { lines: TraceLine[]; texts: TraceText[]; 
 }
 
 export function mirrorPieceElements(
-  piece: { lines: TraceLine[]; texts: TraceText[]; stamps: TraceStamp[] },
-  axis: "horizontal" | "vertical" = "horizontal"
+  piece: { lines: EditLine[]; texts: EditText[]; stamps: EditStamp[] },
+  axis: "horizontal" | "vertical" = "horizontal",
+  center?: { x: number; y: number }
 ) {
   const bounds = getPieceBounds(piece);
-  if (bounds.width === 0 && bounds.height === 0) return;
+  if (bounds.width === 0 && bounds.height === 0 && !center) return;
 
-  const cx = bounds.cx;
-  const cy = bounds.cy;
+  const cx = center ? center.x : bounds.cx;
+  const cy = center ? center.y : bounds.cy;
 
   piece.lines.forEach((line) => {
     if (axis === "horizontal") {
@@ -543,11 +577,17 @@ export function mirrorPieceElements(
       line.x2 = 2 * cx - line.x2;
       if (line.cx1 !== undefined) line.cx1 = 2 * cx - line.cx1;
       if (line.cx2 !== undefined) line.cx2 = 2 * cx - line.cx2;
+      if (line.points) {
+        line.points.forEach(p => { p.x = 2 * cx - p.x; });
+      }
     } else {
       line.y1 = 2 * cy - line.y1;
       line.y2 = 2 * cy - line.y2;
       if (line.cy1 !== undefined) line.cy1 = 2 * cy - line.cy1;
       if (line.cy2 !== undefined) line.cy2 = 2 * cy - line.cy2;
+      if (line.points) {
+        line.points.forEach(p => { p.y = 2 * cy - p.y; });
+      }
     }
   });
 
@@ -585,7 +625,7 @@ export function rotatePoint(p: Point, angleDeg: number, center: Point): Point {
 }
 
 export function rotatePieceElements(
-  piece: { lines: TraceLine[]; texts: TraceText[]; stamps: TraceStamp[] },
+  piece: { lines: EditLine[]; texts: EditText[]; stamps: EditStamp[] },
   angleDeg: number,
   center?: Point
 ) {
@@ -612,6 +652,14 @@ export function rotatePieceElements(
       line.cx2 = c2.x;
       line.cy2 = c2.y;
     }
+    
+    if (line.points) {
+      line.points.forEach(p => {
+        const rp = rotatePoint(p, angleDeg, c);
+        p.x = rp.x;
+        p.y = rp.y;
+      });
+    }
   });
 
   piece.texts.forEach((text) => {
@@ -629,12 +677,12 @@ export function rotatePieceElements(
   });
 }
 
-export function getGrainlineAngle(line: TraceLine): number {
+export function getGrainlineAngle(line: EditLine): number {
   return (Math.atan2(line.y2 - line.y1, line.x2 - line.x1) * 180) / Math.PI;
 }
 
 export function movePieceElements(
-  piece: { lines: TraceLine[]; texts: TraceText[]; stamps: TraceStamp[]; foldLine?: TraceFoldLine | null },
+  piece: { lines: EditLine[]; texts: EditText[]; stamps: EditStamp[]; foldLine?: EditFoldLine | null },
   dx: number,
   dy: number
 ) {
@@ -692,12 +740,12 @@ export function reflectPointAcrossLine(
 }
 
 export function reflectLineAcrossFold(
-  line: TraceLine,
+  line: EditLine,
   foldLine: { x1: number; y1: number; x2: number; y2: number }
-): TraceLine {
+): EditLine {
   const p1 = reflectPointAcrossLine({ x: line.x1, y: line.y1 }, foldLine);
   const p2 = reflectPointAcrossLine({ x: line.x2, y: line.y2 }, foldLine);
-  const mirrored: TraceLine = {
+  const mirrored: EditLine = {
     x1: p1.x,
     y1: p1.y,
     x2: p2.x,
@@ -726,14 +774,14 @@ export function reflectLineAcrossFold(
 }
 
 export function getMirroredElements(
-  piece: { lines: TraceLine[]; texts: TraceText[]; stamps: TraceStamp[] },
+  piece: { lines: EditLine[]; texts: EditText[]; stamps: EditStamp[] },
   foldLine: { x1: number; y1: number; x2: number; y2: number }
-): { lines: TraceLine[]; texts: TraceText[]; stamps: TraceStamp[] } {
+): { lines: EditLine[]; texts: EditText[]; stamps: EditStamp[] } {
   const foldAngle = (Math.atan2(foldLine.y2 - foldLine.y1, foldLine.x2 - foldLine.x1) * 180) / Math.PI;
 
   const lines = piece.lines.map((l) => reflectLineAcrossFold(l, foldLine));
 
-  const texts: TraceText[] = [];
+  const texts: EditText[] = [];
 
   const stamps = piece.stamps.map((s) => {
     const p = reflectPointAcrossLine({ x: s.x, y: s.y }, foldLine);
@@ -750,7 +798,7 @@ export function getMirroredElements(
 }
 
 export function getUnfoldedPieceBounds(
-  piece: { lines: TraceLine[]; texts: TraceText[]; stamps: TraceStamp[]; foldLine?: TraceFoldLine | null }
+  piece: { lines: EditLine[]; texts: EditText[]; stamps: EditStamp[]; foldLine?: EditFoldLine | null }
 ): PieceBounds {
   const primaryBounds = getPieceBounds(piece);
   if (!piece.foldLine) return primaryBounds;

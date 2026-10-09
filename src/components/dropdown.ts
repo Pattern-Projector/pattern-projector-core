@@ -73,10 +73,13 @@ export function renderDropdown(
     if (spaceBelow < 250 && spaceAbove > spaceBelow) {
       menuNode.style.top = 'auto';
       menuNode.style.bottom = `${window.innerHeight - rect.top + 4}px`;
+      menuNode.style.maxHeight = `${spaceAbove - 16}px`;
     } else {
       menuNode.style.bottom = 'auto';
       menuNode.style.top = `${rect.bottom + 4}px`;
+      menuNode.style.maxHeight = `${spaceBelow - 16}px`;
     }
+    menuNode.style.overflowY = 'auto';
     
     // Ensure it doesn't clip off the right edge of the screen
     if (rect.left + 200 > window.innerWidth) { // 200 is min-width

@@ -30,15 +30,16 @@ export function stitchSVGs(
   cols: number,
   pageWidthPt: number,
   pageHeightPt: number,
-  marginPt: number,
+  marginPtX: number,
+  marginPtY: number,
   lineDirection: "column" | "row" = "column",
   verticalAlignment: "top" | "bottom" = "top",
   htmlMode: boolean = false,
   lineOffsets: Record<number, number> = {}
 ): string {
   const rows = Math.ceil(svgs.length / cols);
-  const totalW = cols * pageWidthPt - (cols - 1) * marginPt;
-  const totalH = rows * pageHeightPt - (rows - 1) * marginPt;
+  const totalW = cols * pageWidthPt - (cols - 1) * marginPtX;
+  const totalH = rows * pageHeightPt - (rows - 1) * marginPtY;
   const defs: string[] = [];
   const pieces: string[] = [];
 
@@ -69,8 +70,8 @@ const MIN_SVG_CONTENT_LENGTH = 150;
       finalRow = row + shift;
     }
 
-    let xTranslate = col * (pageWidthPt - marginPt);
-    let yTranslate = finalRow * (pageHeightPt - marginPt);
+    let xTranslate = col * (pageWidthPt - marginPtX);
+    let yTranslate = finalRow * (pageHeightPt - marginPtY);
 
     if (lineDirection === "column") {
       // lineDirection column means grid flows left-to-right, forming horizontal rows.

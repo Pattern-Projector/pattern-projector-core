@@ -1,6 +1,6 @@
 .view-load {
   position: relative;
-  background-color: var(--bg-app);
+  background-color: var(--bg-app) !important;
   padding: 0;
   width: 100%;
   flex: 1;

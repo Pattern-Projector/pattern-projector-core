@@ -1,7 +1,7 @@
 import { Point } from "@/lib/canvas-utils";
-import type { TraceLine } from "@/views/trace/engine";
+import type { EditLine } from "@/views/edit/engine";
 
-export function getBezierPoint(line: TraceLine, t: number): Point {
+export function getBezierPoint(line: EditLine, t: number): Point {
   const p0 = { x: line.x1, y: line.y1 };
   const p3 = { x: line.x2, y: line.y2 };
   
@@ -31,7 +31,7 @@ export function getBezierPoint(line: TraceLine, t: number): Point {
     y: p0.y + (p3.y - p0.y) * t
   };
 }
-export function getBezierNormal(line: TraceLine, t: number): Point {
+export function getBezierNormal(line: EditLine, t: number): Point {
   const p0 = { x: line.x1, y: line.y1 };
   const p3 = { x: line.x2, y: line.y2 };
   let dx = 0, dy = 0;
@@ -60,7 +60,7 @@ export function getBezierNormal(line: TraceLine, t: number): Point {
   if (len < 1e-6) return { x: 0, y: 1 };
   return { x: -dy / len, y: dx / len };
 }
-export function findClosestT(line: TraceLine, point: Point): number {
+export function findClosestT(line: EditLine, point: Point): number {
   let bestT = 0;
   let bestDistSq = Infinity;
   const steps = 100;
@@ -77,7 +77,7 @@ export function findClosestT(line: TraceLine, point: Point): number {
   
   return bestT;
 }
-export function splitLineAtT(line: TraceLine, t: number): [TraceLine, TraceLine] {
+export function splitLineAtT(line: EditLine, t: number): [EditLine, EditLine] {
   const p0 = { x: line.x1, y: line.y1 };
   const p3 = { x: line.x2, y: line.y2 };
 
@@ -94,7 +94,7 @@ export function splitLineAtT(line: TraceLine, t: number): [TraceLine, TraceLine]
 
     const p0123 = { x: p012.x + t * (p123.x - p012.x), y: p012.y + t * (p123.y - p012.y) };
 
-    const line1: TraceLine = {
+    const line1: EditLine = {
       x1: p0.x, y1: p0.y,
       x2: p0123.x, y2: p0123.y,
       cx1: p01.x, cy1: p01.y,
@@ -103,7 +103,7 @@ export function splitLineAtT(line: TraceLine, t: number): [TraceLine, TraceLine]
       grainlineArrows: line.grainlineArrows,
       pathId: line.pathId
     };
-    const line2: TraceLine = {
+    const line2: EditLine = {
       x1: p0123.x, y1: p0123.y,
       x2: p3.x, y2: p3.y,
       cx1: p123.x, cy1: p123.y,
@@ -116,14 +116,14 @@ export function splitLineAtT(line: TraceLine, t: number): [TraceLine, TraceLine]
   }
 
   const mid = getBezierPoint(line, t);
-  const line1: TraceLine = {
+  const line1: EditLine = {
     x1: p0.x, y1: p0.y,
     x2: mid.x, y2: mid.y,
     isGrainline: line.isGrainline,
     grainlineArrows: line.grainlineArrows,
     pathId: line.pathId
   };
-  const line2: TraceLine = {
+  const line2: EditLine = {
     x1: mid.x, y1: mid.y,
     x2: p3.x, y2: p3.y,
     isGrainline: line.isGrainline,

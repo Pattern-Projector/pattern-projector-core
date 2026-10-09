@@ -37,7 +37,7 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
       },
       [
         el("div", { class: "name-area" }, [
-          el("span", { class: "name" }, [t("Header.openPDF")]),
+          el("span", { class: "name" }, [t("Core.viewImport") || "Import"]),
         ]),
         el("div", { class: "date-area" }, [
           el("span", { class: "date" }, [t("Core.fileTypes")]),
@@ -116,32 +116,11 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
   const buttons = isSelected
     ? el("div", { class: "button-overlay selected-overlay" }, [
         el("div", { class: "button-group" }, [
-          isViewSupported("prep", file.name, file.mimeType)
+          isViewSupported("edit", file.name, file.mimeType)
             ? el(
                 "button",
-                { class: "btn-ghost", onclick: () => (state.view = "prep") },
-                [t("Core.prepPDF")],
-              )
-            : null, // Use null instead of empty string for el()
-          isViewSupported("trace", file.name, file.mimeType)
-            ? el(
-                "button",
-                { class: "btn-ghost", onclick: () => (state.view = "trace") },
-                [t("Core.traceLines")],
-              )
-            : null,
-          isViewSupported("arrange", file.name, file.mimeType)
-            ? el(
-                "button",
-                { class: "btn-ghost", onclick: () => (state.view = "arrange") },
-                [t("Core.arrangePieces")],
-              )
-            : null,
-          isViewSupported("alter", file.name, file.mimeType)
-            ? el(
-                "button",
-                { class: "btn-ghost", onclick: () => (state.view = "alter") },
-                ["Alter Pieces"],
+                { class: "btn-ghost", onclick: () => (state.view = "edit") },
+                [t("Core.viewEdit") || "Edit"],
               )
             : null,
           isViewSupported("project", file.name, file.mimeType)
@@ -152,6 +131,13 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
                   state.view = "project";
                 }, "aria-label": "Start Projecting" },
                 [t("Core.startProjecting") || "Start Projecting"],
+              )
+            : null,
+          isViewSupported("import", file.name, file.mimeType)
+            ? el(
+                "button",
+                { class: "btn-ghost", onclick: () => (state.view = "import") },
+                [t("Core.viewImport") || "Import"],
               )
             : null,
         ]),
@@ -200,10 +186,14 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
           lastModified: new Date(fullFile.lastOpened).getTime(),
         });
 
-        handleFileSelection(fileToProcess, () => {
-          // Note: we don't invalidate cache here to preserve order as requested
-          state.triggerNotify();
-        });
+        handleFileSelection(
+          fileToProcess, 
+          () => {
+            // Note: we don't invalidate cache here to preserve order as requested
+            state.triggerNotify();
+          },
+          false // Do not automatically switch views when selecting from recent cards
+        );
       },
     },
     [
@@ -229,7 +219,7 @@ async function loadRecentsLazy() {
   isFetchingRecents = true;
 
   try {
-    const allRecents = await getAllRecentFiles();
+    const allRecents = (await getAllRecentFiles()).filter(f => f.mimeType === "image/svg+xml" || f.name.toLowerCase().endsWith(".svg"));
     isRecentCacheStale = false;
     cachedRecentFiles = allRecents.slice(0, 11);
     state.triggerNotify();

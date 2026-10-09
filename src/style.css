@@ -47,14 +47,15 @@
   --highlight-ink: #00aa00; /* Pure saturated dark lime for contrast */
   --contrast-ink: #2563eb; /* Blue for ink contrast */
   
-  --bg-app: #f5f3ff; /* Saturated light lavender */
+  --bg-app: #cbd5e1;
   --bg-header: #ffffff;
   --text-main: #0f172a;
   --btn-text: #f8fafc;
   --text-muted: #475569;
-  --border-main: #f5f3ff;
+  --border-main: #94a3b8; /* Slate 400 for visible header/sidebar borders */
   --card-bg: #ffffff; 
-  --border-color: #cbd5e1; 
+  --card-border: #94a3b8; /* Slate 400 for visible card borders */
+  --border-color: #94a3b8;
   
   --primary-contrast: var(--primary);
   --overlay-bg: rgba(23, 15, 30, 0.5);
@@ -203,11 +204,12 @@ svg {
 
 .recent-card {
   background: var(--card-bg);
-  border: 1px solid var(--card-border);
+  border: 2px solid var(--card-border);
   border-radius: 12px;
   position: relative;
   overflow: visible;
   cursor: pointer;
+  box-shadow: 0 2px 4px var(--shadow-color);
   transition:
     transform 0.2s ease,
     box-shadow 0.2s ease,

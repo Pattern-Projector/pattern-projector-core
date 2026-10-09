@@ -13,9 +13,9 @@ describe("AppState", () => {
     const callback = vi.fn();
     state.onViewChange(callback);
 
-    state.view = "prep";
-    expect(callback).toHaveBeenCalledWith("prep");
-    expect(state.view).toBe("prep");
+    state.view = "import";
+    expect(callback).toHaveBeenCalledWith("import");
+    expect(state.view).toBe("import");
   });
 
   it("should trigger notify manually without changing view", () => {

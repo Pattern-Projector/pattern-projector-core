@@ -140,13 +140,19 @@ export function renderHeader() {
     ),
   );
 
+  const headerLeftContent = [];
+  if (state.view === "load") {
+    // Only show logo on Home page, slightly bigger
+    logoIcon.style.transform = "scale(1.2)";
+    logoIcon.style.transformOrigin = "left center";
+    headerLeftContent.push(
+      el("div", { class: "logo", id: "logo-home", style: "display: flex; align-items: center; padding-left: 0.5rem;" }, [logoIcon])
+    );
+  }
+
   const header = el("header", { class: "app-header", "data-view": state.view }, [
     el("div", { class: "header-content" }, [
-      el("div", { class: "header-left" }, [
-        renderViewSelector(
-          el("div", { class: "logo", id: "logo-home" }, [logoIcon])
-        )
-      ]),
+      el("div", { class: "header-left" }, headerLeftContent),
       el("div", { class: "header-toolbar-container" }, state.headerToolbar ? [state.headerToolbar] : []),
       el("div", { class: "header-right" }, [
         el("div", { class: "header-actions" }, actions)

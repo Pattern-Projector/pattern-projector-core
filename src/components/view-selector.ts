@@ -21,29 +21,12 @@ export function renderViewSelector(triggerPrefix?: HTMLElement) {
 
   const views: DropdownOption[] = [
     { value: "load", label: t("Core.viewLoad"), disabled: false },
+
     {
-      value: "prep",
-      label: t("Core.viewPrep"),
-      disabled: !isViewSupported("prep", fileName, mimeType),
-      title: getTooltipForView("prep", fileName, mimeType),
-    },
-    {
-      value: "alter",
-      label: t("Core.viewAlter"),
-      disabled: !isViewSupported("alter", fileName, mimeType),
-      title: getTooltipForView("alter", fileName, mimeType),
-    },
-    {
-      value: "arrange",
-      label: t("Core.viewArrange"),
-      disabled: !isViewSupported("arrange", fileName, mimeType),
-      title: getTooltipForView("arrange", fileName, mimeType),
-    },
-    {
-      value: "trace",
-      label: t("Core.viewTrace"),
-      disabled: !isViewSupported("trace", fileName, mimeType),
-      title: getTooltipForView("trace", fileName, mimeType),
+      value: "edit",
+      label: t("Core.viewEdit") || "Edit",
+      disabled: !isViewSupported("edit", fileName, mimeType),
+      title: getTooltipForView("edit", fileName, mimeType),
     },
   ];
 
@@ -67,7 +50,7 @@ export function renderViewSelector(triggerPrefix?: HTMLElement) {
   if (!views.find((v) => v.value === state.view)) {
     views.unshift({
       value: state.view,
-      label: state.view.toUpperCase(),
+      label: state.view.charAt(0).toUpperCase() + state.view.slice(1),
       disabled: false,
     });
   }

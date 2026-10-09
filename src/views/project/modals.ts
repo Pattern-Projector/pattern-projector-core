@@ -32,12 +32,12 @@ export const showAutoFullScreenModal = () => {
 export const showOnePageModal = (ctx: ProjectContext) => {
   const { close } = createModal({
     title: "Only one page can be projected",
-    body: "If you'd like to stitch together your pattern and export it as a single page, go to the prep view.",
+    body: "If you'd like to stitch together your pattern and export it as a single page, go to the import view.",
     actions: [
       el("button", { class: "btn-ghost", onclick: () => {
         close();
-        state.view = "prep";
-      } }, ["Go to Prep"]),
+        state.view = "import";
+      } }, ["Go to Import"]),
       el("button", { class: "btn-primary", onclick: () => {
         close();
         Engine.settings.isCalibrating = false;

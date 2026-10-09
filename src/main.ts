@@ -1,16 +1,14 @@
 import "@/style.css";
 import { state, type ViewResult } from "@/state";
 import { renderLoadView } from "@/views/load";
-import { renderPrepView } from "@/views/prep";
-import { renderTraceView } from "@/views/trace";
+import { renderImportView } from "@/views/import";
+import { renderEditView } from "@/views/edit";
 import { renderHeader } from "@/components/header";
 import { renderFooter } from "@/components/footer";
 import { openDocs } from "@/components/sidebar";
 import { handleFileSelection } from "@/lib/file-utils";
 import { getFileById } from "@/lib/storage";
 import { renderProjectView } from "@/views/project";
-import { renderAlterView } from "@/views/alter";
-import { renderArrangeView } from "@/views/arrange";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import { initTooltip } from "@/components/tooltip";
 import { handleGlobalError } from "@/lib/error-handler";
@@ -158,20 +156,14 @@ async function bootstrap() {
         viewResult = await renderLoadView();
         showFooter = true;
         break;
-      case "prep":
-        viewResult = await renderPrepView();
+      case "import":
+        viewResult = await renderImportView();
         break;
-      case "trace":
-        viewResult = await renderTraceView();
-        break;
-      case "arrange":
-        viewResult = await renderArrangeView();
+      case "edit":
+        viewResult = await renderEditView();
         break;
       case "project":
         viewResult = await renderProjectView();
-        break;
-      case "alter":
-        viewResult = await renderAlterView();
         break;
       default:
         viewResult = await renderLoadView();

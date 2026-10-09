@@ -2,7 +2,7 @@ import { syncManager, SyncRole } from "@/lib/sync";
 import { invalidateLoadViewCache } from "@/views/load";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 
-export type ViewMode = "load" | "prep" | "arrange" | "trace" | "project" | "alter" | "info";
+export type ViewMode = "load" | "import" | "edit" | "project" | "info";
 
 /**
  * Returned by each view's render function.
