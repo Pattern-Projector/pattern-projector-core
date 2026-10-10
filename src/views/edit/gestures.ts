@@ -205,6 +205,24 @@ export function setupEditGestures(deps: EditInteractionDeps) {
         }
       }
 
+      if (s.activeTool === "select" && (s.selectTool === "lasso" || s.selectTool === "box")) {
+        Engine.pushHistory();
+        s.selectionPath = [groupPt];
+        isDraggingElement = true;
+        s.dragHandle = "lasso";
+        if (!e.shiftKey) {
+          s.selectedLineIndex = -1;
+          s.selectedLineIndices = [];
+          s.selectedPathId = null;
+          s.selectedPathIds = [];
+          s.selectedTextIndex = -1;
+          s.selectedStampIndex = -1;
+        }
+        refreshView();
+        if (deps.refreshUI) deps.refreshUI();
+        return true;
+      }
+
       if (target.classList.contains("handle")) {
         const handleType = target.getAttribute("data-handle-type") as any;
         if (handleType === "vertex") {
@@ -315,10 +333,37 @@ export function setupEditGestures(deps: EditInteractionDeps) {
         if (deps.refreshUI) deps.refreshUI();
             return false;
           }
-          s.selectedLineIndex = lineIdx;
-          s.selectedPathId = pathId;
           s.selectedTextIndex = -1;
           s.selectedStampIndex = -1;
+
+          if (s.selectTarget === "path") {
+            if (!e.shiftKey) {
+              s.selectedPathIds = [];
+              s.selectedLineIndices = [];
+            }
+            if (pathId) {
+              if (s.selectedPathIds && s.selectedPathIds.includes(pathId)) {
+                s.selectedPathIds = s.selectedPathIds.filter(id => id !== pathId);
+              } else {
+                s.selectedPathIds = [...(s.selectedPathIds || []), pathId];
+              }
+              s.selectedPathId = null; // Use arrays going forward
+            } else {
+              s.selectedLineIndex = lineIdx;
+            }
+          } else {
+            if (!e.shiftKey) {
+              s.selectedPathIds = [];
+              s.selectedLineIndices = [];
+              s.selectedPathId = null;
+            }
+            if (s.selectedLineIndices && s.selectedLineIndices.includes(lineIdx)) {
+              s.selectedLineIndices = s.selectedLineIndices.filter(id => id !== lineIdx);
+            } else {
+              s.selectedLineIndices = [...(s.selectedLineIndices || []), lineIdx];
+            }
+            s.selectedLineIndex = -1; // Use arrays going forward
+          }
 
           if (s.activeTool === "select" || s.activeTool === "trace") {
             if (!line.isGrainline) {
@@ -400,8 +445,11 @@ export function setupEditGestures(deps: EditInteractionDeps) {
         }
       }
 
-      if (s.selectedLineIndex >= 0 || s.selectedTextIndex >= 0 || s.selectedStampIndex >= 0) {
+      if (s.selectedLineIndex >= 0 || s.selectedTextIndex >= 0 || s.selectedStampIndex >= 0 || s.selectedPathId || (s.selectedLineIndices && s.selectedLineIndices.length > 0) || (s.selectedPathIds && s.selectedPathIds.length > 0)) {
         s.selectedLineIndex = -1;
+        s.selectedPathId = null;
+        s.selectedLineIndices = [];
+        s.selectedPathIds = [];
         s.selectedTextIndex = -1;
         s.selectedStampIndex = -1;
         refreshView();
@@ -422,6 +470,17 @@ export function setupEditGestures(deps: EditInteractionDeps) {
         const docDy = dy / s.zoom;
         activeGroup.x += docDx;
         activeGroup.y += docDy;
+        refreshView();
+        if (deps.refreshUI) deps.refreshUI();
+        return false;
+      }
+
+      if (s.dragHandle === "lasso") {
+        if (s.selectTool === "box" && s.selectionPath && s.selectionPath.length > 0) {
+          s.selectionPath = [s.selectionPath[0], groupPt];
+        } else if (s.selectionPath) {
+          s.selectionPath.push(groupPt);
+        }
         refreshView();
         if (deps.refreshUI) deps.refreshUI();
         return false;
@@ -514,6 +573,67 @@ export function setupEditGestures(deps: EditInteractionDeps) {
         return;
       }
       const groupPt = getGroupPt(docPt, activeGroup);
+
+      if (s.selectionPath && s.selectionPath.length > 0) {
+        const selectedIndices = new Set<number>();
+        const poly = s.selectionPath;
+        
+        const isPointInPolygon = (pt: Point, vs: Point[]) => {
+          let inside = false;
+          for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
+            const xi = vs[i].x, yi = vs[i].y;
+            const xj = vs[j].x, yj = vs[j].y;
+            const intersect = ((yi > pt.y) !== (yj > pt.y)) && (pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi);
+            if (intersect) inside = !inside;
+          }
+          return inside;
+        };
+
+        const isPointInBox = (pt: Point, vs: Point[]) => {
+          const minX = Math.min(vs[0].x, vs[1].x);
+          const maxX = Math.max(vs[0].x, vs[1].x);
+          const minY = Math.min(vs[0].y, vs[1].y);
+          const maxY = Math.max(vs[0].y, vs[1].y);
+          return pt.x >= minX && pt.x <= maxX && pt.y >= minY && pt.y <= maxY;
+        };
+
+        const isInside = s.selectTool === "lasso" ? isPointInPolygon : (s.selectTool === "box" && poly.length >= 2 ? isPointInBox : () => false);
+
+        activeGroup.lines.forEach((line, idx) => {
+          if (isInside({x: line.x1, y: line.y1}, poly) || isInside({x: line.x2, y: line.y2}, poly)) {
+            selectedIndices.add(idx);
+          }
+        });
+
+        if (!e.shiftKey) {
+          s.selectedPathIds = [];
+          s.selectedLineIndices = [];
+          s.selectedPathId = null;
+          s.selectedLineIndex = -1;
+        }
+
+        if (s.selectTarget === "path") {
+          const newPathIds = new Set(s.selectedPathIds || []);
+          const newIndices = new Set(s.selectedLineIndices || []);
+          selectedIndices.forEach(idx => {
+            const line = activeGroup.lines[idx];
+            if (line.pathId) newPathIds.add(line.pathId);
+            else newIndices.add(idx);
+          });
+          s.selectedPathIds = Array.from(newPathIds);
+          s.selectedLineIndices = Array.from(newIndices);
+        } else {
+          const newIndices = new Set(s.selectedLineIndices || []);
+          selectedIndices.forEach(idx => newIndices.add(idx));
+          s.selectedLineIndices = Array.from(newIndices);
+        }
+
+        s.selectionPath = [];
+        Engine.saveSettings();
+        refreshView();
+        if (deps.refreshUI) deps.refreshUI();
+        return;
+      }
 
       if (s.activeTool === "grainline") {
         if (s.currentGrainlineStart && clickDist >= 15) {
@@ -691,7 +811,7 @@ export function setupEditGestures(deps: EditInteractionDeps) {
           refreshView();
         if (deps.refreshUI) deps.refreshUI();
         }
-      } else if (s.selectedLineIndex >= 0) {
+      } else if (s.selectedLineIndex >= 0 || (s.selectedLineIndices && s.selectedLineIndices.length > 0) || (s.selectedPathIds && s.selectedPathIds.length > 0)) {
         if (s.activeTool === "seam_allowance" && s.previewSeamAllowancePathId) {
           if (!s.previewSeamAllowanceDistances) s.previewSeamAllowanceDistances = {};
           s.previewSeamAllowanceDistances[s.selectedLineIndex] = 0;
@@ -702,17 +822,33 @@ export function setupEditGestures(deps: EditInteractionDeps) {
         }
         Engine.pushHistory();
         s.currentTracePoints = [];
-        if (s.selectedNotchIndex >= 0) {
+        if (s.selectedLineIndex >= 0 && s.selectedNotchIndex >= 0) {
           const line = activeGroup.lines[s.selectedLineIndex];
           if (line && line.notches) {
             line.notches.splice(s.selectedNotchIndex, 1);
           }
           s.selectedNotchIndex = -1;
+        } else if (s.selectedPathIds && s.selectedPathIds.length > 0) {
+          activeGroup.lines = activeGroup.lines.filter(l => !l.pathId || !s.selectedPathIds!.includes(l.pathId));
+          s.selectedLineIndex = -1;
+          s.selectedPathId = null;
+          s.selectedPathIds = [];
         } else if (s.selectedPathId) {
           activeGroup.lines = activeGroup.lines.filter(l => l.pathId !== s.selectedPathId);
           s.selectedLineIndex = -1;
           s.selectedPathId = null;
-        } else {
+          s.selectedPathIds = [];
+        } else if (s.selectedLineIndices && s.selectedLineIndices.length > 0) {
+          const sortedIndices = [...s.selectedLineIndices].sort((a, b) => b - a);
+          for (const idx of sortedIndices) {
+            if (idx >= 0 && idx < activeGroup.lines.length) {
+              activeGroup.lines.splice(idx, 1);
+            }
+          }
+          s.selectedLineIndex = -1;
+          s.selectedPathId = null;
+          s.selectedLineIndices = [];
+        } else if (s.selectedLineIndex >= 0) {
           const idx = s.selectedLineIndex;
           activeGroup.lines.splice(idx, 1);
           s.selectedLineIndex = -1;

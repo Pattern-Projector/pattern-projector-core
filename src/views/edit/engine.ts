@@ -97,6 +97,11 @@ export interface EditSettings {
   currentGrainlineHover?: any | null;
   selectedLineIndex: number;
   selectedPathId?: string | null;
+  selectedLineIndices?: number[];
+  selectedPathIds?: string[];
+  selectTarget?: "path" | "segment";
+  selectTool?: "pointer" | "lasso" | "box";
+  selectionPath?: {x: number, y: number}[];
   dragHandle: "start" | "end" | "control1" | "control2" | "line" | "path" | "vertex" | "text" | "stamp" | "piece" | null;
   dragVertexIndex?: number;
   seamAllowanceDistance: string;
@@ -138,6 +143,11 @@ currentStampIcon: "svg-buttonhole",
   textFontSize: 24,
   currentTracePoints: [],
   selectedLineIndex: -1,
+  selectedLineIndices: [],
+  selectedPathIds: [],
+  selectTarget: "path",
+  selectTool: "pointer",
+  selectionPath: [],
   dragHandle: null,
   seamAllowanceDistance: "0.5",
   seamAllowanceUnit: "in",
@@ -306,10 +316,8 @@ export function setGroupFoldLine(groupId: string, foldLine: EditFoldLine | null)
   saveSettings();
 }
 
-export function movePathToGroup(
-  pathIdOrNull: string | null | undefined,
-  targetGroupId: string | "new",
-  fallbackLineIndex: number = -1
+export function moveSelectionToGroup(
+  targetGroupId: string | "new"
 ): PatternGroup | null {
   const activeGroup = getActiveGroup();
   if (!activeGroup) return null;
@@ -317,22 +325,23 @@ export function movePathToGroup(
   pushHistory();
 
   let linesToMove: EditLine[] = [];
-  let pathId = pathIdOrNull;
-
-  if (pathId) {
-    linesToMove = activeGroup.lines.filter((l) => l.pathId === pathId);
-    activeGroup.lines = activeGroup.lines.filter((l) => l.pathId !== pathId);
-  } else if (fallbackLineIndex >= 0 && fallbackLineIndex < activeGroup.lines.length) {
-    linesToMove = activeGroup.lines.splice(fallbackLineIndex, 1);
-  } else if (settings.selectedLineIndex >= 0 && settings.selectedLineIndex < activeGroup.lines.length) {
-    const l = activeGroup.lines[settings.selectedLineIndex];
-    if (l.pathId) {
-      pathId = l.pathId;
-      linesToMove = activeGroup.lines.filter((line) => line.pathId === pathId);
-      activeGroup.lines = activeGroup.lines.filter((line) => line.pathId !== pathId);
-    } else {
-      linesToMove = activeGroup.lines.splice(settings.selectedLineIndex, 1);
+  
+  if (settings.selectedPathIds && settings.selectedPathIds.length > 0) {
+    linesToMove = activeGroup.lines.filter((l) => l.pathId && settings.selectedPathIds!.includes(l.pathId));
+    activeGroup.lines = activeGroup.lines.filter((l) => !l.pathId || !settings.selectedPathIds!.includes(l.pathId));
+  } else if (settings.selectedPathId) {
+    linesToMove = activeGroup.lines.filter((l) => l.pathId === settings.selectedPathId);
+    activeGroup.lines = activeGroup.lines.filter((l) => l.pathId !== settings.selectedPathId);
+  } else if (settings.selectedLineIndices && settings.selectedLineIndices.length > 0) {
+    // Sort indices descending to avoid shifting issues when splicing
+    const sortedIndices = [...settings.selectedLineIndices].sort((a, b) => b - a);
+    for (const idx of sortedIndices) {
+      if (idx >= 0 && idx < activeGroup.lines.length) {
+        linesToMove.unshift(...activeGroup.lines.splice(idx, 1));
+      }
     }
+  } else if (settings.selectedLineIndex >= 0 && settings.selectedLineIndex < activeGroup.lines.length) {
+    linesToMove = activeGroup.lines.splice(settings.selectedLineIndex, 1);
   }
 
   if (linesToMove.length === 0) return null;
@@ -349,7 +358,6 @@ export function movePathToGroup(
       rotation: activeGroup.rotation, 
       scaleX: activeGroup.scaleX, 
       scaleY: activeGroup.scaleY,
-      clipSrc: activeGroup.clipSrc,
       lines: linesToMove,
       texts: [],
       stamps: [],
@@ -364,8 +372,10 @@ export function movePathToGroup(
 
   if (targetGroup) {
     settings.activeGroupId = targetGroup.id;
-    settings.selectedLineIndex = targetGroup.lines.length - 1;
-    settings.selectedPathId = pathId || null;
+    settings.selectedLineIndex = -1;
+    settings.selectedLineIndices = [];
+    settings.selectedPathId = null;
+    settings.selectedPathIds = [];
     settings.selectedTextIndex = -1;
     settings.selectedStampIndex = -1;
   }

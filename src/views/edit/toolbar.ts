@@ -231,8 +231,65 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
   }
 
   if (Engine.settings.activeTool === "select") {
-    const hasSelection = Engine.settings.selectedLineIndex >= 0 || Engine.settings.selectedTextIndex >= 0 || Engine.settings.selectedStampIndex >= 0 || Engine.settings.selectedNotchIndex >= 0;
-    const hasLineSelection = Engine.settings.selectedLineIndex >= 0;
+    const hasSelection = Engine.settings.selectedLineIndex >= 0 || (Engine.settings.selectedLineIndices && Engine.settings.selectedLineIndices.length > 0) || (Engine.settings.selectedPathIds && Engine.settings.selectedPathIds.length > 0) || Engine.settings.selectedTextIndex >= 0 || Engine.settings.selectedStampIndex >= 0 || Engine.settings.selectedNotchIndex >= 0;
+    const hasLineSelection = Engine.settings.selectedLineIndex >= 0 || (Engine.settings.selectedLineIndices && Engine.settings.selectedLineIndices.length > 0) || (Engine.settings.selectedPathIds && Engine.settings.selectedPathIds.length > 0);
+
+    // Target toggle
+    subtoolbarItems.push(
+      el("div", { class: "toolbar-group", style: "display: flex; border-right: 1px solid var(--border-color); padding-right: 8px;" }, [
+        el("button", {
+          class: `btn-ghost ${Engine.settings.selectTarget === "path" ? "active" : ""}`,
+          title: "Select Entire Paths",
+          onclick: () => {
+            Engine.settings.selectTarget = "path";
+            Engine.saveSettings();
+            actions.onRefresh();
+          }
+        }, [el("span", { class: "material-symbols-rounded" }, ["all_out"])]),
+        el("button", {
+          class: `btn-ghost ${Engine.settings.selectTarget === "segment" ? "active" : ""}`,
+          title: "Select Individual Segments",
+          onclick: () => {
+            Engine.settings.selectTarget = "segment";
+            Engine.saveSettings();
+            actions.onRefresh();
+          }
+        }, [el("span", { class: "material-symbols-rounded" }, ["timeline"])])
+      ])
+    );
+
+    // Tool toggle
+    subtoolbarItems.push(
+      el("div", { class: "toolbar-group", style: "display: flex; border-right: 1px solid var(--border-color); padding-right: 8px;" }, [
+        el("button", {
+          class: `btn-ghost icon-only ${Engine.settings.selectTool === "pointer" ? "active" : ""}`,
+          title: "Pointer Click/Drag",
+          onclick: () => {
+            Engine.settings.selectTool = "pointer";
+            Engine.saveSettings();
+            actions.onRefresh();
+          }
+        }, [el("span", { class: "material-symbols-rounded" }, ["arrow_selector_tool"])]),
+        el("button", {
+          class: `btn-ghost icon-only ${Engine.settings.selectTool === "lasso" ? "active" : ""}`,
+          title: "Lasso Select",
+          onclick: () => {
+            Engine.settings.selectTool = "lasso";
+            Engine.saveSettings();
+            actions.onRefresh();
+          }
+        }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
+        el("button", {
+          class: `btn-ghost icon-only ${Engine.settings.selectTool === "box" ? "active" : ""}`,
+          title: "Box Select",
+          onclick: () => {
+            Engine.settings.selectTool = "box";
+            Engine.saveSettings();
+            actions.onRefresh();
+          }
+        }, [el("span", { class: "material-symbols-rounded" }, ["highlight_alt"])])
+      ])
+    );
 
     subtoolbarItems.push(
       el("div", { class: "toolbar-group" }, [
@@ -246,7 +303,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
             Engine.saveSettings();
             actions.onRefresh();
             actions.onRefreshCanvas();
-}
+          }
         }, [
           el("span", { class: "material-symbols-rounded" }, ["add_circle"])
         ]),
@@ -261,10 +318,10 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
             "Move to...",
             (val: string) => {
               if (val && val !== "Move to...") {
-                Engine.movePathToGroup(Engine.settings.selectedPathId, val, Engine.settings.selectedLineIndex);
+                Engine.moveSelectionToGroup(val);
                 actions.onRefresh();
-            actions.onRefreshCanvas();
-}
+                actions.onRefreshCanvas();
+              }
             }
           );
           if (!hasLineSelection) {
@@ -288,13 +345,29 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
                   line.notches.splice(Engine.settings.selectedNotchIndex, 1);
                 }
                 Engine.settings.selectedNotchIndex = -1;
-              } else if (Engine.settings.selectedLineIndex >= 0 || Engine.settings.selectedPathId) {
-                const pathId = Engine.settings.selectedPathId || (Engine.settings.selectedLineIndex >= 0 ? activeGroup.lines[Engine.settings.selectedLineIndex]?.pathId : null);
-                if (pathId) {
-                  activeGroup.lines = activeGroup.lines.filter(l => l.pathId !== pathId);
-                } else if (Engine.settings.selectedLineIndex >= 0) {
-                  activeGroup.lines.splice(Engine.settings.selectedLineIndex, 1);
+              } else if (Engine.settings.selectedPathIds && Engine.settings.selectedPathIds.length > 0) {
+                activeGroup.lines = activeGroup.lines.filter(l => !l.pathId || !Engine.settings.selectedPathIds!.includes(l.pathId));
+                Engine.settings.selectedLineIndex = -1;
+                Engine.settings.selectedPathId = null;
+                Engine.settings.selectedPathIds = [];
+              } else if (Engine.settings.selectedPathId) {
+                const pathId = Engine.settings.selectedPathId;
+                activeGroup.lines = activeGroup.lines.filter(l => l.pathId !== pathId);
+                Engine.settings.selectedLineIndex = -1;
+                Engine.settings.selectedPathId = null;
+                Engine.settings.selectedPathIds = [];
+              } else if (Engine.settings.selectedLineIndices && Engine.settings.selectedLineIndices.length > 0) {
+                const sortedIndices = [...Engine.settings.selectedLineIndices].sort((a, b) => b - a);
+                for (const idx of sortedIndices) {
+                  if (idx >= 0 && idx < activeGroup.lines.length) {
+                    activeGroup.lines.splice(idx, 1);
+                  }
                 }
+                Engine.settings.selectedLineIndex = -1;
+                Engine.settings.selectedPathId = null;
+                Engine.settings.selectedLineIndices = [];
+              } else if (Engine.settings.selectedLineIndex >= 0) {
+                activeGroup.lines.splice(Engine.settings.selectedLineIndex, 1);
                 Engine.settings.selectedLineIndex = -1;
                 Engine.settings.selectedPathId = null;
               } else if (Engine.settings.selectedTextIndex >= 0) {
@@ -310,7 +383,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
             Engine.saveSettings();
             actions.onRefresh();
             actions.onRefreshCanvas();
-}
+          }
         }, [
           el("span", { class: "material-symbols-rounded" }, ["delete"])
         ])

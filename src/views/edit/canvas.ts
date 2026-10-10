@@ -3,7 +3,7 @@ import * as Engine from "@/views/edit/engine";
 import { setupEditGestures } from "./gestures";
 import { getBezierNormal, getBezierPoint } from "@/lib/math/bezier";
 import { findConnectedPath } from "@/lib/math/intersection";
-import { getMirroredElements, offsetPath, parseDistanceToPixels } from "@/lib/math/geometry";
+import { getMirroredElements, offsetPath, parseDistanceToPixels, getPieceBounds } from "@/lib/math/geometry";
 
 export interface EditCanvasContext {
   workspace: HTMLElement;
@@ -129,7 +129,7 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void }): EditCanvas
           }
         }
       } else {
-        const bounds = import_geom.getPieceBounds(group as any);
+        const bounds = getPieceBounds(group as any);
         ox = bounds.cx;
         oy = bounds.cy;
       }
@@ -162,12 +162,19 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void }): EditCanvas
         </defs>
       `;
 
-      // Find selected path lines if any in active group
       const selectedLine = (isActiveGroup && Engine.settings.selectedLineIndex >= 0) ? group.lines[Engine.settings.selectedLineIndex] : null;
-      const activePathId = isActiveGroup ? (Engine.settings.selectedPathId || selectedLine?.pathId || null) : null;
-      const selectedPathLines = activePathId
-        ? group.lines.filter((l) => l.pathId === activePathId)
-        : (isActiveGroup && Engine.settings.selectedLineIndex >= 0 ? [group.lines[Engine.settings.selectedLineIndex]] : []);
+      let selectedPathLines: Engine.EditLine[] = [];
+      if (isActiveGroup) {
+        if (Engine.settings.selectedPathIds && Engine.settings.selectedPathIds.length > 0) {
+          selectedPathLines = group.lines.filter(l => l.pathId && Engine.settings.selectedPathIds!.includes(l.pathId));
+        } else if (Engine.settings.selectedPathId) {
+          selectedPathLines = group.lines.filter(l => l.pathId === Engine.settings.selectedPathId);
+        } else if (Engine.settings.selectedLineIndices && Engine.settings.selectedLineIndices.length > 0) {
+          selectedPathLines = group.lines.filter((_, idx) => Engine.settings.selectedLineIndices!.includes(idx));
+        } else if (Engine.settings.selectedLineIndex >= 0) {
+          selectedPathLines = [group.lines[Engine.settings.selectedLineIndex]];
+        }
+      }
 
       const zoom = Engine.settings.zoom || 1;
       const weight = 2 / zoom;
@@ -421,8 +428,22 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void }): EditCanvas
           });
         }
       }
+      if (isActiveGroup && Engine.settings.selectionPath && Engine.settings.selectionPath.length > 0) {
+        if (Engine.settings.selectTool === "lasso") {
+          const pointsStr = Engine.settings.selectionPath.map(p => `${p.x},${p.y}`).join(" ");
+          html += `<polygon points="${pointsStr}" fill="var(--primary)" fill-opacity="0.1" stroke="var(--primary)" stroke-width="${1 / zoom}" stroke-dasharray="${4 / zoom} ${4 / zoom}" pointer-events="none" />`;
+        } else if (Engine.settings.selectTool === "box" && Engine.settings.selectionPath.length >= 2) {
+          const p1 = Engine.settings.selectionPath[0];
+          const p2 = Engine.settings.selectionPath[Engine.settings.selectionPath.length - 1];
+          const minX = Math.min(p1.x, p2.x);
+          const minY = Math.min(p1.y, p2.y);
+          const width = Math.abs(p2.x - p1.x);
+          const height = Math.abs(p2.y - p1.y);
+          html += `<rect x="${minX}" y="${minY}" width="${width}" height="${height}" fill="var(--primary)" fill-opacity="0.1" stroke="var(--primary)" stroke-width="${1 / zoom}" stroke-dasharray="${4 / zoom} ${4 / zoom}" pointer-events="none" />`;
+        }
+      }
 
-      elems.drawSvg.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" style="position: absolute; top: 0; left: 0; overflow: visible;">${html}</svg>`;
+      elems.drawSvg.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1" style="position: absolute; top: 0; left: 0; overflow: visible;">${html}</svg>`;
     });
 
     // Update the magnifier's content to match the groupsContainer

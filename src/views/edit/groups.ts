@@ -104,34 +104,47 @@ const header = el("div", {
     const isActive = Engine.settings.activeGroupId === overlay.id;
     const arrayIndex = Engine.settings.groups.indexOf(overlay);
 
+    let wasLongPress = false;
+    const triggerRename = () => {
+      wasLongPress = true;
+      const input = el("input", {
+        type: "text",
+        value: overlay.name,
+        style: "flex: 1; font-size: 0.75rem; border: 1px solid var(--primary); border-radius: 3px; padding: 1px 4px; background: var(--bg-app); color: var(--text); outline: none; min-width: 0; width: 100%;",
+        onblur: () => {
+          overlay.name = (input as HTMLInputElement).value || overlay.name;
+          actions.refresh();
+        },
+        onkeydown: (ke: KeyboardEvent) => {
+          if (ke.key === "Enter") {
+            (ke.target as HTMLInputElement).blur();
+          } else if (ke.key === "Escape") {
+            (input as HTMLInputElement).value = overlay.name;
+            (ke.target as HTMLInputElement).blur();
+          }
+        }
+      }) as HTMLInputElement;
+      nameEl.replaceWith(input);
+      input.focus();
+      input.select();
+    };
+
     const nameEl = el("span", {
       style: `flex: 1; font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; ${!overlay.visible ? "opacity: 0.4;" : ""}`,
-      title: "Double-click to rename",
-      ondblclick: (e: Event) => {
-        e.stopPropagation();
-        const span = e.currentTarget as HTMLElement;
-        const input = el("input", {
-          type: "text",
-          value: overlay.name,
-          style: "flex: 1; font-size: 0.75rem; border: 1px solid var(--primary); border-radius: 3px; padding: 1px 4px; background: var(--bg-app); color: var(--text); outline: none; min-width: 0; width: 100%;",
-          onblur: () => {
-            overlay.name = (input as HTMLInputElement).value || overlay.name;
-            actions.refresh();
-          },
-          onkeydown: (ke: KeyboardEvent) => {
-            if (ke.key === "Enter") {
-              (ke.target as HTMLInputElement).blur();
-            } else if (ke.key === "Escape") {
-              (input as HTMLInputElement).value = overlay.name;
-              (ke.target as HTMLInputElement).blur();
-            }
-          }
-        }) as HTMLInputElement;
-        span.replaceWith(input);
-        input.focus();
-        input.select();
-      }
+      title: "Double-click to rename"
     }, [overlay.name]);
+
+    let longPressTimer: ReturnType<typeof setTimeout>;
+    const startLongPress = (e: TouchEvent | MouseEvent) => {
+      if ((e.target as HTMLElement).closest('button')) return;
+      wasLongPress = false;
+      longPressTimer = setTimeout(() => {
+        triggerRename();
+      }, 500);
+    };
+    const cancelLongPress = () => {
+      clearTimeout(longPressTimer);
+    };
 
     const row = el("div", {
       class: "group-row",
@@ -143,11 +156,31 @@ const header = el("div", {
         transition: background 0.15s;
         ${isActive ? "background: color-mix(in srgb, var(--primary) 20%, transparent); outline: 1px solid var(--primary);" : ""}
       `,
-      onclick: () => {
-        Engine.settings.activeGroupId = overlay.id;
-        actions.refresh();
+      onclick: (e: Event) => {
+        if ((e.target as HTMLElement).closest('button')) return;
+        if (wasLongPress) {
+          wasLongPress = false;
+          return;
+        }
+        if (Engine.settings.activeGroupId !== overlay.id) {
+          Engine.settings.activeGroupId = overlay.id;
+          actions.refresh();
+        }
       },
+      ondblclick: (e: Event) => {
+        if ((e.target as HTMLElement).closest('button')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        triggerRename();
+      },
+      ontouchstart: startLongPress,
+      onmousedown: startLongPress,
+      ontouchend: cancelLongPress,
+      onmouseup: cancelLongPress,
+      onmouseleave: cancelLongPress,
+      ontouchmove: cancelLongPress,
       ondragstart: (e: DragEvent) => {
+        cancelLongPress();
         dragSrcIndex = arrayIndex;
         if (e.dataTransfer) {
           e.dataTransfer.effectAllowed = "move";
