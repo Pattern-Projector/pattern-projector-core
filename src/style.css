@@ -567,8 +567,8 @@ html[data-menu-position="bottom"] .dropdown-menu {
 /* Shared Magnifier Styles */
 .magnifier {
   position: fixed;
-  width: 250px;
-  height: 250px;
+  width: 180px;
+  height: 180px;
   border-radius: 50%;
   overflow: hidden;
   pointer-events: none;

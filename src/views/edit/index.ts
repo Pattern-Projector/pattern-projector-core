@@ -7,6 +7,7 @@ import { createAlterPanel, type AlterWizardMode } from "@/views/edit/alter-panel
 import * as Engine from "@/views/edit/engine";
 
 import { renderGroupsPanel } from "@/views/edit/groups";
+import { showExportModal } from "@/components/export-modal";
 
 export async function renderEditView(): Promise<ViewResult> {
   let isDestroyed = false;
@@ -17,10 +18,6 @@ export async function renderEditView(): Promise<ViewResult> {
   let subToolbarContainer: HTMLElement | null = null;
   let sidebar: HTMLElement | null = null;
 
-  if (state.currentFileName) {
-    await Engine.loadSettings(state.currentFileName);
-  }
-
   const container = el("div", {
     class: "view-edit",
     style: "display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;",
@@ -30,100 +27,26 @@ export async function renderEditView(): Promise<ViewResult> {
     onUIUpdate: () => refreshUI()
   });
 
+  const fileName = state.currentFileName || (state.fileData as File)?.name;
+  if (fileName) {
+    await Engine.loadSettings(fileName);
+  }
+
+  let isInitialSvgLoaded = false;
   const handleInitialSvg = (svg: string, name: string) => {
+    if (isInitialSvgLoaded) return;
+    isInitialSvgLoaded = true;
     console.log("[handleInitialSvg] Starting SVG import. Length:", svg.length, "Name:", name);
     
-    // Parse SVG to find its intended physical size
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(svg, "image/svg+xml");
-    const svgEl = doc.documentElement;
-    const widthStr = svgEl.getAttribute("width") || "";
-    const heightStr = svgEl.getAttribute("height") || "";
-    const viewBoxStr = svgEl.getAttribute("viewBox") || "";
-    
-    // 0. Physically remove elements that are hidden via CSS, because Paper.js ignores CSS
-    const styleTags = Array.from(svgEl.querySelectorAll("style"));
-    const cssText = styleTags.map(s => s.textContent).join(" ");
-    const hiddenIds = new Set<string>();
-    const regex = /data-style-group-id="([^"]+)"[^\{]*\{\s*display:\s*none/gi;
-    let match;
-    while ((match = regex.exec(cssText)) !== null) {
-      hiddenIds.add(match[1]);
-    }
-    hiddenIds.forEach(id => {
-      const els = Array.from(svgEl.querySelectorAll(`[data-style-group-id="${id}"]`));
-      els.forEach(el => el.remove());
-    });
-    
+    const { svg: preparedSvg, wPx, hPx, viewBoxStr } = Engine.prepareSvgForPaperImport(svg);
+
     // Default to inches if unit is missing but the bounds look like inches
     let scaleX = 96;
     let scaleY = 96;
 
-    const parseUnit = (str: string) => {
-      const val = parseFloat(str);
-      if (isNaN(val)) return null;
-      if (str.includes("mm")) return (val / 25.4) * 96;
-      if (str.includes("cm")) return (val / 2.54) * 96;
-      if (str.includes("in")) return val * 96;
-      if (str.includes("pt")) return (val / 72) * 96;
-      if (str.includes("px")) return val;
-      return null;
-    };
-
-    const wPx = parseUnit(widthStr);
-    const hPx = parseUnit(heightStr);
-    
-    // 1. Convert nested <svg> (from stitched PDFs) to <g> tags to fix Paper.js coordinate bugs
-    // We must use transform="translate(x,y)" so Paper.js scales it natively with the viewBox
-    const nestedSvgs = Array.from(doc.querySelectorAll("svg.pattern-page"));
-    nestedSvgs.forEach((nestedSvg) => {
-      const x = nestedSvg.getAttribute("x") || "0";
-      const y = nestedSvg.getAttribute("y") || "0";
-      
-      const g = doc.createElementNS("http://www.w3.org/2000/svg", "g");
-      if (x !== "0" || y !== "0") {
-        g.setAttribute("transform", `translate(${x}, ${y})`);
-      }
-      
-      while (nestedSvg.firstChild) {
-        g.appendChild(nestedSvg.firstChild);
-      }
-      nestedSvg.parentNode?.replaceChild(g, nestedSvg);
-    });
-    
-    // 2. Remove any rects with url pattern fills because Paper.js renders them as solid black blocks
-    // Or sometimes it imports the pattern contents and places them wildly
-    const patternRects = Array.from(doc.querySelectorAll("rect[fill^='url('], path[fill^='url(']"));
-    patternRects.forEach(rect => rect.remove());
-    
-    // 3. Flatten <tspan> tags into <text> tags to fix Paper.js coordinate addition bugs which tile text
-    const texts = Array.from(doc.querySelectorAll("text"));
-    texts.forEach(textEl => {
-      const tspans = Array.from(textEl.querySelectorAll("tspan"));
-      if (tspans.length > 0) {
-        const firstTspan = tspans.find(ts => ts.hasAttribute("x") || ts.hasAttribute("y"));
-        if (firstTspan) {
-          if (firstTspan.hasAttribute("x")) textEl.setAttribute("x", firstTspan.getAttribute("x")!);
-          if (firstTspan.hasAttribute("y")) textEl.setAttribute("y", firstTspan.getAttribute("y")!);
-        }
-        // Extract text content and remove child tspan elements
-        const content = textEl.textContent;
-        while (textEl.firstChild) textEl.removeChild(textEl.firstChild);
-        textEl.textContent = content;
-      }
-    });
-    
-    // 4. Remove all defs to prevent Paper.js from erroneously drawing invisible patterns/symbols
-    const defs = Array.from(doc.querySelectorAll("defs"));
-    defs.forEach(d => d.remove());
-    
-    // Reserialize the fixed SVG
-    const serializer = new XMLSerializer();
-    const processedSvgData = serializer.serializeToString(doc);
-
     if (Engine.paperScope && Engine.paperScope.project) {
        import("@/worker/svg-processor").then(({ inlineStyles }) => {
-         const finalSvg = inlineStyles(processedSvgData);
+         const finalSvg = inlineStyles(preparedSvg);
          console.log("[handleInitialSvg] SVG processed, calling importSVG");
          Engine.paperScope!.project.importSVG(finalSvg, {
            onLoad: (item: any) => {
@@ -168,20 +91,17 @@ export async function renderEditView(): Promise<ViewResult> {
              
              item.name = name;
              
+             let pathCount = 0;
              item.getItems({ match: (i: paper.Item) => true }).forEach((p: paper.Item) => {
                if (p.className === 'Path' || p.className === 'CompoundPath' || p.className === 'Shape') {
-                 
                  if (!p.strokeColor && !p.fillColor) {
-                   p.strokeColor = new Engine.paperScope!.Color('black');
+                   p.remove();
+                   return;
                  }
-                 
-                 // Fix Paper.js massive stroke blobs by disabling stroke scaling entirely!
-                 // This ensures strokes stay exactly the same pixel thickness on screen regardless of zoom.
+                 pathCount++;
                  p.strokeScaling = false;
-                 
-                 // If the path has a stroke, enforce a minimum screen thickness of 3px so it is clearly visible
                  if (p.strokeColor) {
-                   p.strokeWidth = 3; 
+                   p.strokeWidth = 1;
                  }
                }
              });
@@ -193,7 +113,14 @@ export async function renderEditView(): Promise<ViewResult> {
              );
              console.log("[handleInitialSvg] New item position:", item.position.toString());
 
+             const mainLayer = Engine.paperScope?.project.layers.find(l => l.name === "Main");
+             if (mainLayer) {
+               mainLayer.name = name;
+               Engine.settings.activeLayerName = name;
+             }
+
              Engine.pushHistory();
+             Engine.saveSettings();
              canvasContext.renderDrawings();
              refreshUI();
            },
@@ -207,13 +134,18 @@ export async function renderEditView(): Promise<ViewResult> {
     }
   };
 
-  if (state.currentSvg) {
-    handleInitialSvg(state.currentSvg, state.currentFileName || "Base Pattern");
-  } else if (state.fileData instanceof File && state.fileData.type.includes("svg")) {
-    state.fileData.text().then((svg) => {
-      state.currentSvg = svg;
-      handleInitialSvg(svg, (state.fileData as File)!.name || "Base Pattern");
-    });
+  if (!Engine.settings.paperJSON) {
+    if (state.currentSvg) {
+      handleInitialSvg(state.currentSvg, fileName || "Base Pattern");
+    } else if (state.fileData instanceof File && state.fileData.type.includes("svg")) {
+      state.fileData.text().then((svg) => {
+        state.currentSvg = svg;
+        handleInitialSvg(svg, (state.fileData as File)!.name || "Base Pattern");
+      });
+    } else {
+      canvasContext.renderDrawings();
+      refreshUI();
+    }
   } else {
     canvasContext.renderDrawings();
     refreshUI();
@@ -239,10 +171,12 @@ export async function renderEditView(): Promise<ViewResult> {
   }
 
   function refreshUI() {
-    if (!toolbar || !sidebar) return;
-    const { mainToolbar: newToolbar, subToolbar: newSubToolbar } = createToolbar();
-    toolbar.replaceWith(newToolbar);
-    toolbar = newToolbar;
+    if (!sidebar) return;
+    const { subToolbar: newSubToolbar } = createToolbar();
+    const headerContainer = document.querySelector(".header-toolbar-container");
+    if (headerContainer && state.headerToolbar) {
+      headerContainer.replaceChildren(state.headerToolbar);
+    }
     
     if (subToolbarContainer) {
       if (newSubToolbar) {
@@ -254,8 +188,15 @@ export async function renderEditView(): Promise<ViewResult> {
       }
     }
 
-    sidebar.style.width = isSidebarCollapsed ? "40px" : "260px";
-    sidebar.replaceChildren(renderGroupsPanel());
+    sidebar.style.width = isSidebarCollapsed ? "42px" : "260px";
+    sidebar.replaceChildren(renderGroupsPanel({
+      isCollapsed: isSidebarCollapsed,
+      onToggleCollapse: () => {
+        isSidebarCollapsed = !isSidebarCollapsed;
+        refreshUI();
+      },
+      renderDrawings: () => canvasContext.renderDrawings()
+    }));
   }
 
   function createToolbar() { return renderEditToolbar({
@@ -295,11 +236,26 @@ export async function renderEditView(): Promise<ViewResult> {
         canvasContext.updateTransform();
         refreshUI();
       }
+    },
+    onExport: () => {
+      showExportModal({
+        formats: ["svg", "pdf"],
+        defaultFormat: "svg",
+        defaultNameSuffix: "-edited",
+        onExport: async (format, exportName, extraData) => {
+          const svgString = Engine.exportSVG();
+          const { exportSvgContent } = await import("@/lib/pdf-export");
+          await exportSvgContent(svgString, format, exportName, extraData.loadAfterExport);
+        }
+      });
     }
   }); }
 
   const initialToolbar = createToolbar();
-  toolbar = initialToolbar.mainToolbar;
+  const headerContainer = document.querySelector(".header-toolbar-container");
+  if (headerContainer && state.headerToolbar) {
+    headerContainer.replaceChildren(state.headerToolbar);
+  }
   subToolbarContainer = el("div", {
     style: "background: var(--bg-panel); border-bottom: 1px solid var(--border); display: none;"
   });
@@ -317,7 +273,6 @@ export async function renderEditView(): Promise<ViewResult> {
     style: "flex: 1; display: flex; position: relative; overflow: hidden;"
   }, [sidebar, canvasContext.workspace]);
 
-  container.appendChild(toolbar);
   container.appendChild(subToolbarContainer);
   container.appendChild(workspaceWrapper);
 
@@ -338,6 +293,11 @@ export async function renderEditView(): Promise<ViewResult> {
     element: container,
     destroy: () => {
       isDestroyed = true;
+      state.headerToolbar = null;
+      const headerContainer = document.querySelector(".header-toolbar-container");
+      if (headerContainer) {
+        headerContainer.replaceChildren();
+      }
       resizeObserver.disconnect();
       canvasContext.cleanup();
     },

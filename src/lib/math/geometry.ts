@@ -110,15 +110,15 @@ export function getPpi(
 
 export function parseDistanceToPixels(
   input: string, 
-  settings: import('@/views/edit/engine').EditSettings,
+  settings?: import('@/views/edit/engine').EditSettings,
   _viewWidth?: number,
   _viewHeight?: number
 ): number {
   let val = 0;
   const str = input.toLowerCase().trim();
-  let unit = settings.fabricDimensions.unit;
+  let unit = settings?.fabricDimensions?.unit || 'in';
   
-  const match = str.match(/^([\d./]+)\s*(in|cm|mm)?$/);
+  const match = str.match(/^([\d./]+)\s*(in|cm|mm|pt|px)?$/);
   if (match) {
     const numStr = match[1];
     if (match[2]) unit = match[2] as any;
@@ -134,6 +134,8 @@ export function parseDistanceToPixels(
   }
   if (isNaN(val)) return 0;
   
+  if (unit === 'px') return val;
+  if (unit === 'pt') return (val / 72) * CSS_PPI;
   let physicalInches = val;
   if (unit === 'cm') physicalInches = val / 2.54;
   else if ((unit as string) === 'mm') physicalInches = val / 25.4;

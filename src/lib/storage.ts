@@ -141,7 +141,7 @@ export async function updateFileMetadata(fileName: string, metadata: RecentFile[
     request.onsuccess = (event) => {
       const cursor = (event.target as IDBRequest<IDBCursorWithValue>).result;
       if (cursor) {
-        if (cursor.value.name.trim() === fileName.trim()) {
+        if (cursor.value.name.trim() === fileName.trim() || cursor.value.id === fileName.trim()) {
           const updated = { ...cursor.value, metadata: { ...cursor.value.metadata, ...metadata } };
           const updateReq = cursor.update(updated);
           updateReq.onsuccess = () => resolve();

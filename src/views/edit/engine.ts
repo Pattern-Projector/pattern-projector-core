@@ -1,5 +1,5 @@
 import { state } from "@/state";
-import { updateFileMetadata, getFileById } from "@/lib/storage";
+import { updateFileMetadata, getFileById, getAllRecentFiles } from "@/lib/storage";
 import { parseDistanceToPixels, offsetPath, type EditLine } from "@/lib/math/geometry";
 import paper from "paper";
 
@@ -14,7 +14,157 @@ export function setActiveTracePath(path: paper.Path | null) {
   activeTracePath = path;
 }
 
+// Light mode --primary-ink / --color-purple from src/style.css for white canvas pattern contrast
+export const EDIT_ANNOTATION_COLOR = '#7e22ce';
+
+export let traceNodeGroup: paper.Group | null = null;
+
+export function updateTraceNodeMarkers() {
+  if (traceNodeGroup) {
+    traceNodeGroup.remove();
+    traceNodeGroup = null;
+  }
+  if (!paperScope || !activeTracePath || activeTracePath.segments.length === 0) return;
+
+  traceNodeGroup = new paperScope.Group();
+  traceNodeGroup.data = { isHelper: true };
+
+  const zoom = paperScope.view.zoom || settings.zoom || 1;
+  activeTracePath.segments.forEach((seg, index) => {
+    const isFirst = index === 0;
+    const r = (isFirst ? 2 : 1.5) / zoom;
+    const circle = new paperScope!.Path.Circle({
+      center: seg.point,
+      radius: r,
+      fillColor: isFirst ? new paperScope!.Color(EDIT_ANNOTATION_COLOR) : new paperScope!.Color('#ffffff'),
+      strokeColor: new paperScope!.Color(EDIT_ANNOTATION_COLOR),
+      strokeWidth: 1 / zoom,
+      strokeScaling: false,
+    });
+    circle.data = { isHelper: true };
+    traceNodeGroup!.addChild(circle);
+  });
+
+  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+  if (topLayer) {
+    topLayer.addChild(traceNodeGroup);
+  }
+  traceNodeGroup.bringToFront();
+}
+
+export function clearTraceNodeMarkers() {
+  if (traceNodeGroup) {
+    traceNodeGroup.remove();
+    traceNodeGroup = null;
+  }
+}
+
+export let pathHandlesGroup: paper.Group | null = null;
+export let selectedPathForHandles: paper.Path | null = null;
+
+export function clearPathHandles() {
+  if (pathHandlesGroup) {
+    pathHandlesGroup.remove();
+    pathHandlesGroup = null;
+  }
+  selectedPathForHandles = null;
+}
+
+export function updatePathHandles(targetPath?: paper.Path | null) {
+  clearPathHandles();
+  if (!paperScope || !paperScope.project) return;
+
+  let path = targetPath;
+  if (!path) {
+    const selected = paperScope.project.selectedItems.filter(
+      item => item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper
+    );
+    if (selected.length === 1) {
+      path = selected[0] as paper.Path;
+    }
+  }
+
+  if (!path || path.className !== 'Path' || path.segments.length === 0) return;
+  selectedPathForHandles = path;
+
+  pathHandlesGroup = new paperScope.Group();
+  pathHandlesGroup.data = { isHelper: true };
+
+  const zoom = paperScope.view.zoom || settings.zoom || 1;
+
+  // 1. Control handles and dashed lines for curved segments
+  path.curves.forEach((curve) => {
+    const seg1 = curve.segment1;
+    const seg2 = curve.segment2;
+
+    if (!seg1.handleOut.isZero()) {
+      const c1 = seg1.point.add(seg1.handleOut);
+      const line1 = new paperScope!.Path.Line(seg1.point, c1);
+      line1.strokeColor = new paperScope!.Color('#2563eb');
+      line1.strokeWidth = 1 / zoom;
+      line1.dashArray = [3 / zoom, 3 / zoom];
+      line1.strokeScaling = false;
+      line1.data = { isHelper: true };
+      pathHandlesGroup!.addChild(line1);
+
+      const h1Circle = new paperScope!.Path.Circle({
+        center: c1,
+        radius: 6 / zoom,
+        fillColor: new paperScope!.Color('#ffffff'),
+        strokeColor: new paperScope!.Color('#2563eb'),
+        strokeWidth: 2 / zoom,
+        strokeScaling: false,
+      });
+      h1Circle.data = { isHandle: true, handleType: "control1", segment: seg1, curve, path };
+      pathHandlesGroup!.addChild(h1Circle);
+    }
+
+    if (!seg2.handleIn.isZero()) {
+      const c2 = seg2.point.add(seg2.handleIn);
+      const line2 = new paperScope!.Path.Line(seg2.point, c2);
+      line2.strokeColor = new paperScope!.Color('#2563eb');
+      line2.strokeWidth = 1 / zoom;
+      line2.dashArray = [3 / zoom, 3 / zoom];
+      line2.strokeScaling = false;
+      line2.data = { isHelper: true };
+      pathHandlesGroup!.addChild(line2);
+
+      const h2Circle = new paperScope!.Path.Circle({
+        center: c2,
+        radius: 6 / zoom,
+        fillColor: new paperScope!.Color('#ffffff'),
+        strokeColor: new paperScope!.Color('#2563eb'),
+        strokeWidth: 2 / zoom,
+        strokeScaling: false,
+      });
+      h2Circle.data = { isHandle: true, handleType: "control2", segment: seg2, curve, path };
+      pathHandlesGroup!.addChild(h2Circle);
+    }
+  });
+
+  // 2. Vertex handles at segment points
+  path.segments.forEach((seg) => {
+    const vCircle = new paperScope!.Path.Circle({
+      center: seg.point,
+      radius: 6 / zoom,
+      fillColor: new paperScope!.Color('#ffffff'),
+      strokeColor: new paperScope!.Color('#2563eb'),
+      strokeWidth: 2 / zoom,
+      strokeScaling: false,
+    });
+    vCircle.data = { isHandle: true, handleType: "vertex", segment: seg, path };
+    pathHandlesGroup!.addChild(vCircle);
+  });
+
+  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+  if (topLayer) {
+    topLayer.addChild(pathHandlesGroup);
+  }
+  pathHandlesGroup.bringToFront();
+}
+
 export function finishActiveTrace() {
+  clearTraceNodeMarkers();
   if (activeTracePath) {
     if (activeTracePath.segments.length < 2) {
       activeTracePath.remove();
@@ -26,6 +176,7 @@ export function finishActiveTrace() {
 }
 
 export function cancelActiveTrace() {
+  clearTraceNodeMarkers();
   if (activeTracePath) {
     activeTracePath.remove();
     activeTracePath = null;
@@ -41,6 +192,9 @@ export function deleteLastTracePoint() {
     if (activeTracePath.segments.length === 0) {
       activeTracePath.remove();
       activeTracePath = null;
+      clearTraceNodeMarkers();
+    } else {
+      updateTraceNodeMarkers();
     }
     pushHistory();
   }
@@ -66,8 +220,8 @@ export function renderGrainlineContent(
   };
 
   const mainLine = new paperScope.Path.Line(startPt, endPt);
-  mainLine.strokeColor = new paperScope.Color('black');
-  mainLine.strokeWidth = 2;
+  mainLine.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
+  mainLine.strokeWidth = 1;
   mainLine.strokeScaling = false;
   glGroup.addChild(mainLine);
 
@@ -80,8 +234,8 @@ export function renderGrainlineContent(
     const left = vector.rotate(180 - arrowAngle).multiply(arrowLen);
     const right = vector.rotate(180 + arrowAngle).multiply(arrowLen);
     const head = new paperScope.Path([pos.add(left), pos, pos.add(right)]);
-    head.strokeColor = new paperScope.Color('black');
-    head.strokeWidth = 2;
+    head.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
+    head.strokeWidth = 1;
     head.strokeScaling = false;
     glGroup.addChild(head);
   };
@@ -97,7 +251,7 @@ export function renderGrainlineContent(
   const label = new paperScope.PointText({
     point: mid.add(dir.rotate(90).multiply(-8)),
     content: labelStr,
-    fillColor: new paperScope.Color('black'),
+    fillColor: new paperScope.Color(EDIT_ANNOTATION_COLOR),
     fontSize: 14,
     fontFamily: 'sans-serif',
     justification: 'center'
@@ -153,17 +307,42 @@ export function getWorkspaceCenter(): paper.Point {
   return new paperScope!.Point(wPx / 2, lPx / 2);
 }
 
+export function getActiveLayer(): paper.Layer | null {
+  if (!paperScope || !paperScope.project) return null;
+  if (settings.activeLayerName) {
+    const match = paperScope.project.layers.find(l => l.name === settings.activeLayerName);
+    if (match && match.name !== 'Background') return match;
+  }
+  const active = paperScope.project.activeLayer;
+  if (active && active.name !== 'Background') return active;
+  return paperScope.project.layers.find(l => l.name !== 'Background') || null;
+}
+
+export function getSelectedLayers(): paper.Layer[] {
+  if (!paperScope || !paperScope.project) return [];
+  const layers = paperScope.project.layers.filter(l => l.name !== 'Background');
+  if (settings.selectedLayerNames && settings.selectedLayerNames.length > 0) {
+    const matched = layers.filter(l => settings.selectedLayerNames!.includes(l.name));
+    if (matched.length > 0) return matched;
+  }
+  const active = getActiveLayer();
+  return active ? [active] : [];
+}
+
 function getItemsToTransform(): paper.Item[] {
   if (!paperScope || !paperScope.project) return [];
+  const targetLayers = getSelectedLayers();
+  if (targetLayers.length === 0) return [];
+
   const selectedItems = paperScope.project.selectedItems.filter(
-    (item) => item.name !== 'fabricBoundary' && item.layer?.name !== 'Background'
+    (item) => targetLayers.includes(item.layer) && item.name !== 'fabricBoundary' && !item.data?.isHelper
   );
 
   if (selectedItems.length > 0) {
     const topItems = new Set<paper.Item>();
     for (const item of selectedItems) {
       let curr: paper.Item = item;
-      while (curr.parent && curr.parent.className !== 'Layer' && curr.parent.className !== 'Project') {
+      while (curr.parent && !targetLayers.includes(curr.parent as paper.Layer) && curr.parent.className !== 'Layer' && curr.parent.className !== 'Project') {
         curr = curr.parent;
       }
       topItems.add(curr);
@@ -172,10 +351,9 @@ function getItemsToTransform(): paper.Item[] {
   }
 
   const items: paper.Item[] = [];
-  paperScope.project.layers.forEach((layer) => {
-    if (layer.name === 'Background') return;
+  targetLayers.forEach((layer) => {
     layer.children.forEach((child) => {
-      if (child.name !== 'fabricBoundary') {
+      if (child.name !== 'fabricBoundary' && !child.data?.isHelper) {
         items.push(child);
       }
     });
@@ -217,6 +395,148 @@ export function rotate90() {
     item.rotate(90, center);
   });
   saveSettings();
+}
+
+export function mirrorGroupAlongLine(p1: paper.Point, p2: paper.Point, layer?: paper.Layer): boolean {
+  if (!paperScope || !paperScope.project) return false;
+  const targetLayer = layer || getActiveLayer();
+  if (!targetLayer) return false;
+
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  if (Math.hypot(dx, dy) < 0.001) return false;
+
+  pushHistory();
+
+  // Remove existing seam allowances in targetLayer before mirroring
+  const existingSAs = targetLayer.getItems({ match: (i: paper.Item) => !!i.data?.isSeamAllowance });
+  existingSAs.forEach(sa => sa.remove());
+
+  const initialItemsToMirror = targetLayer.children.filter(child => child.name !== 'fabricBoundary' && !child.data?.isHelper);
+  if (initialItemsToMirror.length === 0) return false;
+
+  const angleRad = Math.atan2(dy, dx);
+  const angleDeg = (angleRad * 180) / Math.PI;
+
+  const reflectItem = (item: paper.Item) => {
+    item.translate(new paperScope!.Point(-p1.x, -p1.y));
+    item.rotate(-angleDeg, new paperScope!.Point(0, 0));
+    item.scale(1, -1, new paperScope!.Point(0, 0));
+    item.rotate(angleDeg, new paperScope!.Point(0, 0));
+    item.translate(new paperScope!.Point(p1.x, p1.y));
+  };
+
+  // Find candidate perimeter paths across targetLayer (including inside groups)
+  const candidatePaths = targetLayer.getItems({
+    match: (item: paper.Item) =>
+      (item.className === 'Path' || item.className === 'CompoundPath') &&
+      item.name !== 'fabricBoundary' &&
+      !item.data?.isHelper &&
+      !item.data?.isGrainline &&
+      !item.data?.isNotch &&
+      !item.data?.isCenterLine &&
+      !item.data?.isMirrorLine &&
+      !item.data?.isSeamAllowance
+  }) as (paper.Path | paper.CompoundPath)[];
+
+  // Auto-close open paths whose endpoints meet
+  candidatePaths.forEach(p => {
+    if (p instanceof paperScope!.Path && !p.closed && p.segments.length > 2) {
+      if (p.firstSegment.point.getDistance(p.lastSegment.point) < 5) {
+        p.closed = true;
+      }
+    }
+  });
+
+  const mirrorSeg = new paperScope.Path.Line(p1, p2);
+  let unitedPiece: paper.Item | null = null;
+  const handledPathIds = new Set<number>();
+
+  candidatePaths.forEach(path => {
+    const isClosed = path instanceof paperScope!.Path ? path.closed : true;
+    const touchesMirror =
+      path.intersects(mirrorSeg) ||
+      mirrorSeg.getIntersections(path).length > 0 ||
+      path.bounds.intersects(mirrorSeg.bounds.expand(2));
+
+    const clone = path.clone();
+    reflectItem(clone);
+
+    let united: paper.Item | null = null;
+    if (touchesMirror && isClosed) {
+      try {
+        united = path.unite(clone, { insert: false });
+      } catch (e) {
+        // fallback to separate clone
+      }
+    }
+
+    const unitedArea = united ? Math.abs((united as any).area || 0) : 0;
+    if (united && (united instanceof paperScope!.Path || united instanceof paperScope!.CompoundPath) && unitedArea > 0) {
+      let finalPath: paper.Item = united;
+      if (united instanceof paperScope!.CompoundPath && (united as paper.CompoundPath).children.length === 1) {
+        finalPath = (united as paper.CompoundPath).children[0];
+      }
+
+      const parent = path.parent || targetLayer;
+      parent.addChild(finalPath);
+      finalPath.strokeColor = path.strokeColor || new paperScope!.Color('#000000');
+      finalPath.strokeWidth = path.strokeWidth || 1;
+      finalPath.fillColor = path.fillColor;
+      finalPath.data = { ...(path.data || {}), isMirrored: true };
+      delete finalPath.data.seamAllowancePathId;
+      delete finalPath.data.segmentOverrides;
+
+      path.remove();
+      clone.remove();
+      unitedPiece = finalPath;
+      handledPathIds.add(finalPath.id);
+    } else {
+      const parent = path.parent || targetLayer;
+      parent.addChild(clone);
+      clone.strokeColor = path.strokeColor || new paperScope!.Color('#000000');
+      clone.strokeWidth = path.strokeWidth || 1;
+      clone.fillColor = path.fillColor;
+      clone.data = { ...(path.data || {}), isMirrored: true };
+      handledPathIds.add(clone.id);
+      if (!unitedPiece) unitedPiece = path;
+    }
+    handledPathIds.add(path.id);
+  });
+
+  mirrorSeg.remove();
+
+  // Mirror any initial top-level items that were not candidate paths (e.g. grainlines, notches)
+  initialItemsToMirror.forEach(child => {
+    if (!handledPathIds.has(child.id) && !child.data?.isCenterLine && !child.data?.isMirrorLine) {
+      const clone = child.clone();
+      targetLayer.addChild(clone);
+      reflectItem(clone);
+    }
+  });
+
+  // Keep the mirror / fold line in the center so the user can see where the centre is
+  const centerLine = new paperScope.Path.Line(p1, p2);
+  centerLine.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
+  centerLine.strokeWidth = 1;
+  centerLine.strokeScaling = false;
+  centerLine.dashArray = [6, 4];
+  centerLine.data = { isCenterLine: true, isMirrorLine: true, isHelper: false };
+  targetLayer.addChild(centerLine);
+
+  clearPathHandles();
+  if (unitedPiece) {
+    paperScope.project.deselectAll();
+    unitedPiece.selected = true;
+    if (unitedPiece instanceof paperScope.Path) {
+      setActiveSeamAllowancePath(unitedPiece as paper.Path, -1);
+    } else if (unitedPiece instanceof paperScope.CompoundPath && (unitedPiece as paper.CompoundPath).children.length > 0) {
+      setActiveSeamAllowancePath((unitedPiece as paper.CompoundPath).children[0] as paper.Path, -1);
+    }
+  }
+  updatePathHandles();
+  saveSettings();
+  return true;
 }
 
 export function getSelectedGrainlineInfo(): { length: number; angle: number; unit: string } | null {
@@ -467,13 +787,35 @@ export function setActiveSeamAllowancePath(p: paper.Path | null, segIdx: number 
   }
 }
 
-export function applySeamAllowanceToPath(targetPath: paper.Path, segmentOverrides?: Record<number, number>): paper.Path | null {
-  if (!paperScope || !targetPath) return null;
+export function getOrCreateGroupForPath(path: paper.Path): paper.Group {
+  if (path.parent && path.parent.className === "Group" && path.parent.name !== "Background" && !path.parent.data?.isGrainline && !path.parent.data?.isStamp) {
+    return path.parent as paper.Group;
+  }
+  const group = new paperScope!.Group();
+  if (path.parent) {
+    path.parent.addChild(group);
+  }
+  group.addChild(path);
+  return group;
+}
 
-  let actualPath = targetPath;
-  if (targetPath.data?.isSeamAllowance && targetPath.data?.sourcePathId) {
+export function applySeamAllowanceToPath(targetPath: paper.Path | paper.CompoundPath, segmentOverrides?: Record<number, number>): paper.Path | null {
+  if (!paperScope || !targetPath) return null;
+  if (targetPath.data?.isCenterLine || targetPath.data?.isMirrorLine) return null;
+
+  let actualPath: paper.Path;
+  if (targetPath instanceof paperScope.CompoundPath) {
+    if (targetPath.children.length === 0) return null;
+    actualPath = targetPath.children[0] as paper.Path;
+  } else {
+    actualPath = targetPath as paper.Path;
+  }
+
+  if (actualPath.data?.isCenterLine || actualPath.data?.isMirrorLine) return null;
+
+  if (actualPath.data?.isSeamAllowance && actualPath.data?.sourcePathId) {
     const src = paperScope.project.getItem({
-      match: (i: paper.Item) => i.id === targetPath.data.sourcePathId
+      match: (i: paper.Item) => i.id === actualPath.data.sourcePathId
     });
     if (src && src.className === 'Path') {
       actualPath = src as paper.Path;
@@ -589,15 +931,13 @@ export function applySeamAllowanceToPath(targetPath: paper.Path, segmentOverride
     saPath.closed = false;
   }
 
-  saPath.strokeColor = new paperScope.Color('black');
-  saPath.strokeWidth = 2;
+  saPath.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
+  saPath.strokeWidth = 1;
   saPath.strokeScaling = false;
-  saPath.dashArray = [8, 4];
   saPath.data = { isSeamAllowance: true, sourcePathId: actualPath.id };
 
-  if (targetParent && targetParent !== saPath) {
-    targetParent.addChild(saPath);
-  }
+  const pathGroup = getOrCreateGroupForPath(actualPath);
+  pathGroup.addChild(saPath);
 
   actualPath.data = {
     ...(actualPath.data || {}),
@@ -637,9 +977,40 @@ export function applySeamAllowanceToSelection(): boolean {
   let targetPath: paper.Path | null = activeSeamAllowancePath;
   if (!targetPath) {
     for (const item of paperScope.project.selectedItems) {
-      if (item.className === 'Path' && !item.data?.isGrainline && !item.data?.isNotch) {
-        targetPath = item as paper.Path;
+      if (
+        (item.className === 'Path' || item.className === 'CompoundPath') &&
+        !item.data?.isGrainline &&
+        !item.data?.isNotch &&
+        !item.data?.isCenterLine &&
+        !item.data?.isMirrorLine &&
+        !item.data?.isHelper &&
+        !item.data?.isSeamAllowance
+      ) {
+        if (item.className === 'CompoundPath' && (item as paper.CompoundPath).children.length > 0) {
+          targetPath = (item as paper.CompoundPath).children[0] as paper.Path;
+        } else if (item.className === 'Path') {
+          targetPath = item as paper.Path;
+        }
         break;
+      }
+    }
+  }
+  if (!targetPath) {
+    const activeLayer = getActiveLayer();
+    if (activeLayer) {
+      const piece = activeLayer.getItems({
+        match: (item: paper.Item) =>
+          (item.className === 'Path' || item.className === 'CompoundPath') &&
+          item.name !== 'fabricBoundary' &&
+          !item.data?.isGrainline &&
+          !item.data?.isNotch &&
+          !item.data?.isCenterLine &&
+          !item.data?.isMirrorLine &&
+          !item.data?.isHelper &&
+          !item.data?.isSeamAllowance
+      })[0];
+      if (piece) {
+        targetPath = piece.className === 'CompoundPath' ? (piece as paper.CompoundPath).children[0] as paper.Path : piece as paper.Path;
       }
     }
   }
@@ -652,7 +1023,82 @@ export function applySeamAllowanceToSelection(): boolean {
   return false;
 }
 
-export function moveSelectionToGroup(groupId: string) {}
+export function deleteActiveSeamAllowance(): boolean {
+  if (!paperScope || !activeSeamAllowancePath) return false;
+
+  pushHistory();
+  if (activeSeamAllowancePath.data?.seamAllowancePathId) {
+    const existing = paperScope.project.getItem({
+      match: (item: paper.Item) => item.id === activeSeamAllowancePath!.data.seamAllowancePathId
+    });
+    if (existing) existing.remove();
+  }
+
+  // Also remove by sourcePathId in case id changed
+  const bySource = paperScope.project.getItems({
+    match: (item: paper.Item) => item.data?.isSeamAllowance && item.data?.sourcePathId === activeSeamAllowancePath!.id
+  });
+  bySource.forEach(item => item.remove());
+
+  delete activeSeamAllowancePath.data.seamAllowancePathId;
+  delete activeSeamAllowancePath.data.segmentOverrides;
+
+  activeSeamAllowancePath = null;
+  selectedSeamSegmentIndex = -1;
+  saveSettings();
+  return true;
+}
+
+export function moveSelectionToGroup(targetGroupName: string): paper.Layer | null {
+  if (!paperScope || !paperScope.project) return null;
+
+  const selectedItems = paperScope.project.selectedItems.filter(
+    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
+  );
+  if (selectedItems.length === 0) return null;
+
+  pushHistory();
+
+  let targetLayer: paper.Layer | undefined;
+  if (targetGroupName === "new") {
+    const existingGroups = paperScope.project.layers.filter(l => l.name !== "Background");
+    targetLayer = new paperScope.Layer();
+    targetLayer.name = `Group ${existingGroups.length + 1}`;
+  } else {
+    targetLayer = paperScope.project.layers.find(l => l.name === targetGroupName && l.name !== "Background");
+    if (!targetLayer) {
+      targetLayer = new paperScope.Layer();
+      targetLayer.name = targetGroupName;
+    }
+  }
+
+  // Get top-level items among selection so we move whole hierarchies without breaking children
+  const topItems = new Set<paper.Item>();
+  for (const item of selectedItems) {
+    let curr: paper.Item = item;
+    while (curr.parent && curr.parent.className !== 'Layer' && curr.parent.className !== 'Project') {
+      curr = curr.parent;
+    }
+    topItems.add(curr);
+  }
+
+  topItems.forEach(item => {
+    targetLayer!.addChild(item);
+  });
+
+  targetLayer.activate();
+  settings.activeLayerName = targetLayer.name;
+  if (settings.selectedLayerNames && settings.selectedLayerNames.length > 0) {
+    if (!settings.selectedLayerNames.includes(targetLayer.name)) {
+      settings.selectedLayerNames.push(targetLayer.name);
+    }
+  }
+
+  clearPathHandles();
+  updatePathHandles();
+  saveSettings();
+  return targetLayer;
+}
 
 export interface EditNotch { t: number; type: 1 | 2 | 3; }
 export interface EditLine {
@@ -677,8 +1123,10 @@ export interface EditSettings {
 
   paperJSON?: string;
   activeLayerName?: string;
+  selectedLayerNames?: string[];
 
-  activeTool: "select" | "trace" | "notch" | "grainline" | "text" | "stamp" | "seam_allowance";
+  activeTool: "select" | "trace" | "notch" | "grainline" | "text" | "stamp" | "seam_allowance" | "mirror" | "duplicate";
+  duplicateMode?: "duplicate" | "linked_mirror" | "unfold" | "mirror_line";
   selectTarget?: "path" | "segment";
   selectTool?: "pointer" | "lasso" | "box";
 
@@ -720,8 +1168,10 @@ export const defaultSettings: EditSettings = {
   zoom: 1,
   panX: 0,
   panY: 0,
+  selectedLayerNames: [],
   
   activeTool: "select",
+  duplicateMode: "duplicate",
   selectTarget: "path",
   selectTool: "pointer",
 
@@ -756,6 +1206,8 @@ let historyIndex = -1;
 
 export function pushHistory() {
   clearSeamSegmentHighlight();
+  clearTraceNodeMarkers();
+  clearPathHandles();
   if (paperScope && paperScope.project) {
     settings.paperJSON = paperScope.project.exportJSON({ asString: true });
     const activeLayer = paperScope.project.activeLayer;
@@ -780,6 +1232,8 @@ export function undo(): boolean {
       paperScope.project.clear();
       paperScope.project.importJSON(settings.paperJSON);
     }
+    clearTraceNodeMarkers();
+    clearPathHandles();
     saveSettings();
     return true;
   }
@@ -803,27 +1257,259 @@ export function redo(): boolean {
       paperScope.project.clear();
       paperScope.project.importJSON(settings.paperJSON);
     }
+    clearTraceNodeMarkers();
+    clearPathHandles();
     saveSettings();
     return true;
   }
   return false;
 }
 
-export function saveSettings() {
-  if (!state.currentFileName) return;
+export function deleteSelected() {
+  if (!paperScope || !paperScope.project) return;
+  const itemsToDelete = paperScope.project.selectedItems.filter(
+    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
+  );
+  if (itemsToDelete.length === 0) return;
+
+  pushHistory();
+  const topItems = new Set<paper.Item>();
+  for (const item of itemsToDelete) {
+    let curr: paper.Item = item;
+    while (curr.parent && curr.parent.className !== 'Layer' && curr.parent.className !== 'Project') {
+      curr = curr.parent;
+    }
+    topItems.add(curr);
+  }
+
+  topItems.forEach((item) => {
+    item.remove();
+  });
+
+  clearPathHandles();
+  clearSeamSegmentHighlight();
+  setActiveGrainlineItem(null);
+  setActiveStampItem(null);
+  setActiveSeamAllowancePath(null, -1);
+  saveSettings();
+}
+
+export function getSelectedOrActiveItems(): paper.Item[] {
+  if (!paperScope || !paperScope.project) return [];
+  const selected = paperScope.project.selectedItems.filter(
+    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
+  );
+  if (selected.length > 0) {
+    const topItems = new Set<paper.Item>();
+    for (const item of selected) {
+      let curr: paper.Item = item;
+      while (curr.parent && curr.parent.className !== 'Layer' && curr.parent.className !== 'Project') {
+        curr = curr.parent;
+      }
+      topItems.add(curr);
+    }
+    return Array.from(topItems);
+  }
+
+  // Fall back to items in active layer
+  const activeLayer = getActiveLayer();
+  if (activeLayer) {
+    const layerItems = activeLayer.children.filter(
+      (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
+    );
+    if (layerItems.length > 0) {
+      return layerItems;
+    }
+  }
+
+  // Fall back to any non-background layer in project
+  for (const layer of paperScope.project.layers) {
+    if (layer.name === 'Background') continue;
+    const items = layer.children.filter(
+      (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
+    );
+    if (items.length > 0) {
+      return items;
+    }
+  }
+
+  return [];
+}
+
+export let internalClipboard: string[] = [];
+
+export function copySelection(): boolean {
+  if (!paperScope || !paperScope.project) return false;
+  const items = getSelectedOrActiveItems();
+  if (items.length === 0) return false;
+
+  internalClipboard = items.map(item => item.exportJSON({ asString: true }));
+  return true;
+}
+
+export function pasteClipboard(): paper.Item[] {
+  if (!paperScope || !paperScope.project || internalClipboard.length === 0) return [];
+
+  pushHistory();
+  const targetLayer = getActiveLayer() || paperScope.project.activeLayer;
+  paperScope.project.deselectAll();
+
+  const pastedItems: paper.Item[] = [];
+  internalClipboard.forEach(jsonStr => {
+    try {
+      const item = paperScope!.project.importJSON(jsonStr);
+      if (item) {
+        targetLayer.addChild(item);
+        item.translate(new paperScope!.Point(20, 20));
+        item.selected = true;
+        pastedItems.push(item);
+      }
+    } catch (e) {
+      console.warn("Failed to paste item from clipboard:", e);
+    }
+  });
+
+  clearPathHandles();
+  updatePathHandles();
+  saveSettings();
+  return pastedItems;
+}
+
+export function duplicateSelection(item?: paper.Item): paper.Item[] {
+  if (!paperScope || !paperScope.project) return [];
+  const items = item ? [item] : getSelectedOrActiveItems();
+  if (items.length === 0) return [];
+
+  pushHistory();
+  paperScope.project.deselectAll();
+
+  const duplicated: paper.Item[] = [];
+  items.forEach(it => {
+    const clone = it.clone();
+    const parent = it.parent || getActiveLayer() || paperScope!.project.activeLayer;
+    parent.addChild(clone);
+    clone.translate(new paperScope!.Point(20, 20));
+    clone.selected = true;
+    duplicated.push(clone);
+  });
+
+  clearPathHandles();
+  updatePathHandles();
+  saveSettings();
+  return duplicated;
+}
+
+export function createLinkedMirror(item?: paper.Item): paper.Item | null {
+  if (!paperScope || !paperScope.project) return null;
+  const targets = item ? [item] : getSelectedOrActiveItems();
+  if (targets.length === 0) return null;
+
+  const target = targets[0];
+  pushHistory();
+
+  const linkedGroupId = 'link_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+
+  const clone = target.clone();
+  const parent = target.parent || getActiveLayer() || paperScope.project.activeLayer;
+  parent.addChild(clone);
+
+  // Position clone flipped horizontally beside the target
+  const offsetDistance = 20;
+  const targetRight = target.bounds.right;
+  const cloneWidth = target.bounds.width;
+  clone.scale(-1, 1, clone.bounds.center);
+  clone.position = new paperScope.Point(targetRight + offsetDistance + cloneWidth / 2, target.position.y);
+
+  // Mark data on root items
+  target.data = { ...(target.data || {}), linkedGroupId, linkedPartnerId: clone.id, isLinkedOriginal: true };
+  clone.data = { ...(clone.data || {}), linkedGroupId, linkedPartnerId: target.id, isLinkedClone: true };
+
+  // Also link any child paths so individual sub-paths sync directly
+  const isPath = (i: paper.Item) => i.className === 'Path' || i.className === 'CompoundPath';
+  const targetPaths = isPath(target) ? [target as paper.Path] : (target.getItems({ match: isPath }) as paper.Path[]);
+  const clonePaths = isPath(clone) ? [clone as paper.Path] : (clone.getItems({ match: isPath }) as paper.Path[]);
+  for (let i = 0; i < Math.min(targetPaths.length, clonePaths.length); i++) {
+    const p1 = targetPaths[i];
+    const p2 = clonePaths[i];
+    p1.data = { ...(p1.data || {}), linkedGroupId, linkedPartnerId: p2.id, isLinkedOriginal: true };
+    p2.data = { ...(p2.data || {}), linkedGroupId, linkedPartnerId: p1.id, isLinkedClone: true };
+  }
+
+  paperScope.project.deselectAll();
+  clone.selected = true;
+
+  clearPathHandles();
+  updatePathHandles();
+  saveSettings();
+  return clone;
+}
+
+let isSyncingLinked = false;
+
+export function syncLinkedPaths(sourcePath: paper.Path): boolean {
+  if (isSyncingLinked || !paperScope || !sourcePath || !sourcePath.data?.linkedGroupId || !sourcePath.data?.linkedPartnerId) {
+    return false;
+  }
+
+  const partner = paperScope.project.getItem({
+    match: (i: paper.Item) => i.id === sourcePath.data.linkedPartnerId
+  }) as paper.Path;
+
+  if (!partner || (partner.className !== 'Path' && partner.className !== 'CompoundPath')) return false;
+
+  isSyncingLinked = true;
+  try {
+    const partnerCenter = partner.bounds.center.clone();
+    partner.segments = sourcePath.segments.map(seg => seg.clone());
+    partner.closed = sourcePath.closed;
+    partner.scale(-1, 1, partner.bounds.center);
+    partner.position = partnerCenter;
+    return true;
+  } finally {
+    isSyncingLinked = false;
+  }
+}
+
+export async function saveSettings() {
+  const fileName = state.currentFileName || (state.fileData as File)?.name;
+  if (!fileName) return;
   if (paperScope && paperScope.project) {
+    const prevHandlesPath = selectedPathForHandles;
+    clearTraceNodeMarkers();
+    clearPathHandles();
+    clearSeamSegmentHighlight();
     settings.paperJSON = paperScope.project.exportJSON({ asString: true });
     const activeLayer = paperScope.project.activeLayer;
     if (activeLayer) settings.activeLayerName = activeLayer.name;
+    if (prevHandlesPath && !prevHandlesPath.isDestroyed) {
+      updatePathHandles(prevHandlesPath);
+    }
   }
-  updateFileMetadata(state.currentFileName, {
+
+  // Ensure file is present in IndexedDB so metadata updates persist reliably
+  const recents = await getAllRecentFiles();
+  const exists = recents.some(f => f.name.trim() === fileName.trim() || f.id === fileName.trim());
+  if (!exists && state.fileData) {
+    const { saveFileToIDB } = await import("@/lib/storage");
+    const fileObj = state.fileData instanceof File ? state.fileData : new File([state.fileData], fileName, { type: state.fileData.type || "image/svg+xml" });
+    await saveFileToIDB(fileObj);
+  }
+
+  await updateFileMetadata(fileName, {
     editSettings: JSON.parse(JSON.stringify(settings))
   });
 }
 
 export async function loadSettings(fileName: string) {
   console.log("[loadSettings] Loading settings for file:", fileName);
-  const file = await getFileById(fileName);
+  let file = await getFileById(fileName);
+  if (!file) {
+    const recents = await getAllRecentFiles();
+    const match = recents.find(f => f.name.trim() === fileName.trim() || f.id === fileName);
+    if (match) {
+      file = await getFileById(match.id);
+    }
+  }
   if (file && file.metadata && file.metadata.editSettings) {
     const editSettings = file.metadata.editSettings;
     const parsed = typeof editSettings === "string" ? JSON.parse(editSettings) : editSettings;
@@ -845,7 +1531,7 @@ export async function loadSettings(fileName: string) {
             fixedCount++;
           }
           if (p.strokeColor) {
-            p.strokeWidth = 3;
+            p.strokeWidth = 1;
           }
           p.strokeScaling = false;
         }
@@ -866,4 +1552,192 @@ export async function loadSettings(fileName: string) {
   }
   historyStack = [JSON.stringify(settings)];
   historyIndex = 0;
+}
+
+export function exportSVG(): string {
+  if (!paperScope || !paperScope.project) return "";
+
+  clearTraceNodeMarkers();
+  clearPathHandles();
+  clearSeamSegmentHighlight();
+
+  // Find all helper items or fabric boundary to temporarily remove
+  const excludedItems: { item: paper.Item; parent: paper.Item | null; index: number }[] = [];
+  paperScope.project.getItems({ match: () => true }).forEach((item: paper.Item) => {
+    if (item.name === 'fabricBoundary' || item.data?.isHelper) {
+      excludedItems.push({
+        item,
+        parent: item.parent,
+        index: item.parent ? item.parent.children.indexOf(item) : -1
+      });
+      item.remove();
+    }
+  });
+
+  // Calculate tight content bounds of all real pattern items
+  let bounds = new paperScope.Rectangle(0, 0, 0, 0);
+  let hasVisibleContent = false;
+  paperScope.project.layers.forEach((layer) => {
+    if (layer.name !== "Background" && layer.visible && layer.children.length > 0) {
+      if (!hasVisibleContent) {
+        bounds = layer.bounds.clone();
+        hasVisibleContent = true;
+      } else {
+        bounds = bounds.unite(layer.bounds);
+      }
+    }
+  });
+
+  if (!hasVisibleContent || bounds.width <= 0 || bounds.height <= 0) {
+    bounds = new paperScope.Rectangle(0, 0, 800, 600);
+  }
+
+  // Export using Paper.js SVG exporter
+  let svg = paperScope.project.exportSVG({ asString: true, bounds: 'content' }) as string;
+
+  // Restore excluded items
+  excludedItems.forEach(record => {
+    if (record.parent) {
+      if (record.index !== -1 && record.index <= record.parent.children.length) {
+        record.parent.insertChild(record.index, record.item);
+      } else {
+        record.parent.addChild(record.item);
+      }
+    } else {
+      paperScope!.project.activeLayer.addChild(record.item);
+    }
+  });
+
+  if (!svg.includes('xmlns=')) {
+    svg = svg.replace(/<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+
+  // Set real-world physical dimensions in pt (72 DPI) so Inkscape and vector editors interpret 1:1 scale
+  const wPt = bounds.width * (72 / 96);
+  const hPt = bounds.height * (72 / 96);
+
+  if (svg.includes('width=')) {
+    svg = svg.replace(/\bwidth="[^"]+"/, `width="${wPt}pt"`);
+  } else {
+    svg = svg.replace(/<svg/, `<svg width="${wPt}pt"`);
+  }
+
+  if (svg.includes('height=')) {
+    svg = svg.replace(/\bheight="[^"]+"/, `height="${hPt}pt"`);
+  } else {
+    svg = svg.replace(/<svg/, `<svg height="${hPt}pt"`);
+  }
+
+  return svg;
+}
+
+export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: number | null; hPx: number | null; viewBoxStr: string | null } {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(svgText, "image/svg+xml");
+  const svgEl = doc.documentElement;
+  if (!svgEl) return { svg: svgText, wPx: null, hPx: null, viewBoxStr: null };
+
+  const viewBoxStr = svgEl.getAttribute("viewBox");
+  const widthStr = svgEl.getAttribute("width") || "";
+  const heightStr = svgEl.getAttribute("height") || "";
+
+  // 1. Remove all hidden elements via CSS in <style> tags
+  const styleTags = Array.from(doc.querySelectorAll("style"));
+  styleTags.forEach(styleTag => {
+    const cssText = styleTag.textContent || "";
+    const ruleRegex = /([^{}]+)\{([^}]+)\}/g;
+    let match;
+    while ((match = ruleRegex.exec(cssText)) !== null) {
+      const selectors = match[1];
+      const body = match[2];
+      if (/display\s*:\s*none/i.test(body) || /visibility\s*:\s*hidden/i.test(body)) {
+        selectors.split(",").forEach(sel => {
+          const s = sel.trim();
+          if (!s) return;
+          try {
+            doc.querySelectorAll(s).forEach(el => el.remove());
+          } catch (e) {
+            // ignore invalid selector syntax
+          }
+        });
+      }
+    }
+  });
+
+  // 2. Remove all elements with display="none" or visibility="hidden" or opacity="0" attribute
+  Array.from(doc.querySelectorAll('[display="none"], [display="None"], [visibility="hidden"], [visibility="collapse"], [opacity="0"]'))
+    .forEach(el => el.remove());
+
+  // 3. Remove all elements with inline style containing display: none, visibility: hidden, or opacity: 0
+  Array.from(doc.querySelectorAll('[style*="display"], [style*="visibility"], [style*="opacity"]')).forEach(el => {
+    const s = el.getAttribute("style") || "";
+    if (/display\s*:\s*none/i.test(s) || /visibility\s*:\s*hidden/i.test(s) || /opacity\s*:\s*0(;|$)/i.test(s)) {
+      el.remove();
+    }
+  });
+
+  // 4. Strip clipPath elements and [clip-path] attributes
+  Array.from(doc.querySelectorAll("clipPath")).forEach(cp => cp.remove());
+  Array.from(doc.querySelectorAll("[clip-path]")).forEach(el => el.removeAttribute("clip-path"));
+  Array.from(doc.querySelectorAll("mask")).forEach(m => m.remove());
+  Array.from(doc.querySelectorAll("[mask]")).forEach(el => el.removeAttribute("mask"));
+
+  // 5. Remove rects with url pattern fills (they cause solid black boxes in Paper.js)
+  Array.from(doc.querySelectorAll("rect[fill^='url('], path[fill^='url(']")).forEach(el => el.remove());
+
+  // 6. Flatten tspans into text
+  Array.from(doc.querySelectorAll("text")).forEach(textEl => {
+    const tspans = Array.from(textEl.querySelectorAll("tspan"));
+    if (tspans.length > 0) {
+      const firstTspan = tspans.find(ts => ts.hasAttribute("x") || ts.hasAttribute("y"));
+      if (firstTspan) {
+        if (firstTspan.hasAttribute("x")) textEl.setAttribute("x", firstTspan.getAttribute("x")!);
+        if (firstTspan.hasAttribute("y")) textEl.setAttribute("y", firstTspan.getAttribute("y")!);
+      }
+      const content = textEl.textContent;
+      while (textEl.firstChild) textEl.removeChild(textEl.firstChild);
+      textEl.textContent = content;
+    }
+  });
+
+  // 7. Remove defs to prevent phantom duplicated symbols/patterns
+  Array.from(doc.querySelectorAll("defs")).forEach(d => d.remove());
+
+  // 8. Convert nested <svg> elements into <g> groups with translation
+  const nestedSvgs = Array.from(doc.querySelectorAll("svg svg, svg.pattern-page"));
+  nestedSvgs.forEach((nestedSvg) => {
+    const x = nestedSvg.getAttribute("data-x") || nestedSvg.getAttribute("x") || "0";
+    const y = nestedSvg.getAttribute("data-y") || nestedSvg.getAttribute("y") || "0";
+    
+    const g = doc.createElementNS("http://www.w3.org/2000/svg", "g");
+    const numX = parseFloat(x);
+    const numY = parseFloat(y);
+    if ((numX && !isNaN(numX)) || (numY && !isNaN(numY))) {
+      g.setAttribute("transform", `translate(${numX || 0}, ${numY || 0})`);
+    }
+    
+    while (nestedSvg.firstChild) {
+      g.appendChild(nestedSvg.firstChild);
+    }
+    nestedSvg.parentNode?.replaceChild(g, nestedSvg);
+  });
+
+  const serializer = new XMLSerializer();
+  const processed = serializer.serializeToString(doc);
+
+  const parseUnit = (str: string) => {
+    const val = parseFloat(str);
+    if (isNaN(val)) return null;
+    if (str.includes("mm")) return (val / 25.4) * 96;
+    if (str.includes("cm")) return (val / 2.54) * 96;
+    if (str.includes("in")) return val * 96;
+    if (str.includes("pt")) return (val / 72) * 96;
+    if (str.includes("px")) return val;
+    return val;
+  };
+
+  const wPx = parseUnit(widthStr);
+  const hPx = parseUnit(heightStr);
+
+  return { svg: processed, wPx, hPx, viewBoxStr };
 }

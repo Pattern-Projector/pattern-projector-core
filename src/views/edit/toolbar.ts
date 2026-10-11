@@ -1,3 +1,4 @@
+import { state } from "@/state";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
@@ -16,17 +17,13 @@ export interface EditToolbarActions {
   onRotate: () => void;
   onRefresh: () => void;
   onRefreshCanvas: () => void;
+  onExport: () => void;
 }
 
-export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: HTMLElement, subToolbar: HTMLElement | null } {
-  const wrapper = el("div", {
-    class: "edit-toolbar-wrapper",
-    style: "display: flex; flex-direction: column; width: 100%;",
-  });
-
+export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar: HTMLElement, subToolbar: HTMLElement | null } {
   const container = el("div", {
-    class: "edit-top-toolbar",
-    style: "display: flex; justify-content: center; gap: 0.5rem; align-items: center; padding: 4px 8px; border-bottom: 1px solid var(--border-color); width: 100%;",
+    class: "toolbar-header-promotion edit-header-toolbar",
+    style: "display: flex; justify-content: center; gap: 0.5rem; align-items: center; width: 100%;",
   });
 
   // Tools
@@ -41,8 +38,9 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
     { id: "notch", icon: "content_cut", title: "Notch Tool" },
     { id: "grainline", icon: "straighten", title: "Grainline Tool" },
     { id: "text", icon: "text_fields", title: "Text Label" },
-    { id: "stamp", icon: "bookmark", title: "Stamp" },
+    { id: "stamp", icon: "approval", title: "Stamp" },
     { id: "seam_allowance", icon: "border_outer", title: "Seam Allowance" },
+    { id: "duplicate", icon: "content_copy", title: "Duplicate & Mirror (D)" },
   ];
 
   drawTools.forEach((tool) => {
@@ -121,31 +119,18 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
       title: "Fit to Screen",
       onclick: actions.onFitToScreen,
     }, [el("span", { class: "material-symbols-rounded" }, ["fit_screen"])]),
+    el("button", {
+      class: "btn-ghost icon-only",
+      title: "Export (SVG/PDF)",
+      onclick: actions.onExport,
+    }, [el("span", { class: "material-symbols-rounded" }, ["download"])]),
   ]);
   container.appendChild(actionsGroup);
 
-  wrapper.appendChild(container);
+  state.headerToolbar = container;
 
   // Subtoolbar
   const subtoolbarItems: HTMLElement[] = [];
-  const activeGroup = Engine.settings.groups.find(g => g.id === Engine.settings.activeGroupId);
-  
-  if (Engine.settings.isSelectingFoldLine) {
-    subtoolbarItems.push(
-      el("div", { class: "toolbar-group", style: "background: color-mix(in srgb, var(--primary) 15%, transparent); padding: 0.25rem 0.5rem; border-radius: var(--radius); border: 1px solid var(--primary); display: flex; gap: 0.5rem; align-items: center;" }, [
-        el("span", { style: "font-size: 0.8rem;" }, ["Click a line to mirror about"]),
-        el("button", {
-          class: "btn-ghost icon-only",
-          title: "Cancel",
-          onclick: () => {
-            Engine.settings.isSelectingFoldLine = false;
-            actions.onRefresh();
-            actions.onRefreshCanvas();
-}
-        }, [el("span", { class: "material-symbols-rounded" }, ["close"])])
-      ])
-    );
-  }
 
   if (Engine.settings.activeTool === "trace") {
     subtoolbarItems.push(
@@ -214,8 +199,13 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
   }
 
   if (Engine.settings.activeTool === "select") {
-    const hasSelection = Engine.settings.selectedLineIndex >= 0 || (Engine.settings.selectedLineIndices && Engine.settings.selectedLineIndices.length > 0) || (Engine.settings.selectedPathIds && Engine.settings.selectedPathIds.length > 0) || Engine.settings.selectedTextIndex >= 0 || Engine.settings.selectedStampIndex >= 0 || Engine.settings.selectedNotchIndex >= 0;
-    const hasLineSelection = Engine.settings.selectedLineIndex >= 0 || (Engine.settings.selectedLineIndices && Engine.settings.selectedLineIndices.length > 0) || (Engine.settings.selectedPathIds && Engine.settings.selectedPathIds.length > 0);
+    const selectedPaperItems = Engine.paperScope?.project?.selectedItems.filter(
+      (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
+    ) || [];
+    const hasSelection = selectedPaperItems.length > 0;
+    const hasLineSelection = selectedPaperItems.some(
+      (item) => item.className === 'Path' || item.className === 'CompoundPath'
+    );
 
     // Target toggle
     subtoolbarItems.push(
@@ -291,12 +281,15 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
           el("span", { class: "material-symbols-rounded" }, ["add_circle"])
         ]),
         (() => {
+          const activeLayer = Engine.getActiveLayer();
+          const existingLayers = Engine.paperScope?.project?.layers.filter(
+            (l) => l.name !== "Background" && l !== activeLayer
+          ) || [];
+
           const dd = renderDropdown(
             [
               { label: "New Group", value: "new" },
-              ...Engine.settings.groups
-                .filter((p) => p.id !== Engine.settings.activeGroupId)
-                .map((p) => ({ label: p.name, value: p.id }))
+              ...existingLayers.map((l) => ({ label: l.name, value: l.name }))
             ],
             "Move to...",
             (val: string) => {
@@ -319,51 +312,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
           disabled: !hasSelection,
           onclick: () => {
             if (!hasSelection) return;
-            Engine.pushHistory();
-            Engine.settings.currentTracePoints = [];
-            if (activeGroup) {
-              if (Engine.settings.selectedLineIndex >= 0 && Engine.settings.selectedNotchIndex >= 0) {
-                const line = activeGroup.lines[Engine.settings.selectedLineIndex];
-                if (line && line.notches) {
-                  line.notches.splice(Engine.settings.selectedNotchIndex!, 1);
-                }
-                Engine.settings.selectedNotchIndex = -1;
-              } else if (Engine.settings.selectedPathIds && Engine.settings.selectedPathIds.length > 0) {
-                activeGroup.lines = activeGroup.lines.filter(l => !l.pathId || !Engine.settings.selectedPathIds!.includes(l.pathId));
-                Engine.settings.selectedLineIndex = -1;
-                Engine.settings.selectedPathId = null;
-                Engine.settings.selectedPathIds = [];
-              } else if (Engine.settings.selectedPathId) {
-                const pathId = Engine.settings.selectedPathId;
-                activeGroup.lines = activeGroup.lines.filter(l => l.pathId !== pathId);
-                Engine.settings.selectedLineIndex = -1;
-                Engine.settings.selectedPathId = null;
-                Engine.settings.selectedPathIds = [];
-              } else if (Engine.settings.selectedLineIndices && Engine.settings.selectedLineIndices.length > 0) {
-                const sortedIndices = [...Engine.settings.selectedLineIndices].sort((a, b) => b - a);
-                for (const idx of sortedIndices) {
-                  if (idx >= 0 && idx < activeGroup.lines.length) {
-                    activeGroup.lines.splice(idx, 1);
-                  }
-                }
-                Engine.settings.selectedLineIndex = -1;
-                Engine.settings.selectedPathId = null;
-                Engine.settings.selectedLineIndices = [];
-              } else if (Engine.settings.selectedLineIndex >= 0) {
-                activeGroup.lines.splice(Engine.settings.selectedLineIndex, 1);
-                Engine.settings.selectedLineIndex = -1;
-                Engine.settings.selectedPathId = null;
-              } else if (Engine.settings.selectedTextIndex >= 0) {
-                const idx = Engine.settings.selectedTextIndex;
-                activeGroup.texts.splice(idx, 1);
-                Engine.settings.selectedTextIndex = -1;
-              } else if (Engine.settings.selectedStampIndex >= 0) {
-                const idx = Engine.settings.selectedStampIndex;
-                activeGroup.stamps.splice(idx, 1);
-                Engine.settings.selectedStampIndex = -1;
-              }
-            }
-            Engine.saveSettings();
+            Engine.deleteSelected();
             actions.onRefresh();
             actions.onRefreshCanvas();
           }
@@ -453,7 +402,21 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
           }, [
             el("span", { class: "material-symbols-rounded" }, ["all_out"])
           ])
-        ] : [])
+        ] : [
+          ...(Engine.activeSeamAllowancePath ? [
+            el("button", {
+              class: "btn-ghost danger icon-only",
+              title: "Delete Seam Allowance",
+              onclick: () => {
+                Engine.deleteActiveSeamAllowance();
+                actions.onRefresh();
+                actions.onRefreshCanvas();
+              }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, ["delete"])
+            ])
+          ] : [])
+        ])
       ])
     );
   }
@@ -829,6 +792,51 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
     );
   }
 
+  if (Engine.settings.activeTool === "duplicate") {
+    const currentMode = Engine.settings.duplicateMode || "duplicate";
+    subtoolbarItems.push(
+      el("div", { class: "toolbar-group", style: "display: flex; gap: 4px; align-items: center;" }, [
+        el("button", {
+          class: `btn-ghost ${currentMode === "duplicate" ? "active" : ""}`,
+          title: "Copy / Paste Duplicate (Ctrl+D)",
+          onclick: () => {
+            Engine.settings.duplicateMode = "duplicate";
+            Engine.duplicateSelection();
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["control_point_duplicate"]),
+          "Duplicate"
+        ]),
+        el("button", {
+          class: `btn-ghost ${currentMode === "linked_mirror" ? "active" : ""}`,
+          title: "Linked Mirror (Flip & Live-Sync edits)",
+          onclick: () => {
+            Engine.settings.duplicateMode = "linked_mirror";
+            Engine.createLinkedMirror();
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["frame_source"]),
+          "Linked Mirror"
+        ]),
+        el("button", {
+          class: `btn-ghost ${currentMode === "unfold" || currentMode === "mirror_line" ? "active" : ""}`,
+          title: "Unfold (Click a line segment to unfold pattern piece)",
+          onclick: () => {
+            Engine.settings.duplicateMode = "unfold";
+            actions.onRefresh();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["unfold_more"]),
+          "Unfold"
+        ])
+      ])
+    );
+  }
+
   let subToolbar: HTMLElement | null = null;
   if (subtoolbarItems.length > 0) {
     subToolbar = el("div", {
@@ -837,5 +845,5 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
     }, subtoolbarItems);
   }
 
-  return { mainToolbar: wrapper, subToolbar };
+  return { headerToolbar: container, subToolbar };
 }

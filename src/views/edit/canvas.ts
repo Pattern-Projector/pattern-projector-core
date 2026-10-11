@@ -85,13 +85,35 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void }): EditCanvas
     fabricRect.bounds.width = wPx;
     fabricRect.bounds.height = lPx;
     fabricRect.visible = w > 0 && l > 0;
+
+    if (Engine.activeTracePath) {
+      Engine.updateTraceNodeMarkers();
+    }
+    if (Engine.selectedPathForHandles) {
+      Engine.updatePathHandles(Engine.selectedPathForHandles);
+    }
   };
 
   const renderDrawings = () => {
-    scope.view.update();
+    if (scope.view) {
+      (scope.view as any)._needsUpdate = true;
+      scope.view.update();
+    }
   };
 
+  const magCanvas = el("canvas", {
+    class: "trace-background-canvas",
+    style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none;"
+  }) as HTMLCanvasElement;
+  const magContent = el("div", { class: "magnifier-content", style: "position: absolute; top: 0; left: 0; width: 100%; height: 100%;" }, [magCanvas]);
+  const crosshair = el("div", { class: "magnifier-crosshair" });
+  const magnifier = el("div", { class: "magnifier magnifier-trace" }, [magContent, crosshair]);
+  document.body.appendChild(magnifier);
+
   const cleanupGestures = setupEditGestures(workspace, {
+    canvas,
+    magnifier,
+    magCanvas,
     updateTransform,
     renderDrawings,
     refreshUI: opts?.onUIUpdate
@@ -100,10 +122,14 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void }): EditCanvas
   return {
     workspace,
     zoomWrapper,
+    fabricBoundary: workspace,
     canvas,
     updateTransform,
     renderDrawings,
     cleanup: () => {
+      if (document.body.contains(magnifier)) {
+        document.body.removeChild(magnifier);
+      }
       resizeObserver.disconnect();
       cleanupGestures();
       Engine.setPaperScope(null as any);
