@@ -1,5 +1,5 @@
 import { Point } from "@/lib/canvas-utils";
-import type { EditLine, PatternGroup, EditText, EditStamp, EditFoldLine } from "@/views/edit/engine";
+import type { EditLine, EditText, EditStamp, EditFoldLine } from "./geometry";
 import { findClosestT, getBezierPoint } from "./bezier";
 import { getMirroredElements, getPieceBounds } from "./geometry";
 

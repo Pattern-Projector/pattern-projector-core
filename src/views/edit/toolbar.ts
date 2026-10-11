@@ -168,24 +168,15 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
           title: "Delete Last Point",
           disabled: Engine.settings.currentTracePoints.length === 0 && (!activeGroup || activeGroup.lines.length === 0),
           onclick: () => {
-            Engine.pushHistory();
+            Engine.deleteLastTracePoint();
             Engine.settings.isAddingPoint = false;
-            if (Engine.settings.currentTracePoints.length > 1) {
-              Engine.settings.currentTracePoints.pop();
-              if (activeGroup) activeGroup.lines.pop();
-              if (Engine.settings.currentTracePoints.length === 1 && (!activeGroup || activeGroup.lines.length === 0)) {
-                Engine.settings.currentTracePoints = [];
-              }
-            } else if (Engine.settings.currentTracePoints.length === 1) {
-              Engine.settings.currentTracePoints.pop();
-            } else if (activeGroup && activeGroup.lines.length > 0) {
+            if (activeGroup && activeGroup.lines.length > 0) {
               activeGroup.lines.pop();
-              Engine.settings.currentTracePoints = [];
             }
             Engine.saveSettings();
             actions.onRefresh();
             actions.onRefreshCanvas();
-}
+          }
         }, [
           el("span", { class: "material-symbols-rounded" }, ["backspace"])
         ]),
@@ -194,14 +185,13 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
             class: "btn-ghost icon-only",
             title: "Finish Path (Enter / Esc)",
             onclick: () => {
-              Engine.pushHistory();
+              Engine.finishActiveTrace();
               Engine.settings.isAddingPoint = false;
-              Engine.settings.currentTracePoints = [];
               Engine.settings.currentTracePathId = undefined;
               Engine.saveSettings();
               actions.onRefresh();
-            actions.onRefreshCanvas();
-}
+              actions.onRefreshCanvas();
+            }
           }, [
             el("span", { class: "material-symbols-rounded" }, ["done"])
           ]),
@@ -209,19 +199,12 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
             class: "btn-ghost icon-only",
             title: "Cancel Trace",
             onclick: () => {
-              Engine.pushHistory();
+              Engine.cancelActiveTrace();
               Engine.settings.isAddingPoint = false;
-              const pointsToRemove = Engine.settings.currentTracePoints.length - 1;
-              if (activeGroup) {
-                for (let i = 0; i < pointsToRemove; i++) {
-                  activeGroup.lines.pop();
-                }
-              }
-              Engine.settings.currentTracePoints = [];
               Engine.saveSettings();
               actions.onRefresh();
-            actions.onRefreshCanvas();
-}
+              actions.onRefreshCanvas();
+            }
           }, [
             el("span", { class: "material-symbols-rounded" }, ["close"])
           ])
@@ -342,7 +325,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
               if (Engine.settings.selectedLineIndex >= 0 && Engine.settings.selectedNotchIndex >= 0) {
                 const line = activeGroup.lines[Engine.settings.selectedLineIndex];
                 if (line && line.notches) {
-                  line.notches.splice(Engine.settings.selectedNotchIndex, 1);
+                  line.notches.splice(Engine.settings.selectedNotchIndex!, 1);
                 }
                 Engine.settings.selectedNotchIndex = -1;
               } else if (Engine.settings.selectedPathIds && Engine.settings.selectedPathIds.length > 0) {
@@ -393,169 +376,86 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
 
 
   if (Engine.settings.activeTool === "seam_allowance") {
-    if (Engine.settings.previewSeamAllowancePathId) {
-      // Interactive Mode
-      const isSegmentSelected = Engine.settings.selectedLineIndex >= 0;
-      let displayValue = Engine.settings.seamAllowanceDistance;
-      if (isSegmentSelected && Engine.settings.previewSeamAllowanceDistances) {
-        const segVal = Engine.settings.previewSeamAllowanceDistances[Engine.settings.selectedLineIndex];
-        if (segVal !== undefined) {
-          displayValue = String(segVal);
-        }
+    const isSegment = Engine.selectedSeamSegmentIndex >= 0 && Engine.activeSeamAllowancePath;
+    let currentVal = Engine.settings.seamAllowanceDistance || "0.5";
+    if (isSegment && Engine.activeSeamAllowancePath?.data?.segmentOverrides) {
+      const segVal = Engine.activeSeamAllowancePath.data.segmentOverrides[Engine.selectedSeamSegmentIndex];
+      if (segVal !== undefined) {
+        currentVal = String(segVal);
       }
+    }
 
-      subtoolbarItems.push(
-        el("div", { class: "toolbar-group", style: "border: 1px solid var(--primary); padding: 0.25rem 0.5rem; background: color-mix(in srgb, var(--primary) 10%, transparent); display: flex; align-items: center; gap: 0.5rem;" }, [
-          el("span", { style: "font-size: 0.85rem; font-weight: 500;" }, [isSegmentSelected ? "Segment:" : "All sides:"]),
-          el("div", { class: "stepper" }, [
-            el("input", { 
-              type: "text", 
-              class: "stepper-input",
-              value: displayValue,
-              style: "width: 60px; text-align: center; padding: 0 0.5rem;",
-              autocomplete: "off",
-              onchange: (e: any) => { 
-                const val = e.target.value;
-                if (isSegmentSelected) {
-                  Engine.settings.previewSeamAllowanceDistances[Engine.settings.selectedLineIndex] = parseFloat(val);
+    subtoolbarItems.push(
+      el("div", { class: "toolbar-group" }, [
+        el("span", { style: "font-size: 0.85rem; font-weight: 500; color: var(--text-color);" }, [
+          isSegment ? `Segment ${Engine.selectedSeamSegmentIndex + 1}:` : "All sides:"
+        ]),
+        el("div", { class: "stepper" }, [
+          el("input", { 
+            type: "text", 
+            class: "stepper-input",
+            value: currentVal,
+            style: "width: 60px; text-align: center; padding: 0 0.5rem;",
+            autocomplete: "off",
+            onchange: (e: any) => { 
+              const val = e.target.value;
+              if (isSegment) {
+                Engine.updateSelectedSeamAllowanceSegment(val);
+              } else {
+                Engine.settings.seamAllowanceDistance = val; 
+                Engine.applySeamAllowanceToSelection();
+              }
+              Engine.saveSettings();
+              actions.onRefresh();
+              actions.onRefreshCanvas();
+            },
+            onkeydown: (e: KeyboardEvent) => {
+              if (e.key === "Enter") {
+                const val = (e.target as HTMLInputElement).value;
+                if (isSegment) {
+                  Engine.updateSelectedSeamAllowanceSegment(val);
                 } else {
-                  Engine.settings.seamAllowanceDistance = val; 
-                  // Clear overrides if they change the main? No, just keep them.
+                  Engine.settings.seamAllowanceDistance = val;
+                  Engine.applySeamAllowanceToSelection();
                 }
                 Engine.saveSettings();
                 actions.onRefresh();
                 actions.onRefreshCanvas();
               }
-            })
-          ]),
-          !isSegmentSelected ? renderDropdown(
-            [
-              { label: "in", value: "in" },
-              { label: "cm", value: "cm" }
-            ],
-            Engine.settings.seamAllowanceUnit || "in",
-            (val: string) => {
-              Engine.settings.seamAllowanceUnit = val as "in" | "cm";
-              Engine.saveSettings();
-              actions.onRefresh();
-              actions.onRefreshCanvas();
             }
-          ) : el("span", { style: "font-size: 0.85rem; color: var(--text-muted);" }, ["px"]),
-          el("div", { class: "divider", style: "height: 24px; margin: 0 4px;" }, []),
-          el("button", {
-            class: "btn-primary",
-            style: "padding: 0 1rem;",
-            onclick: () => {
-              // Apply
-              Promise.all([import("@/lib/math/geometry"), import("@/lib/math/intersection")]).then(([{ offsetPath, parseDistanceToPixels }, { findConnectedPath }]) => {
-                const group = Engine.settings.groups.find(g => g.id === Engine.settings.activeGroupId);
-                if (!group) return;
-                
-                const previewId = Engine.settings.previewSeamAllowancePathId;
-                let pathLines = [];
-                let firstIdx = -1;
-                if (previewId.startsWith("line-")) {
-                  firstIdx = parseInt(previewId.replace("line-", ""), 10);
-                  if (firstIdx >= 0 && group.lines[firstIdx]) {
-                    pathLines = findConnectedPath(group.lines, firstIdx).path;
-                  }
-                } else {
-                  pathLines = group.lines.filter(l => l.pathId === previewId);
-                  if (pathLines.length > 0) firstIdx = group.lines.indexOf(pathLines[0]);
-                }
-                
-                if (pathLines.length > 0) {
-                  const distances = pathLines.map((l) => {
-                    const originalIndex = group.lines.indexOf(l);
-                    if (Engine.settings.previewSeamAllowanceDistances && Engine.settings.previewSeamAllowanceDistances[originalIndex] !== undefined) {
-                      return Engine.settings.previewSeamAllowanceDistances[originalIndex];
-                    }
-                    let distStr = Engine.settings.seamAllowanceDistance.trim();
-                    if (!/[a-zA-Z]$/.test(distStr)) {
-                      distStr += Engine.settings.seamAllowanceUnit;
-                    }
-                    return parseDistanceToPixels(distStr, Engine.settings as any);
-                  });
-                  
-                  const isClosed = pathLines.length > 2 &&
-                    Math.hypot(pathLines[0].x1 - pathLines[pathLines.length - 1].x2,
-                               pathLines[0].y1 - pathLines[pathLines.length - 1].y2) < 1e-4;
-                  
-                  const newLines = offsetPath(pathLines, distances, isClosed);
-                  const newPathId = Engine.generatePathId();
-                  newLines.forEach(l => { l.pathId = newPathId; l.isSeamAllowance = true; });
-                  
-                  Engine.pushHistory();
-                  group.lines.push(...newLines);
-                  
-                  Engine.settings.previewSeamAllowancePathId = null;
-                  Engine.settings.previewSeamAllowanceDistances = {};
-                  Engine.settings.selectedLineIndex = -1;
-                  Engine.saveSettings();
-                  actions.onRefresh();
-                  actions.onRefreshCanvas();
-                }
-              });
+          })
+        ]),
+        el("button", {
+          type: "button",
+          style: "font-weight: 600; padding: 0 0.5rem; height: 100%; border: none; background: none; cursor: pointer; color: var(--primary-contrast);",
+          title: "Click to toggle between in and cm",
+          onclick: () => {
+            Engine.settings.seamAllowanceUnit = Engine.settings.seamAllowanceUnit === "in" ? "cm" : "in";
+            if (isSegment) {
+              Engine.updateSelectedSeamAllowanceSegment(currentVal);
+            } else {
+              Engine.applySeamAllowanceToSelection();
             }
-          }, ["Apply"]),
+            Engine.saveSettings();
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+          }
+        }, [Engine.settings.seamAllowanceUnit || "in"]),
+        ...(isSegment ? [
           el("button", {
             class: "btn-ghost",
+            title: "Deselect segment (switch to all sides)",
             onclick: () => {
-              Engine.settings.previewSeamAllowancePathId = null;
-              Engine.settings.previewSeamAllowanceDistances = {};
-              Engine.settings.selectedLineIndex = -1;
-              Engine.saveSettings();
+              Engine.setActiveSeamAllowancePath(Engine.activeSeamAllowancePath, -1);
               actions.onRefresh();
               actions.onRefreshCanvas();
             }
-          }, ["Cancel"])
-        ])
-      );
-    } else {
-      subtoolbarItems.push(
-        el("div", { class: "toolbar-group" }, [
-          el("span", { style: "font-size: 0.85rem; padding-left: 0.5rem;" }, ["Click a path to add seam allowance"]),
-          el("div", { class: "divider", style: "height: 24px; margin: 0 4px;" }, []),
-          el("div", { class: "stepper" }, [
-            el("input", { 
-              type: "text", 
-              class: "stepper-input",
-              title: "Default Distance",
-              value: Engine.settings.seamAllowanceDistance,
-              style: "width: 60px; text-align: center; padding: 0 0.5rem;",
-              autocomplete: "off",
-              onchange: (e: any) => { 
-                Engine.settings.seamAllowanceDistance = e.target.value; 
-                Engine.saveSettings();
-                actions.onRefresh();
-                actions.onRefreshCanvas();
-              },
-              onkeydown: (e: KeyboardEvent) => {
-                if (e.key === "Enter") {
-                  Engine.settings.seamAllowanceDistance = (e.target as HTMLInputElement).value;
-                  Engine.saveSettings();
-                  actions.onRefresh();
-                  actions.onRefreshCanvas();
-                }
-              }
-            })
-          ]),
-          renderDropdown(
-            [
-              { label: "in", value: "in" },
-              { label: "cm", value: "cm" }
-            ],
-            Engine.settings.seamAllowanceUnit || "in",
-            (val: string) => {
-              Engine.settings.seamAllowanceUnit = val as "in" | "cm";
-              Engine.saveSettings();
-              actions.onRefresh();
-              actions.onRefreshCanvas();
-            }
-          )
-        ])
-      );
-    }
+          }, [
+            el("span", { class: "material-symbols-rounded" }, ["all_out"])
+          ])
+        ] : [])
+      ])
+    );
   }
 
   if (Engine.settings.activeTool === "notch") {
@@ -587,48 +487,97 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
             placeholder: "Label",
             autocomplete: "off",
             oninput: (e: any) => {
-              if (activeGroup && Engine.settings.selectedLineIndex >= 0) {
-                const selected = activeGroup.lines[Engine.settings.selectedLineIndex];
-                if (selected && selected.isGrainline) {
-                  selected.grainlineLabel = e.target.value;
-                  actions.onRefreshCanvas();
-}
-              }
-              Engine.saveSettings();
+              Engine.updateSelectedGrainlineLabel(e.target.value);
+              actions.onRefreshCanvas();
             },
           }),
         ]),
-        ...([
-          { val: "start", label: "Start" },
-          { val: "end", label: "End" },
-          { val: "both", label: "Both" }
-        ].map(opt => 
-          el("button", {
-            class: `btn-ghost ${Engine.settings.grainlineArrows === opt.val ? "active" : ""}`,
-            onclick: () => { 
-              Engine.settings.grainlineArrows = opt.val as "start"|"end"|"both";
-              if (activeGroup && Engine.settings.selectedLineIndex >= 0) {
-                const selected = activeGroup.lines[Engine.settings.selectedLineIndex];
-                if (selected && selected.isGrainline) {
-                  selected.grainlineArrows = opt.val as "start"|"end"|"both";
-                }
-              }
-              Engine.saveSettings();
-              actions.onRefresh(); 
-            }
-          }, [opt.label])
-        )),
+        renderDropdown(
+          [
+            { label: "None", value: "none" },
+            { label: "Start", value: "start" },
+            { label: "End", value: "end" },
+            { label: "Both", value: "both" }
+          ],
+          Engine.settings.grainlineArrows || "both",
+          (val: string) => {
+            Engine.settings.grainlineArrows = val as any;
+            Engine.updateSelectedGrainlineArrows(val as any);
+            Engine.saveSettings();
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+          }
+        ),
         el("button", {
           class: "btn-ghost",
           title: "Align Group to Grainline",
           onclick: () => {
-            if (Engine.settings.activeGroupId) {
-              Engine.alignGroupToGrainline(Engine.settings.activeGroupId);
-              actions.onRefresh();
+            Engine.alignGroupToGrainline(Engine.settings.activeGroupId);
+            actions.onRefresh();
             actions.onRefreshCanvas();
-}
           }
         }, [el("span", { class: "material-symbols-rounded" }, ["straighten"]), "Align"]),
+        (() => {
+          const info = Engine.getSelectedGrainlineInfo();
+          const lengthVal = info ? info.length.toString() : "";
+          const angleVal = info ? info.angle.toString() : "";
+          const unitStr = info ? info.unit : Engine.settings.fabricDimensions.unit;
+
+          const distanceInput = el("input", {
+            type: "text",
+            value: lengthVal,
+            placeholder: "--",
+            style: "width: 50px;",
+            class: "stepper-input",
+            onchange: (e: Event) => {
+              const val = parseFloat((e.target as HTMLInputElement).value);
+              if (!isNaN(val) && val > 0) {
+                Engine.updateSelectedGrainlineLength(val);
+                actions.onRefresh();
+                actions.onRefreshCanvas();
+              }
+            }
+          }) as HTMLInputElement;
+
+          const unitButton = el("button", {
+            type: "button",
+            style: "font-weight: 600; padding: 0 0.5rem; height: 100%; border: none; background: none; cursor: pointer; color: var(--primary-contrast);",
+            title: "Click to toggle between in and cm",
+            onclick: () => {
+              Engine.settings.fabricDimensions.unit = Engine.settings.fabricDimensions.unit === "in" ? "cm" : "in";
+              Engine.saveSettings();
+              actions.onRefresh();
+              actions.onRefreshCanvas();
+            }
+          }, [unitStr]);
+
+          const angleInput = el("input", {
+            type: "text",
+            value: angleVal,
+            placeholder: "--",
+            style: "width: 45px;",
+            class: "stepper-input",
+            onchange: (e: Event) => {
+              const val = parseFloat((e.target as HTMLInputElement).value);
+              if (!isNaN(val)) {
+                Engine.updateSelectedGrainlineAngle(val);
+                actions.onRefresh();
+                actions.onRefreshCanvas();
+              }
+            }
+          }) as HTMLInputElement;
+
+          return el("div", { class: "toolbar-group", style: "display: flex; gap: 8px; align-items: center;" }, [
+            el("div", { class: "stepper", style: "display: flex; align-items: center;" }, [
+              distanceInput,
+              unitButton
+            ]),
+            el("div", { class: "stepper", style: "display: flex; align-items: center;" }, [
+              angleInput,
+              el("span", { style: "padding: 0 0.5rem 0 0.2rem; font-weight: 600; color: var(--primary-contrast);" }, ["°"])
+            ])
+          ]);
+        })(),
         ...(activeGroup && Engine.settings.selectedLineIndex >= 0 && activeGroup.lines[Engine.settings.selectedLineIndex]?.isGrainline ? [
           el("button", {
             class: "btn-ghost danger icon-only",
@@ -838,6 +787,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
           onclick: () => {
             Engine.pushHistory();
             Engine.settings.stampRotation = (Engine.settings.stampRotation + 90) % 360;
+            Engine.rotateSelectedStamp(90);
             if (activeGroup && Engine.settings.selectedStampIndex >= 0) {
               const stamp = activeGroup.stamps[Engine.settings.selectedStampIndex];
               if (stamp) {
@@ -847,23 +797,30 @@ export function renderEditToolbar(actions: EditToolbarActions): { mainToolbar: H
             Engine.saveSettings();
             actions.onRefresh();
             actions.onRefreshCanvas();
-}
+          }
         }, [
           el("span", { class: "material-symbols-rounded" }, ["rotate_90_degrees_cw"])
         ]),
-        ...(activeGroup && Engine.settings.selectedStampIndex >= 0 ? [
+        ...(Engine.getSelectedStampItem() || (activeGroup && Engine.settings.selectedStampIndex >= 0) ? [
           el("button", {
             class: "btn-ghost danger icon-only",
             title: "Delete Selected",
             onclick: () => {
               Engine.pushHistory();
-              const idx = Engine.settings.selectedStampIndex;
-              activeGroup.stamps.splice(idx, 1);
-              Engine.settings.selectedStampIndex = -1;
+              const stampItem = Engine.getSelectedStampItem();
+              if (stampItem) {
+                stampItem.remove();
+                Engine.setActiveStampItem(null);
+              }
+              if (activeGroup && Engine.settings.selectedStampIndex >= 0) {
+                const idx = Engine.settings.selectedStampIndex;
+                activeGroup.stamps.splice(idx, 1);
+                Engine.settings.selectedStampIndex = -1;
+              }
               Engine.saveSettings();
               actions.onRefresh();
-            actions.onRefreshCanvas();
-}
+              actions.onRefreshCanvas();
+            }
           }, [
             el("span", { class: "material-symbols-rounded" }, ["delete"])
           ])

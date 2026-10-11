@@ -1,15 +1,10 @@
-import { getPieceBounds } from "@/lib/math/geometry";
-
 import "./style.css";
 import { state, type ViewResult } from "@/state";
 import { el, showToast } from "@/lib/dom";
-import { t } from "@/lib/i18n";
-import { renderLayerStyleMenu } from "@/components/layer-style-menu";
 import { renderEditToolbar } from "@/views/edit/toolbar";
 import { createEditCanvas } from "@/views/edit/canvas";
 import { createAlterPanel, type AlterWizardMode } from "@/views/edit/alter-panel";
 import * as Engine from "@/views/edit/engine";
-import * as ImportEngine from "@/views/import/engine";
 
 import { renderGroupsPanel } from "@/views/edit/groups";
 
@@ -34,47 +29,182 @@ export async function renderEditView(): Promise<ViewResult> {
   const canvasContext = createEditCanvas({
     onUIUpdate: () => refreshUI()
   });
-  const getOrigin = (group: any) => {
-    let ox = 0, oy = 0;
-    if (group.clipSrc) {
-      const svgMatch = group.clipSrc.match(/viewBox=["']\s*[\-\d\.]+[,\s]+[\-\d\.]+[,\s]+([\-\d\.]+)[,\s]+([\-\d\.]+)\s*["']/);
-      if (svgMatch) {
-        ox = parseFloat(svgMatch[1]) / 2;
-        oy = parseFloat(svgMatch[2]) / 2;
-      } else {
-        const wMatch = group.clipSrc.match(/width=["']([\d\.]+)["']/);
-        const hMatch = group.clipSrc.match(/height=["']([\d\.]+)["']/);
-        if (wMatch && hMatch) {
-          ox = parseFloat(wMatch[1]) / 2;
-          oy = parseFloat(hMatch[1]) / 2;
-        }
-      }
-    } else {
-      const bounds = getPieceBounds(group);
-      ox = bounds.cx;
-      oy = bounds.cy;
-    }
-    return { ox, oy };
-  };
 
   const handleInitialSvg = (svg: string, name: string) => {
-    if (Engine.settings.groups.length === 0) {
-      Engine.settings.groups.push({
-        id: "g_" + Date.now(),
-        name: name,
-        visible: true,
-        x: 0, y: 0, rotation: 0, scaleX: 1, scaleY: 1,
-        clipSrc: svg,
-        lines: [], texts: [], stamps: []
-      });
-      Engine.settings.activeGroupId = Engine.settings.groups[0].id;
-    } else {
-      // If a pattern is re-imported, update the background SVG to the new one
-      // but keep all existing user annotations/lines.
-      Engine.settings.groups[0].clipSrc = svg;
+    console.log("[handleInitialSvg] Starting SVG import. Length:", svg.length, "Name:", name);
+    
+    // Parse SVG to find its intended physical size
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(svg, "image/svg+xml");
+    const svgEl = doc.documentElement;
+    const widthStr = svgEl.getAttribute("width") || "";
+    const heightStr = svgEl.getAttribute("height") || "";
+    const viewBoxStr = svgEl.getAttribute("viewBox") || "";
+    
+    // 0. Physically remove elements that are hidden via CSS, because Paper.js ignores CSS
+    const styleTags = Array.from(svgEl.querySelectorAll("style"));
+    const cssText = styleTags.map(s => s.textContent).join(" ");
+    const hiddenIds = new Set<string>();
+    const regex = /data-style-group-id="([^"]+)"[^\{]*\{\s*display:\s*none/gi;
+    let match;
+    while ((match = regex.exec(cssText)) !== null) {
+      hiddenIds.add(match[1]);
     }
-    canvasContext.renderDrawings();
-    refreshUI();
+    hiddenIds.forEach(id => {
+      const els = Array.from(svgEl.querySelectorAll(`[data-style-group-id="${id}"]`));
+      els.forEach(el => el.remove());
+    });
+    
+    // Default to inches if unit is missing but the bounds look like inches
+    let scaleX = 96;
+    let scaleY = 96;
+
+    const parseUnit = (str: string) => {
+      const val = parseFloat(str);
+      if (isNaN(val)) return null;
+      if (str.includes("mm")) return (val / 25.4) * 96;
+      if (str.includes("cm")) return (val / 2.54) * 96;
+      if (str.includes("in")) return val * 96;
+      if (str.includes("pt")) return (val / 72) * 96;
+      if (str.includes("px")) return val;
+      return null;
+    };
+
+    const wPx = parseUnit(widthStr);
+    const hPx = parseUnit(heightStr);
+    
+    // 1. Convert nested <svg> (from stitched PDFs) to <g> tags to fix Paper.js coordinate bugs
+    // We must use transform="translate(x,y)" so Paper.js scales it natively with the viewBox
+    const nestedSvgs = Array.from(doc.querySelectorAll("svg.pattern-page"));
+    nestedSvgs.forEach((nestedSvg) => {
+      const x = nestedSvg.getAttribute("x") || "0";
+      const y = nestedSvg.getAttribute("y") || "0";
+      
+      const g = doc.createElementNS("http://www.w3.org/2000/svg", "g");
+      if (x !== "0" || y !== "0") {
+        g.setAttribute("transform", `translate(${x}, ${y})`);
+      }
+      
+      while (nestedSvg.firstChild) {
+        g.appendChild(nestedSvg.firstChild);
+      }
+      nestedSvg.parentNode?.replaceChild(g, nestedSvg);
+    });
+    
+    // 2. Remove any rects with url pattern fills because Paper.js renders them as solid black blocks
+    // Or sometimes it imports the pattern contents and places them wildly
+    const patternRects = Array.from(doc.querySelectorAll("rect[fill^='url('], path[fill^='url(']"));
+    patternRects.forEach(rect => rect.remove());
+    
+    // 3. Flatten <tspan> tags into <text> tags to fix Paper.js coordinate addition bugs which tile text
+    const texts = Array.from(doc.querySelectorAll("text"));
+    texts.forEach(textEl => {
+      const tspans = Array.from(textEl.querySelectorAll("tspan"));
+      if (tspans.length > 0) {
+        const firstTspan = tspans.find(ts => ts.hasAttribute("x") || ts.hasAttribute("y"));
+        if (firstTspan) {
+          if (firstTspan.hasAttribute("x")) textEl.setAttribute("x", firstTspan.getAttribute("x")!);
+          if (firstTspan.hasAttribute("y")) textEl.setAttribute("y", firstTspan.getAttribute("y")!);
+        }
+        // Extract text content and remove child tspan elements
+        const content = textEl.textContent;
+        while (textEl.firstChild) textEl.removeChild(textEl.firstChild);
+        textEl.textContent = content;
+      }
+    });
+    
+    // 4. Remove all defs to prevent Paper.js from erroneously drawing invisible patterns/symbols
+    const defs = Array.from(doc.querySelectorAll("defs"));
+    defs.forEach(d => d.remove());
+    
+    // Reserialize the fixed SVG
+    const serializer = new XMLSerializer();
+    const processedSvgData = serializer.serializeToString(doc);
+
+    if (Engine.paperScope && Engine.paperScope.project) {
+       import("@/worker/svg-processor").then(({ inlineStyles }) => {
+         const finalSvg = inlineStyles(processedSvgData);
+         console.log("[handleInitialSvg] SVG processed, calling importSVG");
+         Engine.paperScope!.project.importSVG(finalSvg, {
+           onLoad: (item: any) => {
+             console.log("[handleInitialSvg] importSVG onLoad triggered! Item bounds:", item.bounds.toString());
+             
+             // Calculate scale factor
+             if (wPx && item.bounds.width > 0) {
+               scaleX = wPx / item.bounds.width;
+             } else if (viewBoxStr) {
+               // If there's a viewBox but no physical width, assume the viewBox is in points (like MuPDF)
+               const vb = viewBoxStr.split(/\s+/).map(parseFloat);
+               if (vb.length === 4 && vb[2] > 0) {
+                 const intendedW = (vb[2] / 72) * 96;
+                 scaleX = intendedW / item.bounds.width;
+               }
+             }
+             
+             if (hPx && item.bounds.height > 0) {
+               scaleY = hPx / item.bounds.height;
+             } else if (viewBoxStr) {
+               const vb = viewBoxStr.split(/\s+/).map(parseFloat);
+               if (vb.length === 4 && vb[3] > 0) {
+                 const intendedH = (vb[3] / 72) * 96;
+                 scaleY = intendedH / item.bounds.height;
+               }
+             }
+             
+             // Keep aspect ratio uniform
+             const finalScale = Math.min(scaleX, scaleY);
+             console.log(`[handleInitialSvg] Scaling items by factor: ${finalScale} (wPx: ${wPx}, hPx: ${hPx})`);
+             
+             item.scale(finalScale, new Engine.paperScope!.Point(0, 0));
+             
+             // Remove all clipping masks to prevent pieces from disappearing when moved
+             const clipItems = item.getItems({ match: (i: paper.Item) => i.clipMask });
+             clipItems.forEach((c: paper.Item) => {
+               if (c.parent) {
+                 (c.parent as any).clipped = false;
+               }
+               c.remove();
+             });
+             
+             item.name = name;
+             
+             item.getItems({ match: (i: paper.Item) => true }).forEach((p: paper.Item) => {
+               if (p.className === 'Path' || p.className === 'CompoundPath' || p.className === 'Shape') {
+                 
+                 if (!p.strokeColor && !p.fillColor) {
+                   p.strokeColor = new Engine.paperScope!.Color('black');
+                 }
+                 
+                 // Fix Paper.js massive stroke blobs by disabling stroke scaling entirely!
+                 // This ensures strokes stay exactly the same pixel thickness on screen regardless of zoom.
+                 p.strokeScaling = false;
+                 
+                 // If the path has a stroke, enforce a minimum screen thickness of 3px so it is clearly visible
+                 if (p.strokeColor) {
+                   p.strokeWidth = 3; 
+                 }
+               }
+             });
+             
+             console.log("[handleInitialSvg] Found", pathCount, "drawable paths. Setting position...");
+             item.position = new Engine.paperScope!.Point(
+               (Engine.settings.fabricDimensions.width * 96) / 2,
+               (Engine.settings.fabricDimensions.length * 96) / 2
+             );
+             console.log("[handleInitialSvg] New item position:", item.position.toString());
+
+             Engine.pushHistory();
+             canvasContext.renderDrawings();
+             refreshUI();
+           },
+           onError: (err: any) => {
+             console.error("[handleInitialSvg] Error importing SVG:", err);
+           }
+         });
+       });
+    } else {
+      console.error("[handleInitialSvg] paperScope or project is missing!");
+    }
   };
 
   if (state.currentSvg) {
@@ -84,9 +214,7 @@ export async function renderEditView(): Promise<ViewResult> {
       state.currentSvg = svg;
       handleInitialSvg(svg, (state.fileData as File)!.name || "Base Pattern");
     });
-  } else if (Engine.settings.groups.length === 0) {
-    Engine.addEmptyGroup({ name: "Base Pattern" });
-    Engine.settings.activeGroupId = Engine.settings.groups[0].id;
+  } else {
     canvasContext.renderDrawings();
     refreshUI();
   }
@@ -95,16 +223,12 @@ export async function renderEditView(): Promise<ViewResult> {
     if (alterPanelEl) alterPanelEl.remove();
     activeAlterMode = mode;
     alterPanelEl = createAlterPanel(mode, {
-      onClose: () => {
+      onApply: () => { if (alterPanelEl) alterPanelEl.remove(); alterPanelEl = null; activeAlterMode = "none"; refreshUI(); canvasContext.renderDrawings(); }, onClose: () => {
         if (alterPanelEl) alterPanelEl.remove();
         alterPanelEl = null;
         activeAlterMode = "none";
-      },
-      onApply: () => {
-        showToast(`${mode === "slash_spread" ? "Slash & Spread" : "Join"} applied!`);
-        Engine.pushHistory();
-        canvasContext.renderDrawings();
-      },
+        refreshUI();
+      }
     });
     alterPanelEl.style.position = "absolute";
     alterPanelEl.style.top = "0";
@@ -131,7 +255,7 @@ export async function renderEditView(): Promise<ViewResult> {
     }
 
     sidebar.style.width = isSidebarCollapsed ? "40px" : "260px";
-    sidebar.replaceChildren(createGroupsPanel());
+    sidebar.replaceChildren(renderGroupsPanel());
   }
 
   function createToolbar() { return renderEditToolbar({
@@ -147,295 +271,75 @@ export async function renderEditView(): Promise<ViewResult> {
         refreshUI();
       }
     },
+    onFitToScreen: () => {},
+    onFlipH: () => {
+      Engine.flipHorizontal();
+      canvasContext.renderDrawings();
+      refreshUI();
+    },
+    onFlipV: () => {
+      Engine.flipVertical();
+      canvasContext.renderDrawings();
+      refreshUI();
+    },
+    onRotate: () => {
+      Engine.rotate90();
+      canvasContext.renderDrawings();
+      refreshUI();
+    },
+    onRefresh: () => refreshUI(),
+    onRefreshCanvas: () => canvasContext.renderDrawings(),
     onRedo: () => {
       if (Engine.redo()) {
         canvasContext.renderDrawings();
         canvasContext.updateTransform();
         refreshUI();
       }
-    },
-    onFitToScreen: () => {
-      const rect = canvasContext.workspace.getBoundingClientRect();
-      
-      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-      Engine.settings.groups.forEach(group => {
-        if (!group.visible) return;
-        
-        let ox = 0, oy = 0, w = 0, h = 0;
-        if (group.clipSrc) {
-          const svgMatch = group.clipSrc.match(/viewBox=["']\s*[\-\d\.]+[,\s]+[\-\d\.]+[,\s]+([\-\d\.]+)[,\s]+([\-\d\.]+)\s*["']/);
-          if (svgMatch) {
-            w = parseFloat(svgMatch[1]);
-            h = parseFloat(svgMatch[2]);
-            ox = w / 2;
-            oy = h / 2;
-          } else {
-            const wMatch = group.clipSrc.match(/width=["']([\d\.]+)["']/);
-            const hMatch = group.clipSrc.match(/height=["']([\d\.]+)["']/);
-            if (wMatch && hMatch) {
-              w = parseFloat(wMatch[1]);
-              h = parseFloat(hMatch[1]);
-              ox = w / 2;
-              oy = h / 2;
-            }
-          }
-        } else {
-          const bounds = getPieceBounds(group as any);
-          w = bounds.width;
-          h = bounds.height;
-          ox = bounds.cx;
-          oy = bounds.cy;
-        }
-        
-        let minLx = 0, minLy = 0, maxLx = w, maxLy = h;
-        if (!group.clipSrc) {
-          const bounds = getPieceBounds(group as any);
-          minLx = bounds.minX;
-          minLy = bounds.minY;
-          maxLx = bounds.maxX;
-          maxLy = bounds.maxY;
-        }
-        const pts = [
-          { x: minLx - ox, y: minLy - oy },
-          { x: maxLx - ox, y: minLy - oy },
-          { x: minLx - ox, y: maxLy - oy },
-          { x: maxLx - ox, y: maxLy - oy }
-        ];
-        
-        const rad = (group.rotation * Math.PI) / 180;
-        const cos = Math.cos(rad);
-        const sin = Math.sin(rad);
-        
-        const cx = group.x + ox;
-        const cy = group.y + oy;
-        
-        pts.forEach(p => {
-          let px = p.x * group.scaleX;
-          let py = p.y * group.scaleY;
-          let rx = px * cos - py * sin;
-          let ry = px * sin + py * cos;
-          let docX = cx + rx;
-          let docY = cy + ry;
-          if (docX < minX) minX = docX;
-          if (docX > maxX) maxX = docX;
-          if (docY < minY) minY = docY;
-          if (docY > maxY) maxY = docY;
-        });
-      });
-      
-      if (minX === Infinity) {
-        Engine.settings.zoom = 1;
-        Engine.settings.panX = rect.width / 4;
-        Engine.settings.panY = rect.height / 4;
-      } else {
-        const padding = 80;
-        const docW = maxX - minX;
-        const docH = maxY - minY;
-        
-        // Calculate zoom to fit
-        const zoomX = (rect.width - padding * 2) / (docW || 1);
-        const zoomY = (rect.height - padding * 2) / (docH || 1);
-        let zoom = Math.min(zoomX, zoomY);
-        if (zoom > 5) zoom = 5;
-        if (zoom < 0.05) zoom = 0.05;
-        
-        Engine.settings.zoom = zoom;
-        
-        // Center it
-        Engine.settings.panX = rect.width / 2 - (minX + docW / 2) * zoom;
-        Engine.settings.panY = rect.height / 2 - (minY + docH / 2) * zoom;
-      }
-      
-      canvasContext.updateTransform();
-      Engine.saveSettings();
-    },
-    onFlipH: () => {
-      const activeGroup = Engine.getActiveGroup();
-      if (!activeGroup) return;
-      Engine.pushHistory();
-      const rect = canvasContext.workspace.getBoundingClientRect();
-      const px = (rect.width / 2 - Engine.settings.panX) / Engine.settings.zoom;
-      const { ox, oy } = getOrigin(activeGroup);
-      
-      const cx = activeGroup.x + ox;
-      const newCx = px - (cx - px);
-      activeGroup.x = newCx - ox;
-      
-      activeGroup.rotation = -activeGroup.rotation;
-      activeGroup.scaleX = -activeGroup.scaleX;
-      
-      canvasContext.renderDrawings();
-      Engine.saveSettings();
-    },
-    onFlipV: () => {
-      const activeGroup = Engine.getActiveGroup();
-      if (!activeGroup) return;
-      Engine.pushHistory();
-      const rect = canvasContext.workspace.getBoundingClientRect();
-      const py = (rect.height / 2 - Engine.settings.panY) / Engine.settings.zoom;
-      const { ox, oy } = getOrigin(activeGroup);
-      
-      const cy = activeGroup.y + oy;
-      const newCy = py - (cy - py);
-      activeGroup.y = newCy - oy;
-      
-      activeGroup.rotation = -activeGroup.rotation;
-      activeGroup.scaleY = -activeGroup.scaleY;
-      
-      canvasContext.renderDrawings();
-      Engine.saveSettings();
-    },
-    onRotate: () => {
-      const activeGroup = Engine.getActiveGroup();
-      if (!activeGroup) return;
-      Engine.pushHistory();
-      const rect = canvasContext.workspace.getBoundingClientRect();
-      const px = (rect.width / 2 - Engine.settings.panX) / Engine.settings.zoom;
-      const py = (rect.height / 2 - Engine.settings.panY) / Engine.settings.zoom;
-      const { ox, oy } = getOrigin(activeGroup);
-      
-      const cx = activeGroup.x + ox;
-      const cy = activeGroup.y + oy;
-      const dx = cx - px;
-      const dy = cy - py;
-      
-      const newCx = px - dy;
-      const newCy = py + dx;
-      
-      activeGroup.x = newCx - ox;
-      activeGroup.y = newCy - oy;
-      activeGroup.rotation = (activeGroup.rotation + 90) % 360;
-      
-      canvasContext.renderDrawings();
-      Engine.saveSettings();
-    },
-    onRefresh: () => refreshUI(),
-
-    onRefreshCanvas: () => canvasContext.renderDrawings(),
+    }
   }); }
 
-  const toolbars = createToolbar();
-  toolbar = toolbars.mainToolbar;
-  const initialSubToolbar = toolbars.subToolbar;
-
-  function createGroupsPanel() { return renderGroupsPanel({
-    refresh: () => {
-      canvasContext.renderDrawings();
-      refreshUI();
-    },
-    toggleCollapse: () => {
-      isSidebarCollapsed = !isSidebarCollapsed;
-      refreshUI();
-    },
-    isCollapsed: isSidebarCollapsed
-  }); }
+  const initialToolbar = createToolbar();
+  toolbar = initialToolbar.mainToolbar;
+  subToolbarContainer = el("div", {
+    style: "background: var(--bg-panel); border-bottom: 1px solid var(--border); display: none;"
+  });
+  if (initialToolbar.subToolbar) {
+    subToolbarContainer.appendChild(initialToolbar.subToolbar);
+    subToolbarContainer.style.display = "block";
+  }
 
   sidebar = el("div", {
     class: "edit-sidebar",
-    style: "display: flex; flex-direction: column; width: 260px; border-right: 1px solid var(--border-color); background: var(--bg-panel); overflow-y: auto;",
-  }, [
-    createGroupsPanel(),
-  ]);
-
-  subToolbarContainer = el("div", {
-    style: initialSubToolbar ? "display: block;" : "display: none;",
-  }, initialSubToolbar ? [initialSubToolbar] : []);
-  const workspaceWrapper = el("div", {
-    style: "display: flex; flex: 1; overflow: hidden; position: relative; min-height: 0; min-width: 0;",
-  }, [
-    sidebar,
-    canvasContext.workspace,
-  ]);
-  
-  const contentWrapper = el("div", {
-    style: "display: flex; flex-direction: column; flex: 1; overflow: hidden; min-height: 0; min-width: 0;",
-  }, [
-    subToolbarContainer,
-    workspaceWrapper
-  ]);
-
-  const layerStyleMenu = renderLayerStyleMenu({
-    getLayers: () => ImportEngine.cachedPrepData?.layers || [],
-    onLayerChange: () => {
-      const layers = ImportEngine.cachedPrepData?.layers || [];
-      layers.forEach((l) => {
-        const els = canvasContext.groupsContainer.querySelectorAll(`[data-layer-id="${l.id}"]`);
-        els.forEach((el) => {
-          (el as HTMLElement).style.display = l.visible === false ? "none" : "";
-        });
-      });
-    },
-    getStyles: () => ImportEngine.cachedPrepData?.lineStyles || [],
-    styleCallbacks: {
-      onStyleChange: () => {
-        const styles = ImportEngine.cachedPrepData?.lineStyles || [];
-        styles.forEach((s) => {
-          const groupId = s.id.split(":::")[0].replace("#", "");
-          const els = canvasContext.groupsContainer.querySelectorAll(`[data-style-group-id="${groupId}"]`);
-          els.forEach((el) => {
-            (el as HTMLElement).style.display = s.visible === false ? "none" : "";
-          });
-        });
-      },
-      onHighlightStyle: (groupId) => {
-        const els = canvasContext.groupsContainer.querySelectorAll("[data-style-group-id]");
-        els.forEach((el) => {
-          if (!groupId) {
-            (el as HTMLElement).style.outline = "";
-          } else if (el.getAttribute("data-style-group-id") === groupId) {
-            (el as HTMLElement).style.outline = "2px solid var(--primary-contrast)";
-          } else {
-            (el as HTMLElement).style.outline = "";
-          }
-        });
-      },
-      onLiveUpdateStyle: () => {},
-    },
+    style: "width: 260px; flex-shrink: 0; background: var(--bg-panel); border-right: 1px solid var(--border); overflow-y: auto; transition: width 0.2s;",
   });
 
-  const projectBtn = el("button", {
-    class: "btn-primary",
-    onclick: () => {
-      state.view = "project";
-    },
-  }, [
-    t("Header.project") || "Project"
-  ]);
+  const workspaceWrapper = el("div", {
+    style: "flex: 1; display: flex; position: relative; overflow: hidden;"
+  }, [sidebar, canvasContext.workspace]);
 
-  state.headerToolbar = toolbar as HTMLElement;
-  state.headerActions = [layerStyleMenu, projectBtn].filter(Boolean);
+  container.appendChild(toolbar);
+  container.appendChild(subToolbarContainer);
+  container.appendChild(workspaceWrapper);
 
-  container.appendChild(contentWrapper);
-  
-  document.body.appendChild(canvasContext.magnifier);
+  const resizeObserver = new ResizeObserver(() => {
+    if (isDestroyed) return;
+    // Paper.js handles resizing automatically if canvas has resize="true",
+    // but we may need to trigger layout changes if necessary.
+  });
+  resizeObserver.observe(canvasContext.workspace);
 
-  canvasContext.updateTransform();
-  canvasContext.renderDrawings();
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
-      e.preventDefault();
-      const didChange = e.shiftKey ? Engine.redo() : Engine.undo();
-      if (didChange) {
-        canvasContext.renderDrawings();
-        canvasContext.updateTransform();
-        refreshUI();
-      }
-    }
-  };
-  window.addEventListener("keydown", onKeyDown);
+  requestAnimationFrame(() => {
+    if (isDestroyed) return;
+    canvasContext.updateTransform();
+    refreshUI();
+  });
 
   return {
     element: container,
     destroy: () => {
       isDestroyed = true;
-      state.headerActions = null;
-      window.removeEventListener("keydown", onKeyDown);
+      resizeObserver.disconnect();
       canvasContext.cleanup();
-      if (canvasContext.magnifier.parentNode) {
-        canvasContext.magnifier.parentNode.removeChild(canvasContext.magnifier);
-      }
     },
   };
 }

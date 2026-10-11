@@ -1,9 +1,29 @@
 import { Point, Matrix3x3, getPerspectiveTransform, transformPoint, isQuadConvex, matTranslate, matRotate, mmul } from "@/lib/canvas-utils";
-import type { EditLine, PatternGroup, EditText, EditStamp, EditFoldLine } from "@/views/edit/engine";
 import { getBezierNormal } from "./bezier";
 import { findConnectedPath } from "./intersection";
 
-
+export interface EditNotch { t: number; type: 1 | 2 | 3; }
+export interface EditLine {
+  x1: number; y1: number;
+  x2: number; y2: number;
+  cx1?: number; cy1?: number;
+  cx2?: number; cy2?: number;
+  notches?: EditNotch[];
+  isGrainline?: boolean;
+  grainlineArrows?: "start" | "end" | "both";
+  grainlineLabel?: string;
+  pathId?: string;
+  isSeamAllowance?: boolean;
+  points?: { x: number; y: number }[];
+}
+export interface EditText { x: number; y: number; text: string; fontSize: number; rotation: number; }
+export interface EditStamp { x: number; y: number; icon: string; size: number; rotation: number; svgData?: string; }
+export interface EditFoldLine { x1: number; y1: number; x2: number; y2: number; lineIndex?: number; }
+export interface PatternGroup {
+  id: string; name: string; visible: boolean; x: number; y: number; rotation: number; scaleX: number; scaleY: number;
+  clipSrc?: string; fileData?: File | null; foldLine?: EditFoldLine | null;
+  lines: EditLine[]; texts: EditText[]; stamps: EditStamp[];
+}
 export function getPathLines(lines: EditLine[], target: number | string): EditLine[] {
   if (typeof target === "string") {
     return lines.filter(l => l.pathId === target);

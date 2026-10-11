@@ -1,949 +1,750 @@
+import { Point, transformPoint, type Matrix3x3, mmul, matTranslate, matScale, matRotate } from "@/lib/canvas-utils";
 import * as Engine from "@/views/edit/engine";
+import paper from "paper";
 
-import { setupWorkspaceGestures } from "@/lib/workspace";
-import { Point } from "@/lib/canvas-utils";
-import { findClosestT, getBezierPoint, splitLineAtT } from "@/lib/math/bezier";
-import { offsetPath, parseDistanceToPixels, movePathVertex, getPieceBounds } from "@/lib/math/geometry";
-import { getMagnifierPosition } from "@/lib/magnifier";
-import { findConnectedPath } from "@/lib/math/intersection";
+export function setupEditGestures(
+  wrapper: HTMLElement,
+  deps: {
+    updateTransform: () => void;
+    renderDrawings: () => void;
+    refreshUI?: () => void;
+  }
+) {
+  const pointers = new Map<number, PointerEvent>();
+  let isDraggingCanvas = false;
+  let initialZoom = 1;
+  let initialPan = { x: 0, y: 0 };
+  let initialPinchDist = 0;
+  let initialPinchCenter = { x: 0, y: 0 };
 
-export interface EditInteractionDeps {
-  workspace: HTMLElement;
-  magnifier: HTMLElement;
-  magContent: HTMLElement;
-  refreshView: () => void;
-  refreshUI?: () => void;
-  updateTransform: () => void;
-}
+  const getPinchCenter = (p1: PointerEvent, p2: PointerEvent) => ({
+    x: (p1.clientX + p2.clientX) / 2,
+    y: (p1.clientY + p2.clientY) / 2
+  });
+  const getPinchDist = (p1: PointerEvent, p2: PointerEvent) =>
+    Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY);
 
-export function setupEditGestures(deps: EditInteractionDeps) {
-  const { workspace, magnifier, magContent, refreshView, updateTransform } = deps;
-  const s = Engine.settings;
-
-  let isDraggingElement = false;
-
-  const getCanvasPt = (e: PointerEvent): Point => {
-    const r = workspace.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
+  const viewToProject = (x: number, y: number) => {
+    if (!Engine.paperScope) return new paper.Point(0, 0);
+    const rect = wrapper.getBoundingClientRect();
+    return Engine.paperScope.view.viewToProject(new paper.Point(x - rect.left, y - rect.top));
   };
 
-  const getDocPt = (canvasPt: Point): Point => {
-    const dx = (canvasPt.x - s.panX) / s.zoom;
-    const dy = (canvasPt.y - s.panY) / s.zoom;
-    return { x: dx, y: dy };
-  };
+  let selectionPath: paper.Path | null = null;
+  let isDrawingSelection = false;
+  let tracePreviewLine: paper.Path.Line | null = null;
+  let grainlineStart: paper.Point | null = null;
+  let grainlinePreview: paper.Path.Line | null = null;
+  let isDraggingGrainline = false;
 
-  const getGroupPt = (docPt: Point, group: Engine.PatternGroup | null | undefined): Point => {
-    if (!group) return docPt;
-
-    let ox = 0, oy = 0;
-    if (group.clipSrc) {
-      const svgMatch = group.clipSrc.match(/viewBox=["']\s*[\-\d\.]+[,\s]+[\-\d\.]+[,\s]+([\-\d\.]+)[,\s]+([\-\d\.]+)\s*["']/);
-      if (svgMatch) {
-        ox = parseFloat(svgMatch[1]) / 2;
-        oy = parseFloat(svgMatch[2]) / 2;
-      } else {
-        const wMatch = group.clipSrc.match(/width=["']([\d\.]+)["']/);
-        const hMatch = group.clipSrc.match(/height=["']([\d\.]+)["']/);
-        if (wMatch && hMatch) {
-          ox = parseFloat(wMatch[1]) / 2;
-          oy = parseFloat(hMatch[1]) / 2;
-        }
+  const commitGrainline = (startPt: paper.Point, endPt: paper.Point) => {
+    Engine.pushHistory();
+    const mid = startPt.add(endPt).divide(2);
+    const hit = Engine.paperScope!.project.hitTest(mid, { fill: true, stroke: true, tolerance: 30 });
+    let targetGroup: paper.Item | null = null;
+    if (hit && hit.item) {
+      let curr = hit.item;
+      while (curr.parent && curr.parent.className === 'Group' && curr.parent.name !== 'Background') {
+        targetGroup = curr.parent;
+        curr = curr.parent;
       }
-    } else {
-      const bounds = getPieceBounds(group as any);
-      ox = bounds.cx;
-      oy = bounds.cy;
     }
 
-    let x = docPt.x - group.x - ox;
-    let y = docPt.y - group.y - oy;
+    const glGroup = new Engine.paperScope!.Group();
+    Engine.renderGrainlineContent(
+      glGroup,
+      startPt,
+      endPt,
+      Engine.settings.grainlineArrows || "both",
+      "GRAINLINE"
+    );
 
-    if (group.rotation !== 0) {
-      const rad = (-group.rotation * Math.PI) / 180;
-      const c = Math.cos(rad);
-      const sn = Math.sin(rad);
-      const nx = x * c - y * sn;
-      const ny = x * sn + y * c;
-      x = nx;
-      y = ny;
+    if (targetGroup && targetGroup !== glGroup) {
+      targetGroup.addChild(glGroup);
     }
-
-    if (group.scaleX !== 1 && group.scaleX !== 0) x /= group.scaleX;
-    if (group.scaleY !== 1 && group.scaleY !== 0) y /= group.scaleY;
-
-    x += ox;
-    y += oy;
-
-    return { x, y };
+    Engine.paperScope!.project.deselectAll();
+    glGroup.selected = true;
+    Engine.setActiveGrainlineItem(glGroup);
   };
 
-  let isPanning = false;
-  const workspaceState = {
-    get panX() { return s.panX || 0; },
-    set panX(v) { s.panX = isFinite(v) ? v : 0; },
-    get panY() { return s.panY || 0; },
-    set panY(v) { s.panY = isFinite(v) ? v : 0; },
-    get zoomScale() { return s.zoom || 1; },
-    set zoomScale(v) { s.zoom = (isFinite(v) && v > 0) ? v : 1; },
-    get isPanning() { return isPanning; },
-    set isPanning(v) { isPanning = v; }
-  };
+  const onPointerDown = (e: PointerEvent) => {
+    wrapper.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, e);
 
-  const cleanupGestures = setupWorkspaceGestures({
-    workspace,
-    getState: () => workspaceState,
-    updateTransform,
-    minZoom: 0.1,
-    maxZoom: 10,
-    isCustomDragging: () => {
-      if (s.dragHandle) return "move";
-      if (s.activeTool === "trace") return "crosshair";
-      if (s.activeTool === "notch") return "crosshair";
-      if (s.activeTool === "grainline") return "crosshair";
-      if (s.activeTool === "text") return "crosshair";
-      if (s.activeTool === "stamp") return "crosshair";
-      return false;
+    if (pointers.size === 2) {
+      isDraggingCanvas = true;
+      const pts = Array.from(pointers.values());
+      initialPinchDist = getPinchDist(pts[0], pts[1]);
+      initialPinchCenter = getPinchCenter(pts[0], pts[1]);
+      initialZoom = Engine.settings.zoom;
+      initialPan = { x: Engine.settings.panX, y: Engine.settings.panY };
+      return;
     }
-  }, {
-    onPointerDown: (e) => {
-      const target = e.target as SVGElement;
-      if (!e.isPrimary) return false;
 
-      const targetGroupId = target.getAttribute("data-piece-id") || target.getAttribute("data-group-id");
-      if (targetGroupId && targetGroupId !== s.activeGroupId) {
-        s.activeGroupId = targetGroupId;
+    if (pointers.size === 1) {
+      if (e.button === 1 || e.button === 2 || (e.shiftKey && Engine.settings.activeTool !== "select")) {
+        isDraggingCanvas = true;
+        return;
       }
+      
+      const s = Engine.settings;
+      if (!Engine.paperScope) return;
+      const pt = viewToProject(e.clientX, e.clientY);
 
-      const cPt = getCanvasPt(e);
-      const docPt = getDocPt(cPt);
-      if (s.isSelectingFoldLine) {
-        if (target.classList.contains("trace-line-hit-target")) {
-          const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
-          const activeGroup = Engine.getActiveGroup();
-          if (activeGroup && lineIdx >= 0 && lineIdx < activeGroup.lines.length) {
-            const line = activeGroup.lines[lineIdx];
-            Engine.setGroupFoldLine(activeGroup.id, {
-              x1: line.x1,
-              y1: line.y1,
-              x2: line.x2,
-              y2: line.y2,
-              lineIndex: lineIdx,
-            });
-            s.isSelectingFoldLine = false;
-            refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-            return true;
-          }
-        }
-        s.isSelectingFoldLine = false;
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        return true;
-      }
-
-      const activeGroup = Engine.getActiveGroup();
-      if (!activeGroup) return true;
-      const groupPt = getGroupPt(docPt, activeGroup);
-
-      if (s.activeTool === "grainline") {
-        if (target.classList.contains("handle")) {
-          const handleType = target.getAttribute("data-handle-type") as any;
-          const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
-          if (lineIdx >= 0 && activeGroup.lines[lineIdx]?.isGrainline) {
-            s.selectedLineIndex = lineIdx;
-            s.dragHandle = handleType;
-            Engine.pushHistory();
-            isDraggingElement = true;
-            return false;
-          }
-        }
-        if (target.classList.contains("trace-line-hit-target")) {
-          const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
-          if (lineIdx >= 0 && activeGroup.lines[lineIdx]?.isGrainline) {
-            s.selectedLineIndex = lineIdx;
-            s.selectedPathId = null;
-            s.grainlineArrows = activeGroup.lines[lineIdx].grainlineArrows || "end";
-            refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-            return false;
-          }
-        }
-
-        if (!s.currentGrainlineStart) {
-          s.currentGrainlineStart = { x: groupPt.x, y: groupPt.y };
-          s.currentGrainlineHover = { x: groupPt.x, y: groupPt.y };
-          Engine.pushHistory();
-          isDraggingElement = true;
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-          return false;
-        } else {
-          const p1 = s.currentGrainlineStart;
-          const p2 = groupPt;
-          if (Math.hypot(p2.x - p1.x, p2.y - p1.y) > 5) {
-            Engine.pushHistory();
-            activeGroup.lines.push({
-              x1: p1.x,
-              y1: p1.y,
-              x2: p2.x,
-              y2: p2.y,
-              isGrainline: true,
-              grainlineArrows: s.grainlineArrows,
-              grainlineLabel: "GRAINLINE",
-            });
-            s.selectedLineIndex = activeGroup.lines.length - 1;
-            s.selectedPathId = null;
-          }
-          s.currentGrainlineStart = null;
-          s.currentGrainlineHover = null;
-          isDraggingElement = false;
-          Engine.saveSettings();
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-          return false;
-        }
-      }
-
-      if (s.activeTool === "select" && (s.selectTool === "lasso" || s.selectTool === "box")) {
-        Engine.pushHistory();
-        s.selectionPath = [groupPt];
-        isDraggingElement = true;
-        s.dragHandle = "lasso";
-        if (!e.shiftKey) {
-          s.selectedLineIndex = -1;
-          s.selectedLineIndices = [];
-          s.selectedPathId = null;
-          s.selectedPathIds = [];
-          s.selectedTextIndex = -1;
-          s.selectedStampIndex = -1;
-        }
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        return true;
-      }
-
-      if (target.classList.contains("handle")) {
-        const handleType = target.getAttribute("data-handle-type") as any;
-        if (handleType === "vertex") {
-          const vx = parseFloat(target.getAttribute("data-vertex-x") || "0");
-          const vy = parseFloat(target.getAttribute("data-vertex-y") || "0");
-          Engine.pushHistory();
-          isDraggingElement = true;
-          s.dragHandle = "vertex";
-          (s as any).dragVertexPt = { x: vx, y: vy };
-          return true;
-        }
-        const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
-        if (lineIdx >= 0 && activeGroup.lines[lineIdx]) {
-          s.selectedLineIndex = lineIdx;
-          s.dragHandle = handleType;
-          if (activeGroup.lines[lineIdx].isGrainline && (handleType === "control1" || handleType === "control2")) {
-            s.dragHandle = null;
-            return false;
-          }
-          Engine.pushHistory();
-          isDraggingElement = true;
-          return true;
-        }
-      }
-
-      if (target.classList.contains("trace-text-hit-target")) {
-        const textIdx = parseInt(target.getAttribute("data-text-index") || "-1");
-        if (textIdx >= 0 && activeGroup.texts[textIdx]) {
-          s.selectedLineIndex = -1;
-          s.selectedPathId = null;
-          s.selectedStampIndex = -1;
-          s.selectedTextIndex = textIdx;
-          if (s.activeTool === "select" || s.activeTool === "text") {
-            s.dragHandle = "text";
-          }
-          s.activeTool = "text";
-          s.currentText = activeGroup.texts[textIdx].text;
-          s.textFontSize = activeGroup.texts[textIdx].fontSize;
-          s.textRotation = activeGroup.texts[textIdx].rotation;
-          Engine.pushHistory();
-          isDraggingElement = true;
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-          return true;
-        }
-      }
-
-      if (target.classList.contains("trace-stamp-hit-target")) {
-        const stampIdx = parseInt(target.getAttribute("data-stamp-index") || "-1");
-        if (stampIdx >= 0 && activeGroup.stamps[stampIdx]) {
-          s.selectedLineIndex = -1;
-          s.selectedPathId = null;
-          s.selectedTextIndex = -1;
-          s.selectedStampIndex = stampIdx;
-          if (s.activeTool === "select" || s.activeTool === "stamp") {
-            s.dragHandle = "stamp";
-          }
-          s.activeTool = "stamp";
-          s.currentStampIcon = activeGroup.stamps[stampIdx].icon;
-          s.stampSize = activeGroup.stamps[stampIdx].size;
-          s.stampRotation = activeGroup.stamps[stampIdx].rotation;
-          if (activeGroup.stamps[stampIdx].svgData) {
-            s.importedSvgData = activeGroup.stamps[stampIdx].svgData!;
-          }
-          Engine.pushHistory();
-          isDraggingElement = true;
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-          return true;
-        }
-      }
-
-      if (s.isAddingPoint) return true;
-
-      if (target.classList.contains("trace-line-hit-target")) {
-        const lineIdx = parseInt(target.getAttribute("data-line-index") || "-1");
-        if (lineIdx >= 0 && activeGroup.lines[lineIdx]) {
-          const line = activeGroup.lines[lineIdx];
-          const pathId = line.pathId || null;
-
-                    if (s.activeTool === "seam_allowance") {
-            const { path } = findConnectedPath(activeGroup.lines, lineIdx);
-            if (path.length > 0) {
-              const currentTarget = pathId || `line-${lineIdx}`;
-              if (s.previewSeamAllowancePathId === currentTarget) {
-                // They clicked a segment of the path already in preview
-                s.selectedLineIndex = lineIdx;
-              } else {
-                // Start preview mode for this path
-                s.previewSeamAllowancePathId = currentTarget;
-                s.previewSeamAllowanceDistances = {};
-                s.selectedLineIndex = -1;
-              }
-              refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-              if (deps.refreshUI) deps.refreshUI();
-            }
-            return true;
-          }
-          if (s.activeTool === "notch") {
-            if (line.isGrainline) return false;
-            const t = findClosestT(line, groupPt);
-            Engine.pushHistory();
-            if (!line.notches) line.notches = [];
-            line.notches.push({ t, type: s.notchType });
-            Engine.saveSettings();
-            refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-            return false;
-          }
-          s.selectedTextIndex = -1;
-          s.selectedStampIndex = -1;
-
-          if (s.selectTarget === "path") {
-            if (!e.shiftKey) {
-              s.selectedPathIds = [];
-              s.selectedLineIndices = [];
-            }
-            if (pathId) {
-              if (s.selectedPathIds && s.selectedPathIds.includes(pathId)) {
-                s.selectedPathIds = s.selectedPathIds.filter(id => id !== pathId);
-              } else {
-                s.selectedPathIds = [...(s.selectedPathIds || []), pathId];
-              }
-              s.selectedPathId = null; // Use arrays going forward
-            } else {
-              s.selectedLineIndex = lineIdx;
-            }
-          } else {
-            if (!e.shiftKey) {
-              s.selectedPathIds = [];
-              s.selectedLineIndices = [];
-              s.selectedPathId = null;
-            }
-            if (s.selectedLineIndices && s.selectedLineIndices.includes(lineIdx)) {
-              s.selectedLineIndices = s.selectedLineIndices.filter(id => id !== lineIdx);
-            } else {
-              s.selectedLineIndices = [...(s.selectedLineIndices || []), lineIdx];
-            }
-            s.selectedLineIndex = -1; // Use arrays going forward
-          }
-
-          if (s.activeTool === "select" || s.activeTool === "trace") {
-            if (!line.isGrainline) {
-              s.dragHandle = "line";
-              Engine.pushHistory();
-              isDraggingElement = true;
-              refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-              return true;
-            }
-          }
-
-          if (line.isGrainline) {
-            s.activeTool = "grainline";
-            s.grainlineArrows = line.grainlineArrows || "end";
-          }
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-          return false;
-        }
-      }
-
+      // --- 1. PEN / TRACE TOOL ---
       if (s.activeTool === "trace") {
-        return true;
-      }
-
-      if (s.activeTool === "text") {
-        Engine.pushHistory();
-        activeGroup.texts.push({
-          x: groupPt.x, y: groupPt.y,
-          text: s.currentText,
-          fontSize: s.textFontSize,
-          rotation: s.textRotation
-        });
-        s.selectedTextIndex = activeGroup.texts.length - 1;
-        s.selectedLineIndex = -1;
-        s.selectedStampIndex = -1;
-        s.dragHandle = "text";
-        s.activeTool = "select";
-        Engine.pushHistory();
-        isDraggingElement = true;
-        Engine.saveSettings();
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        return true;
-      }
-
-      if (s.activeTool === "stamp") {
-        if (!s.currentStampIcon) return true;
-        
-        Engine.pushHistory();
-        activeGroup.stamps.push({
-          x: groupPt.x, y: groupPt.y,
-          icon: s.currentStampIcon,
-          size: s.stampSize,
-          rotation: s.stampRotation,
-          svgData: s.currentStampIcon === "svg-custom" ? s.importedSvgData : undefined
-        });
-        s.selectedStampIndex = activeGroup.stamps.length - 1;
-        s.selectedLineIndex = -1;
-        s.selectedTextIndex = -1;
-        s.dragHandle = "stamp";
-        Engine.pushHistory();
-        isDraggingElement = true;
-        Engine.saveSettings();
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        return true;
-      }
-
-      if (s.activeTool === "select") {
-        const bounds = getPieceBounds(activeGroup as any);
-        const inBounds = groupPt.x >= bounds.minX && groupPt.x <= bounds.maxX && groupPt.y >= bounds.minY && groupPt.y <= bounds.maxY;
-        if (inBounds) {
+        if (!Engine.activeTracePath) {
           Engine.pushHistory();
-          isDraggingElement = true;
-          s.dragHandle = "piece" as any;
-          return true;
-        }
-      }
-
-      if (s.selectedLineIndex >= 0 || s.selectedTextIndex >= 0 || s.selectedStampIndex >= 0 || s.selectedPathId || (s.selectedLineIndices && s.selectedLineIndices.length > 0) || (s.selectedPathIds && s.selectedPathIds.length > 0)) {
-        s.selectedLineIndex = -1;
-        s.selectedPathId = null;
-        s.selectedLineIndices = [];
-        s.selectedPathIds = [];
-        s.selectedTextIndex = -1;
-        s.selectedStampIndex = -1;
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-      }
-
-      return true;
-    },
-    onDrag: (e, dx, dy) => {
-      const cPt = getCanvasPt(e);
-      const docPt = getDocPt(cPt);
-      const activeGroup = Engine.getActiveGroup();
-      if (!activeGroup) return false;
-      const groupPt = getGroupPt(docPt, activeGroup);
-
-      if (s.dragHandle === "piece") {
-        const docDx = dx / s.zoom;
-        const docDy = dy / s.zoom;
-        activeGroup.x += docDx;
-        activeGroup.y += docDy;
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        return false;
-      }
-
-      if (s.dragHandle === "lasso") {
-        if (s.selectTool === "box" && s.selectionPath && s.selectionPath.length > 0) {
-          s.selectionPath = [s.selectionPath[0], groupPt];
-        } else if (s.selectionPath) {
-          s.selectionPath.push(groupPt);
-        }
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        return false;
-      }
-
-      if (s.dragHandle === "vertex") {
-        const oldPt = (s as any).dragVertexPt;
-        if (oldPt) {
-          movePathVertex(activeGroup.lines as any, oldPt, groupPt);
-          (s as any).dragVertexPt = { x: groupPt.x, y: groupPt.y };
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-          return false;
-        }
-      }
-
-      if (s.dragHandle && s.selectedLineIndex >= 0) {
-        const line = activeGroup.lines[s.selectedLineIndex];
-        if (s.dragHandle === "start") {
-          line.x1 = groupPt.x;
-          line.y1 = groupPt.y;
-        } else if (s.dragHandle === "end") {
-          line.x2 = groupPt.x;
-          line.y2 = groupPt.y;
-        } else if (s.dragHandle === "control1") {
-          line.cx1 = groupPt.x;
-          line.cy1 = groupPt.y;
-        } else if (s.dragHandle === "control2") {
-          line.cx2 = groupPt.x;
-          line.cy2 = groupPt.y;
-        } else if (s.dragHandle === "line") {
-          const mx = (line.x1 + line.x2) / 2;
-          const my = (line.y1 + line.y2) / 2;
-          const qx = 2 * groupPt.x - mx;
-          const qy = 2 * groupPt.y - my;
-          
-          line.cx1 = line.x1 + (2/3) * (qx - line.x1);
-          line.cy1 = line.y1 + (2/3) * (qy - line.y1);
-          
-          line.cx2 = line.x2 + (2/3) * (qx - line.x2);
-          line.cy2 = line.y2 + (2/3) * (qy - line.y2);
-        }
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        return false;
-      }
-
-      if (s.dragHandle === "text" && s.selectedTextIndex >= 0) {
-        const txt = activeGroup.texts[s.selectedTextIndex];
-        txt.x = groupPt.x;
-        txt.y = groupPt.y;
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        return false;
-      }
-
-      if (s.dragHandle === "stamp" && s.selectedStampIndex >= 0) {
-        const stamp = activeGroup.stamps[s.selectedStampIndex];
-        stamp.x = groupPt.x;
-        stamp.y = groupPt.y;
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        return false;
-      }
-
-      if (s.activeTool === "grainline") {
-        if (s.currentGrainlineStart) {
-          s.currentGrainlineHover = { x: groupPt.x, y: groupPt.y };
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        }
-        return false;
-      }
-
-      if (s.activeTool === "text" || s.activeTool === "stamp") {
-        return false;
-      }
-
-      return true;
-    },
-    onPointerUp: (e, clickDist) => {
-      s.dragHandle = null;
-      (s as any).dragVertexPt = null;
-
-      isDraggingElement = false;
-      const cPt = getCanvasPt(e);
-      const docPt = getDocPt(cPt);
-      const activeGroup = Engine.getActiveGroup();
-      if (!activeGroup) {
-        return;
-      }
-      const groupPt = getGroupPt(docPt, activeGroup);
-
-      if (s.selectionPath && s.selectionPath.length > 0) {
-        const selectedIndices = new Set<number>();
-        const poly = s.selectionPath;
-        
-        const isPointInPolygon = (pt: Point, vs: Point[]) => {
-          let inside = false;
-          for (let i = 0, j = vs.length - 1; i < vs.length; j = i++) {
-            const xi = vs[i].x, yi = vs[i].y;
-            const xj = vs[j].x, yj = vs[j].y;
-            const intersect = ((yi > pt.y) !== (yj > pt.y)) && (pt.x < (xj - xi) * (pt.y - yi) / (yj - yi) + xi);
-            if (intersect) inside = !inside;
-          }
-          return inside;
-        };
-
-        const isPointInBox = (pt: Point, vs: Point[]) => {
-          const minX = Math.min(vs[0].x, vs[1].x);
-          const maxX = Math.max(vs[0].x, vs[1].x);
-          const minY = Math.min(vs[0].y, vs[1].y);
-          const maxY = Math.max(vs[0].y, vs[1].y);
-          return pt.x >= minX && pt.x <= maxX && pt.y >= minY && pt.y <= maxY;
-        };
-
-        const isInside = s.selectTool === "lasso" ? isPointInPolygon : (s.selectTool === "box" && poly.length >= 2 ? isPointInBox : () => false);
-
-        activeGroup.lines.forEach((line, idx) => {
-          if (isInside({x: line.x1, y: line.y1}, poly) || isInside({x: line.x2, y: line.y2}, poly)) {
-            selectedIndices.add(idx);
-          }
-        });
-
-        if (!e.shiftKey) {
-          s.selectedPathIds = [];
-          s.selectedLineIndices = [];
-          s.selectedPathId = null;
-          s.selectedLineIndex = -1;
-        }
-
-        if (s.selectTarget === "path") {
-          const newPathIds = new Set(s.selectedPathIds || []);
-          const newIndices = new Set(s.selectedLineIndices || []);
-          selectedIndices.forEach(idx => {
-            const line = activeGroup.lines[idx];
-            if (line.pathId) newPathIds.add(line.pathId);
-            else newIndices.add(idx);
-          });
-          s.selectedPathIds = Array.from(newPathIds);
-          s.selectedLineIndices = Array.from(newIndices);
+          const newPath = new Engine.paperScope.Path();
+          newPath.strokeColor = new Engine.paperScope.Color('black');
+          newPath.strokeWidth = 2;
+          newPath.strokeScaling = false;
+          newPath.add(pt);
+          Engine.setActiveTracePath(newPath);
+          s.currentTracePoints = [{ x: pt.x, y: pt.y }];
         } else {
-          const newIndices = new Set(s.selectedLineIndices || []);
-          selectedIndices.forEach(idx => newIndices.add(idx));
-          s.selectedLineIndices = Array.from(newIndices);
+          // Check if clicking near the starting segment to close loop
+          if (Engine.activeTracePath.segments.length > 2 && pt.getDistance(Engine.activeTracePath.firstSegment.point) < 20 / s.zoom) {
+            Engine.activeTracePath.closed = true;
+            Engine.finishActiveTrace();
+            if (tracePreviewLine) { tracePreviewLine.remove(); tracePreviewLine = null; }
+            s.activeTool = "select";
+          } else {
+            Engine.activeTracePath.add(pt);
+            s.currentTracePoints.push({ x: pt.x, y: pt.y });
+            Engine.pushHistory();
+          }
         }
-
-        s.selectionPath = [];
-        Engine.saveSettings();
-        refreshView();
+        deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
         return;
       }
 
+      // --- 2. NOTCH TOOL ---
+      if (s.activeTool === "notch") {
+        const paths = Engine.paperScope.project.getItems({
+          match: (item: paper.Item) => item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isNotch
+        }) as paper.Path[];
+
+        let closestPath: paper.Path | null = null;
+        let closestLoc: paper.CurveLocation | null = null;
+        let minDist = Infinity;
+
+        for (const p of paths) {
+          const loc = p.getNearestLocation(pt);
+          if (loc && loc.distance < minDist) {
+            minDist = loc.distance;
+            closestPath = p;
+            closestLoc = loc;
+          }
+        }
+
+        if (closestPath && closestLoc && minDist < 25 / s.zoom) {
+          Engine.pushHistory();
+          const length = 14;
+          const gap = 5;
+          const notchGroup = new Engine.paperScope.Group();
+          notchGroup.data = { isNotch: true, notchType: s.notchType };
+          
+          let normal = closestLoc.normal.multiply(-1); // Inward direction
+          if (closestPath.closed) {
+            const testPt = closestLoc.point.add(normal.multiply(4));
+            if (!closestPath.contains(testPt)) {
+              normal = normal.multiply(-1);
+            }
+          }
+          const tangent = closestLoc.tangent;
+          const p0 = closestLoc.point;
+          
+          const drawTick = (offset: number) => {
+            const ox = p0.x + tangent.x * offset;
+            const oy = p0.y + tangent.y * offset;
+            const ex = ox + normal.x * length;
+            const ey = oy + normal.y * length;
+            const tick = new Engine.paperScope.Path.Line(
+              new Engine.paperScope.Point(ox, oy),
+              new Engine.paperScope.Point(ex, ey)
+            );
+            tick.strokeColor = new Engine.paperScope.Color('black');
+            tick.strokeWidth = 2;
+            tick.strokeScaling = false;
+            notchGroup.addChild(tick);
+          };
+          
+          const nType = s.notchType || 1;
+          if (nType === 1) {
+            drawTick(0);
+          } else if (nType === 2) {
+            drawTick(-gap / 2);
+            drawTick(gap / 2);
+          } else if (nType === 3) {
+            drawTick(-gap);
+            drawTick(0);
+            drawTick(gap);
+          }
+          
+          if (closestPath.parent && closestPath.parent.className === 'Group' && closestPath.parent.name !== 'Background') {
+            closestPath.parent.addChild(notchGroup);
+          }
+          deps.renderDrawings();
+        }
+        return;
+      }
+
+      // --- 3. GRAINLINE TOOL ---
       if (s.activeTool === "grainline") {
-        if (s.currentGrainlineStart && clickDist >= 15) {
-          const p1 = s.currentGrainlineStart;
-          const cPt = getCanvasPt(e);
-          const p2 = getDocPt(cPt);
-          if (Math.hypot(p2.x - p1.x, p2.y - p1.y) > 5) {
-            Engine.pushHistory();
-            activeGroup.lines.push({
-              x1: p1.x,
-              y1: p1.y,
-              x2: p2.x,
-              y2: p2.y,
-              isGrainline: true,
-              grainlineArrows: s.grainlineArrows,
-              grainlineLabel: "GRAINLINE",
-            });
-            s.selectedLineIndex = activeGroup.lines.length - 1;
-            s.selectedPathId = null;
+        // First check if clicking an existing grainline to select it
+        const hitGl = Engine.paperScope.project.hitTest(pt, { stroke: true, fill: true, tolerance: 10 });
+        if (hitGl && hitGl.item) {
+          let curr: paper.Item | null = hitGl.item;
+          while (curr && !curr.data?.isGrainline && curr.parent && curr.parent.className !== 'Layer') {
+            curr = curr.parent;
           }
-          s.currentGrainlineStart = null;
-          s.currentGrainlineHover = null;
-          Engine.saveSettings();
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        }
-        return;
-      }
-
-      if (clickDist < 15) {
-        const cPt = getCanvasPt(e);
-        const docPt = getDocPt(cPt);
-        const activeGroup = Engine.getActiveGroup();
-        if (!activeGroup) return;
-        const groupPt = getGroupPt(docPt, activeGroup);
-
-        if (s.isAddingPoint) {
-          let splitLineIdx = -1;
-          let splitT = 0;
-          let minDistance = 25 / s.zoom;
-          for (let i = 0; i < activeGroup.lines.length; i++) {
-            const line = activeGroup.lines[i];
-            const t = findClosestT(line, groupPt);
-            if (t >= 0 && t <= 1) {
-              const ptOnLine = getBezierPoint(line, t);
-              const dist = Math.hypot(groupPt.x - ptOnLine.x, groupPt.y - ptOnLine.y);
-              if (dist < minDistance) {
-                minDistance = dist;
-                splitLineIdx = i;
-                splitT = Math.max(0.01, Math.min(0.99, t));
-              }
+          if (curr && curr.data?.isGrainline) {
+            Engine.paperScope.project.deselectAll();
+            curr.selected = true;
+            Engine.setActiveGrainlineItem(curr as paper.Group);
+            if (curr.data.grainlineArrows) {
+              s.grainlineArrows = curr.data.grainlineArrows;
             }
-          }
-
-          if (splitLineIdx >= 0) {
-            Engine.pushHistory();
-            const line = activeGroup.lines[splitLineIdx];
-            const [l1, l2] = splitLineAtT(line, splitT);
-            activeGroup.lines.splice(splitLineIdx, 1, l1 as any, l2 as any);
-            if (s.currentTracePoints.length >= 2) {
-              for (let i = 0; i < s.currentTracePoints.length - 1; i++) {
-                const p1 = s.currentTracePoints[i];
-                const p2 = s.currentTracePoints[i + 1];
-                if ((Math.hypot(p1.x - line.x1, p1.y - line.y1) < 1 && Math.hypot(p2.x - line.x2, p2.y - line.y2) < 1) ||
-                    (Math.hypot(p2.x - line.x1, p2.y - line.y1) < 1 && Math.hypot(p1.x - line.x2, p1.y - line.y2) < 1)) {
-                  s.currentTracePoints.splice(i + 1, 0, { x: l1.x2, y: l1.y2 });
-                  break;
-                }
-              }
-            }
-            s.isAddingPoint = false;
-            Engine.saveSettings();
-            refreshView();
-        if (deps.refreshUI) deps.refreshUI();
+            grainlineStart = null;
+            isDraggingGrainline = false;
+            if (grainlinePreview) { grainlinePreview.remove(); grainlinePreview = null; }
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
             return;
           }
         }
 
-        if (s.activeTool === "trace") {
-          if (!s.currentTracePathId) {
-            s.currentTracePathId = Engine.generatePathId();
+        if (grainlineStart) {
+          // Second click completes grainline!
+          if (pt.getDistance(grainlineStart) > 10) {
+            commitGrainline(grainlineStart, pt);
           }
-
-          if (s.currentTracePoints.length > 0) {
-            const firstPt = s.currentTracePoints[0];
-            const distToFirst = Math.hypot(groupPt.x - firstPt.x, groupPt.y - firstPt.y);
-            
-            if (distToFirst < 20 / s.zoom) { // Clicked near start, close the loop
-              Engine.pushHistory();
-              const closedPathId = s.currentTracePathId;
-              activeGroup.lines.push({
-                x1: s.currentTracePoints[s.currentTracePoints.length - 1].x,
-                y1: s.currentTracePoints[s.currentTracePoints.length - 1].y,
-                x2: firstPt.x,
-                y2: firstPt.y,
-                pathId: closedPathId
-              });
-              s.selectedPathId = closedPathId;
-              s.selectedLineIndex = activeGroup.lines.length - 1;
-              s.currentTracePoints = [];
-              s.currentTracePathId = undefined;
-              s.activeTool = "select"; 
-              Engine.saveSettings();
-              refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-              if (deps.refreshUI) deps.refreshUI();
-              return;
-            }
+          if (grainlinePreview) {
+            grainlinePreview.remove();
+            grainlinePreview = null;
           }
-          
-          Engine.pushHistory();
-          s.currentTracePoints.push(groupPt);
-          
-          if (s.currentTracePoints.length >= 2) {
-            const p1 = s.currentTracePoints[s.currentTracePoints.length - 2];
-            const p2 = s.currentTracePoints[s.currentTracePoints.length - 1];
-            activeGroup.lines.push({
-              x1: p1.x,
-              y1: p1.y,
-              x2: p2.x,
-              y2: p2.y,
-              pathId: s.currentTracePathId
-            });
-          }
-          
-          Engine.saveSettings();
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        }
-      }
-
-      Engine.saveSettings();
-    }
-  });
-
-  const onKeyDown = (e: KeyboardEvent) => {
-    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-    const activeGroup = Engine.getActiveGroup();
-    if (!activeGroup) return;
-
-    if (e.key === "Backspace" || e.key === "Delete" || e.key === "Escape") {
-      if (s.activeTool === "grainline" && s.currentGrainlineStart) {
-        s.currentGrainlineStart = null;
-        s.currentGrainlineHover = null;
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        return;
-      }
-    }
-    if (e.key === "Backspace" || e.key === "Delete") {
-      if (s.activeTool === "trace") {
-        if (s.currentTracePoints.length > 1) {
-          Engine.pushHistory();
-          s.currentTracePoints.pop();
-          activeGroup.lines.pop();
-          if (s.currentTracePoints.length === 1 && activeGroup.lines.length === 0) {
-            s.currentTracePoints = [];
-          }
-          Engine.saveSettings();
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        } else if (s.currentTracePoints.length === 1) {
-          Engine.pushHistory();
-          s.currentTracePoints.pop();
-          activeGroup.lines.pop();
-          s.currentTracePoints = [];
-          Engine.saveSettings();
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        } else if (activeGroup.lines.length > 0) {
-          Engine.pushHistory();
-          activeGroup.lines.pop();
-          s.currentTracePoints = [];
-          Engine.saveSettings();
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-        }
-      } else if (s.selectedLineIndex >= 0 || (s.selectedLineIndices && s.selectedLineIndices.length > 0) || (s.selectedPathIds && s.selectedPathIds.length > 0)) {
-        if (s.activeTool === "seam_allowance" && s.previewSeamAllowancePathId) {
-          if (!s.previewSeamAllowanceDistances) s.previewSeamAllowanceDistances = {};
-          s.previewSeamAllowanceDistances[s.selectedLineIndex] = 0;
-          Engine.saveSettings();
-          refreshView();
+          grainlineStart = null;
+          isDraggingGrainline = false;
+          deps.renderDrawings();
           if (deps.refreshUI) deps.refreshUI();
           return;
         }
+
+        // First click/press
+        grainlineStart = pt;
+        isDraggingGrainline = true;
+        return;
+      }
+
+      // --- 4. TEXT TOOL ---
+      if (s.activeTool === "text") {
         Engine.pushHistory();
-        s.currentTracePoints = [];
-        if (s.selectedLineIndex >= 0 && s.selectedNotchIndex >= 0) {
-          const line = activeGroup.lines[s.selectedLineIndex];
-          if (line && line.notches) {
-            line.notches.splice(s.selectedNotchIndex, 1);
+        const hit = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 20 });
+        let targetGroup: paper.Item | null = null;
+        if (hit && hit.item) {
+          let curr = hit.item;
+          while (curr.parent && curr.parent.className === 'Group' && curr.parent.name !== 'Background') {
+            targetGroup = curr.parent;
+            curr = curr.parent;
           }
-          s.selectedNotchIndex = -1;
-        } else if (s.selectedPathIds && s.selectedPathIds.length > 0) {
-          activeGroup.lines = activeGroup.lines.filter(l => !l.pathId || !s.selectedPathIds!.includes(l.pathId));
-          s.selectedLineIndex = -1;
-          s.selectedPathId = null;
-          s.selectedPathIds = [];
-        } else if (s.selectedPathId) {
-          activeGroup.lines = activeGroup.lines.filter(l => l.pathId !== s.selectedPathId);
-          s.selectedLineIndex = -1;
-          s.selectedPathId = null;
-          s.selectedPathIds = [];
-        } else if (s.selectedLineIndices && s.selectedLineIndices.length > 0) {
-          const sortedIndices = [...s.selectedLineIndices].sort((a, b) => b - a);
-          for (const idx of sortedIndices) {
-            if (idx >= 0 && idx < activeGroup.lines.length) {
-              activeGroup.lines.splice(idx, 1);
+        }
+
+        const textItem = new Engine.paperScope.PointText({
+          point: pt,
+          content: s.currentText || "Pattern Label",
+          fillColor: new Engine.paperScope.Color('black'),
+          fontSize: s.textFontSize || 20,
+          fontFamily: 'sans-serif',
+          justification: 'center'
+        });
+        if (s.textRotation) {
+          textItem.rotate(s.textRotation, pt);
+        }
+        if (targetGroup) {
+          targetGroup.addChild(textItem);
+        }
+        Engine.paperScope.project.deselectAll();
+        textItem.selected = true;
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+        return;
+      }
+
+      // --- 5. STAMP TOOL ---
+      if (s.activeTool === "stamp") {
+        // First check if clicking an existing stamp to select it
+        const hitStamp = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 10 });
+        if (hitStamp && hitStamp.item) {
+          let curr: paper.Item | null = hitStamp.item;
+          while (curr && !curr.data?.isStamp && curr.parent && curr.parent.className !== 'Layer') {
+            curr = curr.parent;
+          }
+          if (curr && curr.data?.isStamp) {
+            Engine.paperScope.project.deselectAll();
+            curr.selected = true;
+            Engine.setActiveStampItem(curr);
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
+            return;
+          }
+        }
+
+        Engine.pushHistory();
+        const hit = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 20 });
+        let targetGroup: paper.Item | null = null;
+        if (hit && hit.item) {
+          let curr = hit.item;
+          while (curr.parent && curr.parent.className === 'Group' && curr.parent.name !== 'Background') {
+            targetGroup = curr.parent;
+            curr = curr.parent;
+          }
+        }
+
+        const stampGroup = new Engine.paperScope.Group();
+        stampGroup.data = { isStamp: true, icon: s.currentStampIcon };
+
+        if (s.currentStampIcon === "svg-buttonhole") {
+          const line = new Engine.paperScope.Path.Line(
+            new Engine.paperScope.Point(pt.x, pt.y - 12),
+            new Engine.paperScope.Point(pt.x, pt.y + 12)
+          );
+          const capTop = new Engine.paperScope.Path.Line(
+            new Engine.paperScope.Point(pt.x - 6, pt.y - 12),
+            new Engine.paperScope.Point(pt.x + 6, pt.y - 12)
+          );
+          const capBottom = new Engine.paperScope.Path.Line(
+            new Engine.paperScope.Point(pt.x - 6, pt.y + 12),
+            new Engine.paperScope.Point(pt.x + 6, pt.y + 12)
+          );
+          [line, capTop, capBottom].forEach(p => {
+            p.strokeColor = new Engine.paperScope.Color('black');
+            p.strokeWidth = 2;
+            p.strokeScaling = false;
+            stampGroup.addChild(p);
+          });
+        } else {
+          const iconContent = s.currentStampIcon === "svg-custom" ? "bookmark" : s.currentStampIcon;
+          const txt = new Engine.paperScope.PointText({
+            point: pt,
+            content: iconContent,
+            fillColor: new Engine.paperScope.Color('black'),
+            fontSize: s.stampSize || 24,
+            fontFamily: 'Material Symbols Rounded',
+            justification: 'center'
+          });
+          stampGroup.addChild(txt);
+        }
+
+        if (s.stampRotation) {
+          stampGroup.rotate(s.stampRotation, pt);
+        }
+
+        if (targetGroup) {
+          targetGroup.addChild(stampGroup);
+        }
+        Engine.paperScope.project.deselectAll();
+        stampGroup.selected = true;
+        Engine.setActiveStampItem(stampGroup);
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+        return;
+      }
+
+      // --- 6. SEAM ALLOWANCE TOOL ---
+      if (s.activeTool === "seam_allowance") {
+        let targetPath: paper.Path | null = null;
+        let clickedCurveIdx: number = -1;
+
+        const hit = Engine.paperScope.project.hitTest(pt, { stroke: true, fill: true, tolerance: 20 });
+        if (hit && hit.item && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isGrainline && !hit.item.data?.isNotch) {
+          if (hit.item.className === 'Path') {
+            targetPath = hit.item as paper.Path;
+          } else if (hit.item.className === 'CompoundPath' && (hit.item as paper.CompoundPath).children.length > 0) {
+            targetPath = (hit.item as paper.CompoundPath).children[0] as paper.Path;
+          }
+          if (hit.location) {
+            clickedCurveIdx = hit.location.index;
+          }
+        }
+
+        if (!targetPath) {
+          const paths = Engine.paperScope.project.getItems({
+            match: (item: paper.Item) => item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isGrainline && !item.data?.isNotch
+          }) as paper.Path[];
+          let minDist = Infinity;
+          for (const p of paths) {
+            const localCheckPt = p.parent ? p.parent.globalToLocal(pt) : pt;
+            const loc = p.getNearestLocation(localCheckPt);
+            if (loc && loc.distance < minDist) {
+              minDist = loc.distance;
+              targetPath = p;
+              clickedCurveIdx = loc.index;
             }
           }
-          s.selectedLineIndex = -1;
-          s.selectedPathId = null;
-          s.selectedLineIndices = [];
-        } else if (s.selectedLineIndex >= 0) {
-          const idx = s.selectedLineIndex;
-          activeGroup.lines.splice(idx, 1);
-          s.selectedLineIndex = -1;
+          if (minDist > 50 / s.zoom) {
+            targetPath = null;
+            clickedCurveIdx = -1;
+          }
         }
-        Engine.saveSettings();
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-      } else if (s.selectedTextIndex >= 0) {
-        Engine.pushHistory();
-        const idx = s.selectedTextIndex;
-        activeGroup.texts.splice(idx, 1);
-        s.selectedTextIndex = activeGroup.texts.length > 0 ? Math.max(0, idx - 1) : -1;
-        Engine.saveSettings();
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-      } else if (s.selectedStampIndex >= 0) {
-        Engine.pushHistory();
-        const idx = s.selectedStampIndex;
-        activeGroup.stamps.splice(idx, 1);
-        s.selectedStampIndex = activeGroup.stamps.length > 0 ? Math.max(0, idx - 1) : -1;
-        Engine.saveSettings();
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
+
+        if (targetPath) {
+          // If user clicked an existing seam allowance path, get its source path
+          let actualPath = targetPath;
+          if (targetPath.data?.isSeamAllowance && targetPath.data?.sourcePathId) {
+            const src = Engine.paperScope.project.getItem({
+              match: (i: paper.Item) => i.id === targetPath.data.sourcePathId
+            });
+            if (src && src.className === 'Path') {
+              actualPath = src as paper.Path;
+            }
+          }
+
+          const hasExistingSA = !!(actualPath.data?.seamAllowancePathId || actualPath.data?.segmentOverrides);
+          if (hasExistingSA) {
+            // Already has a seam allowance: clicking a segment selects that segment for editing
+            Engine.setActiveSeamAllowancePath(actualPath, clickedCurveIdx);
+            Engine.paperScope.project.deselectAll();
+            actualPath.selected = true;
+            if (actualPath.curves[clickedCurveIdx]) {
+              actualPath.curves[clickedCurveIdx].selected = true;
+            }
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
+          } else {
+            // First click: apply seam allowance to the whole path
+            Engine.pushHistory();
+            const sa = Engine.applySeamAllowanceToPath(actualPath);
+            if (sa) {
+              Engine.setActiveSeamAllowancePath(actualPath, -1);
+              Engine.paperScope.project.deselectAll();
+              actualPath.selected = true;
+              Engine.saveSettings();
+              deps.renderDrawings();
+              if (deps.refreshUI) deps.refreshUI();
+            }
+          }
+        }
+        return;
       }
-    } else if ((e.key === "Escape" || e.key === "Enter") && s.activeTool === "trace") {
-      if (s.currentTracePoints.length > 0) {
-        Engine.pushHistory();
-        s.isAddingPoint = false;
-        s.currentTracePoints = [];
-        s.currentTracePathId = undefined;
-        Engine.saveSettings();
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
-      } else if (e.key === "Escape") {
-        s.activeTool = "select";
-        Engine.saveSettings();
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
+
+      // --- 7. SELECT TOOL ---
+      if (s.activeTool === "select") {
+        if (s.selectTool === "lasso" || s.selectTool === "box") {
+          Engine.pushHistory();
+          selectionPath = new Engine.paperScope.Path();
+          selectionPath.strokeColor = new Engine.paperScope.Color('blue');
+          selectionPath.strokeWidth = 1;
+          selectionPath.dashArray = [4, 4];
+          selectionPath.add(pt);
+          isDrawingSelection = true;
+        } else {
+          // Pointer select
+          const hit = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, segments: true, tolerance: 8 });
+          if (hit && hit.item) {
+            Engine.pushHistory();
+            let target = hit.item;
+            if (target.name === 'fabricBoundary') return;
+            
+            let gl: paper.Item | null = hit.item;
+            while (gl && !gl.data?.isGrainline && !gl.data?.isStamp && gl.parent && gl.parent.className !== 'Layer') {
+              gl = gl.parent;
+            }
+            if (gl && gl.data?.isGrainline) {
+              target = gl;
+              Engine.setActiveGrainlineItem(gl as paper.Group);
+              if (target.data.grainlineArrows) {
+                Engine.settings.grainlineArrows = target.data.grainlineArrows;
+              }
+            } else if (gl && gl.data?.isStamp) {
+              target = gl;
+              Engine.setActiveStampItem(gl);
+            } else {
+              while (target.parent && target.parent.className !== 'Layer') {
+                target = target.parent;
+              }
+            }
+
+            if (e.shiftKey) {
+              target.selected = !target.selected;
+            } else {
+              Engine.paperScope.project.deselectAll();
+              target.selected = true;
+            }
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
+          } else {
+            Engine.paperScope.project.deselectAll();
+            Engine.setActiveGrainlineItem(null);
+            Engine.setActiveStampItem(null);
+            Engine.setActiveSeamAllowancePath(null, -1);
+            deps.renderDrawings();
+            if (deps.refreshUI) deps.refreshUI();
+          }
+        }
       }
     }
   };
 
   const onPointerMove = (e: PointerEvent) => {
-    if (s.activeTool === "trace" || s.activeTool === "notch" || s.activeTool === "grainline") {
-      magnifier.style.display = "block";
-      const magPos = getMagnifierPosition({
-        cursorX: e.clientX,
-        cursorY: e.clientY,
-        magWidth: 125,
-        magHeight: 125,
-      });
-      magnifier.style.left = `${magPos.left}px`;
-      magnifier.style.top = `${magPos.top}px`;
-      
-      const rect = workspace.getBoundingClientRect();
-      const localX = e.clientX - rect.left;
-      const localY = e.clientY - rect.top;
-      
-      magContent.style.width = `${rect.width}px`;
-      magContent.style.height = `${rect.height}px`;
-      magContent.style.transform = `translate(62.5px, 62.5px) scale(2) translate(${-localX}px, ${-localY}px) translate(${s.panX}px, ${s.panY}px) scale(${s.zoom})`;
+    if (!pointers.has(e.pointerId)) {
+      if (!Engine.paperScope) return;
+      const pt = viewToProject(e.clientX, e.clientY);
+      const s = Engine.settings;
 
-      if (s.activeTool === "grainline" && s.currentGrainlineStart) {
-        const cPt = getCanvasPt(e);
-        const docPt = getDocPt(cPt);
-        const activeGroup = Engine.getActiveGroup();
-        if (!activeGroup) return;
-        const groupPt = getGroupPt(docPt, activeGroup);
-        s.currentGrainlineHover = { x: groupPt.x, y: groupPt.y };
-        refreshView();
-        if (deps.refreshUI) deps.refreshUI();
+      if (s.activeTool === "grainline" && grainlineStart) {
+        if (!grainlinePreview) {
+          grainlinePreview = new Engine.paperScope.Path.Line(grainlineStart, pt);
+          grainlinePreview.strokeColor = new Engine.paperScope.Color('#2563eb');
+          grainlinePreview.dashArray = [4, 4];
+          grainlinePreview.strokeWidth = 2;
+          grainlinePreview.strokeScaling = false;
+        } else {
+          grainlinePreview.firstSegment.point = grainlineStart;
+          grainlinePreview.lastSegment.point = pt;
+        }
+        deps.renderDrawings();
+        return;
       }
 
-      if (s.activeTool === "trace" && s.currentTracePoints.length > 0) {
-        const cPt = getCanvasPt(e);
-        const docPt = getDocPt(cPt);
-        const activeGroup = Engine.getActiveGroup();
-        if (activeGroup) {
-          const groupPt = getGroupPt(docPt, activeGroup);
-          s.currentTraceHover = { x: groupPt.x, y: groupPt.y };
-          refreshView();
-        if (deps.refreshUI) deps.refreshUI();
+      if (s.activeTool === "trace" && Engine.activeTracePath && Engine.activeTracePath.lastSegment) {
+        if (!tracePreviewLine) {
+          tracePreviewLine = new Engine.paperScope.Path.Line(Engine.activeTracePath.lastSegment.point, pt);
+          tracePreviewLine.strokeColor = new Engine.paperScope.Color('#2563eb');
+          tracePreviewLine.dashArray = [4, 4];
+          tracePreviewLine.strokeWidth = 1.5;
+          tracePreviewLine.strokeScaling = false;
+        } else {
+          tracePreviewLine.firstSegment.point = Engine.activeTracePath.lastSegment.point;
+          tracePreviewLine.lastSegment.point = pt;
+        }
+        deps.renderDrawings();
+        return;
+      }
+      return;
+    }
+    pointers.set(e.pointerId, e);
+
+    if (pointers.size === 2) {
+      const pts = Array.from(pointers.values());
+      const dist = getPinchDist(pts[0], pts[1]);
+      const center = getPinchCenter(pts[0], pts[1]);
+
+      let newZoom = initialZoom * (dist / initialPinchDist);
+      newZoom = Math.max(0.1, Math.min(newZoom, 10));
+      const dx = center.x - initialPinchCenter.x;
+      const dy = center.y - initialPinchCenter.y;
+
+      const scaleRatio = newZoom / initialZoom;
+      const newPanX = center.x - (center.x - initialPan.x) * scaleRatio + dx;
+      const newPanY = center.y - (center.y - initialPan.y) * scaleRatio + dy;
+
+      Engine.settings.zoom = newZoom;
+      Engine.settings.panX = newPanX;
+      Engine.settings.panY = newPanY;
+
+      deps.updateTransform();
+      return;
+    }
+
+    if (pointers.size === 1) {
+      if (isDraggingCanvas) {
+        Engine.settings.panX += e.movementX;
+        Engine.settings.panY += e.movementY;
+        deps.updateTransform();
+        return;
+      }
+
+      if (!Engine.paperScope) return;
+      const pt = viewToProject(e.clientX, e.clientY);
+      const s = Engine.settings;
+
+      // Trace line preview
+      if (s.activeTool === "trace" && Engine.activeTracePath && Engine.activeTracePath.lastSegment) {
+        if (!tracePreviewLine) {
+          tracePreviewLine = new Engine.paperScope.Path.Line(Engine.activeTracePath.lastSegment.point, pt);
+          tracePreviewLine.strokeColor = new Engine.paperScope.Color('#2563eb');
+          tracePreviewLine.dashArray = [4, 4];
+          tracePreviewLine.strokeWidth = 1.5;
+          tracePreviewLine.strokeScaling = false;
+        } else {
+          tracePreviewLine.firstSegment.point = Engine.activeTracePath.lastSegment.point;
+          tracePreviewLine.lastSegment.point = pt;
+        }
+        deps.renderDrawings();
+        return;
+      }
+
+      // Grainline preview
+      if (s.activeTool === "grainline" && grainlineStart) {
+        if (!grainlinePreview) {
+          grainlinePreview = new Engine.paperScope.Path.Line(grainlineStart, pt);
+          grainlinePreview.strokeColor = new Engine.paperScope.Color('#2563eb');
+          grainlinePreview.dashArray = [4, 4];
+          grainlinePreview.strokeWidth = 2;
+          grainlinePreview.strokeScaling = false;
+        } else {
+          grainlinePreview.firstSegment.point = grainlineStart;
+          grainlinePreview.lastSegment.point = pt;
+        }
+        deps.renderDrawings();
+        return;
+      }
+
+      if (s.activeTool === "select" && isDrawingSelection && selectionPath) {
+        if (s.selectTool === "lasso") {
+          selectionPath.add(pt);
+        } else if (s.selectTool === "box") {
+          const first = selectionPath.firstSegment.point;
+          selectionPath.segments = [
+            new Engine.paperScope.Segment(first),
+            new Engine.paperScope.Segment(new Engine.paperScope.Point(pt.x, first.y)),
+            new Engine.paperScope.Segment(pt),
+            new Engine.paperScope.Segment(new Engine.paperScope.Point(first.x, pt.y))
+          ];
+        }
+      } else if (s.activeTool === "select" && s.selectTool === "pointer") {
+        if (e.buttons > 0 && Engine.paperScope.project.selectedItems.length > 0) {
+          const dx = e.movementX / s.zoom;
+          const dy = e.movementY / s.zoom;
+          
+          const topLevelItems = new Set<paper.Item>();
+          Engine.paperScope.project.selectedItems.forEach(item => {
+            let topSelected = item;
+            let current = item.parent;
+            while (current && current.className !== 'Layer') {
+              if (current.selected) {
+                topSelected = current;
+              }
+              current = current.parent;
+            }
+            topLevelItems.add(topSelected);
+          });
+          
+          topLevelItems.forEach(item => {
+            item.position = item.position.add(new Engine.paperScope!.Point(dx, dy));
+          });
+          
+          deps.renderDrawings();
         }
       }
-    } else {
-      magnifier.style.display = "none";
     }
   };
 
+  const onPointerUp = (e: PointerEvent) => {
+    const pt = viewToProject(e.clientX, e.clientY);
+    const s = Engine.settings;
+
+    // Grainline touchscreen / mouse drag-to-draw completion
+    if (s.activeTool === "grainline" && isDraggingGrainline && grainlineStart) {
+      if (pt.getDistance(grainlineStart) > 20 / s.zoom) {
+        commitGrainline(grainlineStart, pt);
+        if (grainlinePreview) {
+          grainlinePreview.remove();
+          grainlinePreview = null;
+        }
+        grainlineStart = null;
+        isDraggingGrainline = false;
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+      } else {
+        // Tapped / clicked single spot: leave grainlineStart active so preview follows cursor
+        isDraggingGrainline = false;
+      }
+    }
+
+    pointers.delete(e.pointerId);
+    wrapper.releasePointerCapture(e.pointerId);
+    
+    if (pointers.size === 0) {
+      isDraggingCanvas = false;
+      
+      if (isDrawingSelection && selectionPath) {
+        selectionPath.closed = true;
+        const items = Engine.paperScope!.project.getItems({
+          match: (item: paper.Item) => {
+            if (item === selectionPath) return false;
+            if (item instanceof paper.Path) {
+              return selectionPath!.intersects(item) || selectionPath!.contains(item.bounds.center);
+            }
+            return false;
+          }
+        });
+        
+        items.forEach(i => i.selected = true);
+        selectionPath.remove();
+        selectionPath = null;
+        isDrawingSelection = false;
+        deps.renderDrawings();
+      }
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+    if (e.key === "Enter" || e.key === "Escape") {
+      if (Engine.activeTracePath) {
+        if (tracePreviewLine) { tracePreviewLine.remove(); tracePreviewLine = null; }
+        if (e.key === "Enter") {
+          Engine.finishActiveTrace();
+        } else {
+          Engine.cancelActiveTrace();
+        }
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+      }
+      if (grainlineStart) {
+        if (grainlinePreview) { grainlinePreview.remove(); grainlinePreview = null; }
+        grainlineStart = null;
+        deps.renderDrawings();
+      }
+    }
+  };
+
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    if (e.ctrlKey) {
+      const zoomFactor = Math.pow(1.01, -e.deltaY);
+      let newZoom = Engine.settings.zoom * zoomFactor;
+      newZoom = Math.max(0.1, Math.min(newZoom, 10));
+
+      const rect = wrapper.getBoundingClientRect();
+      const cursorX = e.clientX - rect.left;
+      const cursorY = e.clientY - rect.top;
+
+      const scaleRatio = newZoom / Engine.settings.zoom;
+      Engine.settings.panX = cursorX - (cursorX - Engine.settings.panX) * scaleRatio;
+      Engine.settings.panY = cursorY - (cursorY - Engine.settings.panY) * scaleRatio;
+      Engine.settings.zoom = newZoom;
+    } else {
+      Engine.settings.panX -= e.deltaX;
+      Engine.settings.panY -= e.deltaY;
+    }
+    
+    if (Engine.paperScope) {
+      Engine.paperScope.view.zoom = Engine.settings.zoom;
+      Engine.paperScope.view.center = new Engine.paperScope.Point(
+        (wrapper.clientWidth / 2 - Engine.settings.panX) / Engine.settings.zoom,
+        (wrapper.clientHeight / 2 - Engine.settings.panY) / Engine.settings.zoom
+      );
+    }
+    deps.updateTransform();
+  };
+
+  wrapper.addEventListener("pointerdown", onPointerDown);
+  wrapper.addEventListener("pointermove", onPointerMove);
+  wrapper.addEventListener("pointerup", onPointerUp);
+  wrapper.addEventListener("pointercancel", onPointerUp);
+  wrapper.addEventListener("wheel", onWheel, { passive: false });
   window.addEventListener("keydown", onKeyDown);
-  workspace.addEventListener("pointermove", onPointerMove);
 
   return () => {
-    cleanupGestures();
+    wrapper.removeEventListener("pointerdown", onPointerDown);
+    wrapper.removeEventListener("pointermove", onPointerMove);
+    wrapper.removeEventListener("pointerup", onPointerUp);
+    wrapper.removeEventListener("pointercancel", onPointerUp);
+    wrapper.removeEventListener("wheel", onWheel);
     window.removeEventListener("keydown", onKeyDown);
-    workspace.removeEventListener("pointermove", onPointerMove);
   };
 }

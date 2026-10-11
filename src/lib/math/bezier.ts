@@ -1,5 +1,5 @@
 import { Point } from "@/lib/canvas-utils";
-import type { EditLine } from "@/views/edit/engine";
+import type { EditLine } from "./geometry";
 
 export function getBezierPoint(line: EditLine, t: number): Point {
   const p0 = { x: line.x1, y: line.y1 };
