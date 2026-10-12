@@ -3,7 +3,6 @@ import { state, type ViewResult } from "@/state";
 import { el, showToast } from "@/lib/dom";
 import { renderEditToolbar } from "@/views/edit/toolbar";
 import { createEditCanvas } from "@/views/edit/canvas";
-import { createAlterPanel, type AlterWizardMode } from "@/views/edit/alter-panel";
 import * as Engine from "@/views/edit/engine";
 
 import { renderGroupsPanel } from "@/views/edit/groups";
@@ -12,8 +11,6 @@ import { showExportModal } from "@/components/export-modal";
 export async function renderEditView(): Promise<ViewResult> {
   let isDestroyed = false;
   let isSidebarCollapsed = false;
-  let activeAlterMode: AlterWizardMode = "none";
-  let alterPanelEl: HTMLElement | null = null;
   let toolbar: HTMLElement | null = null;
   let subToolbarContainer: HTMLElement | null = null;
   let sidebar: HTMLElement | null = null;
@@ -151,25 +148,6 @@ export async function renderEditView(): Promise<ViewResult> {
     refreshUI();
   }
 
-  function openAlter(mode: AlterWizardMode) {
-    if (alterPanelEl) alterPanelEl.remove();
-    activeAlterMode = mode;
-    alterPanelEl = createAlterPanel(mode, {
-      onApply: () => { if (alterPanelEl) alterPanelEl.remove(); alterPanelEl = null; activeAlterMode = "none"; refreshUI(); canvasContext.renderDrawings(); }, onClose: () => {
-        if (alterPanelEl) alterPanelEl.remove();
-        alterPanelEl = null;
-        activeAlterMode = "none";
-        refreshUI();
-      }
-    });
-    alterPanelEl.style.position = "absolute";
-    alterPanelEl.style.top = "0";
-    alterPanelEl.style.right = "0";
-    alterPanelEl.style.bottom = "0";
-    alterPanelEl.style.zIndex = "100";
-    workspaceWrapper.appendChild(alterPanelEl);
-  }
-
   function refreshUI() {
     if (!sidebar) return;
     const { subToolbar: newSubToolbar } = createToolbar();
@@ -204,7 +182,6 @@ export async function renderEditView(): Promise<ViewResult> {
       canvasContext.updateTransform();
       refreshUI();
     },
-    onOpenAlter: (mode) => openAlter(mode),
     onUndo: () => {
       if (Engine.undo()) {
         canvasContext.renderDrawings();

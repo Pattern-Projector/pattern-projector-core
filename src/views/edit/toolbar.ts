@@ -2,13 +2,11 @@ import { state } from "@/state";
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
-import type { AlterWizardMode } from "@/views/edit/alter-panel";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 
 export interface EditToolbarActions {
   onToolChange: (tool: Engine.EditSettings["activeTool"]) => void;
-  onOpenAlter: (mode: AlterWizardMode) => void;
   onUndo: () => void;
   onRedo: () => void;
   onFitToScreen: () => void;
@@ -39,7 +37,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
     { id: "grainline", icon: "straighten", title: "Grainline Tool" },
     { id: "text", icon: "text_fields", title: "Text Label" },
     { id: "stamp", icon: "approval", title: "Stamp" },
-    { id: "seam_allowance", icon: "border_outer", title: "Seam Allowance" },
+    { id: "seam_allowance", icon: "select_all", title: "Seam Allowance" },
     { id: "duplicate", icon: "content_copy", title: "Duplicate & Mirror (D)" },
   ];
 
@@ -78,24 +76,6 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
   ];
   layoutButtons.forEach((btn) => toolsGroup.appendChild(btn));
   container.appendChild(toolsGroup);
-
-  // Alter Utilities Group
-  const utilitiesGroup = el("div", {
-    class: "edit-utilities-group",
-    style: "display: flex; gap: 4px; border-right: 1px solid var(--border-color); padding-right: 0.5rem; align-items: center;",
-  }, [
-    el("button", {
-      class: "btn-ghost icon-only",
-      title: "Slash & Spread Utility",
-      onclick: () => actions.onOpenAlter("slash_spread"),
-    }, [el("span", { class: "material-symbols-rounded" }, ["call_split"])]),
-    el("button", {
-      class: "btn-ghost icon-only",
-      title: "Join Groups Utility",
-      onclick: () => actions.onOpenAlter("join"),
-    }, [el("span", { class: "material-symbols-rounded" }, ["join"])]),
-  ]);
-  container.appendChild(utilitiesGroup);
 
   // Undo / Redo / Fit Screen
   const actionsGroup = el("div", {
@@ -138,26 +118,23 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
         el("button", { 
           class: `btn-ghost icon-only ${Engine.settings.isAddingPoint ? "active" : ""}`,
           title: "Add Point Along Path",
-          disabled: !activeGroup || activeGroup.lines.length === 0,
+          disabled: !Engine.activeTracePath || Engine.activeTracePath.segments.length === 0,
           onclick: () => {
             Engine.settings.isAddingPoint = !Engine.settings.isAddingPoint;
             Engine.saveSettings();
             actions.onRefresh();
             actions.onRefreshCanvas();
-}
+          }
         }, [
           el("span", { class: "material-symbols-rounded" }, ["add_circle"])
         ]),
         el("button", { 
           class: "btn-ghost icon-only",
           title: "Delete Last Point",
-          disabled: Engine.settings.currentTracePoints.length === 0 && (!activeGroup || activeGroup.lines.length === 0),
+          disabled: !Engine.activeTracePath || Engine.activeTracePath.segments.length === 0,
           onclick: () => {
             Engine.deleteLastTracePoint();
             Engine.settings.isAddingPoint = false;
-            if (activeGroup && activeGroup.lines.length > 0) {
-              activeGroup.lines.pop();
-            }
             Engine.saveSettings();
             actions.onRefresh();
             actions.onRefreshCanvas();
@@ -443,9 +420,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
           el("input", {
             type: "text",
             class: "stepper-input",
-            value: (activeGroup && Engine.settings.selectedLineIndex >= 0 && activeGroup.lines[Engine.settings.selectedLineIndex]?.isGrainline)
-              ? (activeGroup.lines[Engine.settings.selectedLineIndex].grainlineLabel || "GRAINLINE")
-              : "GRAINLINE",
+            value: Engine.activeGrainlineItem?.data?.grainlineLabel || "GRAINLINE",
             style: "width: 110px; text-align: left; padding: 0 0.5rem;",
             placeholder: "Label",
             autocomplete: "off",
@@ -475,7 +450,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
           class: "btn-ghost",
           title: "Align Group to Grainline",
           onclick: () => {
-            Engine.alignGroupToGrainline(Engine.settings.activeGroupId);
+            Engine.alignGroupToGrainline();
             actions.onRefresh();
             actions.onRefreshCanvas();
           }
@@ -541,19 +516,18 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
             ])
           ]);
         })(),
-        ...(activeGroup && Engine.settings.selectedLineIndex >= 0 && activeGroup.lines[Engine.settings.selectedLineIndex]?.isGrainline ? [
+        ...(Engine.activeGrainlineItem ? [
           el("button", {
             class: "btn-ghost danger icon-only",
             title: "Delete Selected",
             onclick: () => {
               Engine.pushHistory();
-              const idx = Engine.settings.selectedLineIndex;
-              activeGroup.lines.splice(idx, 1);
-              Engine.settings.selectedLineIndex = -1;
+              Engine.activeGrainlineItem?.remove();
+              Engine.setActiveGrainlineItem(null);
               Engine.saveSettings();
               actions.onRefresh();
-            actions.onRefreshCanvas();
-}
+              actions.onRefreshCanvas();
+            }
           }, [
             el("span", { class: "material-symbols-rounded" }, ["delete"])
           ])
@@ -561,6 +535,16 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
       ])
     );
   }
+
+function getSelectedTextItem(): paper.PointText | null {
+  if (!Engine.paperScope) return null;
+  for (const item of Engine.paperScope.project.selectedItems) {
+    if (item.className === 'PointText' && !item.data?.isHelper) {
+      return item as paper.PointText;
+    }
+  }
+  return null;
+}
 
   if (Engine.settings.activeTool === "text") {
     subtoolbarItems.push(
@@ -574,12 +558,10 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
             autocomplete: "off",
             oninput: (e: any) => { 
               Engine.settings.currentText = e.target.value; 
-              if (activeGroup && Engine.settings.selectedTextIndex >= 0) {
-                const selected = activeGroup.texts[Engine.settings.selectedTextIndex];
-                if (selected) {
-                  selected.text = e.target.value;
-                  actions.onRefreshCanvas();
-}
+              const selected = getSelectedTextItem();
+              if (selected) {
+                selected.content = e.target.value;
+                actions.onRefreshCanvas();
               }
               Engine.saveSettings();
             }
@@ -587,12 +569,10 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
         ]),
         renderStepper(Engine.settings.textFontSize, 8, 144, (val) => {
           Engine.settings.textFontSize = val;
-          if (activeGroup && Engine.settings.selectedTextIndex >= 0) {
-            const selected = activeGroup.texts[Engine.settings.selectedTextIndex];
-            if (selected) {
-              selected.fontSize = val;
-              actions.onRefreshCanvas();
-}
+          const selected = getSelectedTextItem();
+          if (selected) {
+            selected.fontSize = val;
+            actions.onRefreshCanvas();
           }
           Engine.saveSettings();
         }, 1),
@@ -601,32 +581,31 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
           onclick: () => {
             Engine.pushHistory();
             Engine.settings.textRotation = (Engine.settings.textRotation + 90) % 360;
-            if (activeGroup && Engine.settings.selectedTextIndex >= 0) {
-              const selected = activeGroup.texts[Engine.settings.selectedTextIndex];
-              if (selected) {
-                selected.rotation = Engine.settings.textRotation;
-              }
+            const selected = getSelectedTextItem();
+            if (selected) {
+              selected.rotate(90, selected.point);
             }
             Engine.saveSettings();
             actions.onRefresh();
             actions.onRefreshCanvas();
-}
+          }
         }, [
           el("span", { class: "material-symbols-rounded" }, ["rotate_90_degrees_cw"])
         ]),
-        ...(activeGroup && Engine.settings.selectedTextIndex >= 0 ? [
+        ...(getSelectedTextItem() ? [
           el("button", {
             class: "btn-ghost danger icon-only",
             title: "Delete Selected",
             onclick: () => {
               Engine.pushHistory();
-              const idx = Engine.settings.selectedTextIndex;
-              activeGroup.texts.splice(idx, 1);
-              Engine.settings.selectedTextIndex = -1;
+              const selected = getSelectedTextItem();
+              if (selected) {
+                selected.remove();
+              }
               Engine.saveSettings();
               actions.onRefresh();
-            actions.onRefreshCanvas();
-}
+              actions.onRefreshCanvas();
+            }
           }, [
             el("span", { class: "material-symbols-rounded" }, ["delete"])
           ])
@@ -680,17 +659,10 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
                   Engine.pushHistory();
                   Engine.settings.currentStampIcon = "svg-custom";
                   Engine.settings.importedSvgData = e3.target.result;
-                  if (activeGroup && Engine.settings.selectedStampIndex >= 0) {
-                    const stamp = activeGroup.stamps[Engine.settings.selectedStampIndex];
-                    if (stamp) {
-                      stamp.icon = "svg-custom";
-                      stamp.svgData = e3.target.result;
-                    }
-                  }
                   Engine.saveSettings();
                   actions.onRefresh();
-            actions.onRefreshCanvas();
-};
+                  actions.onRefreshCanvas();
+                };
                 reader.readAsText(file);
               }
             };
@@ -698,16 +670,10 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
           } else {
             Engine.pushHistory();
             Engine.settings.currentStampIcon = val === "custom_material" ? "" : val;
-            if (activeGroup && Engine.settings.selectedStampIndex >= 0) {
-              const stamp = activeGroup.stamps[Engine.settings.selectedStampIndex];
-              if (stamp) {
-                stamp.icon = Engine.settings.currentStampIcon;
-              }
-            }
             Engine.saveSettings();
             actions.onRefresh();
             actions.onRefreshCanvas();
-}
+          }
         }, undefined, "display: grid; grid-template-columns: repeat(4, 1fr); min-width: auto; padding: 0.5rem; gap: 0.25rem;"),
         
         ...(Engine.settings.currentStampIcon !== "svg-buttonhole" && Engine.settings.currentStampIcon !== "close" && Engine.settings.currentStampIcon !== "add" && Engine.settings.currentStampIcon !== "radio_button_unchecked" && Engine.settings.currentStampIcon !== "add_circle" && Engine.settings.currentStampIcon !== "star" && Engine.settings.currentStampIcon !== "svg-custom" ? [
@@ -721,13 +687,6 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
               autocomplete: "off",
               oninput: (e: any) => {
                 Engine.settings.currentStampIcon = e.target.value;
-                if (activeGroup && Engine.settings.selectedStampIndex >= 0) {
-                  const stamp = activeGroup.stamps[Engine.settings.selectedStampIndex];
-                  if (stamp) {
-                    stamp.icon = e.target.value;
-                    actions.onRefreshCanvas();
-}
-                }
                 Engine.saveSettings();
               }
             })
@@ -736,14 +695,8 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
 
         renderStepper(Engine.settings.stampSize, 8, 144, (val) => {
           Engine.settings.stampSize = val;
-          if (activeGroup && Engine.settings.selectedStampIndex >= 0) {
-            const stamp = activeGroup.stamps[Engine.settings.selectedStampIndex];
-            if (stamp) {
-              stamp.size = val;
-              actions.onRefreshCanvas();
-}
-          }
           Engine.saveSettings();
+          actions.onRefreshCanvas();
         }, 1),
         el("button", {
           class: "btn-ghost",
@@ -751,12 +704,6 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
             Engine.pushHistory();
             Engine.settings.stampRotation = (Engine.settings.stampRotation + 90) % 360;
             Engine.rotateSelectedStamp(90);
-            if (activeGroup && Engine.settings.selectedStampIndex >= 0) {
-              const stamp = activeGroup.stamps[Engine.settings.selectedStampIndex];
-              if (stamp) {
-                stamp.rotation = Engine.settings.stampRotation;
-              }
-            }
             Engine.saveSettings();
             actions.onRefresh();
             actions.onRefreshCanvas();
@@ -764,7 +711,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
         }, [
           el("span", { class: "material-symbols-rounded" }, ["rotate_90_degrees_cw"])
         ]),
-        ...(Engine.getSelectedStampItem() || (activeGroup && Engine.settings.selectedStampIndex >= 0) ? [
+        ...(Engine.getSelectedStampItem() ? [
           el("button", {
             class: "btn-ghost danger icon-only",
             title: "Delete Selected",
@@ -774,11 +721,6 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
               if (stampItem) {
                 stampItem.remove();
                 Engine.setActiveStampItem(null);
-              }
-              if (activeGroup && Engine.settings.selectedStampIndex >= 0) {
-                const idx = Engine.settings.selectedStampIndex;
-                activeGroup.stamps.splice(idx, 1);
-                Engine.settings.selectedStampIndex = -1;
               }
               Engine.saveSettings();
               actions.onRefresh();

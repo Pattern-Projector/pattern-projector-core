@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as Engine from './engine';
+import * as AlterEngine from './alter-engine';
 
 describe('Edit Engine (Paper.js version)', () => {
   beforeEach(() => {
@@ -325,9 +326,78 @@ describe('Edit Engine (Paper.js version)', () => {
     // Partner path should have synced and scaled/flipped horizontally
     expect(partner!.segments.length).toBe(p.segments.length);
 
-    // Now modify partner and sync back to source
     partner!.segments[1].point = new scope.Point(partner!.segments[1].point.x + 10, partner!.segments[1].point.y);
     Engine.syncLinkedPaths(partner!);
     expect(p.segments.length).toBe(partner!.segments.length);
+  });
+
+  it('runs bust adjustment alteration workflow', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer();
+    layer.name = "Front Bodice";
+    const path = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 300));
+    layer.addChild(path);
+    Engine.settings.activeLayerName = layer.name;
+
+    AlterEngine.startBustAdjustment();
+    expect(AlterEngine.alterState.mode).toBe("bust_adjustment");
+    expect(AlterEngine.alterState.bustStep).toBe("select_type");
+
+    AlterEngine.proceedToWaistCut();
+    expect(AlterEngine.alterState.bustStep).toBe("cut_waist");
+
+    // Perform waist cut at y = 250
+    AlterEngine.performWaistCut(new scope.Point(50, 250), new scope.Point(350, 250));
+    expect(AlterEngine.alterState.waistCutStart).toBeDefined();
+    expect(AlterEngine.alterState.upperSectionItems.length).toBeGreaterThan(0);
+    expect(AlterEngine.alterState.lowerSectionItems.length).toBeGreaterThan(0);
+
+    // Proceed to template
+    AlterEngine.proceedToBustTemplate();
+    expect(AlterEngine.alterState.bustStep).toBe("template");
+    expect(AlterEngine.alterState.bustTemplate).toBeDefined();
+
+    // Adjust landmark handle
+    AlterEngine.updateBustHandle("apex", new scope.Point(180, 200));
+    expect(AlterEngine.alterState.bustTemplate?.apex.x).toBe(180);
+
+    // Proceed to adjust
+    AlterEngine.proceedToBustAdjust();
+    expect(AlterEngine.alterState.bustStep).toBe("adjust");
+
+    const upperPath = AlterEngine.alterState.upperSectionItems[0] as paper.Path;
+    const baseFirstPt = upperPath.firstSegment.point.clone();
+    const baseWaistWidth = AlterEngine.alterState.cfWaistPoint && AlterEngine.alterState.sideWaistPoint
+      ? AlterEngine.alterState.sideWaistPoint.getDistance(AlterEngine.alterState.cfWaistPoint)
+      : 0;
+
+    // SBA (remove): waist seam must shorten
+    AlterEngine.applyBustAdjust(0.75, "in", "remove", "auto_smooth");
+    expect(AlterEngine.alterState.spreadAmount).toBe(0.75);
+    expect(AlterEngine.alterState.spreadDirection).toBe("remove");
+    // Front edge segment at CF waist must remain stationary
+    expect(upperPath.firstSegment.point.x).toBeCloseTo(baseFirstPt.x);
+    expect(upperPath.firstSegment.point.y).toBeCloseTo(baseFirstPt.y);
+    const sbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
+    const baseTemplateWaistWidth = AlterEngine.alterState.baseBustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
+    expect(sbaWaistWidth).toBeLessThan(baseTemplateWaistWidth);
+
+    // FBA (add): waist seam must lengthen
+    AlterEngine.applyBustAdjust(0.75, "in", "add", "auto_smooth");
+    expect(AlterEngine.alterState.spreadDirection).toBe("add");
+    // Front edge still stationary
+    expect(upperPath.firstSegment.point.x).toBeCloseTo(baseFirstPt.x);
+    expect(upperPath.firstSegment.point.y).toBeCloseTo(baseFirstPt.y);
+    const fbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
+    expect(fbaWaistWidth).toBeGreaterThan(baseTemplateWaistWidth);
+
+    AlterEngine.commitBustAlteration();
+    expect(AlterEngine.alterState.mode).toBe("none");
+    expect(layer.children.length).toBe(1);
+    expect((layer.children[0] as paper.Path).closed).toBe(true);
   });
 });

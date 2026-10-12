@@ -84,7 +84,7 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
     }
   }
 
-  if (!path || path.className !== 'Path' || path.segments.length === 0) return;
+  if (!path || path.className !== 'Path' || path.segments.length === 0 || isLayerLocked(path.layer)) return;
   selectedPathForHandles = path;
 
   pathHandlesGroup = new paperScope.Group();
@@ -318,15 +318,49 @@ export function getActiveLayer(): paper.Layer | null {
   return paperScope.project.layers.find(l => l.name !== 'Background') || null;
 }
 
+export function isLayerLocked(layer: paper.Layer | null | undefined): boolean {
+  if (!layer) return false;
+  return !!layer.locked || (settings.lockedLayerNames?.includes(layer.name) ?? false);
+}
+
+export function setLayerLocked(layer: paper.Layer, locked: boolean) {
+  pushHistory();
+  layer.locked = locked;
+  if (!settings.lockedLayerNames) {
+    settings.lockedLayerNames = [];
+  }
+  if (locked) {
+    if (!settings.lockedLayerNames.includes(layer.name)) {
+      settings.lockedLayerNames.push(layer.name);
+    }
+    for (const item of layer.children) {
+      item.selected = false;
+    }
+    clearPathHandles();
+    if (activeGrainlineItem && activeGrainlineItem.layer === layer) {
+      setActiveGrainlineItem(null);
+    }
+    if (activeStampItem && activeStampItem.layer === layer) {
+      setActiveStampItem(null);
+    }
+    if (activeSeamAllowancePath && activeSeamAllowancePath.layer === layer) {
+      setActiveSeamAllowancePath(null, -1);
+    }
+  } else {
+    settings.lockedLayerNames = settings.lockedLayerNames.filter(n => n !== layer.name);
+  }
+  saveSettings();
+}
+
 export function getSelectedLayers(): paper.Layer[] {
   if (!paperScope || !paperScope.project) return [];
-  const layers = paperScope.project.layers.filter(l => l.name !== 'Background');
+  const layers = paperScope.project.layers.filter(l => l.name !== 'Background' && !isLayerLocked(l));
   if (settings.selectedLayerNames && settings.selectedLayerNames.length > 0) {
     const matched = layers.filter(l => settings.selectedLayerNames!.includes(l.name));
     if (matched.length > 0) return matched;
   }
   const active = getActiveLayer();
-  return active ? [active] : [];
+  return (active && !isLayerLocked(active)) ? [active] : [];
 }
 
 function getItemsToTransform(): paper.Item[] {
@@ -788,14 +822,18 @@ export function setActiveSeamAllowancePath(p: paper.Path | null, segIdx: number 
 }
 
 export function getOrCreateGroupForPath(path: paper.Path): paper.Group {
-  if (path.parent && path.parent.className === "Group" && path.parent.name !== "Background" && !path.parent.data?.isGrainline && !path.parent.data?.isStamp) {
-    return path.parent as paper.Group;
+  let target: paper.Item = path;
+  if (target.parent && target.parent.className === "CompoundPath") {
+    target = target.parent;
+  }
+  if (target.parent && target.parent.className === "Group" && target.parent.name !== "Background" && !target.parent.data?.isGrainline && !target.parent.data?.isStamp) {
+    return target.parent as paper.Group;
   }
   const group = new paperScope!.Group();
-  if (path.parent) {
-    path.parent.addChild(group);
+  if (target.parent) {
+    target.parent.addChild(group);
   }
-  group.addChild(path);
+  group.addChild(target);
   return group;
 }
 
@@ -1124,8 +1162,9 @@ export interface EditSettings {
   paperJSON?: string;
   activeLayerName?: string;
   selectedLayerNames?: string[];
+  lockedLayerNames?: string[];
 
-  activeTool: "select" | "trace" | "notch" | "grainline" | "text" | "stamp" | "seam_allowance" | "mirror" | "duplicate";
+  activeTool: "select" | "trace" | "notch" | "grainline" | "text" | "stamp" | "seam_allowance" | "mirror" | "duplicate" | "alter";
   duplicateMode?: "duplicate" | "linked_mirror" | "unfold" | "mirror_line";
   selectTarget?: "path" | "segment";
   selectTool?: "pointer" | "lasso" | "box";
@@ -1169,6 +1208,7 @@ export const defaultSettings: EditSettings = {
   panX: 0,
   panY: 0,
   selectedLayerNames: [],
+  lockedLayerNames: [],
   
   activeTool: "select",
   duplicateMode: "duplicate",
@@ -1231,6 +1271,9 @@ export function undo(): boolean {
     if (settings.paperJSON && paperScope) {
       paperScope.project.clear();
       paperScope.project.importJSON(settings.paperJSON);
+      for (const l of paperScope.project.layers) {
+        l.locked = isLayerLocked(l);
+      }
     }
     clearTraceNodeMarkers();
     clearPathHandles();
@@ -1256,6 +1299,9 @@ export function redo(): boolean {
     if (settings.paperJSON && paperScope) {
       paperScope.project.clear();
       paperScope.project.importJSON(settings.paperJSON);
+      for (const l of paperScope.project.layers) {
+        l.locked = isLayerLocked(l);
+      }
     }
     clearTraceNodeMarkers();
     clearPathHandles();
@@ -1268,7 +1314,7 @@ export function redo(): boolean {
 export function deleteSelected() {
   if (!paperScope || !paperScope.project) return;
   const itemsToDelete = paperScope.project.selectedItems.filter(
-    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
+    (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper && !isLayerLocked(item.layer)
   );
   if (itemsToDelete.length === 0) return;
 
@@ -1541,6 +1587,9 @@ export async function loadSettings(fileName: string) {
       if (settings.activeLayerName) {
          const layer = paperScope.project.layers.find(l => l.name === settings.activeLayerName);
          if (layer) layer.activate();
+      }
+      for (const l of paperScope.project.layers) {
+        l.locked = isLayerLocked(l);
       }
     } else {
       console.warn("[loadSettings] Missing paperScope or paperJSON in settings.");

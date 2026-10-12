@@ -1,6 +1,7 @@
 import { Point, transformPoint, type Matrix3x3, mmul, matTranslate, matScale, matRotate } from "@/lib/canvas-utils";
 import { getMagnifierPosition } from "@/lib/magnifier";
 import * as Engine from "@/views/edit/engine";
+import * as AlterEngine from "@/views/edit/alter-engine";
 import paper from "paper";
 
 export function setupEditGestures(
@@ -18,10 +19,29 @@ export function setupEditGestures(
   let isDraggingCanvas = false;
   let isDraggingActiveGroup = false;
   let didPushDragGroupHistory = false;
+  let alterSlashStart: paper.Point | null = null;
+  let alterSlashPreview: paper.Path.Line | null = null;
+  let alterSlashAngleLabel: paper.PointText | null = null;
+  let isDraggingSlash = false;
+  let activeSlashHandle: "start" | "end" | null = null;
+  let bustWaistStart: paper.Point | null = null;
+  let isDraggingWaistCut = false;
+  let activeWaistHandle: "start" | "end" | null = null;
+  let activeBustHandle: string | null = null;
   let initialZoom = 1;
   let initialPan = { x: 0, y: 0 };
   let initialPinchDist = 0;
   let initialPinchCenter = { x: 0, y: 0 };
+
+  const snapAnglePoint = (origin: paper.Point, target: paper.Point, snapDegrees = 45): paper.Point => {
+    const delta = target.subtract(origin);
+    const len = delta.length;
+    if (len < 1e-4) return target;
+    const angleRad = (delta.angle * Math.PI) / 180;
+    const stepRad = (snapDegrees * Math.PI) / 180;
+    const snappedRad = Math.round(angleRad / stepRad) * stepRad;
+    return new paper.Point(origin.x + len * Math.cos(snappedRad), origin.y + len * Math.sin(snappedRad));
+  };
 
   const getPinchCenter = (p1: PointerEvent, p2: PointerEvent) => ({
     x: (p1.clientX + p2.clientX) / 2,
@@ -186,8 +206,97 @@ export function setupEditGestures(
       if (!Engine.paperScope) return;
       const pt = viewToProject(e.clientX, e.clientY);
 
+      // --- ALTER TOOL ---
+      if (s.activeTool === "alter") {
+        const activeLayer = Engine.getActiveLayer();
+        if (Engine.isLayerLocked(activeLayer)) {
+          isDraggingCanvas = true;
+          return;
+        }
+        if (AlterEngine.alterState.mode === "slash_spread") {
+          if (AlterEngine.alterState.slashSpreadStep === "slash") {
+            alterSlashStart = pt;
+            isDraggingSlash = true;
+            return;
+          } else if (AlterEngine.alterState.slashSpreadStep === "spread") {
+            const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
+              segments: true,
+              fill: true,
+              stroke: true,
+              tolerance: 15 / s.zoom,
+              match: (hit: paper.HitResult) => hit.item?.data?.isSlashHandle !== undefined,
+            });
+
+            if (hitHandle?.item?.data?.isSlashHandle) {
+              activeSlashHandle = hitHandle.item.data.isSlashHandle;
+              return;
+            }
+
+            // Also check proximity to p1 or p2 directly
+            if (AlterEngine.alterState.slashStart && pt.getDistance(AlterEngine.alterState.slashStart) < 20 / s.zoom) {
+              activeSlashHandle = "start";
+              return;
+            }
+            if (AlterEngine.alterState.slashEnd && pt.getDistance(AlterEngine.alterState.slashEnd) < 20 / s.zoom) {
+              activeSlashHandle = "end";
+              return;
+            }
+
+            isDraggingCanvas = true;
+            return;
+          }
+        } else if (AlterEngine.alterState.mode === "bust_adjustment") {
+          const bustStep = AlterEngine.alterState.bustStep;
+          if (bustStep === "cut_waist") {
+            const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
+              segments: true,
+              fill: true,
+              stroke: true,
+              tolerance: 15 / s.zoom,
+              match: (hit: paper.HitResult) => hit.item?.data?.isBustWaistHandle !== undefined,
+            });
+            if (hitHandle?.item?.data?.isBustWaistHandle) {
+              activeWaistHandle = hitHandle.item.data.isBustWaistHandle;
+              return;
+            }
+            if (AlterEngine.alterState.waistCutStart && pt.getDistance(AlterEngine.alterState.waistCutStart) < 20 / s.zoom) {
+              activeWaistHandle = "start";
+              return;
+            }
+            if (AlterEngine.alterState.waistCutEnd && pt.getDistance(AlterEngine.alterState.waistCutEnd) < 20 / s.zoom) {
+              activeWaistHandle = "end";
+              return;
+            }
+
+            bustWaistStart = pt;
+            isDraggingWaistCut = true;
+            return;
+          } else if (bustStep === "template" || bustStep === "adjust") {
+            const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
+              segments: true,
+              fill: true,
+              stroke: true,
+              tolerance: 15 / s.zoom,
+              match: (hit: paper.HitResult) => hit.item?.data?.isBustHandle !== undefined,
+            });
+            if (hitHandle?.item?.data?.isBustHandle) {
+              activeBustHandle = hitHandle.item.data.isBustHandle;
+              return;
+            }
+            isDraggingCanvas = true;
+            return;
+          }
+        }
+        return;
+      }
+
       // --- 1. PEN / TRACE TOOL ---
       if (s.activeTool === "trace") {
+        const activeLayer = Engine.getActiveLayer();
+        if (Engine.isLayerLocked(activeLayer)) {
+          isDraggingCanvas = true;
+          return;
+        }
         if (!Engine.activeTracePath) {
           Engine.pushHistory();
           const newPath = new Engine.paperScope.Path();
@@ -222,24 +331,74 @@ export function setupEditGestures(
 
       // --- 2. NOTCH TOOL ---
       if (s.activeTool === "notch") {
-        const paths = Engine.paperScope.project.getItems({
-          match: (item: paper.Item) => item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isNotch
-        }) as paper.Path[];
-
         let closestPath: paper.Path | null = null;
         let closestLoc: paper.CurveLocation | null = null;
         let minDist = Infinity;
 
-        for (const p of paths) {
-          const loc = p.getNearestLocation(pt);
-          if (loc && loc.distance < minDist) {
-            minDist = loc.distance;
-            closestPath = p;
-            closestLoc = loc;
+        // 1. Direct stroke hit with generous tolerance
+        const strokeHit = Engine.paperScope.project.hitTest(pt, {
+          stroke: true,
+          tolerance: 40 / s.zoom,
+          match: (hit: paper.HitResult) => {
+            const item = hit.item;
+            return item &&
+              item.name !== 'fabricBoundary' &&
+              !item.data?.isNotch &&
+              !item.data?.isHelper &&
+              !Engine.isLayerLocked(item.layer);
+          }
+        });
+
+        if (strokeHit && strokeHit.item) {
+          let item = strokeHit.item;
+          if (item.data?.isSeamAllowance && item.data?.sourcePathId) {
+            const src = Engine.paperScope.project.getItem({
+              match: (i: paper.Item) => i.id === item.data.sourcePathId
+            });
+            if (src && src.className === 'Path') {
+              item = src;
+            }
+          }
+          if (item.className === 'Path') {
+            closestPath = item as paper.Path;
+            const localPt = closestPath.parent ? closestPath.parent.globalToLocal(pt) : pt;
+            closestLoc = closestPath.getNearestLocation(localPt);
+            minDist = 0;
           }
         }
 
-        if (closestPath && closestLoc && minDist < 25 / s.zoom) {
+        // 2. Nearest path search with expanded 60px tolerance
+        if (!closestPath || !closestLoc) {
+          const paths = Engine.paperScope.project.getItems({
+            match: (item: paper.Item) =>
+              item.className === 'Path' &&
+              item.name !== 'fabricBoundary' &&
+              !item.data?.isNotch &&
+              !item.data?.isHelper &&
+              !item.data?.isGrainline &&
+              !item.data?.isSeamAllowance &&
+              !item.data?.isCenterLine &&
+              !item.data?.isMirrorLine &&
+              !Engine.isLayerLocked(item.layer)
+          }) as paper.Path[];
+
+          for (const p of paths) {
+            const localCheckPt = p.parent ? p.parent.globalToLocal(pt) : pt;
+            const loc = p.getNearestLocation(localCheckPt);
+            if (loc) {
+              const worldPt = p.localToGlobal(loc.point);
+              const dist = worldPt.getDistance(pt);
+              if (dist < minDist) {
+                minDist = dist;
+                closestPath = p;
+                closestLoc = loc;
+              }
+            }
+          }
+        }
+
+        const maxTolerance = 60 / s.zoom;
+        if (closestPath && closestLoc && minDist < maxTolerance) {
           Engine.pushHistory();
           const length = 14;
           const gap = 5;
@@ -293,6 +452,12 @@ export function setupEditGestures(
 
       // --- 3. GRAINLINE TOOL ---
       if (s.activeTool === "grainline") {
+        const activeLayer = Engine.getActiveLayer();
+        if (Engine.isLayerLocked(activeLayer)) {
+          isDraggingCanvas = true;
+          return;
+        }
+
         // First check if clicking an existing grainline to select it
         const hitGl = Engine.paperScope.project.hitTest(pt, { stroke: true, fill: true, tolerance: 10 });
         if (hitGl && hitGl.item) {
@@ -340,6 +505,12 @@ export function setupEditGestures(
 
       // --- 4. TEXT TOOL ---
       if (s.activeTool === "text") {
+        const activeLayer = Engine.getActiveLayer();
+        if (Engine.isLayerLocked(activeLayer)) {
+          isDraggingCanvas = true;
+          return;
+        }
+
         Engine.pushHistory();
         const hit = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 20 });
         let targetGroup: paper.Item | null = null;
@@ -375,6 +546,11 @@ export function setupEditGestures(
 
       // --- 5. STAMP TOOL ---
       if (s.activeTool === "stamp") {
+        const activeLayer = Engine.getActiveLayer();
+        if (Engine.isLayerLocked(activeLayer)) {
+          isDraggingCanvas = true;
+          return;
+        }
         // First check if clicking an existing stamp to select it
         const hitStamp = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 10 });
         if (hitStamp && hitStamp.item) {
@@ -460,7 +636,7 @@ export function setupEditGestures(
         let clickedCurveIdx: number = -1;
 
         const hit = Engine.paperScope.project.hitTest(pt, { stroke: true, fill: true, tolerance: 20 });
-        if (hit && hit.item && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isGrainline && !hit.item.data?.isNotch) {
+        if (hit && hit.item && !Engine.isLayerLocked(hit.item.layer) && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isGrainline && !hit.item.data?.isNotch) {
           let item = hit.item;
           // If clicked the center/mirror line, redirect to the actual pattern piece
           if (item.data?.isCenterLine || item.data?.isMirrorLine) {
@@ -468,6 +644,7 @@ export function setupEditGestures(
             const piece = activeLayer?.getItems({
               match: (i: paper.Item) =>
                 (i.className === 'Path' || i.className === 'CompoundPath') &&
+                !Engine.isLayerLocked(i.layer) &&
                 i.name !== 'fabricBoundary' &&
                 !i.data?.isGrainline &&
                 !i.data?.isNotch &&
@@ -492,9 +669,14 @@ export function setupEditGestures(
 
         if (!targetPath) {
           const activeLayer = Engine.getActiveLayer();
+          if (Engine.isLayerLocked(activeLayer)) {
+            isDraggingCanvas = true;
+            return;
+          }
           const paths = (activeLayer || Engine.paperScope.project).getItems({
             match: (item: paper.Item) =>
               item.className === 'Path' &&
+              !Engine.isLayerLocked(item.layer) &&
               item.name !== 'fabricBoundary' &&
               !item.data?.isGrainline &&
               !item.data?.isNotch &&
@@ -565,7 +747,7 @@ export function setupEditGestures(
 
         if (mode === "unfold" || mode === "mirror_line") {
           const activeLayer = Engine.getActiveLayer();
-          if (activeLayer) {
+          if (activeLayer && !Engine.isLayerLocked(activeLayer)) {
             const hit = activeLayer.hitTest(pt, { stroke: true, tolerance: 15 / s.zoom });
             if (hit && hit.item && hit.item.className === 'Path' && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isHelper) {
               const hitPath = hit.item as paper.Path;
@@ -594,7 +776,7 @@ export function setupEditGestures(
 
         if (mode === "duplicate") {
           const hit = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, segments: true, tolerance: 15 / s.zoom });
-          if (hit && hit.item && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isHelper) {
+          if (hit && hit.item && !Engine.isLayerLocked(hit.item.layer) && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isHelper) {
             let target = hit.item;
             while (target.parent && target.parent.className !== 'Layer' && target.parent.className !== 'Project') {
               target = target.parent;
@@ -608,7 +790,7 @@ export function setupEditGestures(
 
         if (mode === "linked_mirror") {
           const hit = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, segments: true, tolerance: 15 / s.zoom });
-          if (hit && hit.item && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isHelper) {
+          if (hit && hit.item && !Engine.isLayerLocked(hit.item.layer) && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isHelper) {
             let target = hit.item;
             while (target.parent && target.parent.className !== 'Layer' && target.parent.className !== 'Project') {
               target = target.parent;
@@ -637,7 +819,7 @@ export function setupEditGestures(
 
           // 1. Check if adding point to line
           if (s.isAddingPoint) {
-            const hitLine = activeLayer ? activeLayer.hitTest(pt, { stroke: true, tolerance: 15 / s.zoom }) : null;
+            const hitLine = activeLayer && !Engine.isLayerLocked(activeLayer) ? activeLayer.hitTest(pt, { stroke: true, tolerance: 15 / s.zoom }) : null;
             if (hitLine && hitLine.item && hitLine.item.className === 'Path' && hitLine.item.name !== 'fabricBoundary' && !hitLine.item.data?.isHelper) {
               const targetPath = hitLine.item as paper.Path;
               const loc = hitLine.location || targetPath.getNearestLocation(pt);
@@ -657,9 +839,13 @@ export function setupEditGestures(
             }
           }
 
-          // 2. Check if clicking a control handle or vertex handle
+          // 2. Check if clicking a control handle or vertex handle (moving nodes)
           const hitHandle = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 10 / s.zoom });
           if (hitHandle && hitHandle.item?.data?.isHandle) {
+            const handlePath = hitHandle.item.data.path as paper.Path;
+            if (handlePath && Engine.isLayerLocked(handlePath.layer)) {
+              return;
+            }
             Engine.pushHistory();
             dragHandle = {
               handleType: hitHandle.item.data.handleType,
@@ -670,7 +856,7 @@ export function setupEditGestures(
           }
 
           // 3. Check if clicking on an already-selected path edge/stroke to pull into a curve
-          const hitStroke = activeLayer ? activeLayer.hitTest(pt, { stroke: true, tolerance: 10 / s.zoom }) : null;
+          const hitStroke = activeLayer && !Engine.isLayerLocked(activeLayer) ? activeLayer.hitTest(pt, { stroke: true, tolerance: 10 / s.zoom }) : null;
           if (hitStroke && hitStroke.item?.className === 'Path' && hitStroke.item.name !== 'fabricBoundary' && !hitStroke.item.data?.isHelper && !hitStroke.item.data?.isGrainline && !hitStroke.item.data?.isNotch) {
             const targetPath = hitStroke.item as paper.Path;
             if (targetPath.selected && hitStroke.location?.curve) {
@@ -683,7 +869,7 @@ export function setupEditGestures(
           }
 
           // 3. Pointer select (only hits active layer items)
-          const hit = activeLayer ? activeLayer.hitTest(pt, { fill: true, stroke: true, segments: true, tolerance: 8 / s.zoom }) : null;
+          const hit = activeLayer && !Engine.isLayerLocked(activeLayer) ? activeLayer.hitTest(pt, { fill: true, stroke: true, segments: true, tolerance: 8 / s.zoom }) : null;
           let hitItem = hit?.item;
           if (hitItem && (hitItem.name === 'fabricBoundary' || hitItem.data?.isHelper)) {
             hitItem = null;
@@ -798,14 +984,16 @@ export function setupEditGestures(
       newZoom = Math.max(0.1, Math.min(newZoom, 10));
 
       const rect = wrapper.getBoundingClientRect();
-      const initRelX = initialPinchCenter.x - rect.left;
-      const initRelY = initialPinchCenter.y - rect.top;
-      const relX = center.x - rect.left;
-      const relY = center.y - rect.top;
+      const halfW = rect.width / 2;
+      const halfH = rect.height / 2;
+      const initCx = (initialPinchCenter.x - rect.left) - halfW;
+      const initCy = (initialPinchCenter.y - rect.top) - halfH;
+      const cx = (center.x - rect.left) - halfW;
+      const cy = (center.y - rect.top) - halfH;
 
       const scaleRatio = newZoom / initialZoom;
-      const newPanX = relX - (initRelX - initialPan.x) * scaleRatio;
-      const newPanY = relY - (initRelY - initialPan.y) * scaleRatio;
+      const newPanX = cx - (initCx - initialPan.x) * scaleRatio;
+      const newPanY = cy - (initCy - initialPan.y) * scaleRatio;
 
       Engine.settings.zoom = newZoom;
       Engine.settings.panX = newPanX;
@@ -919,6 +1107,91 @@ export function setupEditGestures(
         return;
       }
 
+      // Slash handle dragging during spread
+      if (s.activeTool === "alter" && activeSlashHandle) {
+        if (activeSlashHandle === "start" && AlterEngine.alterState.slashEnd) {
+          AlterEngine.performSlash(pt, AlterEngine.alterState.slashEnd);
+        } else if (activeSlashHandle === "end" && AlterEngine.alterState.slashStart) {
+          AlterEngine.performSlash(AlterEngine.alterState.slashStart, pt);
+        }
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+        return;
+      }
+
+      // Slash preview
+      if (s.activeTool === "alter" && isDraggingSlash && alterSlashStart) {
+        if (!alterSlashPreview) {
+          alterSlashPreview = new Engine.paperScope.Path.Line(alterSlashStart, pt);
+          alterSlashPreview.strokeColor = new Engine.paperScope.Color("#ef4444");
+          alterSlashPreview.dashArray = [3, 3];
+          alterSlashPreview.strokeWidth = 1;
+          alterSlashPreview.strokeScaling = false;
+        } else {
+          alterSlashPreview.firstSegment.point = alterSlashStart;
+          alterSlashPreview.lastSegment.point = pt;
+        }
+
+        const delta = pt.subtract(alterSlashStart);
+        let deg = delta.angle;
+        if (deg < 0) deg += 360;
+        const roundedDeg = Math.round(deg * 10) / 10;
+        const mid = alterSlashStart.add(pt).divide(2);
+
+        if (!alterSlashAngleLabel) {
+          alterSlashAngleLabel = new Engine.paperScope.PointText({
+            point: mid.add(new Engine.paperScope.Point(6 / s.zoom, -6 / s.zoom)),
+            content: `${roundedDeg}°`,
+            fillColor: new Engine.paperScope.Color("#ef4444"),
+            fontSize: 11 / s.zoom,
+            fontFamily: "Inter, sans-serif",
+            fontWeight: "bold",
+          });
+        } else {
+          alterSlashAngleLabel.point = mid.add(new Engine.paperScope.Point(6 / s.zoom, -6 / s.zoom));
+          alterSlashAngleLabel.content = `${roundedDeg}°`;
+          alterSlashAngleLabel.fontSize = 11 / s.zoom;
+        }
+
+        deps.renderDrawings();
+        return;
+      }
+
+      // Bust waist handle dragging
+      if (s.activeTool === "alter" && activeWaistHandle) {
+        let targetPt = pt;
+        if (e.shiftKey) {
+          const origin = activeWaistHandle === "start" ? AlterEngine.alterState.waistCutEnd : AlterEngine.alterState.waistCutStart;
+          if (origin) targetPt = snapAnglePoint(origin, pt, 45);
+        }
+        if (activeWaistHandle === "start" && AlterEngine.alterState.waistCutEnd) {
+          AlterEngine.performWaistCut(targetPt, AlterEngine.alterState.waistCutEnd);
+        } else if (activeWaistHandle === "end" && AlterEngine.alterState.waistCutStart) {
+          AlterEngine.performWaistCut(AlterEngine.alterState.waistCutStart, targetPt);
+        }
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+        return;
+      }
+
+      // Bust template landmark handle dragging
+      if (s.activeTool === "alter" && activeBustHandle) {
+        AlterEngine.updateBustHandle(activeBustHandle, pt);
+        deps.renderDrawings();
+        return;
+      }
+
+      // Bust waist cut dragging
+      if (s.activeTool === "alter" && isDraggingWaistCut && bustWaistStart) {
+        let endPt = pt;
+        if (e.shiftKey) {
+          endPt = snapAnglePoint(bustWaistStart, pt, 45);
+        }
+        AlterEngine.drawWaistCutHelpers(bustWaistStart, endPt);
+        deps.renderDrawings();
+        return;
+      }
+
       if (s.activeTool === "select" && isDrawingSelection && selectionPath) {
         if (s.selectTool === "lasso") {
           selectionPath.add(pt);
@@ -1007,6 +1280,60 @@ export function setupEditGestures(
       }
     }
 
+    // Slash drag completion
+    if (s.activeTool === "alter" && isDraggingSlash && alterSlashStart) {
+      if (alterSlashPreview) {
+        alterSlashPreview.remove();
+        alterSlashPreview = null;
+      }
+      if (alterSlashAngleLabel) {
+        alterSlashAngleLabel.remove();
+        alterSlashAngleLabel = null;
+      }
+      if (pt.getDistance(alterSlashStart) > 10 / s.zoom) {
+        AlterEngine.performSlash(alterSlashStart, pt);
+      }
+      alterSlashStart = null;
+      isDraggingSlash = false;
+      activeSlashHandle = null;
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    }
+
+    if (activeSlashHandle) {
+      activeSlashHandle = null;
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    }
+
+    // Bust waist drag completion
+    if (s.activeTool === "alter" && isDraggingWaistCut && bustWaistStart) {
+      let endPt = pt;
+      if (e.shiftKey) {
+        endPt = snapAnglePoint(bustWaistStart, pt, 45);
+      }
+      if (endPt.getDistance(bustWaistStart) > 10 / s.zoom) {
+        AlterEngine.performWaistCut(bustWaistStart, endPt);
+      }
+      bustWaistStart = null;
+      isDraggingWaistCut = false;
+      activeWaistHandle = null;
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    }
+
+    if (activeWaistHandle) {
+      activeWaistHandle = null;
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    }
+
+    if (activeBustHandle) {
+      activeBustHandle = null;
+      deps.renderDrawings();
+      if (deps.refreshUI) deps.refreshUI();
+    }
+
     pointers.delete(e.pointerId);
     wrapper.releasePointerCapture(e.pointerId);
     
@@ -1020,6 +1347,7 @@ export function setupEditGestures(
         const items = Engine.paperScope!.project.getItems({
           match: (item: paper.Item) => {
             if (item === selectionPath) return false;
+            if (Engine.isLayerLocked(item.layer)) return false;
             if (activeLayer && item.layer !== activeLayer) return false;
             if (item instanceof paper.Path) {
               return selectionPath!.intersects(item) || selectionPath!.contains(item.bounds.center);
@@ -1090,6 +1418,19 @@ export function setupEditGestures(
         Engine.settings.activeTool = "select";
         if (deps.refreshUI) deps.refreshUI();
       }
+      if (Engine.settings.activeTool === "alter") {
+        if (alterSlashPreview) { alterSlashPreview.remove(); alterSlashPreview = null; }
+        if (alterSlashAngleLabel) { alterSlashAngleLabel.remove(); alterSlashAngleLabel = null; }
+        alterSlashStart = null;
+        isDraggingSlash = false;
+        bustWaistStart = null;
+        isDraggingWaistCut = false;
+        activeWaistHandle = null;
+        activeBustHandle = null;
+        AlterEngine.cancelAlteration();
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+      }
     }
 
     if (!e.ctrlKey && !e.metaKey && (e.key === "d" || e.key === "D")) {
@@ -1118,25 +1459,18 @@ export function setupEditGestures(
       newZoom = Math.max(0.1, Math.min(newZoom, 10));
 
       const rect = wrapper.getBoundingClientRect();
-      const cursorX = e.clientX - rect.left;
-      const cursorY = e.clientY - rect.top;
+      const cx = (e.clientX - rect.left) - rect.width / 2;
+      const cy = (e.clientY - rect.top) - rect.height / 2;
 
       const scaleRatio = newZoom / Engine.settings.zoom;
-      Engine.settings.panX = cursorX - (cursorX - Engine.settings.panX) * scaleRatio;
-      Engine.settings.panY = cursorY - (cursorY - Engine.settings.panY) * scaleRatio;
+      Engine.settings.panX = cx - (cx - Engine.settings.panX) * scaleRatio;
+      Engine.settings.panY = cy - (cy - Engine.settings.panY) * scaleRatio;
       Engine.settings.zoom = newZoom;
     } else {
       Engine.settings.panX -= e.deltaX;
       Engine.settings.panY -= e.deltaY;
     }
     
-    if (Engine.paperScope) {
-      Engine.paperScope.view.zoom = Engine.settings.zoom;
-      Engine.paperScope.view.center = new Engine.paperScope.Point(
-        (wrapper.clientWidth / 2 - Engine.settings.panX) / Engine.settings.zoom,
-        (wrapper.clientHeight / 2 - Engine.settings.panY) / Engine.settings.zoom
-      );
-    }
     deps.updateTransform();
   };
 
