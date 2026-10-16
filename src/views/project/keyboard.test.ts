@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { setupKeyboard } from "./keyboard";
+import { setupProjectGestures } from "./gestures";
 import type { ProjectInteractionContext } from "./interaction";
 import * as Engine from "@/views/project/engine";
 
@@ -169,5 +170,132 @@ describe("setupKeyboard", () => {
     expect(Engine.settings.rotation).toBe(initialRotation);
 
     input.remove();
+  });
+
+  it("updates magnifier position on touch press and drag without moving canvas, and disables on release", () => {
+    (ctx.elements.workspace as any).setPointerCapture = vi.fn();
+    (ctx.elements.workspace as any).releasePointerCapture = vi.fn();
+    (ctx.elements.workspace as any).hasPointerCapture = vi.fn().mockReturnValue(true);
+
+    Engine.settings.points = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 0, y: 100 }
+    ];
+    const cleanupGestures = setupProjectGestures(ctx);
+
+    Engine.settings.isMagnifying = true;
+    ctx.elements.workspace.classList.add("magnifying");
+
+    const pointerDownEvent = new PointerEvent("pointerdown", {
+      clientX: 150,
+      clientY: 200,
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      bubbles: true
+    });
+    ctx.elements.workspace.dispatchEvent(pointerDownEvent);
+
+    expect(ctx.state.isPanning).toBe(false);
+    expect(ctx.elements.magnifier.style.display).toBe("block");
+    expect((ctx.elements.workspace as any).setPointerCapture).toHaveBeenCalledWith(1);
+
+    const pointerMoveEvent = new PointerEvent("pointermove", {
+      clientX: 250,
+      clientY: 300,
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      bubbles: true
+    });
+    ctx.elements.workspace.dispatchEvent(pointerMoveEvent);
+
+    expect(ctx.state.isPanning).toBe(false);
+    expect(ctx.elements.magnifier.style.width).toBe("200px");
+    expect(ctx.elements.magnifier.style.left).toBe("150px");
+    expect(ctx.elements.magnifier.style.top).toBe("80px");
+    expect(ctx.elements.crosshair.style.display).toBe("");
+
+    const pointerUpEvent = new PointerEvent("pointerup", {
+      clientX: 250,
+      clientY: 300,
+      pointerId: 1,
+      pointerType: "touch",
+      isPrimary: true,
+      bubbles: true
+    });
+    ctx.elements.workspace.dispatchEvent(pointerUpEvent);
+
+    expect(Engine.settings.isMagnifying).toBe(false);
+    expect(ctx.elements.workspace.classList.contains("magnifying")).toBe(false);
+    expect(ctx.elements.magnifier.style.display).toBe("none");
+    expect(ctx.callbacks.refreshView).toHaveBeenCalled();
+
+    cleanupGestures();
+  });
+
+  it("toggles magnify active on button click and displays pattern in magnifier on workspace touch and drag", async () => {
+    const { toggleMagnify } = await import("./actions");
+    (ctx.elements.workspace as any).setPointerCapture = vi.fn();
+    (ctx.elements.workspace as any).releasePointerCapture = vi.fn();
+    (ctx.elements.workspace as any).hasPointerCapture = vi.fn().mockReturnValue(true);
+
+    const patternLayer = document.createElement("div");
+    patternLayer.className = "pattern-layer";
+    patternLayer.innerHTML = "<svg><path d='M0 0 L10 10'/></svg>";
+    patternLayer.style.setProperty("--theme-filter", "invert(1)");
+    patternLayer.style.setProperty("--line-weight", "2px");
+    ctx.elements.workspace.appendChild(patternLayer);
+
+    const cleanupGestures = setupProjectGestures(ctx);
+
+    // 1. Tap magnify button to activate tool without showing circle yet
+    toggleMagnify(ctx);
+    expect(Engine.settings.isMagnifying).toBe(true);
+    expect(ctx.elements.magnifier.style.display).toBe("");
+    expect(ctx.callbacks.refreshView).toHaveBeenCalled();
+
+    // 2. Touch and drag on workspace to use magnifier on the pattern
+    ctx.elements.workspace.dispatchEvent(new PointerEvent("pointerdown", {
+      clientX: 150,
+      clientY: 200,
+      pointerId: 2,
+      pointerType: "touch",
+      isPrimary: true,
+      bubbles: true
+    }));
+
+    expect(ctx.elements.magnifier.style.display).toBe("block");
+    expect(ctx.elements.magContent.style.display).toBe("block");
+    expect(ctx.elements.magContent.innerHTML).toBe("<svg><path d=\"M0 0 L10 10\"></path></svg>");
+    expect(ctx.elements.magContent.style.getPropertyValue("--theme-filter")).toBe("invert(1)");
+    expect(ctx.elements.magContent.style.getPropertyValue("--line-weight")).toBe("2px");
+
+    ctx.elements.workspace.dispatchEvent(new PointerEvent("pointermove", {
+      clientX: 200,
+      clientY: 250,
+      pointerId: 2,
+      pointerType: "touch",
+      isPrimary: true,
+      bubbles: true
+    }));
+
+    expect(ctx.elements.magnifier.style.left).toBe("100px");
+
+    ctx.elements.workspace.dispatchEvent(new PointerEvent("pointerup", {
+      clientX: 200,
+      clientY: 250,
+      pointerId: 2,
+      pointerType: "touch",
+      isPrimary: true,
+      bubbles: true
+    }));
+
+    expect(Engine.settings.isMagnifying).toBe(false);
+    expect(ctx.elements.magnifier.style.display).toBe("none");
+
+    cleanupGestures();
   });
 });

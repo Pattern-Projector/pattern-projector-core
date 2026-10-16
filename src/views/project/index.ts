@@ -189,6 +189,9 @@ export function renderProjectView(): ViewResult {
     dom.draftingToolbarElement = newDraftingToolbar;
 
     workspace.className = `project-workspace ${s.isZoomedOut ? "zoomed-out" : ""} ${s.isMagnifying ? "magnifying" : ""} ${s.showGuideline && !s.isDrawing && s.isWaitingToDrawNewLine ? "guideline-active" : ""} ${s.showDraftingToolbar && !s.isDrawing && s.isWaitingToDrawNewRectangle ? "drafting-active" : ""} ${s.isDrawing ? "drawing" : ""}`;
+    if (!s.isMagnifying && !s.showGuideline && !s.showDraftingToolbar) {
+      magnifier.style.display = "none";
+    }
     gridOverlay.style.pointerEvents = "none";
     if (movementPad) {
       movementPad.style.display = s.showMovement ? "grid" : "none";

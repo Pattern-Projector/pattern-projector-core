@@ -7,10 +7,86 @@ import { state } from "@/state";
 import * as Actions from "./actions";
 import { getMagnifierPosition } from "@/lib/magnifier";
 
+export function updateProjectMagnifier(
+  ctx: ProjectInteractionContext,
+  clientX: number,
+  clientY: number,
+  pointerType?: string
+) {
+  const { elements, state: vs, callbacks } = ctx;
+  const { workspace, magnifier, magContent, crosshair } = elements;
+  const { getStitchedDimensions } = callbacks;
+  const s = Engine.settings;
+
+  const showGuidelineMagnifier = s.showGuideline && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine || vs.dragLineIndex >= 0);
+  const shouldShowMagnifier = (s.isMagnifying || showGuidelineMagnifier) && !s.isZoomedOut;
+  if (shouldShowMagnifier) {
+    const isTouch = (pointerType === "touch" || pointerType === "pen") || (pointerType !== "mouse" && Engine.isTouchScreenDevice());
+    const isGuideline = showGuidelineMagnifier && !s.isMagnifying;
+    const magSize = (isGuideline || isTouch) ? 200 : 400;
+    const magHalf = magSize / 2;
+
+    magnifier.style.display = "block";
+    magnifier.style.width = `${magSize}px`;
+    magnifier.style.height = `${magSize}px`;
+    magContent.style.display = "block";
+
+    const patternLayer = workspace.querySelector(".pattern-layer") as HTMLElement | null;
+    if (patternLayer) {
+      if (!magContent.innerHTML && patternLayer.innerHTML) {
+        magContent.innerHTML = patternLayer.innerHTML;
+      }
+      const themeFilter = patternLayer.style.getPropertyValue("--theme-filter");
+      if (themeFilter && magContent.style.getPropertyValue("--theme-filter") !== themeFilter) {
+        magContent.style.setProperty("--theme-filter", themeFilter);
+      }
+      const lineWeight = patternLayer.style.getPropertyValue("--line-weight");
+      if (lineWeight && magContent.style.getPropertyValue("--line-weight") !== lineWeight) {
+        magContent.style.setProperty("--line-weight", lineWeight);
+      }
+    }
+
+    const { totalW, totalH } = getStitchedDimensions();
+    const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
+    const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
+    magContent.style.width = `${patternW_px}px`;
+    magContent.style.height = `${patternH_px}px`;
+    const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
+    if (finalMatrix !== "none") {
+      const rect = workspace.getBoundingClientRect();
+      const localX = clientX - rect.left, localY = clientY - rect.top;
+      magContent.style.transform = `translate(${magHalf}px, ${magHalf}px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
+    }
+    if (s.isMagnifying && !showGuidelineMagnifier && !isTouch) {
+      // Center the lens on the cursor; hide crosshair and system cursor
+      magnifier.style.left = `${clientX - magHalf}px`;
+      magnifier.style.top = `${clientY - magHalf}px`;
+      crosshair.style.display = "none";
+    } else {
+      // Keep lens away from cursor/finger; show crosshair for precision drawing/viewing
+      const magPos = getMagnifierPosition({
+        cursorX: clientX,
+        cursorY: clientY,
+        magWidth: magSize,
+        magHeight: magSize,
+      });
+      magnifier.style.left = `${magPos.left}px`;
+      magnifier.style.top = `${magPos.top}px`;
+      crosshair.style.display = "";
+    }
+  } else {
+    magnifier.style.display = "none";
+  }
+}
+
 export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const { elements, state: vs, callbacks } = ctx;
-  const { workspace, magnifier, magContent, crosshair, guidelinesSvg, draftingSvg } = elements;
+  const { workspace, magnifier, magContent, guidelinesSvg, draftingSvg } = elements;
   const { updateTransform, refreshView, getStitchedDimensions } = callbacks;
+
+  const updateMagnifierPosition = (clientX: number, clientY: number, pointerType?: string) => {
+    updateProjectMagnifier(ctx, clientX, clientY, pointerType);
+  };
 
   const updateDraftingView = () => {
     const ctx = {
@@ -29,10 +105,14 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
   const cleanupGestures = setupGestures({
     element: workspace,
     onPointerDown: (e: PointerEvent) => {
-      if (!e.isPrimary) return false;
       const s = Engine.settings;
 
+      if (s.isMagnifying) {
+        updateMagnifierPosition(e.clientX, e.clientY, e.pointerType);
+        return true;
+      }
 
+      if (!e.isPrimary) return false;
 
       const target = e.target as SVGElement;
       
@@ -60,6 +140,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
         guidelinesSvg.style.display = overlayResult.display;
         guidelinesSvg.innerHTML = overlayResult.innerHTML;
+        updateMagnifierPosition(e.clientX, e.clientY, e.pointerType);
         return true;
       }
 
@@ -258,6 +339,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
         guidelinesSvg.style.display = overlayResult.display;
         guidelinesSvg.innerHTML = overlayResult.innerHTML;
+        updateMagnifierPosition(e.clientX, e.clientY, e.pointerType);
         return true;
       }
 
@@ -328,10 +410,6 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
           Actions.addDraftingTextAt(ctx, patternPt.x, patternPt.y);
         }
         return true;
-      }
-
-      if (s.isMagnifying) {
-        return false;
       }
 
       if (s.isZoomedOut) {
@@ -412,6 +490,10 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
     onDrag: (e: PointerEvent, dx: number, dy: number) => {
       if (!e.isPrimary) return false;
       const s = Engine.settings;
+      if (s.isMagnifying) {
+        updateMagnifierPosition(e.clientX, e.clientY, e.pointerType);
+        return false;
+      }
       const rect = workspace.getBoundingClientRect();
 
       if (s.showGuideline && s.isDrawing && vs.dragLineIndex >= 0 && vs.dragHandleIndex >= 0) {
@@ -458,6 +540,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
             vs.drawRequestRef = null;
           });
         }
+        updateMagnifierPosition(e.clientX, e.clientY, e.pointerType);
         return false;
       }
 
@@ -640,8 +723,18 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
       }
       return false;
     },
-    onPointerUp: (e: PointerEvent) => {
+    onPointerUp: (e: PointerEvent, clickDistance: number) => {
       const s = Engine.settings;
+      if (s.isMagnifying) {
+        const isTouch = e.pointerType === "touch" || e.pointerType === "pen" || Engine.isTouchScreenDevice();
+        if (isTouch || clickDistance < 10) {
+          s.isMagnifying = false;
+          workspace.classList.remove("magnifying");
+          magnifier.style.display = "none";
+          refreshView();
+        }
+        return;
+      }
       if (s.showGuideline && s.isDrawing) {
         if (vs.drawRequestRef !== null) {
           cancelAnimationFrame(vs.drawRequestRef);
@@ -667,6 +760,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
           vs.drawRequestRef = null;
         }
         s.isDrawing = false;
+        magnifier.style.display = "none";
         
         if (vs.isDrawingNewLine && (s.draftingMode === "line" || s.draftingMode === "rectangle")) {
           s.draftingMode = "none";
@@ -697,87 +791,39 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
   });
 
   const onPointerMove = (e: PointerEvent) => {
+    updateMagnifierPosition(e.clientX, e.clientY, e.pointerType);
+  };
+
+  const onTouch = (e: TouchEvent) => {
     const s = Engine.settings;
-    
-    const showGuidelineMagnifier = s.showGuideline && (s.isWaitingToDrawNewLine || vs.isDrawingNewLine || vs.dragLineIndex >= 0);
-    const shouldShowMagnifier = (s.isMagnifying || showGuidelineMagnifier) && !s.isZoomedOut;
-    if (shouldShowMagnifier) {
-      const isGuideline = showGuidelineMagnifier && !s.isMagnifying;
-      const magSize = isGuideline ? 200 : 400;
-      const magHalf = magSize / 2;
-      
-      magnifier.style.display = "block";
-      magnifier.style.width = `${magSize}px`;
-      magnifier.style.height = `${magSize}px`;
-      
-      const { totalW, totalH } = getStitchedDimensions();
-      const patternW_px = totalW * Engine.PDF_TO_CSS_UNITS;
-      const patternH_px = totalH * Engine.PDF_TO_CSS_UNITS;
-      magContent.style.width = `${patternW_px}px`;
-      magContent.style.height = `${patternH_px}px`;
-      const finalMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true);
-      if (finalMatrix !== "none") {
-        const rect = workspace.getBoundingClientRect();
-        const localX = e.clientX - rect.left, localY = e.clientY - rect.top;
-        magContent.style.transform = `translate(${magHalf}px, ${magHalf}px) scale(4) translate(${-localX}px, ${-localY}px) ${finalMatrix}`;
-      }
-      if (s.isMagnifying && !showGuidelineMagnifier) {
-        // Center the lens on the cursor; hide crosshair and system cursor
-        magnifier.style.left = `${e.clientX - magHalf}px`;
-        magnifier.style.top = `${e.clientY - magHalf}px`;
-        crosshair.style.display = "none";
-      } else {
-        // Keep lens away from cursor; show crosshair for precision drawing
-        const magPos = getMagnifierPosition({
-          cursorX: e.clientX,
-          cursorY: e.clientY,
-          magWidth: magSize,
-          magHeight: magSize,
-        });
-        magnifier.style.left = `${magPos.left}px`;
-        magnifier.style.top = `${magPos.top}px`;
-        crosshair.style.display = "";
-      }
-    } else {
+    if (s.isMagnifying && e.touches.length > 0) {
+      const touch = e.touches[0];
+      updateMagnifierPosition(touch.clientX, touch.clientY, "touch");
+    }
+  };
+
+  const onTouchEnd = (e: TouchEvent) => {
+    const s = Engine.settings;
+    if (s.isMagnifying && e.touches.length === 0) {
+      s.isMagnifying = false;
+      workspace.classList.remove("magnifying");
       magnifier.style.display = "none";
-    }
-  };
-
-  let magnifyPointerDownPos: { x: number; y: number } | null = null;
-
-  const onMagnifyPointerDown = (e: PointerEvent) => {
-    if (!e.isPrimary) return;
-    const s = Engine.settings;
-    if (s.isMagnifying) {
-      magnifyPointerDownPos = { x: e.clientX, y: e.clientY };
-    }
-  };
-
-  const onMagnifyPointerUp = (e: PointerEvent) => {
-    if (!e.isPrimary) return;
-    const s = Engine.settings;
-    if (s.isMagnifying && magnifyPointerDownPos !== null) {
-      const dist = Math.hypot(e.clientX - magnifyPointerDownPos.x, e.clientY - magnifyPointerDownPos.y);
-      if (dist < 10) {
-        s.isMagnifying = false;
-        workspace.classList.remove("magnifying");
-        magnifier.style.display = "none";
-        refreshView();
-      }
-      magnifyPointerDownPos = null;
+      refreshView();
     }
   };
 
   workspace.addEventListener("pointermove", onPointerMove);
-  workspace.addEventListener("pointerdown", onMagnifyPointerDown);
-  workspace.addEventListener("pointerup", onMagnifyPointerUp);
-  workspace.addEventListener("pointercancel", onMagnifyPointerUp);
+  workspace.addEventListener("touchstart", onTouch, { passive: false });
+  workspace.addEventListener("touchmove", onTouch, { passive: false });
+  workspace.addEventListener("touchend", onTouchEnd);
+  workspace.addEventListener("touchcancel", onTouchEnd);
 
   return () => {
     cleanupGestures();
     workspace.removeEventListener("pointermove", onPointerMove);
-    workspace.removeEventListener("pointerdown", onMagnifyPointerDown);
-    workspace.removeEventListener("pointerup", onMagnifyPointerUp);
-    workspace.removeEventListener("pointercancel", onMagnifyPointerUp);
+    workspace.removeEventListener("touchstart", onTouch);
+    workspace.removeEventListener("touchmove", onTouch);
+    workspace.removeEventListener("touchend", onTouchEnd);
+    workspace.removeEventListener("touchcancel", onTouchEnd);
   };
 }

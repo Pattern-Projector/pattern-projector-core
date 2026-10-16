@@ -88,11 +88,39 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
         if (canProject) {
           navItems.push(
             el("button", {
-              class: `menu-item ${state.view === "project" ? "active" : ""}`,
-              onclick: () => { toggleSidebar(); state.view = "project"; }
+              class: `menu-item ${state.view === "project" && !Engine.settings.isCalibrating ? "active" : ""}`,
+              onclick: () => {
+                toggleSidebar();
+                if (state.view === "project") {
+                  if (Engine.settings.isCalibrating) {
+                    Engine.settings.isCalibrating = false;
+                    state.triggerNotify();
+                  }
+                } else {
+                  state.view = "project";
+                }
+              }
             }, [
               el("span", { class: "material-symbols-rounded" }, ["videocam"]),
               t("Header.project") || "Project"
+            ])
+          );
+        }
+
+        if (state.view === "project") {
+          navItems.push(
+            el("button", {
+              class: `menu-item ${Engine.settings.isCalibrating ? "active" : ""}`,
+              onclick: () => {
+                toggleSidebar();
+                if (!Engine.settings.isCalibrating) {
+                  Engine.settings.isCalibrating = true;
+                  state.triggerNotify();
+                }
+              }
+            }, [
+              el("span", { class: "material-symbols-rounded" }, ["square_foot"]),
+              t("Core.viewCalibrate") || "Calibrate"
             ])
           );
         }

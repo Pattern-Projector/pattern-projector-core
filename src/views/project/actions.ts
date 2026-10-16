@@ -514,7 +514,16 @@ export function updateDraftingTextFontSize(ctx: ProjectInteractionContext, sizeV
 export function toggleMagnify(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
   s.isMagnifying = !s.isMagnifying;
-  if (s.isMagnifying) s.isZoomedOut = false;
+  if (s.isMagnifying) {
+    s.isZoomedOut = false;
+    s.showGuideline = false;
+    s.isWaitingToDrawNewLine = false;
+    s.showDraftingToolbar = false;
+    s.draftingMode = "none";
+    s.showLineSettings = false;
+  } else {
+    ctx.elements.magnifier.style.display = "none";
+  }
   ctx.callbacks.refreshView();
 }
 

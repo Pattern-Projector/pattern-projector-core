@@ -31,12 +31,10 @@ export function setupIdleTimer(ctx: ProjectInteractionContext) {
         if (headerContainer) headerContainer.classList.add("idle-hidden");
       }
     } else {
-      if (isIdle) {
-        isIdle = false;
-        document.documentElement.classList.remove("project-idle");
-        container.classList.remove("idle-hidden", "idle-cursor-none");
-        if (headerContainer) headerContainer.classList.remove("idle-hidden");
-      }
+      isIdle = false;
+      document.documentElement.classList.remove("project-idle");
+      container.classList.remove("idle-hidden", "idle-cursor-none");
+      if (headerContainer) headerContainer.classList.remove("idle-hidden");
     }
   };
 
@@ -56,13 +54,26 @@ export function setupIdleTimer(ctx: ProjectInteractionContext) {
     resetIdle();
   };
 
-  window.addEventListener("pointermove", onActivity, { passive: true });
-  window.addEventListener("pointerdown", onActivity, { passive: true });
-  window.addEventListener("keydown", onActivity, { passive: true });
-  window.addEventListener("input", onActivity, { passive: true });
-  window.addEventListener("focusin", onActivity, { passive: true });
-  window.addEventListener("wheel", onActivity, { passive: true });
-  window.addEventListener("touchstart", onActivity, { passive: true });
+  const activityEvents = [
+    "pointermove",
+    "pointerdown",
+    "pointerup",
+    "pointercancel",
+    "touchstart",
+    "touchmove",
+    "touchend",
+    "touchcancel",
+    "keydown",
+    "input",
+    "focusin",
+    "wheel"
+  ] as const;
+
+  const eventOptions: AddEventListenerOptions = { passive: true, capture: true };
+
+  activityEvents.forEach((event) => {
+    window.addEventListener(event, onActivity, eventOptions);
+  });
 
   return {
     resetIdle,
@@ -75,13 +86,9 @@ export function setupIdleTimer(ctx: ProjectInteractionContext) {
       container.classList.remove("idle-hidden", "idle-cursor-none");
       const headerContainer = getHeaderContainer();
       if (headerContainer) headerContainer.classList.remove("idle-hidden");
-      window.removeEventListener("pointermove", onActivity);
-      window.removeEventListener("pointerdown", onActivity);
-      window.removeEventListener("keydown", onActivity);
-      window.removeEventListener("input", onActivity);
-      window.removeEventListener("focusin", onActivity);
-      window.removeEventListener("wheel", onActivity);
-      window.removeEventListener("touchstart", onActivity);
+      activityEvents.forEach((event) => {
+        window.removeEventListener(event, onActivity, eventOptions);
+      });
     }
   };
 }

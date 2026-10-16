@@ -53,7 +53,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         onclick: () => actions.flipV()
       }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
       el("button", { 
-        class: `btn-ghost ${s.isMagnifying ? "active" : ""}`, 
+        class: `btn-ghost btn-magnify ${s.isMagnifying ? "active" : ""}`, 
         title: `${t("Header.magnify") || "Magnify"} (M)`,
         onclick: () => actions.toggleMagnify()
       }, [el("span", { class: "material-symbols-rounded" }, ["zoom_in"])]),

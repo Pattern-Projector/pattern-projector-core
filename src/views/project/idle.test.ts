@@ -94,6 +94,35 @@ describe("setupIdleTimer", () => {
     timer.cleanup();
   });
 
+  it("resets idle timeout on touch screen interaction", () => {
+    const timer = setupIdleTimer(ctx);
+
+    vi.advanceTimersByTime(8000);
+    expect(container.classList.contains("idle-hidden")).toBe(true);
+
+    window.dispatchEvent(new Event("touchstart"));
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+
+    vi.advanceTimersByTime(8000);
+    expect(container.classList.contains("idle-hidden")).toBe(true);
+
+    window.dispatchEvent(new Event("touchend"));
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+
+    vi.advanceTimersByTime(8000);
+    expect(container.classList.contains("idle-hidden")).toBe(true);
+
+    const child = document.createElement("button");
+    child.addEventListener("pointerdown", (e) => e.stopPropagation());
+    container.appendChild(child);
+
+    child.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(container.classList.contains("idle-hidden")).toBe(false);
+
+    child.remove();
+    timer.cleanup();
+  });
+
   it("does not hide menus when calibrating", () => {
     Engine.settings.isCalibrating = true;
     const timer = setupIdleTimer(ctx);
