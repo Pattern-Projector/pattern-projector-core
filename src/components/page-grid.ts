@@ -11,13 +11,14 @@ export interface PageGridState {
     currentVerticalAlignment: "top" | "center" | "bottom";
     lineOffsets: Record<number, number>;
   };
-  activePrepTab: "stitch" | "layers" | "styles";
+  activePrepTab: "stitch" | "layers" | "styles" | "paths";
   svgs: string[];
 }
 
 export interface PageGridCallbacks {
   onShowPageMenu: (pageIdx: number, e: MouseEvent) => void;
   onHighlightStyle: (styleGroupId: string | null) => void;
+  onHighlightElement?: (elementId: string | null) => void;
   onReapplyHighlight: () => void;
   onUpdateTransform: () => void;
 }
@@ -31,6 +32,10 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
 
     svgWrapper.addEventListener("mouseover", (e) => {
       const target = e.target as HTMLElement;
+      const elementId = target.closest("[data-element-id]")?.getAttribute("data-element-id") || null;
+      if (callbacks.onHighlightElement) {
+        callbacks.onHighlightElement(elementId);
+      }
       const styleGroupId = target.closest("[data-style-group-id]")?.getAttribute("data-style-group-id");
       if (styleGroupId) {
         callbacks.onHighlightStyle(styleGroupId);
@@ -39,6 +44,9 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     svgWrapper.addEventListener("mouseout", (e) => {
       const target = e.target as HTMLElement;
       const relatedTarget = e.relatedTarget as HTMLElement;
+      if (target.closest("[data-element-id]") && (!relatedTarget || !relatedTarget.closest("[data-element-id]"))) {
+        if (callbacks.onHighlightElement) callbacks.onHighlightElement(null);
+      }
       if (target.closest("[data-style-group-id]") && (!relatedTarget || !relatedTarget.closest("[data-style-group-id]"))) {
          callbacks.onHighlightStyle(null);
       }
@@ -54,6 +62,7 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
     element.style.gridAutoFlow = settings.currentLineDirection === "column" ? "row" : "column";
     element.classList.toggle("active-tab-stitch", activePrepTab === "stitch");
     element.classList.toggle("active-tab-styles", activePrepTab === "styles");
+    element.classList.toggle("active-tab-paths", activePrepTab === "paths");
     
     if (settings.currentLineDirection === "column") {
       element.style.gridTemplateColumns = `repeat(${settings.currentLineCount}, ${trackWidth})`;

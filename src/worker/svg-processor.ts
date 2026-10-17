@@ -246,8 +246,9 @@ export function extractElementStyles(svg: string): any[] {
   });
 }
 
-/** Injects data-style-group-id attributes into SVG elements for interactive highlighting. */
-export function injectStyleIds(svg: string): string {
+/** Injects data-style-group-id and data-element-id attributes into SVG elements for interactive highlighting and deletion. */
+export function injectStyleIds(svg: string, pageIndex: number = 0): string {
+  let elementIndex = 0;
   return svg.replace(/<(path|text|image|use)\s+([^>]*?)>/g, (match, type, attrs) => {
     let key = "";
     if (type === "path") {
@@ -293,10 +294,30 @@ export function injectStyleIds(svg: string): string {
     }
 
     if (key && !attrs.includes("data-style-group-id=")) {
-      return `<${type} data-style-group-id="${key}" ${attrs}>`;
+      const elementId = `p${pageIndex}_e${elementIndex++}`;
+      const elementAttr = attrs.includes("data-element-id=") ? "" : ` data-element-id="${elementId}"`;
+      return `<${type} data-style-group-id="${key}"${elementAttr} ${attrs}>`;
     }
     return match;
   });
+}
+
+/** Filters SVG content by hiding specific individual elements via CSS */
+export function filterSvgByElements(svg: string, deletedElementIds: string[]): string {
+  if (!deletedElementIds?.length) return svg;
+
+  const uniqueElementIds = Array.from(new Set(deletedElementIds.filter(Boolean)));
+  if (uniqueElementIds.length === 0) return svg;
+
+  const css = uniqueElementIds
+    .map((eid) => `path[data-element-id="${eid}"], text[data-element-id="${eid}"], image[data-element-id="${eid}"], use[data-element-id="${eid}"] { display: none !important; }`)
+    .join("\n");
+
+  if (svg.includes("<style>")) {
+    return svg.replace("<style>", `<style>\n${css}\n`);
+  } else {
+    return ensureSvgNamespaces(svg, css);
+  }
 }
 
 /** Filters SVG content by hiding specific line styles via CSS */
@@ -389,7 +410,7 @@ export function processSvgContent(svg: string, pageIndex: number): string {
   }
 
   result = inlineStyles(result);
-  result = injectStyleIds(result);
+  result = injectStyleIds(result, pageIndex);
   result = makeIdsUnique(result, pageIndex);
   return result;
 }

@@ -1,5 +1,6 @@
 import {
   filterSvgByStyles,
+  filterSvgByElements,
   applyStyleOverridesToSvg,
   extractElementStyles,
   processSvgContent
@@ -68,6 +69,9 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
       if (eventData.disabledStyleIds?.length) {
         metaSvg = filterSvgByStyles(metaSvg, eventData.disabledStyleIds);
       }
+      if (eventData.deletedElementIds?.length) {
+        metaSvg = filterSvgByElements(metaSvg, eventData.deletedElementIds);
+      }
       metaSvg = applyStyleOverridesToSvg(metaSvg, eventData.styleOverrides);
       ctx.postMessage({
         type: "METADATA",
@@ -101,16 +105,22 @@ export function handleSvgMessage(ctx: WorkerContext, eventData: any) {
       if (eventData.disabledStyleIds?.length) {
         renderSvg = filterSvgByStyles(renderSvg, eventData.disabledStyleIds);
       }
+      if (eventData.deletedElementIds?.length) {
+        renderSvg = filterSvgByElements(renderSvg, eventData.deletedElementIds);
+      }
       renderSvg = applyStyleOverridesToSvg(renderSvg, eventData.styleOverrides);
       ctx.postMessage({ type: "RESULT", svgs: [renderSvg], renderIndividual: true, mimeType: "image/svg+xml" });
       break;
     }
 
     case "EXPORT": {
-      const { format: exportFormat, disabledStyleIds: dsIds } = eventData;
+      const { format: exportFormat, disabledStyleIds: dsIds, deletedElementIds: deIds } = eventData;
       let exportSvg = processedSvg;
       if (dsIds?.length) {
         exportSvg = filterSvgByStyles(exportSvg, dsIds);
+      }
+      if (deIds?.length) {
+        exportSvg = filterSvgByElements(exportSvg, deIds);
       }
       exportSvg = applyStyleOverridesToSvg(exportSvg, eventData.styleOverrides);
 

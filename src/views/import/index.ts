@@ -6,7 +6,7 @@ import { el } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
-  renderImportToolbar, ToolbarActions
+  renderImportToolbar, ToolbarActions, createPathList
 } from "@/views/import/toolbar";
 import { getWizardSteps } from "./wizard-steps";
 import { handleFileSelection, sniffMimeType } from "@/lib/file-utils";
@@ -22,6 +22,9 @@ import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/
 export interface ImportViewState {
   highlightedStyleGroupId: string | null;
   selectedStyleGroupId: string | null;
+  highlightedElementId: string | null;
+  selectedElementIds: Set<string>;
+  deletedElementHistory: string[][];
   showStylesAsGrid: boolean;
   loadPendingExport: boolean;
   mime: string;
@@ -37,7 +40,7 @@ export interface ImportViewState {
   isReadingFile: boolean;
   initialTransformX: number;
   initialTransformY: number;
-  activeTab: "stitch" | "layers" | "styles"; // kept for pageGrid
+  activeTab: "stitch" | "layers" | "styles" | "paths"; // kept for pageGrid
 }
 
 let isReadingFile = false;
@@ -63,6 +66,9 @@ export function renderImportView(): ViewResult {
   const vs: ImportViewState = {
     highlightedStyleGroupId: null,
     selectedStyleGroupId: null,
+    highlightedElementId: null,
+    selectedElementIds: new Set(Engine.cachedPrepData?.selectedElementIds || []),
+    deletedElementHistory: Engine.cachedPrepData?.deletedElementHistory || [],
     showStylesAsGrid: false,
     loadPendingExport: false,
     mime: (state.fileData && (state.fileData as any).type) ? (state.fileData as any).type : "",
@@ -115,7 +121,13 @@ export function renderImportView(): ViewResult {
   const pageGridComponent = createPageGrid({
     onShowPageMenu: (pageIdx, e) => Interaction.showPageMenu(deps, pageIdx, e),
     onHighlightStyle: (styleGroupId) => {
+      if (vs.activeTab !== "styles") return;
       vs.highlightedStyleGroupId = styleGroupId;
+      applyHighlightToSVGs();
+    },
+    onHighlightElement: (elementId) => {
+      if (vs.activeTab !== "paths") return;
+      vs.highlightedElementId = elementId;
       applyHighlightToSVGs();
     },
     onReapplyHighlight: () => applyHighlightToSVGs(),
@@ -153,6 +165,68 @@ export function renderImportView(): ViewResult {
   );
   const lineStyleContainer = styleListComponent.container;
   const lineStyleList = styleListComponent.list;
+
+  const syncPathCache = () => {
+    if (Engine.cachedPrepData) {
+      Engine.cachedPrepData.selectedElementIds = Array.from(vs.selectedElementIds);
+      Engine.cachedPrepData.deletedElementHistory = vs.deletedElementHistory;
+    }
+  };
+
+  const deleteSelectedPaths = () => {
+    if (vs.selectedElementIds.size === 0) return;
+    const batch = Array.from(vs.selectedElementIds);
+    vs.deletedElementHistory.push(batch);
+    const existing = new Set(settings.deletedElementIds || []);
+    batch.forEach(id => existing.add(id));
+    settings.deletedElementIds = Array.from(existing);
+    vs.selectedElementIds.clear();
+    vs.highlightedElementId = null;
+    syncPathCache();
+    pathListComponent.update();
+    applyHighlightToSVGs();
+    Engine.debouncedPersist();
+  };
+
+  const clearSelectedPaths = () => {
+    if (vs.selectedElementIds.size === 0) return;
+    vs.selectedElementIds.clear();
+    syncPathCache();
+    pathListComponent.update();
+    applyHighlightToSVGs();
+  };
+
+  const undoDeletedPaths = () => {
+    const currentDeleted = settings.deletedElementIds || [];
+    if (vs.deletedElementHistory.length === 0 && currentDeleted.length === 0) return;
+    const batch = vs.deletedElementHistory.pop() || [currentDeleted[currentDeleted.length - 1]];
+    const batchSet = new Set(batch);
+    settings.deletedElementIds = currentDeleted.filter(id => !batchSet.has(id));
+    syncPathCache();
+    pathListComponent.update();
+    applyHighlightToSVGs();
+    Engine.debouncedPersist();
+  };
+
+  const restoreAllDeletedPaths = () => {
+    if (!settings.deletedElementIds || settings.deletedElementIds.length === 0) return;
+    settings.deletedElementIds = [];
+    vs.deletedElementHistory = [];
+    syncPathCache();
+    pathListComponent.update();
+    applyHighlightToSVGs();
+    Engine.debouncedPersist();
+  };
+
+  const pathListComponent = createPathList({
+    getSelectedCount: () => vs.selectedElementIds.size,
+    getDeletedCount: () => (settings.deletedElementIds || []).length,
+    canUndo: () => vs.deletedElementHistory.length > 0 || (settings.deletedElementIds || []).length > 0,
+    onDeleteSelected: deleteSelectedPaths,
+    onClearSelection: clearSelectedPaths,
+    onUndo: undoDeletedPaths,
+    onRestoreAll: restoreAllDeletedPaths,
+  });
   
   const preview = el("div", { class: "output-preview import-preview-area" }, [zoomWrapper]);
 
@@ -172,8 +246,12 @@ export function renderImportView(): ViewResult {
     const currentStepsForStyles = getWizardSteps(outputMode, hasLayersForStyles, isImage);
     const stepNameForStyles = currentStepsForStyles[stepIndex];
     const isStylesStep = stepNameForStyles === "Styles";
+    const isPathsStep = stepNameForStyles === "Paths";
     if (!isStylesStep) {
       vs.highlightedStyleGroupId = null;
+    }
+    if (!isPathsStep) {
+      vs.highlightedElementId = null;
     }
     const styles = Engine.cachedPrepData?.lineStyles || [];
     const bookmarkedGroupIds = isStylesStep
@@ -190,25 +268,37 @@ export function renderImportView(): ViewResult {
     const disabledStyleGroupIds = new Set(
       styles.filter((s: any) => s.visible === false).map((s: any) => s.id.split(":::")[0].replace("#", ""))
     );
+    const deletedElementIds = new Set(settings.deletedElementIds || []);
 
     allSvgElements.forEach(svgEl => {
       const elementsToHighlight = svgEl.querySelectorAll("[data-style-group-id]");
       elementsToHighlight.forEach(el => {
         const elementStyleGroupId = el.getAttribute("data-style-group-id");
-        const isHidden = elementStyleGroupId ? disabledStyleGroupIds.has(elementStyleGroupId) : false;
+        const elementId = el.getAttribute("data-element-id");
+        const isStyleHidden = elementStyleGroupId ? disabledStyleGroupIds.has(elementStyleGroupId) : false;
+        const isElementDeleted = elementId ? deletedElementIds.has(elementId) : false;
+        const isHidden = isStyleHidden || isElementDeleted;
         (el as SVGElement).style.display = isHidden ? "none" : "";
         if (el.closest(".hit-targets-group")) return;
-        const isHovered = vs.highlightedStyleGroupId && elementStyleGroupId === vs.highlightedStyleGroupId;
-        const isMostRecentlySelected = isStylesStep && vs.selectedStyleGroupId && elementStyleGroupId === vs.selectedStyleGroupId;
-        if (isHovered || isMostRecentlySelected) {
-          el.classList.add("highlighted-line");
+
+        if (isPathsStep) {
+          const isHovered = Boolean(vs.highlightedElementId && elementId === vs.highlightedElementId);
+          const isSelected = Boolean(elementId && vs.selectedElementIds.has(elementId));
+          el.classList.toggle("highlighted-line", isHovered);
+          el.classList.toggle("bookmarked-line", isSelected);
         } else {
-          el.classList.remove("highlighted-line");
-        }
-        if (elementStyleGroupId && bookmarkedGroupIds.has(elementStyleGroupId)) {
-          el.classList.add("bookmarked-line");
-        } else {
-          el.classList.remove("bookmarked-line");
+          const isHovered = Boolean(vs.highlightedStyleGroupId && elementStyleGroupId === vs.highlightedStyleGroupId);
+          const isMostRecentlySelected = Boolean(isStylesStep && vs.selectedStyleGroupId && elementStyleGroupId === vs.selectedStyleGroupId);
+          if (isHovered || isMostRecentlySelected) {
+            el.classList.add("highlighted-line");
+          } else {
+            el.classList.remove("highlighted-line");
+          }
+          if (elementStyleGroupId && bookmarkedGroupIds.has(elementStyleGroupId)) {
+            el.classList.add("bookmarked-line");
+          } else {
+            el.classList.remove("bookmarked-line");
+          }
         }
 
         const overrides = elementStyleGroupId ? styleOverrides.get(elementStyleGroupId) : null;
@@ -239,7 +329,8 @@ export function renderImportView(): ViewResult {
   const updateGridLayout = (refreshContent = true) => {
     const _hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
     const _steps = getWizardSteps(outputMode, _hasLayers, isImage);
-    vs.activeTab = _steps[stepIndex] === "Layout" ? "stitch" : "styles";
+    const currentStepName = _steps[stepIndex];
+    vs.activeTab = currentStepName === "Layout" ? "stitch" : currentStepName === "Paths" ? "paths" : "styles";
     pageGridComponent.update({
       settings: Engine.settings as any,
       activePrepTab: vs.activeTab,
@@ -252,6 +343,7 @@ export function renderImportView(): ViewResult {
 
   const triggerRender = () => {
     vs.highlightedStyleGroupId = null;
+    vs.highlightedElementId = null;
     applyHighlightToSVGs();
 
     const expectedPages = Engine.cachedPrepData?.pageCount
@@ -453,9 +545,33 @@ export function renderImportView(): ViewResult {
 
   deps = {
     vs, preview, pageGrid, lineStyleList: styleListComponent.list, 
-    actions: actions, updateTransform, updateLineStyleList: styleListComponent.update
+    actions: actions, updateTransform, updateLineStyleList: styleListComponent.update,
+    updatePathList: pathListComponent.update,
+    applyHighlight: applyHighlightToSVGs
   };
   const cleanupGestures = Interaction.setupPrepInteractions(deps);
+
+  const handleKeyDown = (e: KeyboardEvent) => {
+    if (vs.activeTab !== "paths") return;
+    const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+    if (tag === "input" || tag === "textarea") return;
+
+    if (e.key === "Delete" || e.key === "Backspace") {
+      if (vs.selectedElementIds.size > 0) {
+        e.preventDefault();
+        deleteSelectedPaths();
+      }
+    } else if (e.key === "Escape") {
+      if (vs.selectedElementIds.size > 0) {
+        e.preventDefault();
+        clearSelectedPaths();
+      }
+    } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+      e.preventDefault();
+      undoDeletedPaths();
+    }
+  };
+  window.addEventListener("keydown", handleKeyDown);
 
   Engine.initEngine(handleWorkerData);
 
@@ -546,6 +662,7 @@ export function renderImportView(): ViewResult {
   } else if (Engine.currentPdfBuffer) {
     updateLayerList(); 
     updateLineStyleList();
+    pathListComponent.update();
     if (!Engine.cachedPrepData?.pageCount || !Engine.cachedPrepData?.layers) {
       startWorkerTasks(Engine.currentPdfBuffer);
     }
@@ -728,7 +845,8 @@ export function renderImportView(): ViewResult {
         loadingText.textContent = "Exporting...";
         Engine.triggerExport(enabledLayers, disabledStyleIds, "pdf", false, undefined);
       }
-    }
+    },
+    pathListComponent.container
   );
 
   const body = el("div", { class: "import-wizard-body" }, []);
@@ -796,6 +914,7 @@ export function renderImportView(): ViewResult {
     class: `view-import view-prep ${
       stepName === "Layout" ? "active-tab-stitch" : 
       stepName === "Styles" ? "active-tab-styles" : 
+      stepName === "Paths" ? "active-tab-paths" :
       stepName === "Layers" ? "active-tab-layers" : ""
     }` 
   }, [
@@ -808,6 +927,7 @@ export function renderImportView(): ViewResult {
     element: viewContainer,
     destroy: () => {
       cleanupGestures();
+      window.removeEventListener("keydown", handleKeyDown);
       currentUpdateGridLayout = null;
       currentApplyHighlight = null;
       currentUpdateTransform = null;

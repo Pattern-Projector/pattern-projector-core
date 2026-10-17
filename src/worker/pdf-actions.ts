@@ -6,6 +6,7 @@ import {
   extractElementStyles,
   inlineStyles,
   filterSvgByStyles,
+  filterSvgByElements,
   applyStyleOverridesToSvg
 } from "./svg-processor";
 import type { WorkerContext } from "./svg-actions";
@@ -180,6 +181,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
           stitch,
           fileName,
           disabledStyleIds,
+          deletedElementIds,
           gridDimensions, // Pass pre-calculated dimensions if available
           pageRotation
         } = eventData;
@@ -187,7 +189,8 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
         const enabledLayers = eventData.enabledLayers;
         const metadataDoc = mupdf.Document.openDocument(buffer, srcFormat);
         const hasStyleOverrides = eventData.styleOverrides && Object.keys(eventData.styleOverrides).length > 0;
-        const isFilteredPdf = exportFormat === "pdf" && (disabledStyleIds?.length > 0 || hasStyleOverrides);
+        const hasDeletedElements = deletedElementIds && deletedElementIds.length > 0;
+        const isFilteredPdf = exportFormat === "pdf" && (disabledStyleIds?.length > 0 || hasStyleOverrides || hasDeletedElements);
 
         try {
           const pageCount = metadataDoc.countPages();
@@ -249,7 +252,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                       }
 
                       const doc = mupdf.Document.openDocument(buffer, srcFormat);
-                      const hasDisabledStyles = disabledStyleIds && disabledStyleIds.length > 0;
+                      const hasDisabledStyles = (disabledStyleIds && disabledStyleIds.length > 0) || hasDeletedElements;
                       let sourcePage: any = null;
                       let tempDoc: any = null;
                       let matrix: number[] = [1, 0, 0, 1, 0, 0];
@@ -257,8 +260,13 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                       if (hasDisabledStyles) {
                         try {
                           let svg = renderWithLayers(doc, enabledLayers, pageIdx, mupdf, pageRotation);
-                          svg = inlineStyles(svg);
-                          svg = filterSvgByStyles(svg, disabledStyleIds);
+                          svg = processSvgContent(svg, idx);
+                          if (disabledStyleIds?.length) {
+                            svg = filterSvgByStyles(svg, disabledStyleIds);
+                          }
+                          if (deletedElementIds?.length) {
+                            svg = filterSvgByElements(svg, deletedElementIds);
+                          }
                           tempDoc = mupdf.Document.openDocument(encoder.encode(svg), "svg");
                           sourcePage = tempDoc.loadPage(0);
                           const b = sourcePage.getBounds();
@@ -343,6 +351,9 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                 if (disabledStyleIds?.length) {
                   svg = filterSvgByStyles(svg, disabledStyleIds);
                 }
+                if (deletedElementIds?.length) {
+                  svg = filterSvgByElements(svg, deletedElementIds);
+                }
                 svg = applyStyleOverridesToSvg(svg, eventData.styleOverrides);
                 svgs.push(svg);
               } catch (e) {
@@ -381,6 +392,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
                ctx.postMessage({ 
                  type: "EXPORT_RESULT", 
                  svg: finalSvg, 
+                 svgs: stitch ? undefined : svgs,
                  format: "pdf", 
                  isSvgIntermediate: true, 
                  fileName, 
@@ -402,6 +414,7 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
         const {
           enabledLayers,
           disabledStyleIds,
+          deletedElementIds,
           cols,
           marginPtX,
           marginPtY,
@@ -460,6 +473,9 @@ export function handlePdfMessage(ctx: WorkerContext, mupdf: any, srcFormat: stri
               
               if (disabledStyleIds?.length) {
                 svg = filterSvgByStyles(svg, disabledStyleIds);
+              }
+              if (deletedElementIds?.length) {
+                svg = filterSvgByElements(svg, deletedElementIds);
               }
               svg = applyStyleOverridesToSvg(svg, styleOverrides);
 

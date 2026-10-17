@@ -31,6 +31,84 @@ export interface ToolbarState {
   pageCount: number;
   pageRotation: number;
   lineOffsets: Record<number, number>;
+  deletedElementIds: string[];
+}
+
+export interface PathListCallbacks {
+  getSelectedCount: () => number;
+  getDeletedCount: () => number;
+  canUndo: () => boolean;
+  onDeleteSelected: () => void;
+  onClearSelection: () => void;
+  onUndo: () => void;
+  onRestoreAll: () => void;
+}
+
+export function createPathList(callbacks: PathListCallbacks) {
+  const container = el("div", { class: "shared-tab-container styles-tab-container paths-tab-container" });
+  const list = el("div", { class: "styles-controls-content" });
+
+  function render() {
+    container.innerHTML = "";
+    list.innerHTML = "";
+
+    const selectedCount = callbacks.getSelectedCount();
+    const deletedCount = callbacks.getDeletedCount();
+    const canUndo = callbacks.canUndo();
+
+    const deleteBtn = el("button", {
+      class: `btn-ghost keep-selected-btn ${selectedCount === 0 ? "disabled" : ""}`,
+      disabled: selectedCount === 0,
+      title: "Delete Selected",
+      onclick: () => callbacks.onDeleteSelected(),
+    }, [selectedCount > 0 ? `Delete Selected (${selectedCount})` : "Delete Selected"]);
+
+    const undoBtn = el("button", {
+      class: `btn-ghost icon-only ${!canUndo ? "disabled" : ""}`,
+      disabled: !canUndo,
+      title: "Undo",
+      onclick: () => callbacks.onUndo(),
+    }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]);
+
+    const restoreBtn = el("button", {
+      class: `btn-ghost icon-only ${deletedCount === 0 ? "disabled" : ""}`,
+      disabled: deletedCount === 0,
+      title: "Restore All",
+      onclick: () => callbacks.onRestoreAll(),
+    }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
+
+    const stickyChildren: HTMLElement[] = [deleteBtn];
+    if (selectedCount > 0) {
+      stickyChildren.push(
+        el("button", {
+          class: "btn-ghost keep-selected-btn",
+          title: "Clear Selection",
+          onclick: () => callbacks.onClearSelection(),
+        }, ["Clear Selection"])
+      );
+    }
+    stickyChildren.push(undoBtn, restoreBtn);
+
+    const stickyControls = el("div", { class: "shared-sticky-controls" }, stickyChildren);
+    container.appendChild(stickyControls);
+    container.appendChild(list);
+
+    const hintText = selectedCount > 0
+      ? `${selectedCount} ${selectedCount === 1 ? "item" : "items"} selected`
+      : deletedCount > 0
+        ? `Select paths or text to remove, then click "Delete Selected" (${deletedCount} deleted)`
+        : 'Select paths or text to remove, then click "Delete Selected"';
+
+    list.appendChild(el("span", { class: "styles-empty-hint" }, [hintText]));
+  }
+
+  render();
+
+  return {
+    container,
+    list,
+    update: render,
+  };
 }
 
 import { getWizardSteps } from "./wizard-steps";
@@ -48,7 +126,8 @@ export function renderImportToolbar(
   isImage: boolean,
   calibrateSettings: any,
   onNavigate: (index: number) => void,
-  onImport: () => void
+  onImport: () => void,
+  pathList?: HTMLElement
 ) {
   const steps = getWizardSteps(outputMode, hasLayers, isImage);
   const stepName = steps[stepIndex];
@@ -104,7 +183,7 @@ export function renderImportToolbar(
     }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]);
     
     globalActions.unshift(...calibrateControls, rotateBtn);
-  } else if (stepIndex > 0 && stepIndex < steps.length - 1) {
+  } else if (stepIndex > 0) {
     globalActions.push(
       el("button", {
         class: "btn-ghost icon-only",
@@ -136,6 +215,8 @@ export function renderImportToolbar(
     content = [layerList];
   } else if (stepName === "Styles") {
     content = [lineStyleList];
+  } else if (stepName === "Paths" && pathList) {
+    content = [pathList];
   }
 
   if (content.length === 0) {

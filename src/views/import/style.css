@@ -306,7 +306,8 @@
   mix-blend-mode: darken;
 }
 
-  .active-tab-styles .page-item svg [data-style-group-id] {
+  .active-tab-styles .page-item svg [data-style-group-id],
+  .active-tab-paths .page-item svg [data-element-id] {
     cursor: pointer;
   }
 
@@ -319,4 +320,18 @@
   .highlighted-line {
     stroke: var(--contrast) !important;
     transition: stroke 0.1s ease-out;
+  }
+
+  .active-tab-paths text.bookmarked-line,
+  .active-tab-paths text.bookmarked-line tspan,
+  .active-tab-paths path.bookmarked-line:not([stroke]),
+  .active-tab-paths path.bookmarked-line[stroke="none"] {
+    fill: var(--highlight) !important;
+  }
+
+  .active-tab-paths text.highlighted-line,
+  .active-tab-paths text.highlighted-line tspan,
+  .active-tab-paths path.highlighted-line:not([stroke]),
+  .active-tab-paths path.highlighted-line[stroke="none"] {
+    fill: var(--contrast) !important;
   }

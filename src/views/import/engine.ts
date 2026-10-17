@@ -81,6 +81,8 @@ export interface ImportCache {
   layers: any[] | null;
   pageCount: number;
   lineStyles: any[] | null;
+  selectedElementIds?: string[];
+  deletedElementHistory?: string[][];
   dimensions: { width: number; height: number } | null;
   svgs: string[] | null;
   viewTransform: { zoom: number; x: number; y: number } | null;
@@ -109,6 +111,7 @@ export const settings: ToolbarState = {
   pageCount: 1,
   pageRotation: 0,
   lineOffsets: {},
+  deletedElementIds: [],
 }; 
 const initialSettings = { ...settings };
 
@@ -405,7 +408,7 @@ export function triggerExport(
   const bufferCopy = currentPdfBuffer.slice(0);
   mainWorker?.postMessage({
     type: "EXPORT", pdfBuffer: bufferCopy, format: format || settings.exportFormat,
-    enabledLayers, disabledStyleIds, cols: settings.currentLineCount,
+    enabledLayers, disabledStyleIds, deletedElementIds: settings.deletedElementIds || [], cols: settings.currentLineCount,
     marginPtX: settings.currentHorizontalMargin, marginPtY: settings.currentVerticalMargin, pageRange: settings.currentPageRange,
     lineDirection: settings.currentLineDirection, verticalAlignment: settings.currentVerticalAlignment,
     stitch, fileName: fileName || state.currentFileName.replace(/\.[^/.]+$/, ""),
@@ -422,6 +425,8 @@ export function resetSession(fileName: string) {
   cachedPrepData = null;
   currentPdfBuffer = null;
   Object.assign(settings, initialSettings);
+  settings.lineOffsets = {};
+  settings.deletedElementIds = [];
   settings.currentPageRange = "1-";
 }
 

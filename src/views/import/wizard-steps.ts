@@ -5,11 +5,11 @@ export function getWizardSteps(outputMode: "svg" | "pdf", hasLayers: boolean, is
 
   if (outputMode === "svg") {
     return hasLayers 
-      ? ["Output", "Layout", "Layers", "Styles"]
-      : ["Output", "Layout", "Styles"];
+      ? ["Output", "Layout", "Layers", "Styles", "Paths"]
+      : ["Output", "Layout", "Styles", "Paths"];
   } else {
     return hasLayers
-      ? ["Output", "Layers", "Styles"]
-      : ["Output", "Styles"];
+      ? ["Output", "Layers", "Styles", "Paths"]
+      : ["Output", "Styles", "Paths"];
   }
 }

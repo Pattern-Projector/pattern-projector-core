@@ -6,6 +6,7 @@ import {
   extractElementStyles,
   injectStyleIds,
   filterSvgByStyles,
+  filterSvgByElements,
   applyStyleOverridesToSvg,
   processSvgContent
 } from "./svg-processor";
@@ -86,10 +87,20 @@ describe("svg-processor", () => {
   });
 
   describe("injectStyleIds", () => {
-    it("should inject data-style-group-id into elements based on their style", () => {
+    it("should inject data-style-group-id and data-element-id into elements based on their style", () => {
       const svg = `<svg><path stroke="#ff0000" stroke-width="1.0" fill="none"/></svg>`;
-      const result = injectStyleIds(svg);
+      const result = injectStyleIds(svg, 2);
       expect(result).toMatch(/data-style-group-id="path__ff0000__1__none__1__1"/);
+      expect(result).toMatch(/data-element-id="p2_e0"/);
+    });
+  });
+
+  describe("filterSvgByElements", () => {
+    it("should hide deleted elements via injected CSS", () => {
+      const svg = `<svg><path data-element-id="p0_e0" stroke="#ff0000"/><path data-element-id="p0_e1" stroke="#00ff00"/></svg>`;
+      const result = filterSvgByElements(svg, ["p0_e0"]);
+      expect(result).toContain('path[data-element-id="p0_e0"]');
+      expect(result).toContain("display: none !important");
     });
   });
 

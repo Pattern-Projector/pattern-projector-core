@@ -83,6 +83,24 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
             actions.triggerRender();
           }
         }
+      } else if (clickDist < 5 && vs.activeTab === "paths") {
+        const targetElement = initialTapTarget?.closest("[data-element-id]");
+        const elementId = targetElement?.getAttribute("data-element-id");
+        if (elementId) {
+          const tagName = targetElement?.tagName.toLowerCase();
+          if (tagName !== "image" && tagName !== "use") {
+            if (vs.selectedElementIds.has(elementId)) {
+              vs.selectedElementIds.delete(elementId);
+            } else {
+              vs.selectedElementIds.add(elementId);
+            }
+            if (Engine.cachedPrepData) {
+              Engine.cachedPrepData.selectedElementIds = Array.from(vs.selectedElementIds);
+            }
+            deps.updatePathList?.();
+            deps.applyHighlight?.();
+          }
+        }
       }
 
       if (settings.isDraggingOverlap) {

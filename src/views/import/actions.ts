@@ -14,6 +14,8 @@ export interface PrepInteractionDeps {
   actions: ToolbarActions;
   updateTransform: (saveToCache?: boolean) => void;
   updateLineStyleList: () => void;
+  updatePathList?: () => void;
+  applyHighlight?: () => void;
 }
 
 export function handlePageAction(deps: PrepInteractionDeps, index: number, action: "delete" | "insert" | "fillLine", offset: number = 0) {
