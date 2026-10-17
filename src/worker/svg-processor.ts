@@ -293,10 +293,12 @@ export function injectStyleIds(svg: string, pageIndex: number = 0): string {
       key = "images";
     }
 
-    if (key && !attrs.includes("data-style-group-id=")) {
+    if (key || attrs.includes("data-style-group-id=")) {
       const elementId = `p${pageIndex}_e${elementIndex++}`;
+      const styleAttr = attrs.includes("data-style-group-id=") ? "" : ` data-style-group-id="${key}"`;
       const elementAttr = attrs.includes("data-element-id=") ? "" : ` data-element-id="${elementId}"`;
-      return `<${type} data-style-group-id="${key}"${elementAttr} ${attrs}>`;
+      if (!styleAttr && !elementAttr) return match;
+      return `<${type}${styleAttr}${elementAttr} ${attrs}>`;
     }
     return match;
   });

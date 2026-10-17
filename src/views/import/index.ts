@@ -18,6 +18,7 @@ import { createPageGrid } from "@/components/page-grid";
 import * as Interaction from "@/views/import/interaction";
 import { convertSvgsToPdf } from "@/lib/pdf-export";
 import { adjustMultilineTextSpacing, adjustSvgTextSpacingOnMainThread } from "@/lib/svg-text-spacing";
+import { computeConnectedPathGroups } from "./path-connectivity";
 
 export interface ImportViewState {
   highlightedStyleGroupId: string | null;
@@ -25,6 +26,8 @@ export interface ImportViewState {
   highlightedElementId: string | null;
   selectedElementIds: Set<string>;
   deletedElementHistory: string[][];
+  mergeConnectedPaths: boolean;
+  connectedPathGroups: Map<string, string[]>;
   showStylesAsGrid: boolean;
   loadPendingExport: boolean;
   mime: string;
@@ -69,6 +72,8 @@ export function renderImportView(): ViewResult {
     highlightedElementId: null,
     selectedElementIds: new Set(Engine.cachedPrepData?.selectedElementIds || []),
     deletedElementHistory: Engine.cachedPrepData?.deletedElementHistory || [],
+    mergeConnectedPaths: true,
+    connectedPathGroups: new Map(),
     showStylesAsGrid: false,
     loadPendingExport: false,
     mime: (state.fileData && (state.fileData as any).type) ? (state.fileData as any).type : "",
@@ -130,7 +135,10 @@ export function renderImportView(): ViewResult {
       vs.highlightedElementId = elementId;
       applyHighlightToSVGs();
     },
-    onReapplyHighlight: () => applyHighlightToSVGs(),
+    onReapplyHighlight: () => {
+      vs.connectedPathGroups = computeConnectedPathGroups(pageGrid, Engine.settings as any);
+      applyHighlightToSVGs();
+    },
     onUpdateTransform: () => updateTransform()
   });
   const pageGrid = pageGridComponent.element;
@@ -222,6 +230,22 @@ export function renderImportView(): ViewResult {
     getSelectedCount: () => vs.selectedElementIds.size,
     getDeletedCount: () => (settings.deletedElementIds || []).length,
     canUndo: () => vs.deletedElementHistory.length > 0 || (settings.deletedElementIds || []).length > 0,
+    getMergeConnected: () => vs.mergeConnectedPaths,
+    onToggleMergeConnected: () => {
+      vs.mergeConnectedPaths = !vs.mergeConnectedPaths;
+      if (vs.mergeConnectedPaths && vs.selectedElementIds.size > 0) {
+        const deletedSet = new Set(settings.deletedElementIds || []);
+        for (const id of Array.from(vs.selectedElementIds)) {
+          const group = vs.connectedPathGroups.get(id) || [id];
+          group.forEach((gid) => {
+            if (!deletedSet.has(gid)) vs.selectedElementIds.add(gid);
+          });
+        }
+        syncPathCache();
+      }
+      pathListComponent.update();
+      applyHighlightToSVGs();
+    },
     onDeleteSelected: deleteSelectedPaths,
     onClearSelection: clearSelectedPaths,
     onUndo: undoDeletedPaths,
@@ -269,6 +293,13 @@ export function renderImportView(): ViewResult {
       styles.filter((s: any) => s.visible === false).map((s: any) => s.id.split(":::")[0].replace("#", ""))
     );
     const deletedElementIds = new Set(settings.deletedElementIds || []);
+    const hoveredElementGroup = new Set(
+      isPathsStep && vs.highlightedElementId
+        ? vs.mergeConnectedPaths
+          ? vs.connectedPathGroups.get(vs.highlightedElementId) || [vs.highlightedElementId]
+          : [vs.highlightedElementId]
+        : []
+    );
 
     allSvgElements.forEach(svgEl => {
       const elementsToHighlight = svgEl.querySelectorAll("[data-style-group-id]");
@@ -282,7 +313,7 @@ export function renderImportView(): ViewResult {
         if (el.closest(".hit-targets-group")) return;
 
         if (isPathsStep) {
-          const isHovered = Boolean(vs.highlightedElementId && elementId === vs.highlightedElementId);
+          const isHovered = Boolean(elementId && hoveredElementGroup.has(elementId));
           const isSelected = Boolean(elementId && vs.selectedElementIds.has(elementId));
           el.classList.toggle("highlighted-line", isHovered);
           el.classList.toggle("bookmarked-line", isSelected);

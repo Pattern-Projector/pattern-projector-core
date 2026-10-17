@@ -120,6 +120,11 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
           svgEl.style.height = "100%";
 
           const interactiveElements = svgEl.querySelectorAll("[data-style-group-id]");
+          interactiveElements.forEach((el, elIdx) => {
+            if (!el.hasAttribute("data-element-id")) {
+              el.setAttribute("data-element-id", `p${i}_e${elIdx}`);
+            }
+          });
           if (interactiveElements.length < 10000) {
             const hitTargetsGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
             hitTargetsGroup.setAttribute("class", "hit-targets-group");
@@ -143,6 +148,28 @@ export function createPageGrid(callbacks: PageGridCallbacks) {
             });
             svgEl.appendChild(hitTargetsGroup);
           }
+        }
+      } else {
+        const svgEl = svgWrapper.querySelector("svg");
+        if (svgEl && svgEl.querySelector("[data-style-group-id]:not([data-element-id])")) {
+          let elIdx = 0;
+          svgEl.querySelectorAll("[data-style-group-id]").forEach((el) => {
+            if (el.closest(".hit-targets-group")) return;
+            if (!el.hasAttribute("data-element-id")) {
+              el.setAttribute("data-element-id", `p${i}_e${elIdx}`);
+            }
+            elIdx++;
+          });
+          const originals = Array.from(svgEl.querySelectorAll("[data-style-group-id]")).filter(
+            (el) => !el.closest(".hit-targets-group") && el.tagName.toLowerCase() !== "image" && el.tagName.toLowerCase() !== "use"
+          );
+          const clones = svgEl.querySelectorAll(".hit-targets-group [data-style-group-id]");
+          clones.forEach((clone, cIdx) => {
+            const origId = originals[cIdx]?.getAttribute("data-element-id");
+            if (origId && !clone.hasAttribute("data-element-id")) {
+              clone.setAttribute("data-element-id", origId);
+            }
+          });
         }
       }
 

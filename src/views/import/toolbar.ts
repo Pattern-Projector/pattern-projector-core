@@ -38,6 +38,8 @@ export interface PathListCallbacks {
   getSelectedCount: () => number;
   getDeletedCount: () => number;
   canUndo: () => boolean;
+  getMergeConnected?: () => boolean;
+  onToggleMergeConnected?: () => void;
   onDeleteSelected: () => void;
   onClearSelection: () => void;
   onUndo: () => void;
@@ -55,6 +57,17 @@ export function createPathList(callbacks: PathListCallbacks) {
     const selectedCount = callbacks.getSelectedCount();
     const deletedCount = callbacks.getDeletedCount();
     const canUndo = callbacks.canUndo();
+    const mergeConnected = callbacks.getMergeConnected ? callbacks.getMergeConnected() : true;
+
+    const mergeBtn = el("button", {
+      class: `layer-chip ${mergeConnected ? "active" : ""}`,
+      style: "height: 38px;",
+      title: "Automatically select connected path segments across stitched pages when you tap a path",
+      onclick: () => callbacks.onToggleMergeConnected?.(),
+    }, [
+      el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [mergeConnected ? "link" : "link_off"]),
+      mergeConnected ? "Link Pages: On" : "Link Pages: Off",
+    ]);
 
     const deleteBtn = el("button", {
       class: `btn-ghost keep-selected-btn ${selectedCount === 0 ? "disabled" : ""}`,
@@ -77,7 +90,7 @@ export function createPathList(callbacks: PathListCallbacks) {
       onclick: () => callbacks.onRestoreAll(),
     }, [el("span", { class: "material-symbols-rounded" }, ["restart_alt"])]);
 
-    const stickyChildren: HTMLElement[] = [deleteBtn];
+    const stickyChildren: HTMLElement[] = [mergeBtn, deleteBtn];
     if (selectedCount > 0) {
       stickyChildren.push(
         el("button", {
@@ -93,11 +106,14 @@ export function createPathList(callbacks: PathListCallbacks) {
     container.appendChild(stickyControls);
     container.appendChild(list);
 
+    const baseInstruction = mergeConnected
+      ? 'Tap any path on the pattern to select it across all pages, then click "Delete Selected"'
+      : 'Tap individual path segments or text to select, then click "Delete Selected"';
     const hintText = selectedCount > 0
-      ? `${selectedCount} ${selectedCount === 1 ? "item" : "items"} selected`
+      ? `${selectedCount} ${selectedCount === 1 ? "segment" : "segments"} selected — click "Delete Selected" to remove`
       : deletedCount > 0
-        ? `Select paths or text to remove, then click "Delete Selected" (${deletedCount} deleted)`
-        : 'Select paths or text to remove, then click "Delete Selected"';
+        ? `${baseInstruction} (${deletedCount} deleted)`
+        : baseInstruction;
 
     list.appendChild(el("span", { class: "styles-empty-hint" }, [hintText]));
   }

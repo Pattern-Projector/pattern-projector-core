@@ -89,10 +89,16 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
         if (elementId) {
           const tagName = targetElement?.tagName.toLowerCase();
           if (tagName !== "image" && tagName !== "use") {
+            const deletedSet = new Set(settings.deletedElementIds || []);
+            const rawGroup =
+              vs.mergeConnectedPaths && tagName === "path"
+                ? vs.connectedPathGroups?.get(elementId) || [elementId]
+                : [elementId];
+            const targetIds = rawGroup.filter((id) => !deletedSet.has(id));
             if (vs.selectedElementIds.has(elementId)) {
-              vs.selectedElementIds.delete(elementId);
+              targetIds.forEach((id) => vs.selectedElementIds.delete(id));
             } else {
-              vs.selectedElementIds.add(elementId);
+              targetIds.forEach((id) => vs.selectedElementIds.add(id));
             }
             if (Engine.cachedPrepData) {
               Engine.cachedPrepData.selectedElementIds = Array.from(vs.selectedElementIds);
