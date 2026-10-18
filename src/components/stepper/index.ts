@@ -1,5 +1,117 @@
 import { el } from "@/lib/dom";
 
+export function evaluateMath(raw: string, allowTrailingDot = false): number | null {
+  const str = raw.trim();
+  if (!str) return null;
+  if (!/^[0-9.+\-*/()\s]+$/.test(str)) return null;
+  if (!allowTrailingDot && /\.\s*($|[^0-9])/.test(str)) return null;
+
+  let pos = 0;
+
+  const skipWhitespace = () => {
+    while (pos < str.length && /\s/.test(str[pos])) pos++;
+  };
+
+  const parseExpression = (): number | null => {
+    let left = parseTerm();
+    if (left === null) return null;
+
+    while (true) {
+      skipWhitespace();
+      if (pos < str.length && (str[pos] === "+" || str[pos] === "-")) {
+        const op = str[pos++];
+        const right = parseTerm();
+        if (right === null) return null;
+        left = op === "+" ? left + right : left - right;
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parseTerm = (): number | null => {
+    let left = parseFactor();
+    if (left === null) return null;
+
+    while (true) {
+      skipWhitespace();
+      if (pos < str.length && (str[pos] === "*" || str[pos] === "/")) {
+        const op = str[pos++];
+        const right = parseFactor();
+        if (right === null) return null;
+        left = op === "*" ? left * right : left / right;
+      } else if (
+        pos < str.length &&
+        (str[pos] === "(" || (pos > 0 && str[pos - 1] === ")" && /[0-9.]/.test(str[pos])))
+      ) {
+        const right = parseFactor();
+        if (right === null) return null;
+        left = left * right;
+      } else {
+        break;
+      }
+    }
+    return left;
+  };
+
+  const parseFactor = (): number | null => {
+    skipWhitespace();
+    if (pos >= str.length) return null;
+
+    if (str[pos] === "+" || str[pos] === "-") {
+      const op = str[pos++];
+      const factor = parseFactor();
+      if (factor === null) return null;
+      return op === "-" ? -factor : factor;
+    }
+
+    if (str[pos] === "(") {
+      pos++;
+      const val = parseExpression();
+      if (val === null) return null;
+      skipWhitespace();
+      if (pos >= str.length || str[pos] !== ")") return null;
+      pos++;
+      return val;
+    }
+
+    return parseNumber();
+  };
+
+  const parseNumber = (): number | null => {
+    skipWhitespace();
+    const start = pos;
+    let hasDigits = false;
+    let hasDot = false;
+
+    while (pos < str.length) {
+      const ch = str[pos];
+      if (ch >= "0" && ch <= "9") {
+        hasDigits = true;
+        pos++;
+      } else if (ch === ".") {
+        if (hasDot) return null;
+        hasDot = true;
+        pos++;
+      } else {
+        break;
+      }
+    }
+
+    if (!hasDigits) return null;
+    const num = Number(str.slice(start, pos));
+    return Number.isFinite(num) ? num : null;
+  };
+
+  const result = parseExpression();
+  skipWhitespace();
+  if (result === null || pos !== str.length || !Number.isFinite(result) || Number.isNaN(result)) {
+    return null;
+  }
+  return result;
+}
+
 /**
  * Reusable Stepper component for numerical inputs.
  * @param vertical - When true, rotates the decrease button icon 90° (for height dimensions).
@@ -12,6 +124,8 @@ export function renderStepper(
   stepAmount: number = 1,
   vertical: boolean = false
 ) {
+  let lastValidValue = value;
+
   const input = el("input", {
     type: "text",
     inputmode: "decimal",
@@ -26,6 +140,7 @@ export function renderStepper(
     if (max !== null && val > max) val = max;
     // Fix floating point math precision issues
     val = Math.round(val * 100000) / 100000;
+    lastValidValue = val;
     if (!fromInput) {
       input.value = val.toString();
     }
@@ -33,26 +148,21 @@ export function renderStepper(
   };
 
   const evaluateInput = () => {
-    try {
-      const sanitized = input.value.replace(/[^0-9\.+\-*\/() ]/g, '');
-      if (!sanitized) return update(1, false);
-      const evaluated = new Function(`return ${sanitized}`)();
-      if (typeof evaluated === 'number' && !isNaN(evaluated) && isFinite(evaluated)) {
-        update(evaluated, false);
-      } else {
-        update(parseFloat(input.value) || 1, false);
-      }
-    } catch {
-      update(parseFloat(input.value) || 1, false);
+    const evaluated = evaluateMath(input.value, true);
+    if (evaluated !== null) {
+      update(evaluated, false);
+    } else {
+      update(lastValidValue, false);
     }
   };
 
   input.oninput = () => {
-    const raw = input.value;
-    // Allow the user to clear the field or start typing a negative number
-    if (raw === '' || raw === '-') return;
-    update(parseFloat(raw) || 1, true);
+    const evaluated = evaluateMath(input.value, false);
+    if (evaluated !== null) {
+      update(evaluated, true);
+    }
   };
+  input.onchange = () => evaluateInput();
   input.onblur = () => evaluateInput();
   input.onkeydown = (e: KeyboardEvent) => {
     if (e.key === "Enter") {
@@ -103,7 +213,8 @@ export function renderStepper(
 
     const step = () => {
       if (!input.isConnected) return stopHold();
-      update((parseFloat(input.value) || 1) + delta);
+      const current = evaluateMath(input.value, true) ?? lastValidValue;
+      update(current + delta);
     };
 
     step();

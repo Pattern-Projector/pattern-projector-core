@@ -158,12 +158,17 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   let startDragPos = { x: 0, y: 0 };
   let startPoints: { x: number, y: number }[] = [];
 
+  let isUpdatingWidth = false;
+  let isUpdatingHeight = false;
+
   const widthStepper = renderStepper(s.width, 1, 1000, (val) => {
     s.width = val;
     if (s.points.length >= 5) {
       s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, (s.height - s.handleUnitsY) / s.height);
     }
+    isUpdatingWidth = true;
     updateUI();
+    isUpdatingWidth = false;
     options.onUpdate?.();
     options.onSave?.();
   });
@@ -172,7 +177,9 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     if (s.points.length >= 5) {
       s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, (s.height - s.handleUnitsY) / s.height);
     }
+    isUpdatingHeight = true;
     updateUI();
+    isUpdatingHeight = false;
     options.onUpdate?.();
     options.onSave?.();
   }, 1, true);
@@ -241,8 +248,8 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
       const wInput = wOverlay.querySelector("input") as HTMLInputElement;
       const hInput = hOverlay.querySelector("input") as HTMLInputElement;
-      if (wInput && document.activeElement !== wInput) wInput.value = s.width.toString();
-      if (hInput && document.activeElement !== hInput) hInput.value = s.height.toString();
+      if (wInput && !isUpdatingWidth && document.activeElement !== wInput) wInput.value = s.width.toString();
+      if (hInput && !isUpdatingHeight && document.activeElement !== hInput) hInput.value = s.height.toString();
     }
   };
 
@@ -250,6 +257,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     class: `calibrate-workspace`,
     tabindex: "0",
     onkeydown: (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === "Escape") {
         if (focusIndices.length > 0) {
           focusIndices = [];
