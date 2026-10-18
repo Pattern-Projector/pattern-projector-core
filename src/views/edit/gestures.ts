@@ -351,15 +351,10 @@ export function setupEditGestures(
 
         if (strokeHit && strokeHit.item) {
           let item = strokeHit.item;
-          if (item.data?.isSeamAllowance && item.data?.sourcePathId) {
-            const src = Engine.paperScope.project.getItem({
-              match: (i: paper.Item) => i.id === item.data.sourcePathId
-            });
-            if (src && src.className === 'Path') {
-              item = src;
-            }
+          if (item.data?.isSeamAllowance && item.className === 'Path') {
+            item = Engine.resolveSeamSourcePath(item as paper.Path);
           }
-          if (item.className === 'Path') {
+          if (item.className === 'Path' && !item.data?.isSeamAllowance) {
             closestPath = item as paper.Path;
             const localPt = closestPath.parent ? closestPath.parent.globalToLocal(pt) : pt;
             closestLoc = closestPath.getNearestLocation(localPt);
@@ -635,13 +630,24 @@ export function setupEditGestures(
         let targetPath: paper.Path | null = null;
         let clickedCurveIdx: number = -1;
 
-        const hit = Engine.paperScope.project.hitTest(pt, { stroke: true, fill: true, tolerance: 20 });
-        if (hit && hit.item && !Engine.isLayerLocked(hit.item.layer) && hit.item.name !== 'fabricBoundary' && !hit.item.data?.isGrainline && !hit.item.data?.isNotch) {
+        const hit = Engine.paperScope.project.hitTest(pt, {
+          stroke: true,
+          fill: true,
+          tolerance: 20 / s.zoom,
+          match: (h: paper.HitResult) =>
+            h.item &&
+            !Engine.isLayerLocked(h.item.layer) &&
+            h.item.name !== 'fabricBoundary' &&
+            !h.item.data?.isGrainline &&
+            !h.item.data?.isNotch &&
+            !h.item.data?.isHelper
+        });
+        if (hit && hit.item) {
           let item = hit.item;
           // If clicked the center/mirror line, redirect to the actual pattern piece
           if (item.data?.isCenterLine || item.data?.isMirrorLine) {
-            const activeLayer = Engine.getActiveLayer();
-            const piece = activeLayer?.getItems({
+            const targetLayer = item.layer || Engine.getActiveLayer();
+            const piece = targetLayer?.getItems({
               match: (i: paper.Item) =>
                 (i.className === 'Path' || i.className === 'CompoundPath') &&
                 !Engine.isLayerLocked(i.layer) &&
@@ -668,14 +674,10 @@ export function setupEditGestures(
         }
 
         if (!targetPath) {
-          const activeLayer = Engine.getActiveLayer();
-          if (Engine.isLayerLocked(activeLayer)) {
-            isDraggingCanvas = true;
-            return;
-          }
-          const paths = (activeLayer || Engine.paperScope.project).getItems({
+          const paths = Engine.paperScope.project.getItems({
             match: (item: paper.Item) =>
               item.className === 'Path' &&
+              item.layer?.visible !== false &&
               !Engine.isLayerLocked(item.layer) &&
               item.name !== 'fabricBoundary' &&
               !item.data?.isGrainline &&
@@ -689,10 +691,14 @@ export function setupEditGestures(
           for (const p of paths) {
             const localCheckPt = p.parent ? p.parent.globalToLocal(pt) : pt;
             const loc = p.getNearestLocation(localCheckPt);
-            if (loc && loc.distance < minDist) {
-              minDist = loc.distance;
-              targetPath = p;
-              clickedCurveIdx = loc.index;
+            if (loc) {
+              const worldPt = p.localToGlobal(loc.point);
+              const d = worldPt.getDistance(pt);
+              if (d < minDist) {
+                minDist = d;
+                targetPath = p;
+                clickedCurveIdx = loc.index;
+              }
             }
           }
           if (minDist > 150 / s.zoom) {
@@ -701,20 +707,35 @@ export function setupEditGestures(
           }
         }
 
+        if (targetPath && targetPath.layer && targetPath.layer.name !== 'Background') {
+          targetPath.layer.activate();
+          s.activeLayerName = targetPath.layer.name;
+        }
+
         if (targetPath) {
           // If user clicked an existing seam allowance path, get its source path
           let actualPath = targetPath;
-          if (targetPath.data?.isSeamAllowance && targetPath.data?.sourcePathId) {
-            const src = Engine.paperScope.project.getItem({
-              match: (i: paper.Item) => i.id === targetPath.data.sourcePathId
-            });
-            if (src && src.className === 'Path') {
-              actualPath = src as paper.Path;
-            }
+          if (targetPath.data?.isSeamAllowance) {
+            actualPath = Engine.resolveSeamSourcePath(targetPath);
           }
 
-          const hasExistingSA = !!(actualPath.data?.seamAllowancePathId || actualPath.data?.segmentOverrides);
-          if (hasExistingSA) {
+          // Recompute clickedCurveIdx on actualPath using nearest location to click point
+          const localPt = actualPath.parent ? actualPath.parent.globalToLocal(pt) : pt;
+          const nearestLoc = actualPath.getNearestLocation(localPt);
+          if (nearestLoc) {
+            clickedCurveIdx = nearestLoc.index;
+          }
+
+          const hasSiblingSA = actualPath.parent && actualPath.parent.className === 'Group' &&
+            actualPath.parent.children.some(c => !!c.data?.isSeamAllowance);
+          const hasExistingSA = !!(
+            actualPath.data?.seamAllowancePathId ||
+            actualPath.data?.seamLinkId ||
+            actualPath.data?.segmentOverrides ||
+            hasSiblingSA
+          );
+
+          if (hasExistingSA && !actualPath.data?.isSeamAllowance) {
             // Already has a seam allowance: clicking a segment selects that segment for editing
             Engine.setActiveSeamAllowancePath(actualPath, clickedCurveIdx);
             Engine.paperScope.project.deselectAll();
@@ -724,7 +745,7 @@ export function setupEditGestures(
             }
             deps.renderDrawings();
             if (deps.refreshUI) deps.refreshUI();
-          } else {
+          } else if (!actualPath.data?.isSeamAllowance) {
             // First click: apply seam allowance to the whole path
             Engine.pushHistory();
             const sa = Engine.applySeamAllowanceToPath(actualPath);
@@ -804,6 +825,80 @@ export function setupEditGestures(
         return;
       }
 
+      // --- 7.5 LAYOUT / FABRIC TOOL ---
+      if (s.activeTool === "layout") {
+        Engine.paperScope.project.deselectAll();
+        Engine.clearPathHandles();
+
+        // Find which unlocked, visible group (layer) was tapped
+        const layers = Engine.paperScope.project.layers.filter(
+          l => l.name !== 'Background' && l.visible && !Engine.isLayerLocked(l)
+        );
+        let hitLayer: paper.Layer | null = null;
+
+        // 1. Direct stroke/fill hit across all unlocked layers (topmost first)
+        for (let i = layers.length - 1; i >= 0; i--) {
+          const ly = layers[i];
+          const hit = ly.hitTest(pt, {
+            fill: true,
+            stroke: true,
+            segments: true,
+            tolerance: 14 / s.zoom,
+            match: (h: paper.HitResult) => h.item?.name !== 'fabricBoundary' && !h.item?.data?.isHelper
+          });
+          if (hit && hit.item) {
+            hitLayer = ly;
+            break;
+          }
+        }
+
+        // 2. Fallback: check if tap is inside a closed path or tight content bounds of a layer
+        if (!hitLayer) {
+          for (let i = layers.length - 1; i >= 0; i--) {
+            const ly = layers[i];
+            const bounds = Engine.getLayerContentBounds(ly);
+            if (bounds && bounds.contains(pt)) {
+              hitLayer = ly;
+              break;
+            }
+          }
+        }
+
+        if (hitLayer) {
+          if (!s.selectedLayerNames) s.selectedLayerNames = [];
+          if (s.layoutMultiSelect) {
+            if (s.selectedLayerNames.includes(hitLayer.name)) {
+              // If already selected, keep it selected on press so dragging moves the multi-selection,
+              // or toggle if more than 1 is selected
+              if (s.selectedLayerNames.length > 1) {
+                s.selectedLayerNames = s.selectedLayerNames.filter(n => n !== hitLayer!.name);
+              }
+            } else {
+              s.selectedLayerNames.push(hitLayer.name);
+            }
+            hitLayer.activate();
+            s.activeLayerName = hitLayer.name;
+          } else {
+            // If tapping an already-checked group in a multi-group selection, keep the multi-selection so they move together;
+            // otherwise select just the tapped group.
+            if (!s.selectedLayerNames.includes(hitLayer.name) || s.selectedLayerNames.length <= 1) {
+              s.selectedLayerNames = [hitLayer.name];
+            }
+            hitLayer.activate();
+            s.activeLayerName = hitLayer.name;
+          }
+          isDraggingActiveGroup = true;
+          didPushDragGroupHistory = false;
+          Engine.updateLayoutSelectionBoxes();
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+        } else {
+          // Tapped empty space in Layout mode: pan the canvas smoothly on touch/mouse
+          isDraggingCanvas = true;
+        }
+        return;
+      }
+
       // --- 8. SELECT TOOL ---
       if (s.activeTool === "select") {
         if (s.selectTool === "lasso" || s.selectTool === "box") {
@@ -815,32 +910,48 @@ export function setupEditGestures(
           selectionPath.add(pt);
           isDrawingSelection = true;
         } else {
-          const activeLayer = Engine.getActiveLayer();
+          const unlockedLayers = Engine.paperScope.project.layers.filter(
+            l => l.name !== 'Background' && Engine.isLayerVisible(l) && !Engine.isLayerLocked(l)
+          );
 
           // 1. Check if adding point to line
           if (s.isAddingPoint) {
-            const hitLine = activeLayer && !Engine.isLayerLocked(activeLayer) ? activeLayer.hitTest(pt, { stroke: true, tolerance: 15 / s.zoom }) : null;
-            if (hitLine && hitLine.item && hitLine.item.className === 'Path' && hitLine.item.name !== 'fabricBoundary' && !hitLine.item.data?.isHelper) {
-              const targetPath = hitLine.item as paper.Path;
-              const loc = hitLine.location || targetPath.getNearestLocation(pt);
-              if (loc) {
-                Engine.pushHistory();
-                targetPath.divideAt(loc);
-                Engine.syncLinkedPaths(targetPath);
-                s.isAddingPoint = false;
-                Engine.paperScope.project.deselectAll();
-                targetPath.selected = true;
-                Engine.updatePathHandles(targetPath);
-                Engine.saveSettings();
-                deps.renderDrawings();
-                if (deps.refreshUI) deps.refreshUI();
-                return;
+            for (let i = unlockedLayers.length - 1; i >= 0; i--) {
+              const ly = unlockedLayers[i];
+              const hitLine = ly.hitTest(pt, {
+                stroke: true,
+                tolerance: 15 / s.zoom,
+                match: (h: paper.HitResult) => h.item?.className === 'Path' && h.item?.name !== 'fabricBoundary' && !h.item?.data?.isHelper
+              });
+              if (hitLine && hitLine.item) {
+                const targetPath = hitLine.item as paper.Path;
+                const loc = hitLine.location || targetPath.getNearestLocation(pt);
+                if (loc) {
+                  Engine.pushHistory();
+                  ly.activate();
+                  s.activeLayerName = ly.name;
+                  targetPath.divideAt(loc);
+                  Engine.syncLinkedPaths(targetPath);
+                  s.isAddingPoint = false;
+                  Engine.paperScope.project.deselectAll();
+                  targetPath.selected = true;
+                  Engine.updatePathHandles(targetPath);
+                  Engine.saveSettings();
+                  deps.renderDrawings();
+                  if (deps.refreshUI) deps.refreshUI();
+                  return;
+                }
               }
             }
           }
 
           // 2. Check if clicking a control handle or vertex handle (moving nodes)
-          const hitHandle = Engine.paperScope.project.hitTest(pt, { fill: true, stroke: true, tolerance: 10 / s.zoom });
+          const hitHandle = Engine.paperScope.project.hitTest(pt, {
+            fill: true,
+            stroke: true,
+            tolerance: 10 / s.zoom,
+            match: (h: paper.HitResult) => !!h.item?.data?.isHandle
+          });
           if (hitHandle && hitHandle.item?.data?.isHandle) {
             const handlePath = hitHandle.item.data.path as paper.Path;
             if (handlePath && Engine.isLayerLocked(handlePath.layer)) {
@@ -855,67 +966,131 @@ export function setupEditGestures(
             return;
           }
 
-          // 3. Check if clicking on an already-selected path edge/stroke to pull into a curve
-          const hitStroke = activeLayer && !Engine.isLayerLocked(activeLayer) ? activeLayer.hitTest(pt, { stroke: true, tolerance: 10 / s.zoom }) : null;
-          if (hitStroke && hitStroke.item?.className === 'Path' && hitStroke.item.name !== 'fabricBoundary' && !hitStroke.item.data?.isHelper && !hitStroke.item.data?.isGrainline && !hitStroke.item.data?.isNotch) {
-            const targetPath = hitStroke.item as paper.Path;
-            if (targetPath.selected && hitStroke.location?.curve) {
-              Engine.pushHistory();
-              dragCurve = { curve: hitStroke.location.curve, path: targetPath };
-              deps.renderDrawings();
-              if (deps.refreshUI) deps.refreshUI();
-              return;
+          // 3. In Segment mode, check if clicking on an already-selected path edge/stroke to pull into a curve
+          const activeLayer = Engine.getActiveLayer();
+          if (s.selectTarget === "segment" && activeLayer && !Engine.isLayerLocked(activeLayer)) {
+            const hitStroke = activeLayer.hitTest(pt, {
+              stroke: true,
+              tolerance: 10 / s.zoom,
+              match: (h: paper.HitResult) =>
+                h.item?.className === 'Path' &&
+                h.item?.name !== 'fabricBoundary' &&
+                !h.item?.data?.isHelper &&
+                !h.item?.data?.isGrainline &&
+                !h.item?.data?.isNotch
+            });
+            if (hitStroke && hitStroke.item) {
+              const targetPath = hitStroke.item as paper.Path;
+              if (targetPath.selected && hitStroke.location?.curve) {
+                Engine.pushHistory();
+                dragCurve = { curve: hitStroke.location.curve, path: targetPath };
+                deps.renderDrawings();
+                if (deps.refreshUI) deps.refreshUI();
+                return;
+              }
             }
           }
 
-          // 3. Pointer select (only hits active layer items)
-          const hit = activeLayer && !Engine.isLayerLocked(activeLayer) ? activeLayer.hitTest(pt, { fill: true, stroke: true, segments: true, tolerance: 8 / s.zoom }) : null;
-          let hitItem = hit?.item;
-          if (hitItem && (hitItem.name === 'fabricBoundary' || hitItem.data?.isHelper)) {
-            hitItem = null;
+          // 4. Hit-test across all visible, unlocked groups (topmost first)
+          let hitItem: paper.Item | null = null;
+          let hitLayer: paper.Layer | null = null;
+
+          for (let i = unlockedLayers.length - 1; i >= 0; i--) {
+            const ly = unlockedLayers[i];
+            const hit = ly.hitTest(pt, {
+              fill: true,
+              stroke: true,
+              segments: true,
+              tolerance: 12 / s.zoom,
+              match: (h: paper.HitResult) => h.item?.name !== 'fabricBoundary' && !h.item?.data?.isHelper
+            });
+            if (hit && hit.item) {
+              hitItem = hit.item;
+              hitLayer = ly;
+              break;
+            }
           }
 
-          if (hitItem) {
-            Engine.pushHistory();
-            let target = hitItem;
-            
-            let gl: paper.Item | null = hitItem;
-            while (gl && !gl.data?.isGrainline && !gl.data?.isStamp && gl.parent && gl.parent.className !== 'Layer') {
-              gl = gl.parent;
+          // Fallback: check if tap is inside the content bounds of any visible, unlocked group
+          if (!hitLayer) {
+            for (let i = unlockedLayers.length - 1; i >= 0; i--) {
+              const ly = unlockedLayers[i];
+              const bounds = Engine.getLayerContentBounds(ly);
+              if (bounds && bounds.contains(pt)) {
+                hitLayer = ly;
+                break;
+              }
             }
-            if (gl && gl.data?.isGrainline) {
-              target = gl;
-              Engine.setActiveGrainlineItem(gl as paper.Group);
-              if (target.data.grainlineArrows) {
-                Engine.settings.grainlineArrows = target.data.grainlineArrows;
-              }
-              Engine.clearPathHandles();
-            } else if (gl && gl.data?.isStamp) {
-              target = gl;
-              Engine.setActiveStampItem(gl);
-              Engine.clearPathHandles();
-            } else {
-              while (target.parent && target.parent.className !== 'Layer') {
-                target = target.parent;
-              }
-              if (target.className === 'Path') {
-                Engine.updatePathHandles(target as paper.Path);
+          }
+
+          if (hitLayer) {
+            if (!s.selectedLayerNames) s.selectedLayerNames = [];
+            if (s.layoutMultiSelect || e.shiftKey) {
+              if (s.selectedLayerNames.includes(hitLayer.name)) {
+                if (s.selectedLayerNames.length > 1 && !hitItem) {
+                  s.selectedLayerNames = s.selectedLayerNames.filter(n => n !== hitLayer!.name);
+                }
               } else {
-                Engine.clearPathHandles();
+                s.selectedLayerNames.push(hitLayer.name);
+              }
+            } else {
+              if (!s.selectedLayerNames.includes(hitLayer.name) || s.selectedLayerNames.length <= 1) {
+                s.selectedLayerNames = [hitLayer.name];
               }
             }
+            hitLayer.activate();
+            s.activeLayerName = hitLayer.name;
 
-            if (e.shiftKey) {
-              target.selected = !target.selected;
-            } else if (!target.selected) {
+            isDraggingActiveGroup = true;
+            didPushDragGroupHistory = false;
+
+            if (hitItem) {
+              let target = hitItem;
+              let gl: paper.Item | null = hitItem;
+              while (gl && !gl.data?.isGrainline && !gl.data?.isStamp && gl.parent && gl.parent.className !== 'Layer') {
+                gl = gl.parent;
+              }
+              if (gl && gl.data?.isGrainline) {
+                target = gl;
+                Engine.setActiveGrainlineItem(gl as paper.Group);
+                if (target.data.grainlineArrows) {
+                  Engine.settings.grainlineArrows = target.data.grainlineArrows;
+                }
+                Engine.clearPathHandles();
+              } else if (gl && gl.data?.isStamp) {
+                target = gl;
+                Engine.setActiveStampItem(gl);
+                Engine.clearPathHandles();
+              } else {
+                while (target.parent && target.parent.className !== 'Layer') {
+                  target = target.parent;
+                }
+                if (target.className === 'Path') {
+                  Engine.updatePathHandles(target as paper.Path);
+                } else {
+                  Engine.clearPathHandles();
+                }
+              }
+
+              if (e.shiftKey) {
+                target.selected = !target.selected;
+              } else if (!target.selected) {
+                Engine.paperScope.project.deselectAll();
+                target.selected = true;
+              }
+            } else {
               Engine.paperScope.project.deselectAll();
-              target.selected = true;
+              Engine.clearPathHandles();
+              Engine.setActiveGrainlineItem(null);
+              Engine.setActiveStampItem(null);
+              Engine.setActiveSeamAllowancePath(null, -1);
             }
+
             deps.renderDrawings();
             if (deps.refreshUI) deps.refreshUI();
           } else {
-            isDraggingActiveGroup = true;
-            didPushDragGroupHistory = false;
+            // Clicked empty canvas: deselect and pan canvas
+            isDraggingCanvas = true;
             Engine.paperScope.project.deselectAll();
             Engine.clearPathHandles();
             Engine.setActiveGrainlineItem(null);
@@ -1021,14 +1196,12 @@ export function setupEditGestures(
             }
             const dx = e.movementX / Engine.settings.zoom;
             const dy = e.movementY / Engine.settings.zoom;
+            const deltaPt = new Engine.paperScope!.Point(dx, dy);
             targetLayers.forEach(layer => {
-              layer.children.forEach(child => {
-                if (child.name !== 'fabricBoundary' && !child.data?.isHelper) {
-                  child.position = child.position.add(new Engine.paperScope!.Point(dx, dy));
-                }
-              });
+              Engine.translateLayerItems(layer, deltaPt);
             });
             Engine.updatePathHandles();
+            Engine.updateLayoutSelectionBoxes();
             deps.renderDrawings();
           }
         }

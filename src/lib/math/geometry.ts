@@ -229,8 +229,29 @@ export function offsetPath(path: EditLine[], distancesPx: number | number[], isC
     const tPrev = { x: prevEndNormal.y, y: -prevEndNormal.x };
     const tCurr = { x: currStartNormal.y, y: -currStartNormal.x };
     
-    // Intersect the two offset lines
-    miters.push(intersect(pPrev, tPrev, pCurr, tCurr));
+    // Intersect the two offset lines, with a miter limit to prevent extreme spikes
+    const rawMiter = intersect(pPrev, tPrev, pCurr, tCurr);
+    const cornerPt = { x: curr.x1, y: curr.y1 };
+    const maxMiterDist = Math.max(Math.abs(dCurr), Math.abs(dPrev)) * 2.5;
+    const miterDist = Math.hypot(rawMiter.x - cornerPt.x, rawMiter.y - cornerPt.y);
+    if (miterDist > maxMiterDist && maxMiterDist > 0) {
+      const avgX = (pPrev.x + pCurr.x) / 2;
+      const avgY = (pPrev.y + pCurr.y) / 2;
+      const dirX = avgX - cornerPt.x;
+      const dirY = avgY - cornerPt.y;
+      const dirLen = Math.hypot(dirX, dirY);
+      const targetLen = Math.max(Math.abs(dCurr), Math.abs(dPrev));
+      if (dirLen > 1e-4) {
+        miters.push({
+          x: cornerPt.x + (dirX / dirLen) * targetLen,
+          y: cornerPt.y + (dirY / dirLen) * targetLen
+        });
+      } else {
+        miters.push({ x: avgX, y: avgY });
+      }
+    } else {
+      miters.push(rawMiter);
+    }
   }
   
   for (let i = 0; i < path.length; i++) {

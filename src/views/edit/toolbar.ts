@@ -1,5 +1,5 @@
 import { state } from "@/state";
-import { el } from "@/lib/dom";
+import { el, showToast } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import { renderDropdown } from "@/components/dropdown";
@@ -32,6 +32,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
 
   const drawTools: Array<{ id: Engine.EditSettings["activeTool"]; icon: string; title: string }> = [
     { id: "select", icon: "near_me", title: "Select Tool (V)" },
+    { id: "layout", icon: "dashboard", title: "Fabric Layout & Move Pieces (L)" },
     { id: "trace", icon: "edit", title: "Pen / Trace Tool (P)" },
     { id: "notch", icon: "content_cut", title: "Notch Tool" },
     { id: "grainline", icon: "straighten", title: "Grainline Tool" },
@@ -774,6 +775,167 @@ function getSelectedTextItem(): paper.PointText | null {
         }, [
           el("span", { class: "material-symbols-rounded" }, ["unfold_more"]),
           "Unfold"
+        ])
+      ])
+    );
+  }
+
+  if (Engine.settings.activeTool === "layout") {
+    const fab = Engine.settings.fabricDimensions;
+    const crossAxis = fab.crossGrainAxis || "width";
+    const isDirectional = !!fab.directional;
+    const isMulti = !!Engine.settings.layoutMultiSelect;
+
+    const widthInput = el("input", {
+      type: "text",
+      class: "stepper-input",
+      value: String(fab.width ?? 45),
+      title: "Fabric Width",
+      style: "width: 52px; text-align: center; padding: 0 0.25rem;",
+      onchange: (e: Event) => {
+        const val = parseFloat((e.target as HTMLInputElement).value);
+        if (!isNaN(val) && val > 0) {
+          Engine.pushHistory();
+          Engine.settings.fabricDimensions.width = val;
+          Engine.saveSettings();
+          actions.onToolChange("layout");
+        }
+      },
+      onkeydown: (e: KeyboardEvent) => {
+        if (e.key === "Enter") {
+          (e.target as HTMLInputElement).blur();
+        }
+      }
+    }) as HTMLInputElement;
+
+    const lengthInput = el("input", {
+      type: "text",
+      class: "stepper-input",
+      value: String(fab.length ?? 72),
+      title: "Fabric Length",
+      style: "width: 52px; text-align: center; padding: 0 0.25rem;",
+      onchange: (e: Event) => {
+        const val = parseFloat((e.target as HTMLInputElement).value);
+        if (!isNaN(val) && val > 0) {
+          Engine.pushHistory();
+          Engine.settings.fabricDimensions.length = val;
+          Engine.saveSettings();
+          actions.onToolChange("layout");
+        }
+      },
+      onkeydown: (e: KeyboardEvent) => {
+        if (e.key === "Enter") {
+          (e.target as HTMLInputElement).blur();
+        }
+      }
+    }) as HTMLInputElement;
+
+    const unitBtn = el("button", {
+      type: "button",
+      style: "font-weight: 600; padding: 0 0.5rem; height: 100%; border: none; background: none; cursor: pointer; color: var(--primary-contrast);",
+      title: "Toggle fabric unit (in / cm)",
+      onclick: () => {
+        Engine.pushHistory();
+        const oldUnit = fab.unit || "in";
+        const newUnit = oldUnit === "in" ? "cm" : "in";
+        const factor = newUnit === "cm" ? 2.54 : 1 / 2.54;
+        fab.width = Math.round(fab.width * factor * 10) / 10;
+        fab.length = Math.round(fab.length * factor * 10) / 10;
+        if (fab.gap !== undefined) {
+          fab.gap = Math.round(fab.gap * factor * 100) / 100;
+        }
+        fab.unit = newUnit;
+        Engine.saveSettings();
+        actions.onToolChange("layout");
+      }
+    }, [fab.unit || "in"]);
+
+    subtoolbarItems.push(
+      el("div", { class: "toolbar-group", style: "display: flex; gap: 6px; align-items: center; flex-wrap: wrap;" }, [
+        el("button", {
+          class: `btn-ghost ${isMulti ? "active" : ""}`,
+          title: "Touch Multi-Select: Tap pieces on canvas to add/remove from selection",
+          onclick: () => {
+            Engine.settings.layoutMultiSelect = !Engine.settings.layoutMultiSelect;
+            Engine.saveSettings();
+            actions.onRefresh();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["checklist"]),
+          "Multi-Select"
+        ]),
+
+        el("div", { style: "display: flex; align-items: center; gap: 4px; border-left: 1px solid var(--border-color); padding-left: 8px;" }, [
+          el("span", { style: "font-size: 0.78rem; color: var(--text-muted); font-weight: 600;" }, ["W:"]),
+          el("div", { class: "stepper" }, [widthInput]),
+          el("span", { style: "font-size: 0.78rem; color: var(--text-muted); font-weight: 600;" }, ["L:"]),
+          el("div", { class: "stepper", style: "display: flex; align-items: center;" }, [
+            lengthInput,
+            unitBtn
+          ]),
+        ]),
+
+        el("button", {
+          class: "btn-ghost",
+          title: "Choose which fabric dimension is the Cross-Grain (selvedge-to-selvedge width)",
+          onclick: () => {
+            Engine.pushHistory();
+            fab.crossGrainAxis = crossAxis === "width" ? "length" : "width";
+            Engine.saveSettings();
+            actions.onToolChange("layout");
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["swap_horiz"]),
+          crossAxis === "width" ? "Cross-Grain: Width" : "Cross-Grain: Length"
+        ]),
+
+        el("button", {
+          class: `btn-ghost ${isDirectional ? "active" : ""}`,
+          title: "Directional / Nap: Force all pieces to keep top-to-bottom orientation (no 180° flip)",
+          onclick: () => {
+            Engine.pushHistory();
+            fab.directional = !isDirectional;
+            Engine.saveSettings();
+            actions.onToolChange("layout");
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["south"]),
+          "Directional / Nap"
+        ]),
+
+        el("button", {
+          class: "btn-ghost",
+          title: "Rotate selected piece(s) to align parallel with fabric grainline (and top-to-bottom for single arrows)",
+          onclick: () => {
+            Engine.snapSelectedPiecesToGrain();
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["straighten"]),
+          "Snap to Grain"
+        ]),
+
+        el("button", {
+          class: "btn-primary",
+          style: "height: 32px; padding: 0 0.75rem; display: flex; align-items: center; gap: 4px; font-size: 0.82rem;",
+          title: "Automatically pack all visible, unlocked pieces inside the fabric rectangle without flipping and respecting grainlines/arrows",
+          onclick: () => {
+            const res = Engine.autofitPieces();
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+            if (res.unplacedNames.length > 0) {
+              showToast(`Placed ${res.placedCount} piece(s). Doesn't fit: ${res.unplacedNames.join(", ")}`);
+            } else if (res.placedCount > 0) {
+              const u = fab.unit || "in";
+              const ppi = u === "in" ? 96 : 96 / 2.54;
+              const usedL = (res.usedLengthPx / ppi).toFixed(1);
+              showToast(`Autofit ${res.placedCount} piece(s) (Used length: ${usedL} ${u})`);
+            }
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["auto_awesome_mosaic"]),
+          "Autofit"
         ])
       ])
     );

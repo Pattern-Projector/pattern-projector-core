@@ -180,6 +180,7 @@ export async function renderEditView(): Promise<ViewResult> {
   function createToolbar() { return renderEditToolbar({
     onToolChange: () => {
       canvasContext.updateTransform();
+      canvasContext.renderDrawings();
       refreshUI();
     },
     onUndo: () => {
@@ -189,7 +190,40 @@ export async function renderEditView(): Promise<ViewResult> {
         refreshUI();
       }
     },
-    onFitToScreen: () => {},
+    onFitToScreen: () => {
+      const ws = canvasContext.workspace;
+      const vw = ws.clientWidth || 800;
+      const vh = ws.clientHeight || 600;
+      const fab = Engine.settings.fabricDimensions;
+      const ppi = fab.unit === "in" ? 96 : 96 / 2.54;
+      const fw = Math.max(100, fab.width * ppi);
+      const fh = Math.max(100, fab.length * ppi);
+
+      let totalBounds = Engine.paperScope ? new Engine.paperScope.Rectangle(0, 0, fw, fh) : null;
+      if (Engine.paperScope && Engine.paperScope.project) {
+        Engine.paperScope.project.layers.forEach(layer => {
+          if (layer.name !== "Background" && layer.visible) {
+            const lb = Engine.getLayerContentBounds(layer);
+            if (lb && lb.width > 0 && lb.height > 0) {
+              totalBounds = totalBounds ? totalBounds.unite(lb) : lb.clone();
+            }
+          }
+        });
+      }
+
+      const targetW = totalBounds ? Math.max(100, totalBounds.width) : fw;
+      const targetH = totalBounds ? Math.max(100, totalBounds.height) : fh;
+      const targetCx = totalBounds ? totalBounds.center.x : fw / 2;
+      const targetCy = totalBounds ? totalBounds.center.y : fh / 2;
+
+      const zoom = Math.max(0.02, Math.min((vw * 0.88) / targetW, (vh * 0.88) / targetH, 2));
+      Engine.settings.zoom = Math.round(zoom * 1000) / 1000;
+      Engine.settings.panX = (fw / 2 - targetCx) * Engine.settings.zoom;
+      Engine.settings.panY = (fh / 2 - targetCy) * Engine.settings.zoom;
+      Engine.saveSettings();
+      canvasContext.updateTransform();
+      canvasContext.renderDrawings();
+    },
     onFlipH: () => {
       Engine.flipHorizontal();
       canvasContext.renderDrawings();

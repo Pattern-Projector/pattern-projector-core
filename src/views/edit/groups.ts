@@ -17,8 +17,9 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
 
   const actions = {
     refresh: () => {
-      if (panel.isConnected && panel.parentElement) {
-        panel.replaceWith(renderGroupsPanel(opts));
+      const nextPanel = renderGroupsPanel(opts);
+      if (panel.isConnected && panel.parentNode) {
+        panel.parentNode.replaceChild(nextPanel, panel);
       }
     }
   };
@@ -233,6 +234,7 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
           Engine.settings.selectedLayerNames = [];
         }
         Engine.saveSettings();
+        opts?.renderDrawings?.();
         actions.refresh();
       }
     }) as HTMLInputElement;
@@ -245,6 +247,7 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
       const isActive = layer === activeLayer;
       const isSelected = Engine.settings.selectedLayerNames?.includes(layer.name) ?? false;
       const isLocked = Engine.isLayerLocked(layer);
+      const isVisible = Engine.isLayerVisible(layer);
       
       const startRenaming = (spanEl: HTMLElement) => {
         if (isLocked) return;
@@ -273,6 +276,9 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
             if (Engine.settings.lockedLayerNames) {
               Engine.settings.lockedLayerNames = Engine.settings.lockedLayerNames.map(n => n === oldName ? newName : n);
             }
+            if (Engine.settings.hiddenLayerNames) {
+              Engine.settings.hiddenLayerNames = Engine.settings.hiddenLayerNames.map(n => n === oldName ? newName : n);
+            }
             Engine.saveSettings();
           }
           actions.refresh();
@@ -294,7 +300,7 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
       };
 
       const nameSpan = el("span", {
-        style: `flex: 1; font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; ${!layer.visible ? "opacity: 0.4;" : isLocked ? "opacity: 0.75;" : ""}`
+        style: `flex: 1; font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; ${!isVisible ? "opacity: 0.4;" : isLocked ? "opacity: 0.75;" : ""}`
       }, [layer.name || `Group ${layers.length - 1 - idx}`]);
 
       // Double-click to rename
@@ -334,6 +340,7 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
             Engine.settings.selectedLayerNames = Engine.settings.selectedLayerNames.filter(n => n !== layer.name);
           }
           Engine.saveSettings();
+          opts?.renderDrawings?.();
           actions.refresh();
         }
       }) as HTMLInputElement;
@@ -357,6 +364,7 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
           layer.activate();
           Engine.settings.activeLayerName = layer.name;
           Engine.saveSettings();
+          opts?.renderDrawings?.();
           actions.refresh();
         }
       }, [
@@ -380,12 +388,11 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
           title: "Toggle Visibility",
           onclick: (e: Event) => {
             e.stopPropagation();
-            Engine.pushHistory();
-            layer.visible = !layer.visible;
-            Engine.saveSettings();
+            Engine.setLayerVisible(layer, !isVisible);
             actions.refresh();
+            opts?.renderDrawings?.();
           }
-        }, [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [layer.visible ? "visibility" : "visibility_off"])]),
+        }, [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [isVisible ? "visibility" : "visibility_off"])]),
         
         el("button", {
           style: `width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: ${isLocked ? "not-allowed" : "pointer"}; color: var(--text-muted); opacity: ${isLocked ? "0.3" : "1"};`,

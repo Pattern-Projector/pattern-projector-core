@@ -198,6 +198,55 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(scope.project.getItem({ match: (item: any) => item.id === saPath!.id })).toBeNull();
   });
 
+  it('resolves source path when clicking existing seam allowance even after JSON re-import and prevents spikes on one-sided curves', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Bodice" });
+    layer.activate();
+    Engine.settings.activeLayerName = "Bodice";
+
+    // Create a closed path with a one-sided bezier handle (handleIn = 0, handleOut != 0) like an armhole corner
+    const p = new scope.Path();
+    p.add(new scope.Segment(new scope.Point(100, 100), new scope.Point(0, 0), new scope.Point(0, 40)));
+    p.add(new scope.Segment(new scope.Point(200, 200), new scope.Point(0, 0), new scope.Point(0, 0)));
+    p.add(new scope.Segment(new scope.Point(200, 350), new scope.Point(0, 0), new scope.Point(0, 0)));
+    p.add(new scope.Segment(new scope.Point(100, 350), new scope.Point(0, 0), new scope.Point(0, 0)));
+    p.closed = true;
+
+    const sa1 = Engine.applySeamAllowanceToPath(p);
+    expect(sa1).not.toBeNull();
+    // Seam allowance bounds should stay tight around [100..200, 100..350] + ~48px (0.5in), never shooting off
+    expect(sa1!.bounds.left).toBeGreaterThan(20);
+    expect(sa1!.bounds.right).toBeLessThan(280);
+
+    // Simulate undo/redo or reload where Paper.js item.id changes
+    const json = scope.project.exportJSON({ asString: true });
+    scope.project.clear();
+    scope.project.importJSON(json);
+
+    const reimportedSA = scope.project.getItems({
+      match: (i: any) => !!i.data?.isSeamAllowance
+    })[0] as paper.Path;
+    expect(reimportedSA).toBeDefined();
+
+    // Clicking the reimported SA path must resolve back to the original pattern path, not apply SA on SA
+    const resolved = Engine.resolveSeamSourcePath(reimportedSA);
+    expect(resolved.data?.isSeamAllowance).toBeFalsy();
+
+    // Updating a single segment override replaces the old SA rather than stacking a second SA
+    Engine.setActiveSeamAllowancePath(resolved, 1);
+    Engine.updateSelectedSeamAllowanceSegment(1.5);
+
+    const allSAs = scope.project.getItems({
+      match: (i: any) => !!i.data?.isSeamAllowance
+    });
+    expect(allSAs.length).toBe(1);
+    expect(resolved.data.segmentOverrides[1]).toBe(1.5);
+  });
+
   it('applies seam allowance to a mirrored piece and ignores center line', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
@@ -246,7 +295,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Math.round(saPath.bounds.width)).toBe(296);
   });
 
-  it('duplicates selected or active items with an offset', () => {
+  it('duplicates group into a new group, flips it, and offsets it without overlapping', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -261,14 +310,15 @@ describe('Edit Engine (Paper.js version)', () => {
 
     const duplicated = Engine.duplicateSelection();
     expect(duplicated.length).toBe(1);
-    const nonHelpers = layer.children.filter((c: any) => !c.data?.isHelper);
-    expect(nonHelpers.length).toBe(2);
 
-    const dup = nonHelpers[1] as paper.Path;
+    const dup = duplicated[0] as paper.Path;
+    expect(dup.layer).not.toBe(layer);
+    expect(dup.layer.name).toBe("Group 1 Copy");
+    expect(Engine.settings.activeLayerName).toBe("Group 1 Copy");
     expect(dup.selected).toBe(true);
     expect(p.selected).toBe(false);
-    expect(dup.position.x).toBe(p.position.x + 20);
-    expect(dup.position.y).toBe(p.position.y + 20);
+    expect(dup.bounds.left).toBeGreaterThan(p.bounds.right);
+    expect(dup.bounds.intersects(p.bounds)).toBe(false);
   });
 
   it('supports copy and paste clipboard operations', () => {
@@ -295,7 +345,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(clone.position.y).toBe(120);
   });
 
-  it('creates linked mirror and live-syncs edits bidirectionally', () => {
+  it('creates linked mirror in a new group and live-syncs edits bidirectionally', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -312,23 +362,24 @@ describe('Edit Engine (Paper.js version)', () => {
     p.closed = true;
     p.selected = true;
 
-    const partner = Engine.createLinkedMirror(p);
+    const partner = Engine.createLinkedMirror(p) as paper.Path;
     expect(partner).not.toBeNull();
-    const nonHelpers = layer.children.filter((c: any) => !c.data?.isHelper);
-    expect(nonHelpers.length).toBe(2);
-    expect(p.data.linkedPartnerId).toBe(partner!.id);
-    expect(partner!.data.linkedPartnerId).toBe(p.id);
+    expect(partner.layer).not.toBe(layer);
+    expect(partner.layer.name).toBe("Group 1 Mirror");
+    expect(partner.bounds.intersects(p.bounds)).toBe(false);
+    expect(p.data.linkedPartnerId).toBe(partner.id);
+    expect(partner.data.linkedPartnerId).toBe(p.id);
 
     // Modify a point on the source path and sync
     p.segments[0].point = new scope.Point(80, 100);
     Engine.syncLinkedPaths(p);
 
     // Partner path should have synced and scaled/flipped horizontally
-    expect(partner!.segments.length).toBe(p.segments.length);
+    expect(partner.segments.length).toBe(p.segments.length);
 
-    partner!.segments[1].point = new scope.Point(partner!.segments[1].point.x + 10, partner!.segments[1].point.y);
-    Engine.syncLinkedPaths(partner!);
-    expect(p.segments.length).toBe(partner!.segments.length);
+    partner.segments[1].point = new scope.Point(partner.segments[1].point.x + 10, partner.segments[1].point.y);
+    Engine.syncLinkedPaths(partner);
+    expect(p.segments.length).toBe(partner.segments.length);
   });
 
   it('runs bust adjustment alteration workflow', () => {
@@ -399,5 +450,122 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(AlterEngine.alterState.mode).toBe("none");
     expect(layer.children.length).toBe(1);
     expect((layer.children[0] as paper.Path).closed).toBe(true);
+  });
+
+  it('snaps single-arrow grainlines top-to-bottom and parallel grainlines to fabric grain', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    Engine.settings.fabricDimensions = {
+      width: 20,
+      length: 30,
+      unit: "in",
+      crossGrainAxis: "width",
+      directional: false,
+      gap: 0.25
+    };
+
+    const layer = new scope.Layer({ name: "Piece 1" });
+    layer.activate();
+    new scope.Path.Rectangle(new scope.Rectangle(100, 100, 100, 200));
+
+    // Create a grainline with single arrow at "end", currently pointing UP (from y=250 to y=150, angle -90)
+    const glGroup = new scope.Group();
+    Engine.renderGrainlineContent(
+      glGroup,
+      new scope.Point(150, 250),
+      new scope.Point(150, 150),
+      "end",
+      "GRAINLINE"
+    );
+
+    const { hasOneWayArrow } = Engine.snapLayerToGrain(layer);
+    expect(hasOneWayArrow).toBe(true);
+
+    // After snapping, the arrow vector (endPt - startPt) must point top-to-bottom (+Y, angle +90)
+    const info = Engine.getLayerGrainInfo(layer);
+    expect(info.oneWayVector).not.toBeNull();
+    expect(Math.round(info.oneWayVector!.angle)).toBe(90);
+    expect(info.oneWayVector!.y).toBeGreaterThan(0);
+  });
+
+  it('autofits multiple pieces inside fabric rectangle without flipping and respecting grainlines', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(1200, 1200));
+    Engine.setPaperScope(scope);
+
+    // 10 in wide by 10 in long fabric (960x960 px)
+    Engine.settings.fabricDimensions = {
+      width: 10,
+      length: 10,
+      unit: "in",
+      crossGrainAxis: "width",
+      directional: false,
+      gap: 0.25
+    };
+
+    // Piece 1: 300x400 px with horizontal single-arrow grainline (should rotate 90 deg to 400x300 and point down)
+    const layer1 = new scope.Layer({ name: "Bodice Front" });
+    layer1.activate();
+    new scope.Path.Rectangle(new scope.Rectangle(500, 500, 300, 400));
+    const gl1 = new scope.Group();
+    Engine.renderGrainlineContent(
+      gl1,
+      new scope.Point(550, 700),
+      new scope.Point(750, 700),
+      "end",
+      "GRAINLINE"
+    );
+
+    // Piece 2: 250x300 px overlapping Piece 1, with two-arrow grainline
+    const layer2 = new scope.Layer({ name: "Sleeve" });
+    layer2.activate();
+    new scope.Path.Rectangle(new scope.Rectangle(520, 520, 250, 300));
+    const gl2 = new scope.Group();
+    Engine.renderGrainlineContent(
+      gl2,
+      new scope.Point(600, 550),
+      new scope.Point(600, 750),
+      "both",
+      "GRAINLINE"
+    );
+
+    // Piece 3: Hidden group outside fabric (should be ignored by autofit and not moved)
+    const hiddenLayer = new scope.Layer({ name: "Hidden Pocket" });
+    hiddenLayer.activate();
+    const hiddenRect = new scope.Path.Rectangle(new scope.Rectangle(2000, 2000, 200, 200));
+    Engine.setLayerVisible(hiddenLayer, false);
+
+    const res = Engine.autofitPieces();
+    expect(res.placedCount).toBe(2);
+    expect(res.unplacedNames.length).toBe(0);
+
+    // Hidden group must remain at its original position
+    expect(hiddenRect.bounds.left).toBeCloseTo(2000);
+    expect(hiddenRect.bounds.top).toBeCloseTo(2000);
+
+    const b1 = Engine.getLayerContentBounds(layer1)!;
+    const b2 = Engine.getLayerContentBounds(layer2)!;
+
+    // Both visible pieces should be inside the 960x960 fabric rectangle
+    expect(b1.left).toBeGreaterThanOrEqual(0);
+    expect(b1.top).toBeGreaterThanOrEqual(0);
+    expect(b1.right).toBeLessThanOrEqual(960);
+    expect(b1.bottom).toBeLessThanOrEqual(960);
+
+    expect(b2.left).toBeGreaterThanOrEqual(0);
+    expect(b2.top).toBeGreaterThanOrEqual(0);
+    expect(b2.right).toBeLessThanOrEqual(960);
+    expect(b2.bottom).toBeLessThanOrEqual(960);
+
+    // Pieces should not overlap
+    expect(b1.intersects(b2)).toBe(false);
+
+    // Piece 1's single arrow must point top-to-bottom (+90 deg)
+    const info1 = Engine.getLayerGrainInfo(layer1);
+    expect(Math.round(info1.oneWayVector!.angle)).toBe(90);
   });
 });
