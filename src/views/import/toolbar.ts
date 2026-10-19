@@ -129,7 +129,77 @@ export function createPathList(callbacks: PathListCallbacks) {
 
 import { getWizardSteps } from "./wizard-steps";
 import { renderCalibrateControls } from "@/components/calibrate-grid";
+import type { ImageEnhanceSettings } from "@/lib/image-unwarp";
 
+export function renderEnhanceMenu(
+  enhanceSettings: ImageEnhanceSettings,
+  onEnhanceChange: (options?: { cropChanged?: boolean; refreshToolbar?: boolean }) => void
+): HTMLElement[] {
+  const cropBtn = el("button", {
+    class: `layer-chip ${enhanceSettings.cropToGrid ? "active" : ""}`,
+    style: "height: 38px;",
+    title: "Crop to the calibrated grid area",
+    onclick: () => {
+      enhanceSettings.cropToGrid = !enhanceSettings.cropToGrid;
+      onEnhanceChange({ cropChanged: true, refreshToolbar: true });
+    },
+  }, [
+    el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["crop"]),
+    "Crop to Grid",
+  ]);
+
+  const cleanBgBtn = el("button", {
+    class: `layer-chip ${enhanceSettings.cleanBackground ? "active" : ""}`,
+    style: "height: 38px;",
+    title: "Remove shadows and whiten background using SVG blur + divide",
+    onclick: () => {
+      enhanceSettings.cleanBackground = !enhanceSettings.cleanBackground;
+      onEnhanceChange({ cropChanged: false, refreshToolbar: true });
+    },
+  }, [
+    el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["auto_fix_high"]),
+    "Clean Background",
+  ]);
+
+  const stickyControls = el("div", {
+    class: "shared-sticky-controls",
+    style: enhanceSettings.cleanBackground ? "" : "border-right: none; padding-right: 0;",
+  }, [cropBtn, cleanBgBtn]);
+
+  const sliderControls: HTMLElement[] = [];
+  if (enhanceSettings.cleanBackground) {
+    sliderControls.push(
+      el("div", { class: "control-group blur-radius-group" }, [
+        el("label", {}, ["Blur Radius"]),
+        renderStepper(enhanceSettings.blurRadius, 1, 200, (val) => {
+          enhanceSettings.blurRadius = val;
+          onEnhanceChange({ cropChanged: false, refreshToolbar: false });
+        }, 2),
+      ]),
+      el("div", { class: "control-group contrast-group" }, [
+        el("label", {}, ["Contrast"]),
+        renderStepper(enhanceSettings.contrast, 1, 10, (val) => {
+          enhanceSettings.contrast = val;
+          onEnhanceChange({ cropChanged: false, refreshToolbar: false });
+        }, 0.25),
+      ]),
+      el("div", { class: "control-group erode-group" }, [
+        el("label", {}, ["Erode"]),
+        renderStepper(enhanceSettings.erode, 0, 10, (val) => {
+          enhanceSettings.erode = val;
+          onEnhanceChange({ cropChanged: false, refreshToolbar: false });
+        }, 0.5),
+      ])
+    );
+  }
+
+  return [
+    el("div", { class: "shared-tab-container styles-tab-container enhance-tab-container" }, [
+      stickyControls,
+      ...sliderControls,
+    ]),
+  ];
+}
 
 export function renderImportToolbar(
   s: ToolbarState,
@@ -143,7 +213,9 @@ export function renderImportToolbar(
   calibrateSettings: any,
   onNavigate: (index: number) => void,
   onImport: () => void,
-  pathList?: HTMLElement
+  pathList?: HTMLElement,
+  enhanceSettings?: ImageEnhanceSettings,
+  onEnhanceChange?: (options?: { cropChanged?: boolean; refreshToolbar?: boolean }) => void
 ) {
   const steps = getWizardSteps(outputMode, hasLayers, isImage);
   const stepName = steps[stepIndex];
@@ -172,7 +244,7 @@ export function renderImportToolbar(
 
   const globalActions = [];
 
-  if (isImage) {
+  if (isImage && stepName === "Calibrate") {
     const calibrateControls = renderCalibrateControls(calibrateSettings, actions.refreshView, () => {
       if (calibrateSettings) {
         const container = document.querySelector(".import-wizard-body") as HTMLElement;
@@ -219,7 +291,7 @@ export function renderImportToolbar(
     );
   }
 
-  state.headerToolbar = el("div", { class: "toolbar-header-promotion import-wizard-header" }, isImage ? [] : [stepIndicator]);
+  state.headerToolbar = el("div", { class: "toolbar-header-promotion import-wizard-header" }, [stepIndicator]);
   state.headerActions = globalActions;
 
   let content: HTMLElement[] = [];
@@ -233,6 +305,8 @@ export function renderImportToolbar(
     content = [lineStyleList];
   } else if (stepName === "Paths" && pathList) {
     content = [pathList];
+  } else if (stepName === "Enhance" && enhanceSettings && onEnhanceChange) {
+    content = renderEnhanceMenu(enhanceSettings, onEnhanceChange);
   }
 
   if (content.length === 0) {

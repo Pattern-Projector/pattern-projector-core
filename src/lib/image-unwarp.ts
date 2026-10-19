@@ -1,7 +1,117 @@
 import { getPerspectiveTransform, transformPoint, Point } from "./canvas-utils";
 import type { CalibrateSettings } from "@/views/project/engine";
 
-export async function unwarpImageToSvg(file: Blob, fileName: string, settings: CalibrateSettings): Promise<File> {
+export interface ImageEnhanceSettings {
+  cropToGrid: boolean;
+  cleanBackground: boolean;
+  blurRadius: number;
+  contrast: number;
+  erode: number;
+}
+
+export interface UnwarpedImageData {
+  dataUrl: string;
+  croppedDataUrl?: string;
+  minX: number;
+  minY: number;
+  outW: number;
+  outH: number;
+  physW: number;
+  physH: number;
+  ppi: number;
+  scaleDown: number;
+  outCanvas: HTMLCanvasElement;
+}
+
+export function getCroppedDataUrl(unwarped: UnwarpedImageData): string {
+  if (unwarped.croppedDataUrl) return unwarped.croppedDataUrl;
+  const { outCanvas, minX, minY, physW, physH, scaleDown } = unwarped;
+  const cropX = Math.round((0 - minX) * scaleDown);
+  const cropY = Math.round((0 - minY) * scaleDown);
+  const cropW = Math.max(1, Math.round(physW * scaleDown));
+  const cropH = Math.max(1, Math.round(physH * scaleDown));
+  const cropCanvas = document.createElement("canvas");
+  cropCanvas.width = cropW;
+  cropCanvas.height = cropH;
+  const ctx = cropCanvas.getContext("2d")!;
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, cropW, cropH);
+  ctx.drawImage(outCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
+  unwarped.croppedDataUrl = cropCanvas.toDataURL("image/jpeg", 1.0);
+  return unwarped.croppedDataUrl;
+}
+
+export function buildEnhanceFilterDefs(enhance?: Partial<ImageEnhanceSettings>, ppi: number = 300): string {
+  const cleanBg = enhance?.cleanBackground ?? false;
+  const erode = enhance?.erode ?? 0;
+  if (!cleanBg && erode <= 0) return "";
+
+  const blurRadius = enhance?.blurRadius ?? 16;
+  const contrast = enhance?.contrast ?? 3.25;
+  const stdDev = Math.max(1, Number((blurRadius * (ppi / 150)).toFixed(1)));
+  const primitives: string[] = [];
+  let lastResult = "SourceGraphic";
+
+  if (cleanBg) {
+    primitives.push(
+      `      <feGaussianBlur in="${lastResult}" stdDeviation="${stdDev}" edgeMode="duplicate" result="blurred" />`,
+      `      <feComponentTransfer in="blurred" result="invertedBlur">`,
+      `        <feFuncR type="linear" slope="-1" intercept="1" />`,
+      `        <feFuncG type="linear" slope="-1" intercept="1" />`,
+      `        <feFuncB type="linear" slope="-1" intercept="1" />`,
+      `      </feComponentTransfer>`,
+      `      <feBlend in="invertedBlur" in2="${lastResult}" mode="color-dodge" result="divided" />`
+    );
+    lastResult = "divided";
+
+    if (contrast !== 1) {
+      const intercept = Number((1 - contrast * 0.98).toFixed(3));
+      primitives.push(
+        `      <feComponentTransfer in="${lastResult}" result="contrasted">`,
+        `        <feFuncR type="linear" slope="${contrast}" intercept="${intercept}" />`,
+        `        <feFuncG type="linear" slope="${contrast}" intercept="${intercept}" />`,
+        `        <feFuncB type="linear" slope="${contrast}" intercept="${intercept}" />`,
+        `      </feComponentTransfer>`
+      );
+      lastResult = "contrasted";
+    }
+  }
+
+  if (erode > 0) {
+    primitives.push(
+      `      <feMorphology in="${lastResult}" operator="erode" radius="${erode}" result="eroded" />`
+    );
+    lastResult = "eroded";
+  }
+
+  return `  <defs>\n    <filter id="enhance-filter" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">\n${primitives.join("\n")}\n    </filter>\n  </defs>\n`;
+}
+
+export function buildUnwarpedSvg(
+  unwarped: UnwarpedImageData,
+  enhance?: Partial<ImageEnhanceSettings>
+): { svgString: string; widthIn: number; heightIn: number } {
+  const crop = enhance?.cropToGrid ?? false;
+  const { minX, minY, outW, outH, physW, physH, ppi } = unwarped;
+  const vbX = crop ? 0 : minX;
+  const vbY = crop ? 0 : minY;
+  const vbW = crop ? Math.max(1, Math.round(physW)) : outW;
+  const vbH = crop ? Math.max(1, Math.round(physH)) : outH;
+  const imgHref = crop ? getCroppedDataUrl(unwarped) : unwarped.dataUrl;
+  const filterDefs = buildEnhanceFilterDefs(enhance, ppi);
+  const hasFilter = filterDefs.length > 0;
+  const imageTag = `<image href="${imgHref}" x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" />`;
+  const bodyContent = hasFilter
+    ? `  <g filter="url(#enhance-filter)">\n    ${imageTag}\n  </g>`
+    : `  ${imageTag}`;
+  const widthIn = vbW / ppi;
+  const heightIn = vbH / ppi;
+
+  const svgString = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vbX} ${vbY} ${vbW} ${vbH}" width="${widthIn}in" height="${heightIn}in">\n${filterDefs}${bodyContent}\n</svg>`;
+  return { svgString, widthIn, heightIn };
+}
+
+export async function unwarpImage(file: Blob, settings: CalibrateSettings): Promise<UnwarpedImageData> {
   const { points, unit, handleUnitsX, handleUnitsY } = settings;
   const imgUrl = URL.createObjectURL(file);
   const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -10,6 +120,7 @@ export async function unwarpImageToSvg(file: Blob, fileName: string, settings: C
     i.onerror = reject;
     i.src = imgUrl;
   });
+  URL.revokeObjectURL(imgUrl);
 
   const srcW = img.naturalWidth;
   const srcH = img.naturalHeight;
@@ -24,8 +135,10 @@ export async function unwarpImageToSvg(file: Blob, fileName: string, settings: C
   const srcPts = points.slice(0, 4).map(p => ({ x: p.x * srcW, y: p.y * srcH }));
   const ppi = 300;
   const scale = unit === "cm" ? 1 / 2.54 : 1;
-  const physW = handleUnitsX * scale * ppi;
-  const physH = handleUnitsY * scale * ppi;
+  const gridW = settings.calibrationMode === "custom_grid" ? (settings.width || handleUnitsX) : handleUnitsX;
+  const gridH = settings.calibrationMode === "custom_grid" ? (settings.height || handleUnitsY) : handleUnitsY;
+  const physW = gridW * scale * ppi;
+  const physH = gridH * scale * ppi;
 
   const dstPts = [
     { x: 0, y: 0 },
@@ -113,15 +226,30 @@ export async function unwarpImageToSvg(file: Blob, fileName: string, settings: C
   }
 
   outCtx.putImageData(outImgData, 0, 0);
-
-  // Generate SVG
   const dataUrl = outCanvas.toDataURL("image/jpeg", 1.0);
-  
-  // If we scaled down, the bounding box must remain physically accurate.
-  // The viewBox covers the original computed logical dimensions.
-  const svgString = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${minX} ${minY} ${outW} ${outH}" width="${outW / ppi}in" height="${outH / ppi}in">
-  <image href="${dataUrl}" x="${minX}" y="${minY}" width="${outW}" height="${outH}" />
-</svg>`;
+
+  return {
+    dataUrl,
+    minX,
+    minY,
+    outW,
+    outH,
+    physW,
+    physH,
+    ppi,
+    scaleDown,
+    outCanvas,
+  };
+}
+
+export async function unwarpImageToSvg(
+  file: Blob,
+  fileName: string,
+  settings: CalibrateSettings,
+  enhance?: Partial<ImageEnhanceSettings>
+): Promise<File> {
+  const unwarped = await unwarpImage(file, settings);
+  const { svgString } = buildUnwarpedSvg(unwarped, enhance);
 
   const blob = new Blob([svgString], { type: "image/svg+xml" });
   let newName = fileName;

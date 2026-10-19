@@ -1,6 +1,6 @@
 export function getWizardSteps(outputMode: "svg" | "pdf", hasLayers: boolean, isImage: boolean = false): string[] {
   if (isImage) {
-    return ["Output", "Calibrate"];
+    return ["Output", "Calibrate", "Enhance"];
   }
 
   if (outputMode === "svg") {
