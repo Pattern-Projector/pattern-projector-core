@@ -19,6 +19,7 @@ describe("Header Component", () => {
     document.body.appendChild(header);
 
     expect(header.querySelector(".header-left")).not.toBeNull();
+    expect(header.querySelector(".header-left button .material-symbols-rounded")?.textContent).toBe("menu");
     expect(header.querySelector(".header-right")).not.toBeNull();
     expect(header.querySelector(".header-toolbar-container")).not.toBeNull();
   });

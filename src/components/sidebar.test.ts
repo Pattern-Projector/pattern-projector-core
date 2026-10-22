@@ -72,4 +72,52 @@ describe("Sidebar Component", () => {
     expect(Engine.settings.isCalibrating).toBe(false);
     expect(notifySpy).toHaveBeenCalled();
   });
+
+  it("opens an additional sidebar to the right on wide screens and collapses it when choosing another main option", () => {
+    Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 1024 });
+    state.silentSetView("load");
+    toggleSidebar();
+
+    expect(document.querySelectorAll(".sidebar-drawer").length).toBe(1);
+
+    const langBtn = Array.from(document.querySelectorAll(".sidebar-main .menu-item")).find(
+      (el) => el.textContent?.includes("language")
+    ) as HTMLButtonElement;
+    langBtn.click();
+
+    const drawers = document.querySelectorAll(".sidebar-drawer");
+    expect(drawers.length).toBe(2);
+    expect(drawers[0].classList.contains("sidebar-main")).toBe(true);
+    expect(drawers[1].classList.contains("sidebar-secondary")).toBe(true);
+
+    const themeBtn = document.querySelector(".sidebar-main .btn-theme-toggle") as HTMLButtonElement;
+    themeBtn.click();
+
+    expect(document.querySelectorAll(".sidebar-drawer").length).toBe(1);
+    expect(document.querySelector(".sidebar-secondary")).toBeNull();
+  });
+
+  it("uses single sidebar with back button on smaller screens where multiple widths do not fit", () => {
+    Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 600 });
+    state.silentSetView("load");
+    toggleSidebar();
+
+    const langBtn = Array.from(document.querySelectorAll(".menu-item")).find(
+      (el) => el.textContent?.includes("language")
+    ) as HTMLButtonElement;
+    langBtn.click();
+
+    const drawers = document.querySelectorAll(".sidebar-drawer");
+    expect(drawers.length).toBe(1);
+    expect(document.querySelector(".sidebar-secondary")).toBeNull();
+
+    const backBtn = Array.from(document.querySelectorAll(".sidebar-header button")).find(
+      (el) => el.textContent?.includes("arrow_back")
+    ) as HTMLButtonElement;
+    expect(backBtn).toBeDefined();
+    backBtn.click();
+
+    expect(document.querySelectorAll(".sidebar-drawer").length).toBe(1);
+    expect(document.querySelector(".sidebar-header button .material-symbols-rounded")?.textContent).not.toBe("arrow_back");
+  });
 });

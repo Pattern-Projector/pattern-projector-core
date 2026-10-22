@@ -6,7 +6,6 @@ import { el, isStandalonePWA } from "@/lib/dom";
 import { renderViewSelector } from "@/components/view-selector";
 import { invalidateLoadViewCache } from "@/views/load";
 import { toggleSidebar } from "@/components/sidebar";
-import { LOGO_SVG } from "@/components/icons";
 import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import "@/components/header/index.css";
@@ -46,9 +45,6 @@ export function renderHeader() {
       state.triggerNotify();
     },
   });
-
-  const logoIcon = el("div", { class: "logo-icon" });
-  logoIcon.innerHTML = LOGO_SVG;
 
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
   const isAndroid = /Android/.test(navigator.userAgent);
@@ -129,7 +125,7 @@ export function renderHeader() {
     actions.push(installBtn);
   }
 
-  actions.push(
+  const headerLeftContent = [
     el(
       "button",
       {
@@ -138,17 +134,7 @@ export function renderHeader() {
       },
       [el("span", { class: "material-symbols-rounded" }, ["menu"])],
     ),
-  );
-
-  const headerLeftContent = [];
-  if (state.view === "load") {
-    // Only show logo on Home page, slightly bigger
-    logoIcon.style.transform = "scale(1.2)";
-    logoIcon.style.transformOrigin = "left center";
-    headerLeftContent.push(
-      el("div", { class: "logo", id: "logo-home", style: "display: flex; align-items: center; padding-left: 0.5rem;" }, [logoIcon])
-    );
-  }
+  ];
 
   const header = el("header", { class: "app-header", "data-view": state.view }, [
     el("div", { class: "header-content" }, [

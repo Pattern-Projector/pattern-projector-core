@@ -10,11 +10,18 @@ import { el, isFullscreen, requestFullscreen, exitFullscreen } from "@/lib/dom";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
 import * as Engine from "@/views/project/engine";
 import { isViewSupported } from "@/lib/file-utils";
+import { LOGO_SVG } from "@/components/icons";
 
 import docsSections from "@/docs.md";
 
 type SidebarSection = "main" | "language" | "settings" | "support" | "about" | "overlays" | "scale" | "docs";
 let currentSidebarSection: SidebarSection = "main";
+
+const MULTI_SIDEBAR_MIN_WIDTH = 800;
+
+function isMultiSidebarMode(): boolean {
+  return window.innerWidth >= MULTI_SIDEBAR_MIN_WIDTH;
+}
 
 export function openDocs(section?: string) {
   const existing = document.querySelector(".sidebar-overlay");
@@ -44,16 +51,34 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
 
   currentSidebarSection = initialSection;
   const container = document.body;
+  let isInitialRender = true;
+  let previousSection: SidebarSection = initialSection;
 
   const updateSidebar = () => {
     const existingSidebar = document.querySelector(".sidebar-overlay");
     if (existingSidebar) {
+      isInitialRender = false;
       existingSidebar.replaceWith(renderSidebar());
+      previousSection = currentSidebarSection;
     }
   };
 
-  const renderSectionContent = (): Node[] => {
-    switch (currentSidebarSection) {
+  let wasMultiMode = isMultiSidebarMode();
+  const handleResize = () => {
+    if (!document.querySelector(".sidebar-overlay")) {
+      window.removeEventListener("resize", handleResize);
+      return;
+    }
+    const nowMultiMode = isMultiSidebarMode();
+    if (nowMultiMode !== wasMultiMode) {
+      wasMultiMode = nowMultiMode;
+      updateSidebar();
+    }
+  };
+  window.addEventListener("resize", handleResize);
+
+  const renderSectionContent = (section: SidebarSection = currentSidebarSection): Node[] => {
+    switch (section) {
       case "main": {
         const fileName = state.currentFileName;
         const mimeType = state.fileData?.type;
@@ -155,6 +180,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
               themes[(themes.indexOf(currentTheme as any) + 1) % themes.length];
             document.documentElement.dataset.theme = nextTheme;
             localStorage.setItem(STORAGE_KEYS.THEME, nextTheme);
+            currentSidebarSection = "main";
             state.triggerNotify();
             updateSidebar();
           }
@@ -182,6 +208,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           onclick: () => {
             const nextRole = syncRoles[(syncRoles.indexOf(state.syncRole) + 1) % syncRoles.length];
             state.syncRole = nextRole;
+            currentSidebarSection = "main";
             state.triggerNotify();
             updateSidebar();
           }
@@ -201,6 +228,7 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
             } else if (!state.autoFullScreen && isFullscreen()) {
               exitFullscreen();
             }
+            currentSidebarSection = "main";
             updateSidebar();
           }
         }, [
@@ -217,34 +245,13 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           themeButton,
           syncButton,
           autoFullScreenButton,
-          menuItem("language", "language", () => {
-            currentSidebarSection = "language";
-            updateSidebar();
-          }),
-          menuItem("grid_on", "overlays", () => {
-            currentSidebarSection = "overlays";
-            updateSidebar();
-          }),
-          menuItem("aspect_ratio", "scale", () => {
-            currentSidebarSection = "scale";
-            updateSidebar();
-          }),
-          menuItem("description", "docs", () => {
-            currentSidebarSection = "docs";
-            updateSidebar();
-          }),
-          menuItem("settings", "settings", () => {
-            currentSidebarSection = "settings";
-            updateSidebar();
-          }),
-          menuItem("favorite", "support", () => {
-            currentSidebarSection = "support";
-            updateSidebar();
-          }),
-          menuItem("info", "about", () => {
-            currentSidebarSection = "about";
-            updateSidebar();
-          }),
+          menuItem("language", "language"),
+          menuItem("grid_on", "overlays"),
+          menuItem("aspect_ratio", "scale"),
+          menuItem("description", "docs"),
+          menuItem("settings", "settings"),
+          menuItem("favorite", "support"),
+          menuItem("info", "about"),
         ];
       }
       case "language":
@@ -390,58 +397,57 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
     }
   };
 
-  const menuItem = (icon: string, labelKey: string, onclick: () => void) =>
-    el("button", { class: "menu-item", onclick }, [
-      el("span", { class: "material-symbols-rounded" }, [icon]),
-      t(`Core.${labelKey}`),
-      el(
-        "span",
-        {
-          class: "material-symbols-rounded",
-          style: "margin-left: auto; font-size: 1.2rem; opacity: 0.5;",
-        },
-        ["chevron_right"],
-      ),
-    ]);
-
-  const renderSidebar = () => {
-    const sidebarOverlay = el(
-      "div",
+  const menuItem = (icon: string, section: SidebarSection) => {
+    const isActive = isMultiSidebarMode() && currentSidebarSection === section;
+    return el(
+      "button",
       {
-        class: "sidebar-overlay",
-        onclick: (e: Event) => {
-          if (e.target === sidebarOverlay) sidebarOverlay.remove();
+        class: `menu-item ${isActive ? "active" : ""}`,
+        onclick: () => {
+          currentSidebarSection =
+            isMultiSidebarMode() && currentSidebarSection === section
+              ? "main"
+              : section;
+          updateSidebar();
         },
       },
       [
-        el("div", { class: "sidebar-drawer" }, [
-          el(
-            "div",
-            { class: "sidebar-header" },
-            [
-              currentSidebarSection !== "main"
-                ? el(
-                    "button",
-                    {
-                      class: "btn-ghost",
-                      style: "padding: 0 0.5rem; height: 32px;",
-                      onclick: (e: Event) => {
-                        e.stopPropagation();
-                        currentSidebarSection = "main";
-                        updateSidebar();
-                      },
-                    },
-                    [
-                      el("span", { class: "material-symbols-rounded" }, [
-                        "arrow_back",
-                      ]),
-                    ],
-                  )
-                : null,
+        el("span", { class: "material-symbols-rounded" }, [icon]),
+        t(`Core.${section}`),
+        el(
+          "span",
+          {
+            class: "material-symbols-rounded",
+            style: "margin-left: auto; font-size: 1.2rem; opacity: 0.5;",
+          },
+          [isActive ? "chevron_left" : "chevron_right"],
+        ),
+      ],
+    );
+  };
+
+  const renderLogo = () => {
+    const logoIcon = el("div", { class: "logo-icon" });
+    logoIcon.innerHTML = LOGO_SVG;
+    return el("div", { class: "logo", id: "logo-home" }, [logoIcon]);
+  };
+
+  const renderSidebar = () => {
+    const multiMode = isMultiSidebarMode();
+    const drawers: Node[] = [];
+
+    if (multiMode) {
+      drawers.push(
+        el(
+          "div",
+          {
+            class: `sidebar-drawer sidebar-main${!isInitialRender ? " sidebar-no-animate" : ""}`,
+          },
+          [
+            el("div", { class: "sidebar-header" }, [
+              renderLogo(),
               el("h2", { style: "margin: 0; font-size: 1.25rem;" }, [
-                t(
-                  `Core.${currentSidebarSection === "main" ? "menu" : currentSidebarSection}`,
-                ),
+                t("Core.menu"),
               ]),
               el(
                 "button",
@@ -457,11 +463,121 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
                 },
                 [el("span", { class: "material-symbols-rounded" }, ["close"])],
               ),
-            ].filter(Boolean) as Node[],
+            ]),
+            el("div", { class: "sidebar-content" }, renderSectionContent("main")),
+          ],
+        ),
+      );
+
+      if (currentSidebarSection !== "main") {
+        const shouldAnimateSecondary = isInitialRender || previousSection === "main";
+        drawers.push(
+          el(
+            "div",
+            {
+              class: `sidebar-drawer sidebar-secondary${!shouldAnimateSecondary ? " sidebar-no-animate" : ""}`,
+            },
+            [
+              el("div", { class: "sidebar-header" }, [
+                el("h2", { style: "margin: 0; font-size: 1.25rem;" }, [
+                  t(`Core.${currentSidebarSection}`),
+                ]),
+                el(
+                  "button",
+                  {
+                    class: "btn-ghost",
+                    style:
+                      "padding: 0 0.5rem; height: 32px; margin-left: auto; color: var(--text-main) !important;",
+                    title: t("General.close"),
+                    onclick: (e: Event) => {
+                      e.stopPropagation();
+                      currentSidebarSection = "main";
+                      updateSidebar();
+                    },
+                  },
+                  [el("span", { class: "material-symbols-rounded" }, ["close"])],
+                ),
+              ]),
+              el(
+                "div",
+                { class: "sidebar-content" },
+                renderSectionContent(currentSidebarSection),
+              ),
+            ],
           ),
-          el("div", { class: "sidebar-content" }, renderSectionContent()),
-        ]),
-      ],
+        );
+      }
+    } else {
+      drawers.push(
+        el(
+          "div",
+          {
+            class: `sidebar-drawer${!isInitialRender ? " sidebar-no-animate" : ""}`,
+          },
+          [
+            el(
+              "div",
+              { class: "sidebar-header" },
+              [
+                currentSidebarSection !== "main"
+                  ? el(
+                      "button",
+                      {
+                        class: "btn-ghost",
+                        style: "padding: 0 0.5rem; height: 32px;",
+                        onclick: (e: Event) => {
+                          e.stopPropagation();
+                          currentSidebarSection = "main";
+                          updateSidebar();
+                        },
+                      },
+                      [
+                        el("span", { class: "material-symbols-rounded" }, [
+                          "arrow_back",
+                        ]),
+                      ],
+                    )
+                  : renderLogo(),
+                el("h2", { style: "margin: 0; font-size: 1.25rem;" }, [
+                  t(
+                    `Core.${currentSidebarSection === "main" ? "menu" : currentSidebarSection}`,
+                  ),
+                ]),
+                el(
+                  "button",
+                  {
+                    class: "btn-ghost",
+                    style:
+                      "padding: 0 0.5rem; height: 32px; margin-left: auto; color: var(--text-main) !important;",
+                    title: t("General.close"),
+                    onclick: (e: Event) => {
+                      e.stopPropagation();
+                      document.querySelector(".sidebar-overlay")?.remove();
+                    },
+                  },
+                  [el("span", { class: "material-symbols-rounded" }, ["close"])],
+                ),
+              ].filter(Boolean) as Node[],
+            ),
+            el(
+              "div",
+              { class: "sidebar-content" },
+              renderSectionContent(currentSidebarSection),
+            ),
+          ],
+        ),
+      );
+    }
+
+    const sidebarOverlay = el(
+      "div",
+      {
+        class: "sidebar-overlay",
+        onclick: (e: Event) => {
+          if (e.target === sidebarOverlay) sidebarOverlay.remove();
+        },
+      },
+      drawers,
     );
     return sidebarOverlay;
   };
