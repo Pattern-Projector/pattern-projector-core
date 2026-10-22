@@ -4,6 +4,7 @@ import { el, showToast } from "@/lib/dom";
 import { renderEditToolbar } from "@/views/edit/toolbar";
 import { createEditCanvas } from "@/views/edit/canvas";
 import * as Engine from "@/views/edit/engine";
+import * as AlterEngine from "@/views/edit/alter-engine";
 
 import { renderGroupsPanel } from "@/views/edit/groups";
 import { showExportModal } from "@/components/export-modal";
@@ -221,7 +222,12 @@ export async function renderEditView(): Promise<ViewResult> {
       refreshUI();
     },
     onUndo: () => {
-      if (Engine.undo()) {
+      if (AlterEngine.alterState.mode !== "none") {
+        AlterEngine.cancelAlteration();
+        canvasContext.renderDrawings();
+        canvasContext.updateTransform();
+        refreshUI();
+      } else if (Engine.undo()) {
         canvasContext.renderDrawings();
         canvasContext.updateTransform();
         refreshUI();

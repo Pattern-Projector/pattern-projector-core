@@ -24,9 +24,6 @@ export function setupEditGestures(
   let alterSlashAngleLabel: paper.PointText | null = null;
   let isDraggingSlash = false;
   let activeSlashHandle: "start" | "end" | null = null;
-  let bustWaistStart: paper.Point | null = null;
-  let isDraggingWaistCut = false;
-  let activeWaistHandle: "start" | "end" | null = null;
   let activeBustHandle: string | null = null;
   let initialZoom = 1;
   let initialPan = { x: 0, y: 0 };
@@ -246,46 +243,47 @@ export function setupEditGestures(
             return;
           }
         } else if (AlterEngine.alterState.mode === "bust_adjustment") {
-          const bustStep = AlterEngine.alterState.bustStep;
-          if (bustStep === "cut_waist") {
-            const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
-              segments: true,
-              fill: true,
-              stroke: true,
-              tolerance: 15 / s.zoom,
-              match: (hit: paper.HitResult) => hit.item?.data?.isBustWaistHandle !== undefined,
-            });
-            if (hitHandle?.item?.data?.isBustWaistHandle) {
-              activeWaistHandle = hitHandle.item.data.isBustWaistHandle;
-              return;
-            }
-            if (AlterEngine.alterState.waistCutStart && pt.getDistance(AlterEngine.alterState.waistCutStart) < 20 / s.zoom) {
-              activeWaistHandle = "start";
-              return;
-            }
-            if (AlterEngine.alterState.waistCutEnd && pt.getDistance(AlterEngine.alterState.waistCutEnd) < 20 / s.zoom) {
-              activeWaistHandle = "end";
-              return;
-            }
-
-            bustWaistStart = pt;
-            isDraggingWaistCut = true;
-            return;
-          } else if (bustStep === "template" || bustStep === "adjust") {
-            const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
-              segments: true,
-              fill: true,
-              stroke: true,
-              tolerance: 15 / s.zoom,
-              match: (hit: paper.HitResult) => hit.item?.data?.isBustHandle !== undefined,
-            });
-            if (hitHandle?.item?.data?.isBustHandle) {
-              activeBustHandle = hitHandle.item.data.isBustHandle;
-              return;
-            }
+          if (Math.abs(AlterEngine.alterState.spreadAmount) > 1e-4) {
             isDraggingCanvas = true;
             return;
           }
+          const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
+            segments: true,
+            fill: true,
+            stroke: true,
+            tolerance: 15 / s.zoom,
+            match: (hit: paper.HitResult) => hit.item?.data?.isBustHandle !== undefined,
+          });
+          if (hitHandle?.item?.data?.isBustHandle) {
+            activeBustHandle = hitHandle.item.data.isBustHandle;
+            return;
+          }
+          const t = AlterEngine.alterState.bustTemplate;
+          if (t) {
+            const handles: Array<[string, paper.Point | null | undefined]> = [
+              ["apex", t.apex],
+              ["waistPoint", t.waistPoint],
+              ["waistSlashStart", t.waistSlashStart],
+              ["waistSlashEnd", t.waistSlashEnd],
+              ["waistCenter", t.waistCenter],
+              ["waistSide", t.waistSide],
+              ["armholePoint1", t.armholePoint1],
+              ["armscyeSide", t.armscyeSide],
+              ["sideSeamControl", t.sideSeamControl],
+              ["shoulderPoint", t.shoulderPoint],
+              ["neckPoint", t.neckPoint],
+              ["armholePoint4", t.armholePoint4],
+              ["armholePoint5", t.armholePoint5],
+            ];
+            for (const [name, handlePt] of handles) {
+              if (handlePt && pt.getDistance(handlePt) < 20 / s.zoom) {
+                activeBustHandle = name;
+                return;
+              }
+            }
+          }
+          isDraggingCanvas = true;
+          return;
         }
         return;
       }
@@ -1330,37 +1328,9 @@ export function setupEditGestures(
         return;
       }
 
-      // Bust waist handle dragging
-      if (s.activeTool === "alter" && activeWaistHandle) {
-        let targetPt = pt;
-        if (e.shiftKey) {
-          const origin = activeWaistHandle === "start" ? AlterEngine.alterState.waistCutEnd : AlterEngine.alterState.waistCutStart;
-          if (origin) targetPt = snapAnglePoint(origin, pt, 45);
-        }
-        if (activeWaistHandle === "start" && AlterEngine.alterState.waistCutEnd) {
-          AlterEngine.performWaistCut(targetPt, AlterEngine.alterState.waistCutEnd);
-        } else if (activeWaistHandle === "end" && AlterEngine.alterState.waistCutStart) {
-          AlterEngine.performWaistCut(AlterEngine.alterState.waistCutStart, targetPt);
-        }
-        deps.renderDrawings();
-        if (deps.refreshUI) deps.refreshUI();
-        return;
-      }
-
       // Bust template landmark handle dragging
       if (s.activeTool === "alter" && activeBustHandle) {
         AlterEngine.updateBustHandle(activeBustHandle, pt);
-        deps.renderDrawings();
-        return;
-      }
-
-      // Bust waist cut dragging
-      if (s.activeTool === "alter" && isDraggingWaistCut && bustWaistStart) {
-        let endPt = pt;
-        if (e.shiftKey) {
-          endPt = snapAnglePoint(bustWaistStart, pt, 45);
-        }
-        AlterEngine.drawWaistCutHelpers(bustWaistStart, endPt);
         deps.renderDrawings();
         return;
       }
@@ -1479,27 +1449,7 @@ export function setupEditGestures(
       if (deps.refreshUI) deps.refreshUI();
     }
 
-    // Bust waist drag completion
-    if (s.activeTool === "alter" && isDraggingWaistCut && bustWaistStart) {
-      let endPt = pt;
-      if (e.shiftKey) {
-        endPt = snapAnglePoint(bustWaistStart, pt, 45);
-      }
-      if (endPt.getDistance(bustWaistStart) > 10 / s.zoom) {
-        AlterEngine.performWaistCut(bustWaistStart, endPt);
-      }
-      bustWaistStart = null;
-      isDraggingWaistCut = false;
-      activeWaistHandle = null;
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
-    }
 
-    if (activeWaistHandle) {
-      activeWaistHandle = null;
-      deps.renderDrawings();
-      if (deps.refreshUI) deps.refreshUI();
-    }
 
     if (activeBustHandle) {
       activeBustHandle = null;
@@ -1584,14 +1534,45 @@ export function setupEditGestures(
         if (alterSlashAngleLabel) { alterSlashAngleLabel.remove(); alterSlashAngleLabel = null; }
         alterSlashStart = null;
         isDraggingSlash = false;
-        bustWaistStart = null;
-        isDraggingWaistCut = false;
-        activeWaistHandle = null;
         activeBustHandle = null;
         AlterEngine.cancelAlteration();
         deps.renderDrawings();
         if (deps.refreshUI) deps.refreshUI();
       }
+    }
+
+    if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) {
+      e.preventDefault();
+      if (e.shiftKey) {
+        if (Engine.redo()) {
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+        }
+      } else {
+        if (AlterEngine.alterState.mode !== "none") {
+          if (alterSlashPreview) { alterSlashPreview.remove(); alterSlashPreview = null; }
+          if (alterSlashAngleLabel) { alterSlashAngleLabel.remove(); alterSlashAngleLabel = null; }
+          alterSlashStart = null;
+          isDraggingSlash = false;
+          activeBustHandle = null;
+          AlterEngine.cancelAlteration();
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+        } else if (Engine.undo()) {
+          deps.renderDrawings();
+          if (deps.refreshUI) deps.refreshUI();
+        }
+      }
+      return;
+    }
+
+    if ((e.ctrlKey || e.metaKey) && (e.key === "y" || e.key === "Y")) {
+      e.preventDefault();
+      if (Engine.redo()) {
+        deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
+      }
+      return;
     }
 
     if (!e.ctrlKey && !e.metaKey && (e.key === "d" || e.key === "D")) {

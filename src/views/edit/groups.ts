@@ -653,298 +653,249 @@ function renderAlterationsSection(
     wizardContent.appendChild(wizardActions);
     container.appendChild(wizardContent);
   } else if (mode === "bust_adjustment") {
-    const step = AlterEngine.alterState.bustStep;
     const btnStyle = "justify-content: center; height: 32px; font-size: 0.8rem; border: 1px solid var(--border-main); border-radius: 8px; background: var(--bg-panel); color: var(--text-main); font-weight: 600;";
 
     const wizardContent = el("div", {
       style: "padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.75rem;"
     }, [
       el("div", { style: "display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: var(--primary);" }, [
-        el("span", {}, ["Bust Adjustment"]),
-        el("span", { style: "font-size: 0.7rem; color: var(--text-muted); font-weight: normal;" }, [
-          step === "select_type" ? "Type" : step === "cut_waist" ? "Step 1/3" : step === "template" ? "Step 2/3" : "Step 3/3"
-        ])
+        el("span", {}, ["Bust Adjustment"])
+      ]),
+      el("p", { style: "margin: 0; color: var(--text-muted); line-height: 1.3;" }, [
+        "Drag the colored nodes and waist slash line on canvas to align with the pattern piece, then adjust fullness below."
       ])
     ]);
 
-    if (step === "select_type") {
-      wizardContent.appendChild(el("p", { style: "margin: 0; color: var(--text-muted); line-height: 1.3;" }, [
-        "Select the bodice style for this adjustment."
-      ]));
-
-      const types: Array<{ id: AlterEngine.BustPatternType; label: string; enabled: boolean }> = [
-        { id: "dartless", label: "Dartless (No Dart)", enabled: true },
-        { id: "darted", label: "Darted Bodice", enabled: false },
-        { id: "princess", label: "Princess Seams", enabled: false }
-      ];
-
-      const typeList = el("div", { style: "display: flex; flex-direction: column; gap: 0.375rem;" }, types.map(t => {
-        const isSelected = AlterEngine.alterState.bustPatternType === t.id;
-        return el("button", {
-          type: "button",
-          disabled: !t.enabled,
-          style: `display: flex; align-items: center; justify-content: space-between; padding: 0.5rem; font-size: 0.8rem; border: 1px solid ${isSelected ? "var(--primary)" : "var(--border-main)"}; border-radius: 8px; background: ${isSelected ? "var(--bg-active, rgba(0,0,0,0.04))" : "var(--bg-panel)"}; color: ${t.enabled ? "var(--text-main)" : "var(--text-muted)"}; cursor: ${t.enabled ? "pointer" : "not-allowed"}; opacity: ${t.enabled ? "1" : "0.5"}; font-weight: ${isSelected ? "600" : "normal"};`,
-          onclick: () => {
-            if (t.enabled) {
-              AlterEngine.setBustPatternType(t.id);
-              actions.refresh();
-            }
-          }
-        }, [
-          el("span", {}, [t.label]),
-          !t.enabled ? el("span", { style: "font-size: 0.65rem; color: var(--text-muted);" }, ["Coming soon"]) : null
-        ]);
-      }));
-      wizardContent.appendChild(typeList);
-
-      const wizardActions = el("div", {
-        style: "display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.25rem;"
-      }, [
-        el("button", {
-          class: "btn-ghost",
-          style: "height: 32px; font-size: 0.8rem; padding: 0 0.75rem;",
-          onclick: () => {
-            AlterEngine.cancelAlteration();
-            opts?.renderDrawings?.();
-            actions.refresh();
-          }
-        }, ["Cancel"]),
-        el("button", {
-          class: "btn-primary",
-          style: "height: 32px; font-size: 0.8rem; padding: 0 0.75rem;",
-          onclick: () => {
-            AlterEngine.proceedToWaistCut();
-            opts?.renderDrawings?.();
-            actions.refresh();
-          }
-        }, ["Next: Cut Waist"])
-      ]);
-      wizardContent.appendChild(wizardActions);
-
-    } else if (step === "cut_waist") {
-      const hasWaistLine = AlterEngine.alterState.waistCutStart !== null && AlterEngine.alterState.waistCutEnd !== null;
-      wizardContent.appendChild(el("p", { style: "margin: 0; color: var(--text-muted); line-height: 1.3;" }, [
-        hasWaistLine
-          ? "Waist cut line placed. Adjust angle or endpoints if needed, then proceed."
-          : "Click and drag across the pattern piece at waist level to set aside the lower piece. Hold Shift to snap horizontal/perpendicular."
-      ]));
-
-      if (hasWaistLine) {
-        const angleInput = el("input", {
-          type: "text",
-          value: AlterEngine.getWaistCutAngle().toString(),
-          class: "technical-input angle-input",
-          style: "width: 60px; height: 32px; text-align: center; font-size: 0.8rem; font-weight: 600;",
-          oninput: (e: Event) => {
-            const val = parseFloat((e.target as HTMLInputElement).value);
-            if (!isNaN(val)) {
-              AlterEngine.setWaistCutAngle(val);
-              opts?.renderDrawings?.();
-            }
-          }
-        }) as HTMLInputElement;
-
-        const angleRow = el("div", {
-          style: "display: flex; align-items: center; gap: 4px; width: 100%;"
-        }, [
-          el("span", { style: "font-size: 0.75rem; color: var(--text-muted);" }, ["Angle:"]),
-          angleInput,
-          el("span", { style: "font-size: 0.8rem; color: var(--text-muted);" }, ["°"])
-        ]);
-        wizardContent.appendChild(angleRow);
-      }
-
-      const wizardActions = el("div", {
-        style: "display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.25rem;"
-      }, [
-        el("button", {
-          class: "btn-ghost",
-          style: "height: 32px; font-size: 0.8rem; padding: 0 0.75rem;",
-          onclick: () => {
-            AlterEngine.cancelAlteration();
-            opts?.renderDrawings?.();
-            actions.refresh();
-          }
-        }, ["Cancel"]),
-        ...(hasWaistLine ? [
-          el("button", {
-            class: "btn-primary",
-            style: "height: 32px; font-size: 0.8rem; padding: 0 0.75rem;",
-            onclick: () => {
-              AlterEngine.proceedToBustTemplate();
-              opts?.renderDrawings?.();
-              actions.refresh();
-            }
-          }, ["Next: Template"])
-        ] : [])
-      ]);
-      wizardContent.appendChild(wizardActions);
-
-    } else if (step === "template") {
-      wizardContent.appendChild(el("p", { style: "margin: 0; color: var(--text-muted); line-height: 1.3;" }, [
-        "Drag the colored nodes on canvas to align the bust point (apex) and seam hinges (neck, shoulder, armhole, waist)."
-      ]));
-
-      const templateToolsRow = el("div", {
-        style: "display: grid; grid-template-columns: 1fr 1fr; gap: 0.375rem; width: 100%;"
-      }, [
-        el("button", {
-          type: "button",
-          class: "btn-ghost",
-          style: btnStyle,
-          onclick: () => {
-            AlterEngine.flipBustTemplate();
-            opts?.renderDrawings?.();
-          }
-        }, ["Flip (H)"]),
-        el("button", {
-          type: "button",
-          class: "btn-ghost",
-          style: btnStyle,
-          onclick: () => {
-            AlterEngine.rotateBustTemplate(90);
-            opts?.renderDrawings?.();
-          }
-        }, ["Rotate 90°"])
-      ]);
-      wizardContent.appendChild(templateToolsRow);
-
-      const resetBtn = el("button", {
+    const templateToolsRow = el("div", {
+      style: "display: grid; grid-template-columns: 1fr 1fr; gap: 0.375rem; width: 100%;"
+    }, [
+      el("button", {
         type: "button",
         class: "btn-ghost",
-        style: `width: 100%; ${btnStyle}`,
+        style: btnStyle,
         onclick: () => {
-          AlterEngine.initBustTemplate();
+          AlterEngine.flipBustTemplate();
           opts?.renderDrawings?.();
-          actions.refresh();
         }
-      }, ["Reset Landmark Nodes"]);
-      wizardContent.appendChild(resetBtn);
+      }, ["Flip (H)"]),
+      el("button", {
+        type: "button",
+        class: "btn-ghost",
+        style: btnStyle,
+        onclick: () => {
+          AlterEngine.rotateBustTemplate(90);
+          opts?.renderDrawings?.();
+        }
+      }, ["Rotate 90°"])
+    ]);
+    wizardContent.appendChild(templateToolsRow);
 
-      const wizardActions = el("div", {
-        style: "display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.25rem;"
-      }, [
-        el("button", {
-          class: "btn-ghost",
-          style: "height: 32px; font-size: 0.8rem; padding: 0 0.75rem;",
-          onclick: () => {
-            AlterEngine.proceedToWaistCut();
-            opts?.renderDrawings?.();
-            actions.refresh();
-          }
-        }, ["Back"]),
-        el("button", {
-          class: "btn-primary",
-          style: "height: 32px; font-size: 0.8rem; padding: 0 0.75rem;",
-          onclick: () => {
-            AlterEngine.proceedToBustAdjust();
-            opts?.renderDrawings?.();
-            actions.refresh();
-          }
-        }, ["Next: Adjust Fullness"])
-      ]);
-      wizardContent.appendChild(wizardActions);
+    const resetBtn = el("button", {
+      type: "button",
+      class: "btn-ghost",
+      style: `width: 100%; ${btnStyle}`,
+      onclick: () => {
+        AlterEngine.initBustTemplate();
+        opts?.renderDrawings?.();
+        actions.refresh();
+      }
+    }, ["Reset Landmark Nodes"]);
+    wizardContent.appendChild(resetBtn);
 
-    } else if (step === "adjust") {
-      wizardContent.appendChild(el("p", { style: "margin: 0; color: var(--text-muted); line-height: 1.3;" }, [
-        "Set adjustment amount and direction (Overlap for SBA, Spread for FBA)."
-      ]));
+    const angleInput = el("input", {
+      type: "text",
+      value: AlterEngine.getWaistCutAngle().toString(),
+      class: "technical-input angle-input",
+      style: "width: 60px; height: 32px; text-align: center; font-size: 0.8rem; font-weight: 600;",
+      oninput: (e: Event) => {
+        const val = parseFloat((e.target as HTMLInputElement).value);
+        if (!isNaN(val)) {
+          AlterEngine.setWaistCutAngle(val);
+          opts?.renderDrawings?.();
+        }
+      }
+    }) as HTMLInputElement;
 
-      const controls = el("div", { style: "display: flex; flex-direction: column; gap: 0.5rem;" });
+    const angleRow = el("div", {
+      style: "display: flex; align-items: center; gap: 4px; width: 100%;"
+    }, [
+      el("span", { style: "font-size: 0.75rem; color: var(--text-muted);" }, ["Waist Angle:"]),
+      angleInput,
+      el("span", { style: "font-size: 0.8rem; color: var(--text-muted);" }, ["°"])
+    ]);
+    wizardContent.appendChild(angleRow);
 
-      const stepper = renderStepper(AlterEngine.alterState.spreadAmount, 0.1, 50, (val) => {
-        AlterEngine.alterState.spreadAmount = val;
+    const saInput = el("input", {
+      type: "text",
+      value: AlterEngine.alterState.bustSeamAllowanceStr || "5/8 in",
+      class: "technical-input angle-input",
+      style: "width: 70px; height: 32px; text-align: center; font-size: 0.8rem; font-weight: 600;",
+      oninput: (e: Event) => {
+        const val = (e.target as HTMLInputElement).value;
+        AlterEngine.setBustSeamAllowance(val);
+        opts?.renderDrawings?.();
+      }
+    }) as HTMLInputElement;
+
+    const saRow = el("div", {
+      style: "display: flex; align-items: center; gap: 4px; width: 100%;"
+    }, [
+      el("span", { style: "font-size: 0.75rem; color: var(--text-muted);" }, ["Seam Allowance:"]),
+      saInput,
+    ]);
+    wizardContent.appendChild(saRow);
+
+    const controls = el("div", { style: "display: flex; flex-direction: column; gap: 0.5rem;" });
+
+    const stepper = renderStepper(AlterEngine.alterState.spreadAmount, 0, 50, (val) => {
+      AlterEngine.alterState.spreadAmount = val;
+      AlterEngine.applyBustAdjust();
+      opts?.renderDrawings?.();
+    }, 0.25);
+    stepper.style.maxWidth = "130px";
+
+    const unitBtn = el("button", {
+      type: "button",
+      class: "btn-ghost",
+      style: `height: 38px; width: 44px; ${btnStyle}`,
+      onclick: () => {
+        AlterEngine.alterState.spreadUnit = AlterEngine.alterState.spreadUnit === "in" ? "cm" : "in";
         AlterEngine.applyBustAdjust();
         opts?.renderDrawings?.();
-      }, 0.25);
-      stepper.style.maxWidth = "130px";
+        actions.refresh();
+      }
+    }, [AlterEngine.alterState.spreadUnit]);
 
-      const unitBtn = el("button", {
-        type: "button",
+    controls.appendChild(el("div", { style: "display: flex; align-items: center; gap: 0.5rem;" }, [stepper, unitBtn]));
+
+    const dirBtn = el("button", {
+      type: "button",
+      class: "btn-ghost",
+      style: `width: 100%; ${btnStyle}`,
+      onclick: () => {
+        AlterEngine.alterState.spreadDirection = AlterEngine.alterState.spreadDirection === "add" ? "remove" : "add";
+        AlterEngine.applyBustAdjust();
+        opts?.renderDrawings?.();
+        actions.refresh();
+      }
+    }, [AlterEngine.alterState.spreadDirection === "remove" ? "Overlap (SBA)" : "Spread (FBA)"]);
+    controls.appendChild(dirBtn);
+
+    const isAutoSmooth = AlterEngine.alterState.reconnectMethod === "auto_smooth";
+    const reconnectBtn = el("button", {
+      type: "button",
+      class: "btn-ghost",
+      style: `width: 100%; ${btnStyle}`,
+      onclick: () => {
+        AlterEngine.alterState.reconnectMethod = isAutoSmooth ? "bridge_segment" : "auto_smooth";
+        AlterEngine.applyBustAdjust();
+        opts?.renderDrawings?.();
+        actions.refresh();
+      }
+    }, [isAutoSmooth ? "Reconnect: Auto-smooth" : "Reconnect: Bridge Segment"]);
+    controls.appendChild(reconnectBtn);
+
+    const showGhostLabel = el("label", {
+      style: "display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; cursor: pointer; color: var(--text-main); margin-top: 0.25rem;"
+    }, [
+      el("input", {
+        type: "checkbox",
+        checked: AlterEngine.alterState.showOriginalPiece,
+        onchange: (e: Event) => {
+          AlterEngine.toggleShowOriginalPiece((e.target as HTMLInputElement).checked);
+          opts?.renderDrawings?.();
+        }
+      }),
+      el("span", {}, ["Show original piece"])
+    ]);
+    controls.appendChild(showGhostLabel);
+
+    wizardContent.appendChild(controls);
+
+    const wizardActions = el("div", {
+      style: "display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.25rem;"
+    }, [
+      el("button", {
         class: "btn-ghost",
-        style: `height: 38px; width: 44px; ${btnStyle}`,
+        style: "height: 32px; font-size: 0.8rem; padding: 0 0.75rem;",
         onclick: () => {
-          AlterEngine.alterState.spreadUnit = AlterEngine.alterState.spreadUnit === "in" ? "cm" : "in";
-          AlterEngine.applyBustAdjust();
+          AlterEngine.cancelAlteration();
           opts?.renderDrawings?.();
           actions.refresh();
         }
-      }, [AlterEngine.alterState.spreadUnit]);
-
-      controls.appendChild(el("div", { style: "display: flex; align-items: center; gap: 0.5rem;" }, [stepper, unitBtn]));
-
-      const dirBtn = el("button", {
-        type: "button",
-        class: "btn-ghost",
-        style: `width: 100%; ${btnStyle}`,
+      }, ["Cancel"]),
+      el("button", {
+        class: "btn-primary",
+        style: "height: 32px; font-size: 0.8rem; padding: 0 0.75rem;",
         onclick: () => {
-          AlterEngine.alterState.spreadDirection = AlterEngine.alterState.spreadDirection === "add" ? "remove" : "add";
-          AlterEngine.applyBustAdjust();
+          AlterEngine.commitBustAlteration();
           opts?.renderDrawings?.();
           actions.refresh();
         }
-      }, [AlterEngine.alterState.spreadDirection === "remove" ? "Overlap (SBA)" : "Spread (FBA)"]);
-      controls.appendChild(dirBtn);
-
-      const isAutoSmooth = AlterEngine.alterState.reconnectMethod === "auto_smooth";
-      const reconnectBtn = el("button", {
-        type: "button",
-        class: "btn-ghost",
-        style: `width: 100%; ${btnStyle}`,
-        onclick: () => {
-          AlterEngine.alterState.reconnectMethod = isAutoSmooth ? "bridge_segment" : "auto_smooth";
-          actions.refresh();
-        }
-      }, [isAutoSmooth ? "Reconnect: Auto-smooth" : "Reconnect: Bridge Segment"]);
-      controls.appendChild(reconnectBtn);
-
-      const showGhostLabel = el("label", {
-        style: "display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; cursor: pointer; color: var(--text-main); margin-top: 0.25rem;"
-      }, [
-        el("input", {
-          type: "checkbox",
-          checked: AlterEngine.alterState.showOriginalPiece,
-          onchange: (e: Event) => {
-            AlterEngine.toggleShowOriginalPiece((e.target as HTMLInputElement).checked);
-            opts?.renderDrawings?.();
-          }
-        }),
-        el("span", {}, ["Show original piece"])
-      ]);
-      controls.appendChild(showGhostLabel);
-
-      wizardContent.appendChild(controls);
-
-      const wizardActions = el("div", {
-        style: "display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; margin-top: 0.25rem;"
-      }, [
-        el("button", {
-          class: "btn-ghost",
-          style: "height: 32px; font-size: 0.8rem; padding: 0 0.75rem;",
-          onclick: () => {
-            AlterEngine.proceedToBustTemplate();
-            opts?.renderDrawings?.();
-            actions.refresh();
-          }
-        }, ["Back"]),
-        el("button", {
-          class: "btn-primary",
-          style: "height: 32px; font-size: 0.8rem; padding: 0 0.75rem;",
-          onclick: () => {
-            AlterEngine.commitBustAlteration();
-            opts?.renderDrawings?.();
-            actions.refresh();
-          }
-        }, ["Apply"])
-      ]);
-      wizardContent.appendChild(wizardActions);
-    }
+      }, ["Apply"])
+    ]);
+    wizardContent.appendChild(wizardActions);
 
     container.appendChild(wizardContent);
   } else {
-    container.appendChild(el("div", {
-      style: "padding: 0.5rem; text-align: center; color: var(--text-muted); font-size: 0.7rem;"
-    }, ["Click + to add an alteration."]));
+    const activeLayer = Engine.getActiveLayer();
+    const isAltered = activeLayer && (activeLayer.data?.isAlteredLayer || activeLayer.name.endsWith(" (Altered)"));
+
+    if (isAltered) {
+      const record = activeLayer.data?.alterationRecord;
+      const typeLabel = record?.type === "slash_spread" ? "Slash & Spread" : "Bust Adjustment";
+      const detailLabel = record
+        ? `${record.spreadDirection === "remove" ? "Overlap" : "Spread"} ${record.spreadAmount} ${record.spreadUnit}`
+        : "Applied";
+
+      const btnSmall = "height: 28px; font-size: 0.75rem; padding: 0 0.5rem; display: flex; align-items: center; gap: 4px; border-radius: var(--radius); cursor: pointer;";
+
+      const card = el("div", {
+        style: "display: flex; flex-direction: column; gap: 0.375rem; padding: 0.5rem; margin: 0.375rem 0.5rem; background: var(--bg-surface, rgba(0,0,0,0.03)); border: 1px solid var(--border); border-radius: var(--radius);"
+      }, [
+        el("div", { style: "display: flex; align-items: center; justify-content: space-between;" }, [
+          el("div", { style: "display: flex; align-items: center; gap: 0.375rem;" }, [
+            el("span", { class: "material-symbols-rounded", style: "font-size: 16px; color: var(--primary);" }, [record?.type === "slash_spread" ? "call_split" : "tune"]),
+            el("strong", { style: "font-size: 0.8rem; color: var(--text);" }, [typeLabel]),
+          ]),
+          el("span", { style: "font-size: 0.7rem; color: var(--text-muted); font-weight: 500;" }, [detailLabel])
+        ]),
+        el("div", { style: "display: flex; gap: 0.375rem; justify-content: flex-end; margin-top: 0.25rem;" }, [
+          el("button", {
+            class: "btn-ghost",
+            style: `${btnSmall} border: 1px solid var(--border); background: var(--bg-panel); color: var(--text);`,
+            title: "Revert this alteration",
+            onclick: () => {
+              AlterEngine.revertAlteration(activeLayer);
+              opts?.renderDrawings?.();
+              actions.refresh();
+            }
+          }, [
+            el("span", { class: "material-symbols-rounded", style: "font-size: 14px;" }, ["undo"]),
+            "Revert"
+          ]),
+          el("button", {
+            class: "btn-primary",
+            style: `${btnSmall}`,
+            title: "Reopen and update this alteration",
+            onclick: () => {
+              AlterEngine.reopenAlteration(activeLayer);
+              opts?.renderDrawings?.();
+              actions.refresh();
+            }
+          }, [
+            el("span", { class: "material-symbols-rounded", style: "font-size: 14px;" }, ["edit"]),
+            "Edit"
+          ])
+        ])
+      ]);
+
+      container.appendChild(card);
+    } else {
+      container.appendChild(el("div", {
+        style: "padding: 0.5rem; text-align: center; color: var(--text-muted); font-size: 0.7rem;"
+      }, ["Click + to add an alteration."]));
+    }
   }
 
   return container;

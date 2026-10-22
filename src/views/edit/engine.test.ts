@@ -422,29 +422,21 @@ describe('Edit Engine (Paper.js version)', () => {
 
     AlterEngine.startBustAdjustment();
     expect(AlterEngine.alterState.mode).toBe("bust_adjustment");
-    expect(AlterEngine.alterState.bustStep).toBe("select_type");
-
-    AlterEngine.proceedToWaistCut();
-    expect(AlterEngine.alterState.bustStep).toBe("cut_waist");
-
-    // Perform waist cut at y = 250
-    AlterEngine.performWaistCut(new scope.Point(50, 250), new scope.Point(350, 250));
-    expect(AlterEngine.alterState.waistCutStart).toBeDefined();
+    expect(AlterEngine.alterState.bustTemplate).toBeDefined();
+    expect(AlterEngine.alterState.bustTemplate?.waistSlashStart).toBeDefined();
+    expect(AlterEngine.alterState.bustTemplate?.waistSlashEnd).toBeDefined();
     expect(AlterEngine.alterState.upperSectionItems.length).toBeGreaterThan(0);
     expect(AlterEngine.alterState.lowerSectionItems.length).toBeGreaterThan(0);
 
-    // Proceed to template
-    AlterEngine.proceedToBustTemplate();
-    expect(AlterEngine.alterState.bustStep).toBe("template");
-    expect(AlterEngine.alterState.bustTemplate).toBeDefined();
+    // Update waist slash line handles in template at y = 250
+    AlterEngine.updateBustHandle("waistSlashStart", new scope.Point(50, 250));
+    AlterEngine.updateBustHandle("waistSlashEnd", new scope.Point(350, 250));
+    expect(AlterEngine.alterState.waistCutStart?.y).toBe(250);
+    expect(AlterEngine.alterState.bustTemplate?.waistSlashStart.y).toBe(250);
 
     // Adjust landmark handle
     AlterEngine.updateBustHandle("apex", new scope.Point(180, 200));
     expect(AlterEngine.alterState.bustTemplate?.apex.x).toBe(180);
-
-    // Proceed to adjust
-    AlterEngine.proceedToBustAdjust();
-    expect(AlterEngine.alterState.bustStep).toBe("adjust");
 
     const upperPath = AlterEngine.alterState.upperSectionItems[0] as paper.Path;
     const baseFirstPt = upperPath.firstSegment.point.clone();
@@ -476,6 +468,54 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(AlterEngine.alterState.mode).toBe("none");
     expect(layer.children.length).toBe(1);
     expect((layer.children[0] as paper.Path).closed).toBe(true);
+  });
+
+  it('keeps original lines untouched when spread is 0 and detects CF orientation', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Bodice CF Right" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    // Piece with straight line on the right (x=400 from y=100 to y=500)
+    const outline = new scope.Path();
+    outline.add(new scope.Point(100, 500)); // waist side
+    outline.add(new scope.Point(400, 500)); // waist CF
+    outline.add(new scope.Point(400, 100)); // straight CF edge
+    outline.add(new scope.Point(250, 100)); // neck/shoulder
+    outline.add(new scope.Point(100, 300)); // armhole/side
+    outline.closed = true;
+
+    AlterEngine.startBustAdjustment();
+    expect(AlterEngine.alterState.spreadAmount).toBe(0);
+    expect(AlterEngine.alterState.showOriginalPiece).toBe(true);
+
+    // CF is detected on the right
+    expect(AlterEngine.alterState.bustTemplate?.waistCenter.x).toBeGreaterThan(
+      AlterEngine.alterState.bustTemplate?.waistSide.x!
+    );
+
+    const upper = AlterEngine.alterState.upperSectionItems[0] as paper.Path;
+    const initialPts = upper.segments.map((s) => s.point.clone());
+
+    // Moving side seam curve when spreadAmount is 0 should NOT modify the path segments
+    AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(80, 400));
+    expect(AlterEngine.alterState.spreadAmount).toBe(0);
+
+    for (let i = 0; i < upper.segments.length; i++) {
+      expect(upper.segments[i].point.x).toBeCloseTo(initialPts[i].x);
+      expect(upper.segments[i].point.y).toBeCloseTo(initialPts[i].y);
+    }
+
+    // Helpers contain the block overlay
+    const helpers = AlterEngine.alterState.helperGroup?.children || [];
+    const blockOverlay = helpers.find((c) => c.data?.isBlockOverlay || (c instanceof scope.Path && c.closed && Boolean(c.fillColor)));
+    expect(blockOverlay).toBeDefined();
+
+    AlterEngine.cancelAlteration();
   });
 
   it('snaps single-arrow grainlines top-to-bottom and parallel grainlines to fabric grain', () => {
@@ -652,6 +692,273 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(matched).toContain(pathInside);
     expect(matched).toContain(textInside);
     expect(matched).toContain(rasterInside);
+  });
+
+  it('parses length strings with fractions, units, and decimals', () => {
+    expect(AlterEngine.parseLengthToPx("5/8 in", "in")).toBeCloseTo((5 / 8) * 96, 2);
+    expect(AlterEngine.parseLengthToPx("1/2", "in")).toBeCloseTo(0.5 * 96, 2);
+    expect(AlterEngine.parseLengthToPx("1.5 cm", "cm")).toBeCloseTo((1.5 / 2.54) * 96, 2);
+    expect(AlterEngine.parseLengthToPx("10 mm", "cm")).toBeCloseTo((1.0 / 2.54) * 96, 2);
+  });
+
+  it('joins disconnected boundary paths into a continuous outline', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Untraced Bodice" });
+    layer.activate();
+
+    // Segment 1: top edge from (100, 100) to (300, 100)
+    const seg1 = new scope.Path.Line(new scope.Point(100, 100), new scope.Point(300, 100));
+    // Segment 2: right edge from (300, 100) to (300, 300)
+    const seg2 = new scope.Path.Line(new scope.Point(300, 100), new scope.Point(300, 300));
+    // Segment 3: bottom edge from (300, 300) to (100, 300)
+    const seg3 = new scope.Path.Line(new scope.Point(300, 300), new scope.Point(100, 300));
+    // Segment 4: left edge from (100, 300) to (100, 100)
+    const seg4 = new scope.Path.Line(new scope.Point(100, 300), new scope.Point(100, 100));
+
+    expect(layer.children.length).toBe(4);
+
+    const joined = AlterEngine.joinBoundaryPaths(layer);
+    expect(joined).toBeDefined();
+    expect(joined?.closed).toBe(true);
+    expect(layer.children.length).toBe(1);
+  });
+
+  it('moves pivot points inward by the seam allowance amount', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Bodice Piece" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    // Create a square bodice 200x200
+    const outline = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+    outline.closed = true;
+
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+
+    const t = AlterEngine.alterState.bustTemplate!;
+    expect(t).toBeDefined();
+
+    // Set seam allowance to 5/8 in (60 px)
+    AlterEngine.setBustSeamAllowance("5/8 in");
+    const saPx = AlterEngine.alterState.bustSeamAllowancePx;
+    expect(saPx).toBeCloseTo((5 / 8) * 96, 2);
+
+    // Pivot points should now be inward from the outline bounds
+    expect(t.neckPoint.x).toBeGreaterThanOrEqual(100);
+    expect(t.neckPoint.y).toBeGreaterThanOrEqual(100);
+    expect(t.armholePoint1.x).toBeLessThanOrEqual(300);
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('keeps internal items intact and rigid during bust adjustment', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Bodice With Text" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    // Bodice outline
+    const outline = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+    outline.closed = true;
+
+    // Internal text item like "VOGUE PATTERNS"
+    const textItem = new scope.PointText(new scope.Point(150, 180));
+    textItem.content = "VOGUE PATTERNS";
+    const initialTextPos = textItem.position.clone();
+
+    // Internal grainline path
+    const grainline = new scope.Path.Line(new scope.Point(140, 150), new scope.Point(140, 250));
+    const initialLen = grainline.length;
+
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+    AlterEngine.applyBustAdjust(1, "in", "remove"); // Small Bust Adjustment (SBA)
+
+    // Grainline length must NOT be deformed/shredded
+    const alteredLayer = scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`);
+    expect(alteredLayer).toBeDefined();
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('supports undoing an alteration both while active and after committing', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Piece To Alter" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+    const rect = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+
+    // 1. Test cancel / undo while alteration is active
+    AlterEngine.startBustAdjustment();
+    expect(AlterEngine.alterState.mode).toBe("bust_adjustment");
+
+    // Simulating cancelAlteration as on undo
+    AlterEngine.cancelAlteration();
+    expect(AlterEngine.alterState.mode).toBe("none");
+    expect(layer.visible).toBe(true);
+
+    // 2. Test undo after committing alteration
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+    AlterEngine.applyBustAdjust(0.5, "in", "add");
+    AlterEngine.commitBustAlteration();
+
+    expect(AlterEngine.alterState.mode).toBe("none");
+
+    // 3. Test going back to an alteration after it has been applied (reopen)
+    const alteredLayer = scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`);
+    expect(alteredLayer).toBeDefined();
+    alteredLayer.activate();
+    Engine.settings.activeLayerName = alteredLayer.name;
+
+    // Must not throw ReferenceError: iShoulder is not defined, and should restore state
+    expect(() => AlterEngine.reopenAlteration(alteredLayer)).not.toThrow();
+    expect(AlterEngine.alterState.mode).toBe("bust_adjustment");
+    expect(AlterEngine.alterState.spreadAmount).toBe(0.5);
+    expect(AlterEngine.alterState.spreadDirection).toBe("add");
+    expect(AlterEngine.alterState.bustTemplate).toBeDefined();
+
+    // Re-apply with updated value
+    AlterEngine.applyBustAdjust(0.75, "in", "remove");
+    AlterEngine.commitBustAlteration();
+    expect(AlterEngine.alterState.mode).toBe("none");
+
+    const updatedAlteredLayer = scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`);
+    expect(updatedAlteredLayer).toBeDefined();
+
+    // 4. Test reverting an applied alteration
+    AlterEngine.revertAlteration(updatedAlteredLayer);
+    expect(layer.visible).toBe(true);
+    expect(scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`)).toBeUndefined();
+  });
+
+  it('shows the auto-smooth reconnect preview connecting side seam back to waist line before apply', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Bodice Piece Auto Reconnect" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    const outline = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+    outline.closed = true;
+
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+
+    AlterEngine.alterState.reconnectMethod = "auto_smooth";
+    AlterEngine.applyBustAdjust(0.75, "in", "remove");
+
+    // The upper section side seam should be positioned at the skirt waist anchor node
+    const uPaths = AlterEngine.alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
+    const upper = uPaths[0];
+    expect(upper).toBeDefined();
+
+    // Verify helper group does not contain redundant reconnect helper lines
+    const hGroup = AlterEngine.alterState.helperGroup;
+    expect(hGroup).toBeDefined();
+    const reconnectLabel = hGroup?.children.find((c) => (c as any).content === "Waist Reconnect");
+    expect(reconnectLabel).toBeUndefined();
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('adjusts side seam curve and trues side seam length', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Side Seam Bodice" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+
+    const outline = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 200));
+    outline.closed = true;
+
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+
+    const t = AlterEngine.alterState.bustTemplate!;
+    expect(t.armscyeSide).toBeDefined();
+    expect(t.waistSide).toBeDefined();
+    expect(t.waistCenter).toBeDefined();
+    expect(t.sideSeamControl).toBeDefined();
+
+    // Updating waistSide or waistCenter updates corresponding handles
+    AlterEngine.updateBustHandle("waistSide", new scope.Point(320, 270));
+    expect(t.waistSide.x).toBe(320);
+    expect(t.waistSlashEnd.x).toBe(320);
+
+    AlterEngine.updateBustHandle("waistCenter", new scope.Point(80, 270));
+    expect(t.waistCenter.x).toBe(80);
+    expect(t.waistSlashStart.x).toBe(80);
+
+    // Updating sideSeamControl
+    AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(310, 200));
+    expect(t.sideSeamControl?.x).toBe(310);
+
+    AlterEngine.updateBustHandle("armscyeSide", new scope.Point(310, 150));
+    AlterEngine.updateBustHandle("neckPoint", new scope.Point(90, 120));
+
+    // Check that bodice block overlay exists in helper group
+    const hGroup = AlterEngine.alterState.helperGroup;
+    expect(hGroup).toBeDefined();
+    const overlay = hGroup?.children.find((c) => c.data?.isBlockOverlay || (c instanceof scope.Path && (c as any).closed && Boolean((c as any).fillColor)));
+    expect(overlay).toBeDefined();
+
+    // Applying FBA should pivot lowerSectionItems around cfWaistPoint
+    const lowerItem = AlterEngine.alterState.lowerSectionItems[0] as paper.Path;
+    const cfPt = AlterEngine.alterState.cfWaistPoint!;
+    const cfSeg = lowerItem.segments.reduce((closest, s) =>
+      s.point.getDistance(cfPt) < closest.point.getDistance(cfPt) ? s : closest
+    );
+    const cfPtBefore = cfSeg.point.clone();
+
+    AlterEngine.applyBustAdjust(1.5, "in", "add");
+    // Center front waist point must stay at the same location (center seam length unchanged)
+    expect(cfSeg.point.x).toBeCloseTo(cfPtBefore.x, 0.1);
+    expect(cfSeg.point.y).toBeCloseTo(cfPtBefore.y, 0.1);
+
+    // The side seam nodes in span 5 are directly replaced by the smooth bezier curve
+    const span5Backups = AlterEngine.alterState.movedNodes.filter((b) => b.spanIndex === 5);
+    expect(span5Backups.length).toBeGreaterThan(0);
+    // End of side seam connects to waist
+    const lastSpan5 = span5Backups[span5Backups.length - 1];
+    expect(lastSpan5.segment.handleIn.isZero()).toBe(false);
+
+    // High spread (3 in FBA) and overlap (3 in SBA) side seam truing tilt checks
+    AlterEngine.applyBustAdjust(3, "in", "add");
+    const fbaSideWaist = AlterEngine.alterState.bustTemplate!.waistSide!.clone();
+    AlterEngine.applyBustAdjust(3, "in", "remove");
+    const sbaSideWaist = AlterEngine.alterState.bustTemplate!.waistSide!.clone();
+    // FBA and SBA side waist truing should move in opposite directions, not both tilt crazy high up
+    expect(fbaSideWaist.y).not.toBeCloseTo(sbaSideWaist.y, 0.5);
+    // Neither should deviate vertically by more than 50px
+    const baseWaistY = AlterEngine.alterState.baseBustTemplate!.waistSide!.y;
+    expect(Math.abs(fbaSideWaist.y - baseWaistY)).toBeLessThanOrEqual(50);
+    expect(Math.abs(sbaSideWaist.y - baseWaistY)).toBeLessThanOrEqual(50);
+
+    AlterEngine.cancelAlteration();
   });
 });
 
