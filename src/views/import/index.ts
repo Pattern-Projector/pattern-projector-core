@@ -165,6 +165,9 @@ export function renderImportView(): ViewResult {
         applyHighlightToSVGs();
       },
       getSelectedStyleGroupId: () => vs.selectedStyleGroupId,
+      onClearSelection: () => {
+        vs.selectedStyleGroupId = null;
+      },
       onLiveUpdateStyle: (styleGroupId, isText, val) => {
         const allSvgElements = pageGrid.querySelectorAll(".page-item svg");
         allSvgElements.forEach(svgEl => {
@@ -176,6 +179,7 @@ export function renderImportView(): ViewResult {
               el.querySelectorAll("tspan").forEach(t => (t as SVGElement).style.fontSize = `${val}px`);
             } else {
               (el as SVGElement).style.strokeWidth = `${val}px`;
+              (el as SVGElement).style.setProperty("--base-stroke-width", `${val}px`);
             }
           });
         });
@@ -268,8 +272,11 @@ export function renderImportView(): ViewResult {
 
   const updateTransform = (saveToCache: boolean = true) => {
     zoomWrapper.style.transform = `translate(${vs.panX}px, ${vs.panY}px) scale(${vs.zoomScale})`;
+    zoomWrapper.style.setProperty("--zoom-scale", `${vs.zoomScale}`);
+    zoomWrapper.style.setProperty("--page-btn-scale", `${1 / vs.zoomScale}`);
     pageGrid.querySelectorAll<HTMLElement>(".page-more-btn").forEach(btn => {
-      btn.style.transform = `translate(-50%, -50%) scale(${1 / vs.zoomScale})`;
+      btn.style.setProperty("--page-btn-scale", `${1 / vs.zoomScale}`);
+      btn.style.removeProperty("transform");
     });
     if (saveToCache && Engine.cachedPrepData) {
       Engine.cachedPrepData.viewTransform = { zoom: vs.zoomScale, x: vs.panX, y: vs.panY };
@@ -344,6 +351,8 @@ export function renderImportView(): ViewResult {
           }
         }
 
+        const origStrokeWidth = (el as HTMLElement).dataset.origStrokeWidth;
+        const defaultBaseWidth = origStrokeWidth ? `${origStrokeWidth}px` : "1px";
         const overrides = elementStyleGroupId ? styleOverrides.get(elementStyleGroupId) : null;
         if (overrides) {
           if (overrides.fontSize !== undefined) {
@@ -355,13 +364,16 @@ export function renderImportView(): ViewResult {
           }
           if (overrides.strokeWidth !== undefined) {
             (el as SVGElement).style.strokeWidth = `${overrides.strokeWidth}px`;
+            (el as SVGElement).style.setProperty("--base-stroke-width", `${overrides.strokeWidth}px`);
           } else {
             (el as SVGElement).style.strokeWidth = "";
+            (el as SVGElement).style.setProperty("--base-stroke-width", defaultBaseWidth);
           }
         } else {
           (el as SVGElement).style.fontSize = "";
           el.querySelectorAll("tspan").forEach(t => t.style.fontSize = "");
           (el as SVGElement).style.strokeWidth = "";
+          (el as SVGElement).style.setProperty("--base-stroke-width", defaultBaseWidth);
         }
       });
     });
@@ -504,10 +516,9 @@ export function renderImportView(): ViewResult {
       }
       Engine.setPdfBuffer(undefined as any);
       Engine.updateCurrentSVGs([]);
-      handleFileSelection(file, () => {
-          invalidateLoadViewCache();
-          state.currentFileName = file.name;
-          state.view = "edit";
+      await handleFileSelection(file, () => {
+        invalidateLoadViewCache();
+        state.triggerNotify();
       });
     } else {
       saveFileToIDB(file).then(() => {

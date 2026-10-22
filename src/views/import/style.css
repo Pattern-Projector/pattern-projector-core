@@ -210,16 +210,21 @@
 }
 
 .page-more-btn {
+  --page-btn-scale: 1;
+  --btn-offset-x: 0px;
+  --btn-offset-y: 0px;
   position: absolute;
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -50%);
+  transform: translate(calc(-50% + var(--btn-offset-x)), calc(-50% + var(--btn-offset-y))) scale(var(--page-btn-scale));
   width: 44px; /* Increased to standard mobile touch target size */
   height: 44px;
   border-radius: 8px; /* Rounded rectangle to match chips */
   border: 1px solid var(--primary-contrast);
   background: var(--bg-header);
   color: var(--primary-contrast);
+  font-weight: 600;
+  font-size: 1rem;
   display: none;
   align-items: center;
   justify-content: center;
@@ -228,7 +233,9 @@
   transition: 
     opacity 0.2s ease,
     transform 0.2s ease,
-    box-shadow 0.2s ease;
+    box-shadow 0.2s ease,
+    background 0.2s ease,
+    border-color 0.2s ease;
   z-index: 10; /* Ensure it's above SVG content */
   pointer-events: auto;
 }
@@ -242,8 +249,30 @@
 }
 
 .page-more-btn:hover {
+  --btn-offset-x: -4px;
+  --btn-offset-y: -4px;
   background: var(--bg-app);
   border-color: var(--primary-contrast);
+  box-shadow: 4px 4px 0 var(--primary-contrast);
+}
+
+.page-more-btn:active,
+.page-more-btn.active {
+  --btn-offset-x: -2px;
+  --btn-offset-y: -2px;
+  background: var(--bg-app);
+  border-color: var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+}
+
+html[data-theme="dark"] .page-more-btn:hover,
+html[data-theme="green"] .page-more-btn:hover,
+html[data-theme="dark"] .page-more-btn:active,
+html[data-theme="green"] .page-more-btn:active,
+html[data-theme="dark"] .page-more-btn.active,
+html[data-theme="green"] .page-more-btn.active {
+  background: var(--card-bg) !important;
+  color: var(--primary-contrast) !important;
 }
 
 .page-context-menu {
@@ -299,6 +328,13 @@
   /* Helps see the actual page boundaries */
   outline: 1px solid rgba(0, 0, 0, 0.05);
   overflow: visible !important;
+}
+
+.page-item svg :is(path, line, polyline, polygon, rect, circle, ellipse):not(defs *, clipPath *, .hit-targets-group *) {
+  stroke-width: max(
+    var(--base-stroke-width, 1px),
+    calc(1px / (var(--svg-scale, 1) * var(--el-scale, 1) * var(--zoom-scale, 1)))
+  ) !important;
 }
 
 .view-prep .page-item svg image,

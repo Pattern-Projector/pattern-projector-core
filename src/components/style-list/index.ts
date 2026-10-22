@@ -21,6 +21,7 @@ export interface StyleListCallbacks {
   onHighlightStyle: (styleGroupId: string | null) => void;
   onLiveUpdateStyle: (styleGroupId: string, isText: boolean, val: number) => void;
   getSelectedStyleGroupId?: () => string | null;
+  onClearSelection?: () => void;
 }
 
 export function createStyleList(
@@ -46,6 +47,7 @@ export function createStyleList(
     }
 
     const anyVisible = styles.some((s) => s.visible !== false);
+    const anyBookmarked = styles.some((s) => !!s.bookmarked);
 
     const toggleAllBtn = el("button", {
       class: "btn-ghost icon-only",
@@ -78,9 +80,29 @@ export function createStyleList(
       }
     }, [isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keepSelected") || "Keep Selected")]);
 
+    const hideSelectedBtn = el("button", {
+      class: `btn-ghost keep-selected-btn ${!anyBookmarked ? "disabled" : ""}`,
+      disabled: !anyBookmarked,
+      title: t("LayerMenu.hideSelection") || "Hide Selection",
+      onclick: () => {
+        if (callbacks.onHighlightStyle) callbacks.onHighlightStyle(null);
+        styles.forEach((s) => {
+          if (s.bookmarked) {
+            s.visible = false;
+            s.bookmarked = false;
+          }
+        });
+        localSelectedStyleGroupId = null;
+        if (callbacks.onClearSelection) callbacks.onClearSelection();
+        render();
+        callbacks.onStyleChange();
+      }
+    }, [t("LayerMenu.hideSelection") || "Hide Selection"]);
+
     const stickyControls = el("div", { class: "shared-sticky-controls" }, [
       toggleAllBtn,
-      keepSelectedBtn
+      keepSelectedBtn,
+      hideSelectedBtn
     ]);
 
     container.appendChild(stickyControls);
@@ -187,7 +209,7 @@ export function createStyleList(
     } else {
       list.appendChild(
         el("span", { class: "styles-empty-hint" }, [
-          t("LayerMenu.selectLinesAndTextToKeep") || 'Select all the lines and text you want to keep, then click "Keep Selected"'
+          t("LayerMenu.selectLinesAndTextToKeep") || 'Select all the lines and text you want to keep or hide, then click "Keep Selected" or "Hide Selection"'
         ])
       );
     }

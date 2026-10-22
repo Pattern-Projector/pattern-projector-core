@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { getWizardSteps } from "./wizard-steps";
 import { createPathList, renderEnhanceMenu } from "./toolbar";
+import { showPageMenu } from "./actions";
+import { createStyleList, type LineStyle } from "@/components/style-list";
 import { computeConnectedPathGroups } from "./path-connectivity";
+import { createPageGrid } from "@/components/page-grid";
 import { buildEnhanceFilterDefs, buildUnwarpedSvg, type ImageEnhanceSettings, type UnwarpedImageData } from "@/lib/image-unwarp";
 
 describe("Import Wizard Steps & Path Deletion", () => {
@@ -215,5 +218,137 @@ describe("Import Wizard Steps & Path Deletion", () => {
       expect(groups.get("p1_e1")).toEqual(["p1_e1"]);
     });
   });
+
+  describe("createPageGrid zoom stroke scaling", () => {
+    it("should set --svg-scale, --base-stroke-width, and --el-scale on SVG shapes while excluding hit targets", () => {
+      const grid = createPageGrid({
+        onShowPageMenu: vi.fn(),
+        onHighlightStyle: vi.fn(),
+        onReapplyHighlight: vi.fn(),
+        onUpdateTransform: vi.fn(),
+      });
+
+      grid.update({
+        settings: {
+          pageWidth: 480,
+          pageHeight: 480,
+          currentHorizontalMargin: 0,
+          currentVerticalMargin: 0,
+          currentLineDirection: "column",
+          currentLineCount: 1,
+          currentVerticalAlignment: "top",
+          lineOffsets: {},
+        },
+        activePrepTab: "stitch",
+        svgs: [
+          `<svg viewBox="0 0 5 5">
+            <g stroke="#b4b4b4" stroke-width="0.01">
+              <line id="grid-line" data-style-group-id="g1" x1="0" y1="0" x2="5" y2="5" />
+            </g>
+            <path id="scaled-path" data-style-group-id="g2" transform="matrix(0.5, 0, 0, -0.5, 0, 5)" stroke="#000" stroke-width="2" d="M 0 0 L 4 4" />
+          </svg>`,
+        ],
+      });
+
+      const svgEl = grid.element.querySelector("svg")!;
+      expect(svgEl.style.getPropertyValue("--svg-scale")).toBe("96");
+
+      const gridLine = svgEl.querySelector("#grid-line") as SVGElement;
+      expect(gridLine.dataset.origStrokeWidth).toBe("0.01");
+      expect(gridLine.style.getPropertyValue("--base-stroke-width")).toBe("0.01px");
+
+      const scaledPath = svgEl.querySelector("#scaled-path") as SVGElement;
+      expect(scaledPath.dataset.origStrokeWidth).toBe("2");
+      expect(scaledPath.style.getPropertyValue("--base-stroke-width")).toBe("2px");
+      expect(scaledPath.style.getPropertyValue("--el-scale")).toBe("0.5");
+
+      const hitTargetClone = svgEl.querySelector(".hit-targets-group path") as SVGElement;
+      expect(hitTargetClone.style.strokeWidth).toBe("24px");
+      expect(hitTargetClone.style.getPropertyValue("--base-stroke-width")).toBe("");
+
+      const moreBtn = grid.element.querySelector(".page-more-btn") as HTMLButtonElement;
+      expect(moreBtn.textContent).toBe("1");
+    });
+  });
+
+  describe("createStyleList Hide Selection", () => {
+    it("should disable Hide Selection when no styles are bookmarked, and hide bookmarked styles on click", () => {
+      const styles: LineStyle[] = [
+        { id: "g1", type: "path", visible: true, bookmarked: false },
+        { id: "g2", type: "path", visible: true, bookmarked: true },
+        { id: "g3", type: "text", visible: true, bookmarked: false }
+      ];
+
+      const onStyleChange = vi.fn();
+      const onHighlightStyle = vi.fn();
+      const onClearSelection = vi.fn();
+      const onLiveUpdateStyle = vi.fn();
+
+      const component = createStyleList(() => styles, {
+        onStyleChange,
+        onHighlightStyle,
+        onClearSelection,
+        onLiveUpdateStyle
+      });
+
+      const buttons = Array.from(component.container.querySelectorAll("button"));
+      const hideBtn = buttons.find(b => b.textContent?.includes("Hide Selection")) as HTMLButtonElement;
+      expect(hideBtn).toBeTruthy();
+      expect(hideBtn.disabled).toBe(false);
+
+      hideBtn.click();
+
+      expect(styles[0].visible).toBe(true);
+      expect(styles[0].bookmarked).toBe(false);
+
+      expect(styles[1].visible).toBe(false);
+      expect(styles[1].bookmarked).toBe(false);
+
+      expect(styles[2].visible).toBe(true);
+      expect(styles[2].bookmarked).toBe(false);
+
+      expect(onHighlightStyle).toHaveBeenCalledWith(null);
+      expect(onClearSelection).toHaveBeenCalled();
+      expect(onStyleChange).toHaveBeenCalled();
+
+      // After clicking, no styles are bookmarked so Hide Selection is disabled
+      const updatedHideBtn = Array.from(component.container.querySelectorAll("button"))
+        .find(b => b.textContent?.includes("Hide Selection")) as HTMLButtonElement;
+      expect(updatedHideBtn.disabled).toBe(true);
+    });
+  });
+
+  describe("page-more-btn interaction", () => {
+    it("should toggle active class on page-more-btn when opening and closing context menu", () => {
+      vi.useFakeTimers();
+      const pageItem = document.createElement("div");
+      pageItem.className = "page-item";
+      const moreBtn = document.createElement("button");
+      moreBtn.className = "page-more-btn";
+      pageItem.appendChild(moreBtn);
+      const pageGrid = document.createElement("div");
+      pageGrid.appendChild(pageItem);
+      document.body.appendChild(pageGrid);
+
+      const deps: any = { pageGrid, actions: { updateGridLayout: vi.fn() } };
+      const event = new MouseEvent("click", { clientX: 100, clientY: 100 });
+      Object.defineProperty(event, "currentTarget", { value: moreBtn });
+
+      showPageMenu(deps, 0, event);
+      expect(moreBtn.classList.contains("active")).toBe(true);
+
+      const menu = document.querySelector(".page-context-menu");
+      expect(menu).toBeTruthy();
+
+      vi.advanceTimersByTime(20);
+
+      // Trigger document click to close menu
+      document.dispatchEvent(new MouseEvent("click"));
+      expect(moreBtn.classList.contains("active")).toBe(false);
+      expect(document.querySelector(".page-context-menu")).toBeNull();
+      vi.useRealTimers();
+    });
+  });
 });
+
 

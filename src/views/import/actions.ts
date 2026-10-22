@@ -43,6 +43,11 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   e.stopPropagation();
   const existing = document.querySelector(".page-context-menu");
   if (existing) existing.remove();
+  document.querySelectorAll(".page-more-btn.active").forEach((b) => b.classList.remove("active"));
+
+  const targetBtn = (e.currentTarget as HTMLElement)?.closest(".page-more-btn") ||
+    deps.pageGrid.querySelectorAll(".page-item")[index]?.querySelector(".page-more-btn");
+  targetBtn?.classList.add("active");
 
   const { settings } = Engine;
   const isColFlow = settings.currentLineDirection === "column";
@@ -112,7 +117,11 @@ export function showPageMenu(deps: PrepInteractionDeps, index: number, e: MouseE
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
 
-  const close = () => { menu.remove(); document.removeEventListener("click", close); };
+  const close = () => {
+    targetBtn?.classList.remove("active");
+    menu.remove();
+    document.removeEventListener("click", close);
+  };
   setTimeout(() => document.addEventListener("click", close), 10);
 }
 
