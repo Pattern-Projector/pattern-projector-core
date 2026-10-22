@@ -149,6 +149,32 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Engine.settings.activeLayerName).toBe("Group 2");
   });
 
+  it('moves only selected items inside a pattern group to a new group without moving unselected items', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer1 = new scope.Layer({ name: "Group 1" });
+    const patternGroup = new scope.Group();
+    const item1 = new scope.Path.Circle(new scope.Point(100, 100), 10);
+    const item2 = new scope.Path.Circle(new scope.Point(200, 200), 10);
+    patternGroup.addChild(item1);
+    patternGroup.addChild(item2);
+    layer1.addChild(patternGroup);
+
+    item1.selected = true;
+
+    Engine.settings.activeLayerName = "Group 1";
+    layer1.activate();
+
+    const newLayer = Engine.moveSelectionToGroup("new");
+    expect(newLayer).not.toBeNull();
+    expect(item1.layer).toBe(newLayer);
+    expect(item2.layer).toBe(layer1);
+    expect(patternGroup.layer).toBe(layer1);
+  });
+
   it('mirrors the group along a vertical line', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
@@ -568,4 +594,64 @@ describe('Edit Engine (Paper.js version)', () => {
     const info1 = Engine.getLayerGrainInfo(layer1);
     expect(Math.round(info1.oneWayVector!.angle)).toBe(90);
   });
+
+  it('selects paths, text, and images within the lasso area', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Piece Layer" });
+    layer.activate();
+    Engine.settings.activeLayerName = layer.name;
+    Engine.settings.selectedLayerNames = [layer.name];
+
+    const pathInside = new scope.Path.Rectangle(new scope.Rectangle(10, 10, 50, 50));
+    const pathOutside = new scope.Path.Rectangle(new scope.Rectangle(500, 500, 50, 50));
+
+    const textInside = new scope.PointText(new scope.Point(20, 20));
+    textInside.content = "Inside Text";
+
+    const textOutside = new scope.PointText(new scope.Point(520, 520));
+    textOutside.content = "Outside Text";
+
+    const rasterInside = new scope.Raster();
+    rasterInside.size = new scope.Size(40, 40);
+    rasterInside.position = new scope.Point(30, 30);
+
+    const rasterOutside = new scope.Raster();
+    rasterOutside.size = new scope.Size(40, 40);
+    rasterOutside.position = new scope.Point(530, 530);
+
+    const helperPath = new scope.Path.Rectangle(new scope.Rectangle(15, 15, 20, 20));
+    helperPath.data = { isHelper: true };
+
+    const fabricBoundary = new scope.Path.Rectangle(new scope.Rectangle(0, 0, 100, 100));
+    fabricBoundary.name = "fabricBoundary";
+
+    const lasso = new scope.Path([
+      new scope.Point(0, 0),
+      new scope.Point(100, 0),
+      new scope.Point(100, 100),
+      new scope.Point(0, 100)
+    ]);
+    lasso.closed = true;
+
+    const matched = Engine.selectItemsInPath(lasso);
+
+    expect(pathInside.selected).toBe(true);
+    expect(textInside.selected).toBe(true);
+    expect(rasterInside.selected).toBe(true);
+
+    expect(pathOutside.selected).toBe(false);
+    expect(textOutside.selected).toBe(false);
+    expect(rasterOutside.selected).toBe(false);
+
+    expect(helperPath.selected).toBe(false);
+    expect(fabricBoundary.selected).toBe(false);
+    expect(matched).toContain(pathInside);
+    expect(matched).toContain(textInside);
+    expect(matched).toContain(rasterInside);
+  });
 });
+

@@ -1516,24 +1516,12 @@ export function setupEditGestures(
       
       if (isDrawingSelection && selectionPath) {
         selectionPath.closed = true;
-        const activeLayer = Engine.getActiveLayer();
-        const items = Engine.paperScope!.project.getItems({
-          match: (item: paper.Item) => {
-            if (item === selectionPath) return false;
-            if (Engine.isLayerLocked(item.layer)) return false;
-            if (activeLayer && item.layer !== activeLayer) return false;
-            if (item instanceof paper.Path) {
-              return selectionPath!.intersects(item) || selectionPath!.contains(item.bounds.center);
-            }
-            return false;
-          }
-        });
-        
-        items.forEach(i => i.selected = true);
+        Engine.selectItemsInPath(selectionPath);
         selectionPath.remove();
         selectionPath = null;
         isDrawingSelection = false;
         deps.renderDrawings();
+        if (deps.refreshUI) deps.refreshUI();
       }
     }
   };

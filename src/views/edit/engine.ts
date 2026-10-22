@@ -454,13 +454,18 @@ function getItemsToTransform(): paper.Item[] {
   );
 
   if (selectedItems.length > 0) {
+    const selectedSet = new Set(selectedItems);
     const topItems = new Set<paper.Item>();
     for (const item of selectedItems) {
-      let curr: paper.Item = item;
-      while (curr.parent && !targetLayers.includes(curr.parent as paper.Layer) && curr.parent.className !== 'Layer' && curr.parent.className !== 'Project') {
+      let top: paper.Item = item;
+      let curr: paper.Item | null = item.parent;
+      while (curr && !targetLayers.includes(curr as paper.Layer) && curr.className !== 'Layer' && curr.className !== 'Project') {
+        if (selectedSet.has(curr)) {
+          top = curr;
+        }
         curr = curr.parent;
       }
-      topItems.add(curr);
+      topItems.add(top);
     }
     return Array.from(topItems);
   }
@@ -1640,13 +1645,18 @@ export function moveSelectionToGroup(targetGroupName: string): paper.Layer | nul
   }
 
   // Get top-level items among selection so we move whole hierarchies without breaking children
+  const selectedSet = new Set(selectedItems);
   const topItems = new Set<paper.Item>();
   for (const item of selectedItems) {
-    let curr: paper.Item = item;
-    while (curr.parent && curr.parent.className !== 'Layer' && curr.parent.className !== 'Project') {
+    let top: paper.Item = item;
+    let curr: paper.Item | null = item.parent;
+    while (curr && curr.className !== 'Layer' && curr.className !== 'Project') {
+      if (selectedSet.has(curr)) {
+        top = curr;
+      }
       curr = curr.parent;
     }
-    topItems.add(curr);
+    topItems.add(top);
   }
 
   topItems.forEach(item => {
@@ -1901,13 +1911,18 @@ export function deleteSelected() {
   if (itemsToDelete.length === 0) return;
 
   pushHistory();
+  const selectedSet = new Set(itemsToDelete);
   const topItems = new Set<paper.Item>();
   for (const item of itemsToDelete) {
-    let curr: paper.Item = item;
-    while (curr.parent && curr.parent.className !== 'Layer' && curr.parent.className !== 'Project') {
+    let top: paper.Item = item;
+    let curr: paper.Item | null = item.parent;
+    while (curr && curr.className !== 'Layer' && curr.className !== 'Project') {
+      if (selectedSet.has(curr)) {
+        top = curr;
+      }
       curr = curr.parent;
     }
-    topItems.add(curr);
+    topItems.add(top);
   }
 
   topItems.forEach((item) => {
@@ -1928,13 +1943,18 @@ export function getSelectedOrActiveItems(): paper.Item[] {
     (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
   );
   if (selected.length > 0) {
+    const selectedSet = new Set(selected);
     const topItems = new Set<paper.Item>();
     for (const item of selected) {
-      let curr: paper.Item = item;
-      while (curr.parent && curr.parent.className !== 'Layer' && curr.parent.className !== 'Project') {
+      let top: paper.Item = item;
+      let curr: paper.Item | null = item.parent;
+      while (curr && curr.className !== 'Layer' && curr.className !== 'Project') {
+        if (selectedSet.has(curr)) {
+          top = curr;
+        }
         curr = curr.parent;
       }
-      topItems.add(curr);
+      topItems.add(top);
     }
     return Array.from(topItems);
   }
@@ -2447,3 +2467,121 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
 
   return { svg: processed, wPx, hPx, viewBoxStr };
 }
+
+export function selectItemsInPath(selectionPath: paper.Path): paper.Item[] {
+  if (!paperScope || !paperScope.project) return [];
+
+  const targetLayers = getSelectedLayers();
+  const activeLayer = getActiveLayer();
+
+  const isItemEligible = (item: paper.Item): boolean => {
+    if (item === selectionPath) return false;
+
+    let curr: paper.Item | null = item;
+    while (curr) {
+      if (curr.data?.isHelper || curr.name === 'fabricBoundary') return false;
+      curr = curr.parent;
+    }
+
+    if (!item.layer || isLayerLocked(item.layer) || !isLayerVisible(item.layer) || item.layer.name === 'Background') {
+      return false;
+    }
+
+    if (targetLayers.length > 0) {
+      if (!targetLayers.includes(item.layer)) return false;
+    } else if (activeLayer && item.layer !== activeLayer) {
+      return false;
+    }
+
+    return true;
+  };
+
+  const isItemWithinSelection = (item: paper.Item): boolean => {
+    if (item.className === 'Layer' || item.className === 'Group') {
+      return false;
+    }
+
+    if (item.parent && item.parent.className === 'CompoundPath') {
+      return false;
+    }
+
+    if (item.className === 'Path' || item.className === 'CompoundPath') {
+      const pathItem = item as paper.PathItem;
+      if (selectionPath.intersects(pathItem) || selectionPath.contains(pathItem.bounds.center)) {
+        return true;
+      }
+      if (item.className === 'Path') {
+        const p = item as paper.Path;
+        if (p.segments && p.segments.some((s) => selectionPath.contains(s.point))) {
+          return true;
+        }
+        if (p.closed && selectionPath.firstSegment && p.contains(selectionPath.firstSegment.point)) {
+          return true;
+        }
+      } else if (item.className === 'CompoundPath') {
+        const cp = item as paper.CompoundPath;
+        if (cp.children && cp.children.some((c) => (c as paper.Path).segments?.some((s) => selectionPath.contains(s.point)))) {
+          return true;
+        }
+        if (selectionPath.firstSegment && cp.contains(selectionPath.firstSegment.point)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    if (
+      item.className === 'PointText' ||
+      item.className === 'Raster' ||
+      item.className === 'Shape'
+    ) {
+      const b = item.bounds;
+      if (!b || (b.width === 0 && b.height === 0)) {
+        if (item.className === 'PointText') {
+          const pt = (item as paper.PointText).point;
+          return pt ? selectionPath.contains(pt) : false;
+        }
+        return false;
+      }
+
+      if (
+        selectionPath.contains(b.center) ||
+        selectionPath.contains(b.topLeft) ||
+        selectionPath.contains(b.topRight) ||
+        selectionPath.contains(b.bottomLeft) ||
+        selectionPath.contains(b.bottomRight) ||
+        (selectionPath.firstSegment && b.contains(selectionPath.firstSegment.point))
+      ) {
+        return true;
+      }
+
+      if (item.className === 'PointText') {
+        const pt = (item as paper.PointText).point;
+        if (pt && selectionPath.contains(pt)) return true;
+      }
+
+      const tempRect = new paperScope!.Path.Rectangle(b);
+      const intersects = selectionPath.intersects(tempRect);
+      tempRect.remove();
+      return intersects;
+    }
+
+    return false;
+  };
+
+  const matchedItems = paperScope.project.getItems({
+    match: (item: paper.Item) => isItemEligible(item) && isItemWithinSelection(item)
+  });
+
+  matchedItems.forEach((item) => {
+    let target = item;
+    if (item.parent && (item.parent.data?.isGrainline || item.parent.data?.isStamp)) {
+      target = item.parent;
+    }
+    target.selected = true;
+  });
+
+  updatePathHandles();
+  return matchedItems;
+}
+

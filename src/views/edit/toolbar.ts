@@ -278,7 +278,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
               }
             }
           );
-          if (!hasLineSelection) {
+          if (!hasSelection) {
             dd.style.opacity = "0.5";
             dd.style.pointerEvents = "none";
           }
