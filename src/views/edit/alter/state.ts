@@ -39,6 +39,7 @@ export const alterState: AlterState = {
   bustSeamAllowanceStr: "5/8 in",
   bustSeamAllowancePx: (5 / 8) * 96,
 
+  customSideSeamControl: null,
   helperGroup: null,
 };
 

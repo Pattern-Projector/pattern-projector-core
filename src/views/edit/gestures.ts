@@ -243,16 +243,36 @@ export function setupEditGestures(
             return;
           }
         } else if (AlterEngine.alterState.mode === "bust_adjustment") {
-          if (Math.abs(AlterEngine.alterState.spreadAmount) > 1e-4) {
+          const isAdjusted = Math.abs(AlterEngine.alterState.spreadAmount) > 1e-4;
+          if (isAdjusted) {
+            const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
+              segments: true,
+              fill: true,
+              stroke: true,
+              tolerance: 15 / s.zoom,
+              match: (hit: paper.HitResult) => hit.item?.data?.isBustHandle === "sideSeamControl",
+            });
+            if (hitHandle?.item?.data?.isBustHandle === "sideSeamControl") {
+              activeBustHandle = "sideSeamControl";
+              return;
+            }
+            const t = AlterEngine.alterState.bustTemplate;
+            const armPt = t ? (t.armscyeSide || t.armholePoint1) : null;
+            const ctrlPt = t?.sideSeamControl || (t && armPt && t.waistSide ? armPt.add(t.waistSide).multiply(0.5) : null);
+            if (ctrlPt && pt.getDistance(ctrlPt) < 20 / s.zoom) {
+              activeBustHandle = "sideSeamControl";
+              return;
+            }
             isDraggingCanvas = true;
             return;
           }
+
           const hitHandle = AlterEngine.alterState.helperGroup?.hitTest(pt, {
             segments: true,
             fill: true,
             stroke: true,
             tolerance: 15 / s.zoom,
-            match: (hit: paper.HitResult) => hit.item?.data?.isBustHandle !== undefined,
+            match: (hit: paper.HitResult) => hit.item?.data?.isBustHandle !== undefined && hit.item?.data?.isBustHandle !== "sideSeamControl",
           });
           if (hitHandle?.item?.data?.isBustHandle) {
             activeBustHandle = hitHandle.item.data.isBustHandle;
@@ -270,6 +290,7 @@ export function setupEditGestures(
               ["neckPoint", t.neckPoint],
               ["armholePoint4", t.armholePoint4],
               ["armholePoint5", t.armholePoint5],
+              ["armscyeSide", t.armscyeSide || t.armholePoint1],
             ];
             for (const [name, handlePt] of handles) {
               if (handlePt && pt.getDistance(handlePt) < 20 / s.zoom) {

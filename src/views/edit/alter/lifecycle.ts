@@ -228,6 +228,9 @@ export function commitBustAlteration() {
         for (let i = startIdx; i < lower.segments.length; i++) {
           upper.add(lower.segments[i].clone());
         }
+        if (upper.lastSegment.point.getDistance(upper.firstSegment.point) < 8) {
+          upper.removeSegment(upper.segments.length - 1);
+        }
         upper.closed = true;
         lower.remove();
       }

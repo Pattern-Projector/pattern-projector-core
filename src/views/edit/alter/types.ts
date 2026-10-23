@@ -84,5 +84,6 @@ export interface AlterState {
   bustSeamAllowancePx: number;
 
   // Helper visuals
+  customSideSeamControl: paper.Point | null;
   helperGroup: paper.Group | null;
 }

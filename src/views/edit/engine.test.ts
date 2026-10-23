@@ -757,6 +757,11 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(t.neckPoint.y).toBeGreaterThanOrEqual(100);
     expect(t.armholePoint1.x).toBeLessThanOrEqual(300);
 
+    AlterEngine.applyBustAdjust(1, "in", "remove");
+    const hGroup = AlterEngine.getHelperGroup();
+    const saMarkers = hGroup.children.filter((c: any) => c instanceof scope.PointText && c.content === "SA");
+    expect(saMarkers.length).toBeGreaterThanOrEqual(4);
+
     AlterEngine.cancelAlteration();
   });
 
