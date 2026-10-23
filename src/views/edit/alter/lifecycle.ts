@@ -205,7 +205,7 @@ export function commitBustAlteration() {
       const lower = lPaths.sort((a, b) => b.segments.length - a.segments.length)[0];
 
       if (upper && lower && upper.segments.length > 1 && lower.segments.length > 1) {
-        const sideWaistPt = alterState.sideWaistPoint || (alterState.bustTemplate?.waistPoint ?? upper.bounds.bottomRight);
+        const sideWaistPt = alterState.bustTemplate?.waistSide || alterState.sideWaistPoint || upper.bounds.bottomRight;
 
         const uLastDist = upper.lastSegment.point.getDistance(sideWaistPt);
         const uFirstDist = upper.firstSegment.point.getDistance(sideWaistPt);
@@ -288,8 +288,23 @@ export function commitBustAlteration() {
             reconnectMethod: alterState.reconnectMethod,
             bustSeamAllowanceStr: alterState.bustSeamAllowanceStr,
             bustSeamAllowancePx: alterState.bustSeamAllowancePx,
-            waistCutStart: alterState.waistCutStart ? { x: alterState.waistCutStart.x, y: alterState.waistCutStart.y } : null,
-            waistCutEnd: alterState.waistCutEnd ? { x: alterState.waistCutEnd.x, y: alterState.waistCutEnd.y } : null,
+            waistCutStart: alterState.baseBustTemplate?.waistCenter ? { x: alterState.baseBustTemplate.waistCenter.x, y: alterState.baseBustTemplate.waistCenter.y } : (alterState.waistCutStart ? { x: alterState.waistCutStart.x, y: alterState.waistCutStart.y } : null),
+            waistCutEnd: alterState.baseBustTemplate?.waistSide ? { x: alterState.baseBustTemplate.waistSide.x, y: alterState.baseBustTemplate.waistSide.y } : (alterState.waistCutEnd ? { x: alterState.waistCutEnd.x, y: alterState.waistCutEnd.y } : null),
+            baseBustTemplate: alterState.baseBustTemplate ? {
+              apex: { x: alterState.baseBustTemplate.apex.x, y: alterState.baseBustTemplate.apex.y },
+              waistPoint: { x: alterState.baseBustTemplate.waistPoint.x, y: alterState.baseBustTemplate.waistPoint.y },
+              armscyeSide: alterState.baseBustTemplate.armscyeSide ? { x: alterState.baseBustTemplate.armscyeSide.x, y: alterState.baseBustTemplate.armscyeSide.y } : null,
+              armholePoint1: { x: alterState.baseBustTemplate.armholePoint1.x, y: alterState.baseBustTemplate.armholePoint1.y },
+              shoulderPoint: { x: alterState.baseBustTemplate.shoulderPoint.x, y: alterState.baseBustTemplate.shoulderPoint.y },
+              neckPoint: { x: alterState.baseBustTemplate.neckPoint.x, y: alterState.baseBustTemplate.neckPoint.y },
+              armholePoint4: { x: alterState.baseBustTemplate.armholePoint4.x, y: alterState.baseBustTemplate.armholePoint4.y },
+              armholePoint5: { x: alterState.baseBustTemplate.armholePoint5.x, y: alterState.baseBustTemplate.armholePoint5.y },
+              waistSide: alterState.baseBustTemplate.waistSide ? { x: alterState.baseBustTemplate.waistSide.x, y: alterState.baseBustTemplate.waistSide.y } : null,
+              waistCenter: alterState.baseBustTemplate.waistCenter ? { x: alterState.baseBustTemplate.waistCenter.x, y: alterState.baseBustTemplate.waistCenter.y } : null,
+              waistSlashStart: { x: alterState.baseBustTemplate.waistSlashStart.x, y: alterState.baseBustTemplate.waistSlashStart.y },
+              waistSlashEnd: { x: alterState.baseBustTemplate.waistSlashEnd.x, y: alterState.baseBustTemplate.waistSlashEnd.y },
+              sideSeamControl: alterState.baseBustTemplate.sideSeamControl ? { x: alterState.baseBustTemplate.sideSeamControl.x, y: alterState.baseBustTemplate.sideSeamControl.y } : null,
+            } : null,
             bustTemplate: alterState.bustTemplate ? {
               apex: { x: alterState.bustTemplate.apex.x, y: alterState.bustTemplate.apex.y },
               waistPoint: { x: alterState.bustTemplate.waistPoint.x, y: alterState.bustTemplate.waistPoint.y },
@@ -411,11 +426,12 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
       alterState.waistCutEnd = new scope.Point(record.waistCutEnd.x, record.waistCutEnd.y);
     }
 
-    if (record?.bustTemplate) {
-      const bt = record.bustTemplate;
+    const templateSource = record?.baseBustTemplate || record?.bustTemplate;
+    if (templateSource) {
+      const bt = templateSource;
       const p = (ptObj: { x: number; y: number } | null | undefined) =>
         ptObj ? new scope.Point(ptObj.x, ptObj.y) : null;
-      alterState.bustTemplate = {
+      const parsedBase = {
         apex: p(bt.apex)!,
         waistPoint: p(bt.waistPoint)!,
         armscyeSide: p(bt.armscyeSide) || p(bt.armholePoint1)!,
@@ -430,6 +446,38 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
         waistSlashEnd: p(bt.waistSlashEnd)!,
         sideSeamControl: p(bt.sideSeamControl) || p(bt.waistSide)!,
       };
+      alterState.baseBustTemplate = {
+        apex: parsedBase.apex.clone(),
+        waistPoint: parsedBase.waistPoint.clone(),
+        armscyeSide: parsedBase.armscyeSide.clone(),
+        armholePoint1: parsedBase.armholePoint1.clone(),
+        shoulderPoint: parsedBase.shoulderPoint.clone(),
+        neckPoint: parsedBase.neckPoint.clone(),
+        armholePoint4: parsedBase.armholePoint4.clone(),
+        armholePoint5: parsedBase.armholePoint5.clone(),
+        waistSide: parsedBase.waistSide.clone(),
+        waistCenter: parsedBase.waistCenter.clone(),
+        waistSlashStart: parsedBase.waistSlashStart.clone(),
+        waistSlashEnd: parsedBase.waistSlashEnd.clone(),
+        sideSeamControl: parsedBase.sideSeamControl ? parsedBase.sideSeamControl.clone() : parsedBase.armscyeSide.add(parsedBase.waistSide).multiply(0.5),
+      };
+      alterState.bustTemplate = {
+        apex: parsedBase.apex.clone(),
+        waistPoint: parsedBase.waistPoint.clone(),
+        armscyeSide: parsedBase.armscyeSide.clone(),
+        armholePoint1: parsedBase.armholePoint1.clone(),
+        shoulderPoint: parsedBase.shoulderPoint.clone(),
+        neckPoint: parsedBase.neckPoint.clone(),
+        armholePoint4: parsedBase.armholePoint4.clone(),
+        armholePoint5: parsedBase.armholePoint5.clone(),
+        waistSide: parsedBase.waistSide.clone(),
+        waistCenter: parsedBase.waistCenter.clone(),
+        waistSlashStart: parsedBase.waistSlashStart.clone(),
+        waistSlashEnd: parsedBase.waistSlashEnd.clone(),
+        sideSeamControl: parsedBase.sideSeamControl ? parsedBase.sideSeamControl.clone() : parsedBase.armscyeSide.add(parsedBase.waistSide).multiply(0.5),
+      };
+      alterState.waistCutStart = parsedBase.waistCenter.clone();
+      alterState.waistCutEnd = parsedBase.waistSide.clone();
       refreshBustWorkflow();
     } else {
       initBustTemplate();

@@ -4,88 +4,7 @@ import { BustPatternType, BustTemplate, ReconnectMethod, SpreadDirection, Spread
 import { alterState, clearHelpers, getHelperGroup } from "./state";
 import { detectBodiceOrientation, joinBoundaryPaths, parseLengthToPx, renderOriginalGhost } from "./utils";
 
-export function setBustPatternType(type: BustPatternType) {
-  alterState.bustPatternType = type;
-}
 
-export function proceedToWaistCut() {
-  alterState.bustStep = "cut_waist";
-  clearHelpers();
-}
-
-export function getWaistCutAngle(): number {
-  const p1 = alterState.bustTemplate?.waistSlashStart || alterState.waistCutStart;
-  const p2 = alterState.bustTemplate?.waistSlashEnd || alterState.waistCutEnd;
-  if (!p1 || !p2) return 0;
-  const delta = p2.subtract(p1);
-  let deg = delta.angle;
-  if (deg < 0) deg += 360;
-  return Math.round(deg * 10) / 10;
-}
-
-export function setWaistCutAngle(newDeg: number) {
-  const p1 = alterState.bustTemplate?.waistSlashStart || alterState.waistCutStart;
-  const p2 = alterState.bustTemplate?.waistSlashEnd || alterState.waistCutEnd;
-  if (!p1 || !p2) return;
-  const length = p2.subtract(p1).length;
-  const rad = (newDeg * Math.PI) / 180;
-  const newP2 = new paper.Point(p1.x + length * Math.cos(rad), p1.y + length * Math.sin(rad));
-  if (alterState.bustTemplate) {
-    alterState.bustTemplate.waistSlashEnd = newP2.clone();
-  }
-  alterState.waistCutEnd = newP2.clone();
-  refreshBustWorkflow();
-}
-
-export function drawWaistCutHelpers(p1: paper.Point, p2: paper.Point) {
-  if (!Engine.paperScope || !Engine.paperScope.project) return;
-  const scope = Engine.paperScope;
-  const zoom = Engine.settings?.zoom || 1;
-
-  clearHelpers();
-  const hGroup = getHelperGroup();
-
-  const line = new scope.Path.Line(p1, p2);
-  line.strokeColor = new scope.Color("#ef4444");
-  line.dashArray = [4, 4];
-  line.strokeWidth = 1.5;
-  line.strokeScaling = false;
-  line.data = { isHelper: true };
-  hGroup.addChild(line);
-
-  const r = 7 / zoom;
-  const handleStart = new scope.Path.Circle(p1, r);
-  handleStart.fillColor = new scope.Color("#ffffff");
-  handleStart.strokeColor = new scope.Color("#ef4444");
-  handleStart.strokeWidth = 2;
-  handleStart.strokeScaling = false;
-  handleStart.data = { isHelper: true, isBustWaistHandle: "start" };
-  hGroup.addChild(handleStart);
-
-  const handleEnd = new scope.Path.Circle(p2, r);
-  handleEnd.fillColor = new scope.Color("#ffffff");
-  handleEnd.strokeColor = new scope.Color("#ef4444");
-  handleEnd.strokeWidth = 2;
-  handleEnd.strokeScaling = false;
-  handleEnd.data = { isHelper: true, isBustWaistHandle: "end" };
-  hGroup.addChild(handleEnd);
-
-  const delta = p2.subtract(p1);
-  let deg = delta.angle;
-  if (deg < 0) deg += 360;
-  const degText = `${Math.round(deg)}°`;
-
-  const mid = p1.add(p2).multiply(0.5);
-  const textPos = mid.add(new scope.Point(0, -12 / zoom));
-  const label = new scope.PointText(textPos);
-  label.content = `Waist Cut (${degText})`;
-  label.fillColor = new scope.Color("#ef4444");
-  label.fontSize = 11 / zoom;
-  label.fontWeight = "bold";
-  label.justification = "center";
-  label.data = { isHelper: true };
-  hGroup.addChild(label);
-}
 
 export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = false) {
   if (!Engine.paperScope || !Engine.paperScope.project) return;
@@ -245,22 +164,19 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
   }
 }
 
-export function proceedToBustTemplate() {
-  alterState.bustStep = "template";
-  refreshBustWorkflow();
-}
 
 export function refreshBustWorkflow() {
   if (!alterState.bustTemplate) return;
   const t = alterState.bustTemplate;
-  const wCenter = t.waistCenter || t.waistSlashStart;
-  const wSide = t.waistSide || t.waistSlashEnd;
-  const armscye = t.armscyeSide || t.armholePoint1;
+  const baseT = alterState.baseBustTemplate;
+  const wCenter = baseT ? (baseT.waistCenter || baseT.waistSlashStart) : (t.waistCenter || t.waistSlashStart);
+  const wSide = baseT ? (baseT.waistSide || baseT.waistSlashEnd) : (t.waistSide || t.waistSlashEnd);
+  const armscye = baseT ? (baseT.armscyeSide || baseT.armholePoint1) : (t.armscyeSide || t.armholePoint1);
 
   performWaistCut(wCenter, wSide, false);
   insertLandmarkNodesIntoPath();
 
-  if (!alterState.baseBustTemplate || Math.abs(alterState.spreadAmount) < 1e-4) {
+  if (!alterState.baseBustTemplate) {
     alterState.baseBustTemplate = {
       apex: t.apex.clone(),
       waistPoint: t.waistPoint.clone(),
@@ -280,6 +196,23 @@ export function refreshBustWorkflow() {
 
   backupUpperNodes();
   applyBustAdjust(alterState.spreadAmount);
+}
+
+export function computeWaistPointFromCf(
+  apex: paper.Point,
+  cfNeck: paper.Point,
+  wCenter: paper.Point,
+  wSide: paper.Point
+): paper.Point {
+  const cfVec = wCenter.subtract(cfNeck);
+  const wVec = wSide.subtract(wCenter);
+  const denom = cfVec.x * wVec.y - cfVec.y * wVec.x;
+  if (Math.abs(denom) > 1e-4) {
+    const diff = wCenter.subtract(apex);
+    const u = (diff.x * wVec.y - diff.y * wVec.x) / denom;
+    return apex.add(cfVec.multiply(u));
+  }
+  return new Engine.paperScope.Point(apex.x, wCenter.y);
 }
 
 export function initBustTemplate() {
@@ -343,8 +276,11 @@ export function initBustTemplate() {
     waistPoint = new scope.Point(apex.x, waistY);
     neckPoint = new scope.Point(bounds.right - w * 0.25, bounds.top + h * 0.20);
     shoulderPoint = new scope.Point(bounds.right - w * 0.55, bounds.top + h * 0.05);
-    armholePoint4 = new scope.Point(bounds.left + w * 0.08, bounds.top + h * 0.35);
     armholePoint5 = new scope.Point(bounds.left + w * 0.06, bounds.top + h * 0.50);
+    armholePoint4 = new scope.Point(
+      armholePoint5.x + (shoulderPoint.x - armholePoint5.x) * 0.25,
+      (armholePoint5.y + shoulderPoint.y) * 0.5
+    );
     armholePoint1 = new scope.Point(bounds.left + w * 0.05, bounds.top + h * 0.65);
     waistCenter = new scope.Point(bounds.right + w * 0.05, waistY);
     waistSide = new scope.Point(bounds.left - w * 0.05, waistY);
@@ -354,13 +290,20 @@ export function initBustTemplate() {
     waistPoint = new scope.Point(apex.x, waistY);
     neckPoint = new scope.Point(bounds.left + w * 0.25, bounds.top + h * 0.20);
     shoulderPoint = new scope.Point(bounds.left + w * 0.55, bounds.top + h * 0.05);
-    armholePoint4 = new scope.Point(bounds.right - w * 0.08, bounds.top + h * 0.35);
     armholePoint5 = new scope.Point(bounds.right - w * 0.06, bounds.top + h * 0.50);
+    armholePoint4 = new scope.Point(
+      armholePoint5.x + (shoulderPoint.x - armholePoint5.x) * 0.25,
+      (armholePoint5.y + shoulderPoint.y) * 0.5
+    );
     armholePoint1 = new scope.Point(bounds.right - w * 0.05, bounds.top + h * 0.65);
     waistCenter = new scope.Point(bounds.left - w * 0.05, waistY);
     waistSide = new scope.Point(bounds.right + w * 0.05, waistY);
     sideSeamControl = new scope.Point(bounds.right - w * 0.02, bounds.top + h * 0.75);
   }
+
+  const initCfNeckY = neckPoint.y + Math.max(16, Math.abs(neckPoint.y - shoulderPoint.y) * 0.35);
+  const initCfNeck = new scope.Point(waistCenter.x, initCfNeckY);
+  waistPoint = computeWaistPointFromCf(apex, initCfNeck, waistCenter, waistSide);
 
   if (needsRotate90) {
     const center = bounds.center;
@@ -388,9 +331,12 @@ export function initBustTemplate() {
     };
     neckPoint = offsetEdge(neckPoint);
     shoulderPoint = offsetEdge(shoulderPoint);
-    armholePoint4 = offsetEdge(armholePoint4);
     armholePoint5 = offsetEdge(armholePoint5);
     armholePoint1 = offsetEdge(armholePoint1);
+    armholePoint4 = new scope.Point(
+      armholePoint5.x + (shoulderPoint.x - armholePoint5.x) * 0.25,
+      (armholePoint5.y + shoulderPoint.y) * 0.5
+    );
   }
 
   const armscyeSide = armholePoint1.clone();
@@ -445,9 +391,12 @@ export function setBustSeamAllowance(val: string) {
       };
       t.neckPoint = offsetEdge(t.neckPoint);
       t.shoulderPoint = offsetEdge(t.shoulderPoint);
-      t.armholePoint4 = offsetEdge(t.armholePoint4);
       t.armholePoint5 = offsetEdge(t.armholePoint5);
       t.armholePoint1 = offsetEdge(t.armholePoint1);
+      t.armholePoint4 = new paper.Point(
+        t.armholePoint5.x + (t.shoulderPoint.x - t.armholePoint5.x) * 0.125,
+        (t.armholePoint5.y + t.shoulderPoint.y) * 0.5
+      );
     }
   }
   refreshBustWorkflow();
@@ -519,7 +468,12 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   const hGroup = getHelperGroup();
   renderOriginalGhost();
 
-  const addLine = (pA: paper.Point, pB: paper.Point, col = "#2563eb", dash: number[] = [4, 4]) => {
+  const purple = "#7e22ce";
+  const unit = Engine.settings?.fabricDimensions?.unit || "in";
+  const pxPerUnit = unit === "cm" ? 96 / 2.54 : 96;
+  const formatMeasure = (distPx: number) => `${(distPx / pxPerUnit).toFixed(2)} ${unit}`;
+
+  const addLine = (pA: paper.Point, pB: paper.Point, col = purple, dash: number[] = [4, 4]) => {
     const l = new scope.Path.Line(pA, pB);
     l.strokeColor = new scope.Color(col);
     l.dashArray = dash;
@@ -531,165 +485,329 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
   const wCenter = t.waistCenter || t.waistSlashStart;
   const wSide = t.waistSide || t.waistSlashEnd;
-  const armscyePt = t.armscyeSide || t.armholePoint1;
 
-  // Bodice block guide overlay
-  const isCfLeft = t.neckPoint.x <= armscyePt.x;
-  const cfNeckY = t.neckPoint.y + Math.max(15, Math.abs(t.shoulderPoint.y - t.neckPoint.y) * 0.7);
+  const isCfLeft = wCenter.x <= wSide.x;
+  const cfNeckY = t.neckPoint.y + Math.max(16 / zoom, Math.abs(t.neckPoint.y - t.shoulderPoint.y) * 0.35);
   const cfNeck = new scope.Point(wCenter.x, cfNeckY);
 
-  const blockOverlay = new scope.Path();
-  blockOverlay.data = { isHelper: true, isBlockOverlay: true };
-  blockOverlay.add(cfNeck);
-  const neckControl = new scope.Point(t.neckPoint.x, cfNeck.y);
-  blockOverlay.quadraticCurveTo(neckControl, t.neckPoint);
-  blockOverlay.lineTo(t.shoulderPoint);
+  const cfVec = wCenter.subtract(cfNeck).length > 1e-4 ? wCenter.subtract(cfNeck).normalize() : new scope.Point(0, 1);
+  let uSide = new scope.Point(-cfVec.y, cfVec.x);
+  if (uSide.dot(wSide.subtract(wCenter)) < 0) uSide = uSide.multiply(-1);
 
-  const armholeCurve = new scope.Path([t.shoulderPoint, t.armholePoint4, t.armholePoint5, armscyePt]);
-  armholeCurve.smooth({ type: "catmull-rom", factor: 0.5 });
-  for (let i = 1; i < armholeCurve.segments.length; i++) {
-    blockOverlay.segments.push(armholeCurve.segments[i].clone());
+  // Position armscye side underarm so it comes farther out than armscye centre and mimics armscye side
+  const d5 = t.armholePoint5.subtract(wCenter).dot(uSide);
+  const dW = wSide.subtract(wCenter).dot(uSide);
+  const dArm = dW > d5 ? Math.min(dW, d5 + (dW - d5) * 0.65) : Math.max(d5 + 16 / zoom, dW);
+  const cfProj5 = t.armholePoint5.subtract(cfNeck).dot(cfVec);
+  const cfProjW = wSide.subtract(cfNeck).dot(cfVec);
+  const cfProjArm = cfProjW > cfProj5 ? cfProj5 + (cfProjW - cfProj5) * 0.32 : cfProj5 + 20 / zoom;
+  const fallbackArmscyePt = cfNeck.add(cfVec.multiply(cfProjArm)).add(uSide.multiply(dArm));
+  const armscyePt = t.armscyeSide || t.armholePoint1 || fallbackArmscyePt;
+  if (!t.armscyeSide) t.armscyeSide = armscyePt.clone();
+  if (!t.armholePoint1) t.armholePoint1 = armscyePt.clone();
+  if (!t.sideSeamControl) t.sideSeamControl = armscyePt.add(wSide).multiply(0.5);
+
+  const upperPaths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
+  const isAdjusted = alterState.spreadAmount > 0;
+  const isRemove = alterState.spreadDirection === "remove";
+
+  if (!isAdjusted) {
+    t.waistPoint = computeWaistPointFromCf(t.apex, cfNeck, wCenter, wSide);
+    if (alterState.baseBustTemplate) {
+      alterState.baseBustTemplate.waistPoint = t.waistPoint.clone();
+    }
   }
-  armholeCurve.remove();
 
-  if (t.sideSeamControl) {
-    blockOverlay.quadraticCurveTo(t.sideSeamControl, wSide);
+  const lowerPaths = alterState.lowerSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
+
+  // When spread/overlap is entered, snap the overlay to the inside of the piece
+  if (isAdjusted && upperPaths.length > 0) {
+    upperPaths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
+    const pieceOutline = upperPaths[0];
+
+    const blockOverlay = new scope.Path();
+    blockOverlay.data = { isHelper: true, isBlockOverlay: true };
+    for (const seg of pieceOutline.segments) {
+      blockOverlay.add(seg.clone());
+    }
+    if (!pieceOutline.closed) {
+      blockOverlay.closePath();
+    }
+    blockOverlay.fillColor = new scope.Color("rgba(126, 34, 206, 0.28)");
+    blockOverlay.strokeColor = new scope.Color(purple);
+    blockOverlay.strokeWidth = 1.2;
+    blockOverlay.strokeScaling = false;
+    hGroup.addChild(blockOverlay);
+
+    for (const lowerItem of lowerPaths) {
+      const lowerOverlay = new scope.Path();
+      lowerOverlay.data = { isHelper: true, isBlockOverlay: true };
+      for (const seg of lowerItem.segments) {
+        lowerOverlay.add(seg.clone());
+      }
+      if (!lowerItem.closed) {
+        lowerOverlay.closePath();
+      }
+      lowerOverlay.fillColor = new scope.Color("rgba(126, 34, 206, 0.28)");
+      lowerOverlay.strokeColor = new scope.Color(purple);
+      lowerOverlay.strokeWidth = 1.2;
+      lowerOverlay.strokeScaling = false;
+      hGroup.addChild(lowerOverlay);
+    }
   } else {
-    blockOverlay.lineTo(wSide);
-  }
-  blockOverlay.lineTo(wCenter);
-  blockOverlay.lineTo(cfNeck);
-  blockOverlay.closed = true;
+    for (const lowerItem of lowerPaths) {
+      const lowerOverlay = new scope.Path();
+      lowerOverlay.data = { isHelper: true, isBlockOverlay: true };
+      for (const seg of lowerItem.segments) {
+        lowerOverlay.add(seg.clone());
+      }
+      if (!lowerItem.closed) {
+        lowerOverlay.closePath();
+      }
+      lowerOverlay.fillColor = new scope.Color("rgba(126, 34, 206, 0.22)");
+      lowerOverlay.strokeColor = null;
+      lowerOverlay.strokeWidth = 0;
+      hGroup.addChild(lowerOverlay);
+    }
+    // Landmark setup guide overlay
+    const shoulderDir = uSide.add(cfVec.multiply(0.24)).normalize();
+    const shoulderHalfLen = Math.min(
+      t.shoulderPoint.getDistance(t.armholePoint4) * 0.55,
+      t.shoulderPoint.getDistance(t.neckPoint) * 0.5
+    );
+    const hpsPt = t.shoulderPoint.subtract(shoulderDir.multiply(shoulderHalfLen));
+    const shoulderArmholePt = t.shoulderPoint.add(shoulderDir.multiply(shoulderHalfLen));
 
-  blockOverlay.fillColor = new scope.Color("rgba(99, 102, 241, 0.22)");
-  blockOverlay.strokeColor = null;
-  blockOverlay.strokeWidth = 0;
-  hGroup.addChild(blockOverlay);
+    const blockOverlay = new scope.Path();
+    blockOverlay.data = { isHelper: true, isBlockOverlay: true };
+    blockOverlay.add(cfNeck);
+
+    const neckCurve = new scope.Path([cfNeck, t.neckPoint, hpsPt]);
+    neckCurve.smooth({ type: "catmull-rom", factor: 0.5 });
+    if (neckCurve.firstSegment) {
+      neckCurve.firstSegment.handleOut = uSide.multiply(cfNeck.getDistance(t.neckPoint) * 0.35);
+    }
+    for (let i = 1; i < neckCurve.segments.length; i++) {
+      blockOverlay.segments.push(neckCurve.segments[i].clone());
+    }
+    neckCurve.remove();
+
+    blockOverlay.lineTo(t.shoulderPoint);
+    blockOverlay.lineTo(shoulderArmholePt);
+
+    const armLowerVec = armscyePt.subtract(t.armholePoint5);
+    const armScoopMid = t.armholePoint5.add(armscyePt).multiply(0.5);
+    let perpInward = new scope.Point(-armLowerVec.y, armLowerVec.x);
+    if (perpInward.dot(t.apex.subtract(armScoopMid)) < 0) {
+      perpInward = perpInward.multiply(-1);
+    }
+    const scoopOffset = Math.min(16 / zoom, armLowerVec.length * 0.18);
+    const armScoopPt = armScoopMid.add(perpInward.normalize(scoopOffset));
+
+    const armholeCurve = new scope.Path([shoulderArmholePt, t.armholePoint4, t.armholePoint5, armScoopPt, armscyePt]);
+    armholeCurve.smooth({ type: "catmull-rom", factor: 0.5 });
+    for (let i = 1; i < armholeCurve.segments.length; i++) {
+      blockOverlay.segments.push(armholeCurve.segments[i].clone());
+    }
+    armholeCurve.remove();
+
+    if (t.sideSeamControl) {
+      blockOverlay.quadraticCurveTo(t.sideSeamControl, wSide);
+    } else {
+      blockOverlay.lineTo(wSide);
+    }
+    blockOverlay.lineTo(wCenter);
+    blockOverlay.lineTo(cfNeck);
+    blockOverlay.closed = true;
+
+    blockOverlay.fillColor = new scope.Color("rgba(126, 34, 206, 0.45)");
+    blockOverlay.strokeColor = null;
+    blockOverlay.strokeWidth = 0;
+    hGroup.addChild(blockOverlay);
+
+    if (t.sideSeamControl) {
+      const sideSeamLine = new scope.Path();
+      sideSeamLine.add(armscyePt);
+      sideSeamLine.quadraticCurveTo(t.sideSeamControl, wSide);
+      sideSeamLine.strokeColor = new scope.Color(purple);
+      sideSeamLine.strokeWidth = 1.2;
+      sideSeamLine.dashArray = [4, 4];
+      sideSeamLine.strokeScaling = false;
+      sideSeamLine.data = { isHelper: true };
+      hGroup.addChild(sideSeamLine);
+
+      addLine(armscyePt, t.sideSeamControl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+      addLine(wSide, t.sideSeamControl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+    }
+  }
 
   // Center front fold / line
   const cfLine = new scope.Path.Line(cfNeck, wCenter);
-  cfLine.strokeColor = new scope.Color("#4f46e5");
+  cfLine.strokeColor = new scope.Color(purple);
   cfLine.strokeWidth = 1.5;
   cfLine.dashArray = [8, 4];
   cfLine.strokeScaling = false;
   cfLine.data = { isHelper: true };
   hGroup.addChild(cfLine);
 
-  const cfMid = cfNeck.add(wCenter).multiply(0.5);
-  const cfText = new scope.PointText(cfMid.add(new scope.Point(isCfLeft ? -10 / zoom : 10 / zoom, 0)));
-  cfText.content = "CENTER FRONT / FOLD";
-  cfText.fillColor = new scope.Color("#4f46e5");
-  cfText.fontSize = 10 / zoom;
-  cfText.fontFamily = "Inter, sans-serif";
-  cfText.fontWeight = "bold";
-  cfText.justification = isCfLeft ? "right" : "left";
-  cfText.rotation = 90;
-  cfText.data = { isHelper: true };
-  hGroup.addChild(cfText);
 
-  const chestCenter = t.apex.add(t.shoulderPoint).multiply(0.5);
-  const blockTitle = new scope.PointText(chestCenter);
-  blockTitle.content = "BODICE BLOCK TEMPLATE";
-  blockTitle.fillColor = new scope.Color("rgba(99, 102, 241, 0.4)");
-  blockTitle.fontSize = 13 / zoom;
-  blockTitle.fontFamily = "Inter, sans-serif";
-  blockTitle.fontWeight = "bold";
-  blockTitle.justification = "center";
-  blockTitle.data = { isHelper: true };
-  hGroup.addChild(blockTitle);
+  // Perpendicular line from bust point to center front fold line
+  const cfLen = cfVec.length;
+  let cfApexPt: paper.Point;
+  if (cfLen > 0.001) {
+    const uCf = cfVec.normalize();
+    const proj = t.apex.subtract(cfNeck).dot(uCf);
+    cfApexPt = cfNeck.add(uCf.multiply(proj));
+  } else {
+    cfApexPt = new scope.Point(wCenter.x, t.apex.y);
+  }
 
-  addLine(t.waistPoint, t.apex, "#2563eb");
-  addLine(t.apex, armscyePt, "#2563eb");
-  addLine(t.apex, t.shoulderPoint, "#7c3aed");
-  addLine(t.apex, t.neckPoint, "#059669");
+  const apexToCfLine = new scope.Path.Line(t.apex, cfApexPt);
+  apexToCfLine.strokeColor = new scope.Color(purple);
+  apexToCfLine.dashArray = [3, 3];
+  apexToCfLine.strokeWidth = 1.2;
+  apexToCfLine.strokeScaling = false;
+  apexToCfLine.data = { isHelper: true };
+  hGroup.addChild(apexToCfLine);
 
-  // Lines 4 & 5: evenly spread along Line 2 (apex to shoulder) to the armhole
+  const sqSize = 6 / zoom;
+  const dirToApex = t.apex.subtract(cfApexPt).normalize(sqSize);
+  const dirAlongCf = (cfApexPt.y < wCenter.y ? wCenter.subtract(cfNeck) : cfNeck.subtract(wCenter)).normalize(sqSize);
+  const sqCorner = cfApexPt.add(dirToApex).add(dirAlongCf);
+  const rightAnglePath = new scope.Path([
+    cfApexPt.add(dirToApex),
+    sqCorner,
+    cfApexPt.add(dirAlongCf)
+  ]);
+  rightAnglePath.strokeColor = new scope.Color(purple);
+  rightAnglePath.strokeWidth = 1;
+  rightAnglePath.strokeScaling = false;
+  rightAnglePath.data = { isHelper: true };
+  hGroup.addChild(rightAnglePath);
+
+  // Lines radiating from bust point
+  addLine(t.apex, t.waistPoint, purple, [4, 4]);
+  addLine(t.apex, t.shoulderPoint, purple, [4, 4]);
+  addLine(t.apex, t.neckPoint, purple, [4, 4]);
+
+  // Slices from Line 2 (shoulder hinge line) to armscye
   const slice4Start = t.apex.multiply(1 / 3).add(t.shoulderPoint.multiply(2 / 3));
-  addLine(slice4Start, t.armholePoint4, "#0891b2");
+  addLine(slice4Start, t.armholePoint4, purple, [4, 4]);
 
   const slice5Start = t.apex.multiply(2 / 3).add(t.shoulderPoint.multiply(1 / 3));
-  addLine(slice5Start, t.armholePoint5, "#0891b2");
+  addLine(slice5Start, t.armholePoint5, purple, [4, 4]);
 
-  // Side seam line with Bezier curve
-  if (t.sideSeamControl) {
-    const sideSeamLine = new scope.Path();
-    sideSeamLine.add(armscyePt);
-    sideSeamLine.quadraticCurveTo(t.sideSeamControl, wSide);
-    sideSeamLine.strokeColor = new scope.Color("#8b5cf6");
-    sideSeamLine.strokeWidth = 2;
-    sideSeamLine.dashArray = [5, 3];
-    sideSeamLine.strokeScaling = false;
-    sideSeamLine.data = { isHelper: true };
-    hGroup.addChild(sideSeamLine);
+  // Show overlap (SBA) or spread (FBA) wedges through the cut divisions
+  if (isAdjusted && alterState.baseBustTemplate) {
+    const baseT = alterState.baseBustTemplate;
+    const wedgeColor = isRemove ? new scope.Color("rgba(109, 40, 217, 0.45)") : new scope.Color("#ffffff");
 
-    const ctrlLine1 = new scope.Path.Line(armscyePt, t.sideSeamControl);
-    ctrlLine1.strokeColor = new scope.Color("#c4b5fd");
-    ctrlLine1.dashArray = [2, 2];
-    ctrlLine1.strokeWidth = 1;
-    ctrlLine1.strokeScaling = false;
-    ctrlLine1.data = { isHelper: true };
-    hGroup.addChild(ctrlLine1);
+    // Line 3 wedge (BP to Neckline)
+    if (baseT.apex.getDistance(t.apex) > 1) {
+      const wedge3 = new scope.Path([t.neckPoint, baseT.apex, t.apex]);
+      wedge3.closed = true;
+      wedge3.fillColor = wedgeColor;
+      wedge3.strokeColor = new scope.Color(purple);
+      wedge3.strokeWidth = 1;
+      wedge3.dashArray = [2, 2];
+      wedge3.data = { isHelper: true };
+      hGroup.addChild(wedge3);
+    }
 
-    const ctrlLine2 = new scope.Path.Line(wSide, t.sideSeamControl);
-    ctrlLine2.strokeColor = new scope.Color("#c4b5fd");
-    ctrlLine2.dashArray = [2, 2];
-    ctrlLine2.strokeWidth = 1;
-    ctrlLine2.strokeScaling = false;
-    ctrlLine2.data = { isHelper: true };
-    hGroup.addChild(ctrlLine2);
-  }
+    // Line 2 wedge (BP to Shoulder)
+    if (baseT.apex.getDistance(t.apex) > 1) {
+      const wedge2 = new scope.Path([t.shoulderPoint, baseT.apex, t.apex]);
+      wedge2.closed = true;
+      wedge2.fillColor = wedgeColor;
+      wedge2.strokeColor = new scope.Color(purple);
+      wedge2.strokeWidth = 1;
+      wedge2.dashArray = [2, 2];
+      wedge2.data = { isHelper: true };
+      hGroup.addChild(wedge2);
+    }
 
-  // Waist slash line
-  const waistLine = new scope.Path.Line(wCenter, wSide);
-  waistLine.strokeColor = new scope.Color("#ef4444");
-  waistLine.dashArray = [4, 4];
-  waistLine.strokeWidth = 1.5;
-  waistLine.strokeScaling = false;
-  waistLine.data = { isHelper: true };
-  hGroup.addChild(waistLine);
+    // Armscye upper and mid slice wedges (widest where they intersect the shoulder hinge line)
+    const baseSlice4Start = baseT.apex.multiply(1 / 3).add(baseT.shoulderPoint.multiply(2 / 3));
+    const baseSlice5Start = baseT.apex.multiply(2 / 3).add(baseT.shoulderPoint.multiply(1 / 3));
 
-  const delta = wSide.subtract(wCenter);
-  let deg = delta.angle;
-  if (deg < 0) deg += 360;
-  const degText = `${Math.round(deg)}°`;
+    if (baseSlice4Start.getDistance(slice4Start) > 0.5) {
+      const wedge4 = new scope.Path([t.armholePoint4, baseSlice4Start, slice4Start]);
+      wedge4.closed = true;
+      wedge4.fillColor = wedgeColor;
+      wedge4.strokeColor = new scope.Color(purple);
+      wedge4.strokeWidth = 1;
+      wedge4.dashArray = [2, 2];
+      wedge4.data = { isHelper: true };
+      hGroup.addChild(wedge4);
+    }
 
-  const mid = wCenter.add(wSide).multiply(0.5);
-  const waistLabel = new scope.PointText(mid.add(new scope.Point(0, -10 / zoom)));
-  waistLabel.content = `Waist Slash (${degText})`;
-  waistLabel.fillColor = new scope.Color("#ef4444");
-  waistLabel.fontSize = 10 / zoom;
-  waistLabel.fontFamily = "Inter, sans-serif";
-  waistLabel.fontWeight = "bold";
-  waistLabel.justification = "center";
-  waistLabel.data = { isHelper: true };
-  hGroup.addChild(waistLabel);
+    if (baseSlice5Start.getDistance(slice5Start) > 0.5) {
+      const wedge5 = new scope.Path([t.armholePoint5, baseSlice5Start, slice5Start]);
+      wedge5.closed = true;
+      wedge5.fillColor = wedgeColor;
+      wedge5.strokeColor = new scope.Color(purple);
+      wedge5.strokeWidth = 1;
+      wedge5.dashArray = [2, 2];
+      wedge5.data = { isHelper: true };
+      hGroup.addChild(wedge5);
+    }
 
-  const paths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
-  if (paths.length > 0 && alterState.bustSeamAllowancePx > 0) {
-    paths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
-    const outline = paths[0];
-    const seamlinePts = [t.neckPoint, t.shoulderPoint, t.armholePoint4, t.armholePoint5, armscyePt];
-    for (const pt of seamlinePts) {
-      const loc = outline.getNearestLocation(pt);
-      if (loc && loc.point.getDistance(pt) > 1) {
-        const link = new scope.Path.Line(pt, loc.point);
-        link.strokeColor = new scope.Color("#94a3b8");
-        link.dashArray = [2, 2];
-        link.strokeWidth = 1;
-        link.strokeScaling = false;
-        link.data = { isHelper: true };
-        hGroup.addChild(link);
+    // Shift vector of the realigned waistline and CF section
+    const cfShift = wCenter.subtract(baseT.waistCenter || baseT.waistSlashStart);
+    const cfApex = baseT.apex.add(cfShift);
+    const cfWaist = baseT.waistPoint.add(cfShift);
+    if (baseT.waistPoint.getDistance(t.waistPoint) > 1 || baseT.apex.getDistance(t.apex) > 1) {
+      const waistSlice = new scope.Path([baseT.apex, t.apex, t.waistPoint, cfWaist]);
+      waistSlice.closed = true;
+      waistSlice.fillColor = wedgeColor;
+      waistSlice.strokeColor = new scope.Color(purple);
+      waistSlice.strokeWidth = 1;
+      waistSlice.dashArray = [2, 2];
+      waistSlice.data = { isHelper: true };
+      hGroup.addChild(waistSlice);
+
+      const overlapText = `${alterState.spreadAmount} ${alterState.spreadUnit} ${isRemove ? "Overlap" : "Spread"}`;
+      const sliceLabel = new scope.PointText(waistSlice.bounds.center);
+      sliceLabel.content = overlapText;
+      sliceLabel.fillColor = isRemove ? new scope.Color("#ffffff") : new scope.Color(purple);
+      sliceLabel.fontSize = 11 / zoom;
+      sliceLabel.fontFamily = "Inter, sans-serif";
+      sliceLabel.fontWeight = "bold";
+      sliceLabel.justification = "center";
+      if (waistSlice.bounds.height > waistSlice.bounds.width * 1.5) {
+        sliceLabel.rotation = 90;
       }
+      sliceLabel.data = { isHelper: true };
+      hGroup.addChild(sliceLabel);
+    }
+
+    // Perpendicular cut gap/overlap between Line 1 and Center Front
+    if (cfShift.length > 0.5) {
+      const cfCutGap = new scope.Path([
+        cfApexPt,
+        baseT.apex,
+        cfApex,
+        cfApexPt.add(cfShift),
+      ]);
+      cfCutGap.closed = true;
+      cfCutGap.fillColor = wedgeColor;
+      cfCutGap.strokeColor = new scope.Color(purple);
+      cfCutGap.strokeWidth = 1;
+      cfCutGap.dashArray = [2, 2];
+      cfCutGap.data = { isHelper: true };
+      hGroup.addChild(cfCutGap);
     }
   }
+
+
 
   const addHandle = (
     pt: paper.Point,
     name: string,
     labelText: string,
-    col: string,
+    col = purple,
     radius = 6.5,
-    offset = new scope.Point(0, -12 / zoom)
+    offset = new scope.Point(0, -14 / zoom)
   ) => {
     const r = radius / zoom;
     const c = new scope.Path.Circle(pt, r);
@@ -700,35 +818,95 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     c.data = { isHelper: true, isBustHandle: name };
     hGroup.addChild(c);
 
-    const label = new scope.PointText(pt.add(offset));
-    label.content = labelText;
-    label.fillColor = new scope.Color(col);
-    label.fontSize = 10 / zoom;
-    label.fontFamily = "Inter, sans-serif";
-    label.fontWeight = "bold";
-    label.justification = "center";
-    label.data = { isHelper: true };
-    hGroup.addChild(label);
+    if (name === "apex") {
+      const arm = 12 / zoom;
+      const hHalo = new scope.Path.Line(
+        new scope.Point(pt.x - arm, pt.y),
+        new scope.Point(pt.x + arm, pt.y)
+      );
+      hHalo.strokeColor = new scope.Color("#ffffff");
+      hHalo.strokeWidth = 4 / zoom;
+      hHalo.strokeScaling = false;
+      hHalo.data = { isHelper: true };
+      hGroup.addChild(hHalo);
+
+      const vHalo = new scope.Path.Line(
+        new scope.Point(pt.x, pt.y - arm),
+        new scope.Point(pt.x, pt.y + arm)
+      );
+      vHalo.strokeColor = new scope.Color("#ffffff");
+      vHalo.strokeWidth = 4 / zoom;
+      vHalo.strokeScaling = false;
+      vHalo.data = { isHelper: true };
+      hGroup.addChild(vHalo);
+
+      c.bringToFront();
+
+      const hLine = new scope.Path.Line(
+        new scope.Point(pt.x - arm, pt.y),
+        new scope.Point(pt.x + arm, pt.y)
+      );
+      hLine.strokeColor = new scope.Color(col);
+      hLine.strokeWidth = 1.5;
+      hLine.strokeScaling = false;
+      hLine.data = { isHelper: true, isBustHandle: name };
+      hGroup.addChild(hLine);
+
+      const vLine = new scope.Path.Line(
+        new scope.Point(pt.x, pt.y - arm),
+        new scope.Point(pt.x, pt.y + arm)
+      );
+      vLine.strokeColor = new scope.Color(col);
+      vLine.strokeWidth = 1.5;
+      vLine.strokeScaling = false;
+      vLine.data = { isHelper: true, isBustHandle: name };
+      hGroup.addChild(vLine);
+    }
+
+    if (labelText) {
+      const halo = new scope.PointText(pt.add(offset));
+      halo.content = labelText;
+      halo.strokeColor = new scope.Color("#ffffff");
+      halo.strokeWidth = 3 / zoom;
+      halo.fillColor = new scope.Color("#ffffff");
+      halo.fontSize = 10 / zoom;
+      halo.fontFamily = "Inter, sans-serif";
+      halo.fontWeight = "bold";
+      halo.justification = "center";
+      halo.data = { isHelper: true };
+      hGroup.addChild(halo);
+
+      const label = new scope.PointText(pt.add(offset));
+      label.content = labelText;
+      label.fillColor = new scope.Color("#1e1b4b");
+      label.fontSize = 10 / zoom;
+      label.fontFamily = "Inter, sans-serif";
+      label.fontWeight = "bold";
+      label.justification = "center";
+      label.data = { isHelper: true };
+      hGroup.addChild(label);
+    }
 
     return c;
   };
 
-  addHandle(t.apex, "apex", "Apex / Bust Point", "#dc2626", 8, new scope.Point(0, -14 / zoom));
-  addHandle(t.waistPoint, "waistPoint", "Waist Seam", "#2563eb", 6.5, new scope.Point(0, 16 / zoom));
-  addHandle(armscyePt, "armscyeSide", "Armscye (Side)", "#2563eb", 6.5, new scope.Point(14 / zoom, 2 / zoom));
+  addHandle(t.apex, "apex", "", purple, 8.5, new scope.Point(0, -14 / zoom));
+  addHandle(t.shoulderPoint, "shoulderPoint", "Shoulder Centre", purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(t.neckPoint, "neckPoint", "Neckline Centre", purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(t.armholePoint4, "armholePoint4", "Armscye Upper", purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(t.armholePoint5, "armholePoint5", "Armscye Centre", purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(armscyePt, "armscyeSide", "Armscye Side", purple, 6.5, new scope.Point(0, -14 / zoom));
   if (t.sideSeamControl) {
-    addHandle(t.sideSeamControl, "sideSeamControl", "Side Seam (Curve)", "#8b5cf6", 5.5, new scope.Point(14 / zoom, 0));
+    addHandle(t.sideSeamControl, "sideSeamControl", "Side Seam Curve", purple, 5.5, new scope.Point(0, -14 / zoom));
   }
-  addHandle(t.shoulderPoint, "shoulderPoint", "Shoulder Hinge", "#7c3aed", 6.5, new scope.Point(0, -12 / zoom));
-  addHandle(t.neckPoint, "neckPoint", "Neckline Hinge", "#059669", 6.5, new scope.Point(-10 / zoom, -12 / zoom));
-  addHandle(t.armholePoint4, "armholePoint4", "Armhole (Upper Slice)", "#0891b2", 6.5, new scope.Point(14 / zoom, -8 / zoom));
-  addHandle(t.armholePoint5, "armholePoint5", "Armhole (Mid Slice)", "#0891b2", 6.5, new scope.Point(14 / zoom, 2 / zoom));
-  addHandle(wSide, "waistSide", "Waist (Side)", "#ef4444", 6.5, new scope.Point(0, 14 / zoom));
-  addHandle(wCenter, "waistCenter", "Waist (Centre)", "#ef4444", 6.5, new scope.Point(0, 14 / zoom));
+  addHandle(wSide, "waistSide", "Waist Side", purple, 6.5, new scope.Point(0, -14 / zoom));
+  addHandle(wCenter, "waistCenter", "Waist Centre", purple, 6.5, new scope.Point(0, -14 / zoom));
 }
 
 export function updateBustHandle(handleName: string, pt: paper.Point) {
   if (!alterState.bustTemplate) return;
+  if (handleName === "armscyeUpper") handleName = "armholePoint4";
+  if (handleName === "armscyeMid" || handleName === "armscyeCentre") handleName = "armholePoint5";
   const t = alterState.bustTemplate as any;
   if (t[handleName] !== undefined || handleName === "armscyeSide" || handleName === "waistSide" || handleName === "waistCenter") {
     t[handleName] = pt.clone();
@@ -742,6 +920,11 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
       alterState.waistCutStart = (t.waistCenter || t.waistSlashStart).clone();
       alterState.waistCutEnd = (t.waistSide || t.waistSlashEnd).clone();
     }
+    const wc = t.waistCenter || t.waistSlashStart;
+    const ws = t.waistSide || t.waistSlashEnd;
+    const cfNY = t.neckPoint.y + Math.max(16, Math.abs(t.neckPoint.y - t.shoulderPoint.y) * 0.35);
+    const cfn = new Engine.paperScope.Point(wc.x, cfNY);
+    t.waistPoint = computeWaistPointFromCf(t.apex, cfn, wc, ws);
     if (alterState.baseBustTemplate) {
       const bt = alterState.baseBustTemplate as any;
       if (bt[handleName] !== undefined || handleName === "armscyeSide" || handleName === "waistSide" || handleName === "waistCenter") {
@@ -753,6 +936,11 @@ export function updateBustHandle(handleName: string, pt: paper.Point) {
         if (handleName === "waistSlashStart") bt.waistCenter = pt.clone();
         if (handleName === "waistSlashEnd") bt.waistSide = pt.clone();
       }
+      bt.waistPoint = t.waistPoint.clone();
+    }
+    if (Math.abs(alterState.spreadAmount) < 1e-4) {
+      drawBustTemplateHelpers();
+      return;
     }
     refreshBustWorkflow();
   }
@@ -859,8 +1047,8 @@ function backupUpperNodes() {
     iArm5 = Math.min(Math.max(rawArm5, iArm4 + 1), n - 2);
     iArm1 = Math.min(Math.max(rawArm1, iArm5 + 1), n - 2);
 
-    if (n - 1 > iArm1 + 1) {
-      mainOutline.removeSegments(iArm1 + 1, n - 1);
+    if (Math.abs(alterState.spreadAmount) > 1e-4 && n - 2 >= iArm1 + 1) {
+      mainOutline.removeSegments(iArm1 + 1, n - 2);
     }
 
     const currentN = mainOutline.segments.length;
@@ -1027,27 +1215,24 @@ export function applyBustAdjust(
     ? waistDir.multiply(-amountPx)
     : waistDir.multiply(amountPx);
 
-  const vHingeToWaist = sideWaistPt.subtract(baseT.neckPoint);
+  const vHingeToWaist = sideWaistPt.subtract(baseT.shoulderPoint);
   const cross = vHingeToWaist.x * waistDelta.y - vHingeToWaist.y * waistDelta.x;
   const rotSign = cross >= 0 ? 1 : -1;
 
   const armLength = Math.max(vHingeToWaist.length, 50);
   const totalAngleDeg = (amountPx / armLength) * (180 / Math.PI) * rotSign;
 
-  const theta1 = totalAngleDeg * 0.25;
-  const theta2 = totalAngleDeg * 0.25;
-  const theta3 = totalAngleDeg * 0.25;
-  const theta4 = totalAngleDeg * 0.25;
+  const thetaEach = totalAngleDeg / 4;
+  const theta1 = thetaEach;
+  const theta2 = thetaEach;
+  const theta3 = thetaEach;
+  const theta4 = thetaEach;
 
   const neckPt = baseT.neckPoint.clone();
   const shoulderPt = baseT.shoulderPoint.clone().rotate(theta1, neckPt);
   const arm4Pt = baseT.armholePoint4.clone().rotate(theta1, neckPt).rotate(theta2, shoulderPt);
   const arm5Pt = baseT.armholePoint5.clone().rotate(theta1, neckPt).rotate(theta2, shoulderPt).rotate(theta3, arm4Pt);
-  const arm1Pt = baseT.armholePoint1.clone().rotate(theta1, neckPt).rotate(theta2, shoulderPt).rotate(theta3, arm4Pt).rotate(theta4, arm5Pt);
-  const waistPt = baseT.waistPoint.clone().add(waistDelta);
-  const apexPt = baseT.apex.clone().add(waistDelta);
-  t.waistPoint = waistPt.clone();
-  t.apex = apexPt.clone();
+  const arm1Pt = (baseT.armscyeSide || baseT.armholePoint1).clone().rotate(theta1, neckPt).rotate(theta2, shoulderPt).rotate(theta3, arm4Pt).rotate(theta4, arm5Pt);
 
   const baseArmscye = baseT.armscyeSide || baseT.armholePoint1;
   const baseWSide = baseT.waistSide || baseT.waistSlashEnd;
@@ -1057,42 +1242,62 @@ export function applyBustAdjust(
   baseCurve.add(baseArmscye);
   baseCurve.quadraticCurveTo(baseCtrl, baseWSide);
   const origSideLen = baseCurve.length;
+  baseCurve.remove();
 
   const arm1Disp = arm1Pt.subtract(baseArmscye);
   const totalH = Math.max(sideWaistPt.y - baseArmscye.y, 20);
   const ctrlFactorY = Math.min(Math.max((baseCtrl.y - baseArmscye.y) / totalH, 0), 1);
-  const waistOffsetForCtrl = alterState.reconnectMethod === "auto_smooth" ? new paper.Point(0, 0) : waistDelta;
+  const waistOffsetForCtrl = alterState.reconnectMethod === "straight" ? waistDelta : new paper.Point(0, 0);
   const ctrlDisp = arm1Disp.multiply(1 - ctrlFactorY).add(waistOffsetForCtrl.multiply(ctrlFactorY));
+
+  const expectedDeltaY = (amountPx * 0.5) * (direction === "remove" ? -1 : 1);
+  const cfShift = new paper.Point(0, expectedDeltaY);
+
   const currCtrl = baseCtrl.add(ctrlDisp);
-  const currWSide = baseWSide.add(waistDelta);
-
-  const targetSideWaist = alterState.reconnectMethod === "auto_smooth"
-    ? baseWSide
-    : currWSide;
-
-  const tempCurve = new Engine.paperScope.Path({ insert: false });
-  tempCurve.add(arm1Pt);
-  tempCurve.quadraticCurveTo(currCtrl, targetSideWaist);
-  const currSideLen = tempCurve.length;
-  tempCurve.remove();
-
-  const cfPivot = cfWaistPt;
-  const waistDist = sideWaistPt.x - cfPivot.x;
-  let pivotAngleDeg = 0;
-  if (Math.abs(waistDist) > 5) {
-    const ratio = Math.max(-0.15, Math.min(0.15, (origSideLen - currSideLen) / waistDist));
-    pivotAngleDeg = Math.asin(ratio) * (180 / Math.PI);
-  }
-
-  if (Math.abs(pivotAngleDeg) > 1e-4) {
-    for (const backup of alterState.lowerItemBackups) {
-      backup.item.rotate(pivotAngleDeg, cfPivot);
-    }
-  }
-
-  const actualSideWaist = targetSideWaist.rotate(pivotAngleDeg, cfPivot);
+  const actualSideWaist = alterState.reconnectMethod === "straight" ? baseWSide.add(waistDelta) : baseWSide.clone();
   t.waistSide = actualSideWaist.clone();
   t.waistSlashEnd = actualSideWaist.clone();
+
+  const baseCf = baseT.waistCenter || baseT.waistSlashStart;
+  const cfWaist = baseCf.add(cfShift);
+  t.waistCenter = cfWaist.clone();
+  t.waistSlashStart = cfWaist.clone();
+
+  const apexPt = baseT.apex.clone().add(waistDelta);
+  const waistPt = baseT.waistPoint.clone().add(waistDelta);
+
+  t.waistPoint = waistPt.clone();
+  t.apex = apexPt.clone();
+
+  // Reattach the chunk under the waistline at waist side and waist centre
+  const u = baseWSide.subtract(baseCf);
+  const uLenSq = u.lengthSq;
+  const cfDisp = cfShift;
+  const sideDisp = actualSideWaist.subtract(baseWSide);
+
+  const getTetherDisp = (pt: paper.Point) => {
+    let proj = 0;
+    if (uLenSq > 1e-4) {
+      proj = pt.subtract(baseCf).dot(u) / uLenSq;
+      proj = Math.max(0, Math.min(1, proj));
+    }
+    return cfDisp.multiply(1 - proj).add(sideDisp.multiply(proj));
+  };
+
+  for (const backup of alterState.lowerItemBackups) {
+    if (backup.segments && backup.item instanceof Engine.paperScope.Path) {
+      for (let i = 0; i < backup.segments.length; i++) {
+        const baseP = backup.segments[i].point;
+        const disp = getTetherDisp(baseP);
+        backup.item.segments[i].point = baseP.add(disp);
+        backup.item.segments[i].handleIn = backup.segments[i].handleIn.clone();
+        backup.item.segments[i].handleOut = backup.segments[i].handleOut.clone();
+      }
+    } else {
+      const disp = getTetherDisp(backup.basePosition);
+      backup.item.position = backup.basePosition.add(disp);
+    }
+  }
 
   for (const backup of alterState.movedNodes) {
     const span = backup.spanIndex ?? 0;
@@ -1102,7 +1307,11 @@ export function applyBustAdjust(
     const baseHOut = backup.handleOut.clone();
 
     if (span === 0) {
-      continue;
+      if (baseP.y >= baseT.apex.y - 1 || baseP.getDistance(baseCf) < 40) {
+        seg.point = baseP.add(cfShift);
+      } else {
+        seg.point = baseP;
+      }
     } else if (span === 1) {
       seg.point = baseP.rotate(theta1, neckPt);
       if (!baseHIn.isZero()) seg.handleIn = baseHIn.rotate(theta1);
@@ -1156,8 +1365,6 @@ export function applyBustAdjust(
     }
   }
 
-  baseCurve.remove();
-
   for (const backup of alterState.internalItemBackups) {
     const factor = Math.max(0, (backup.relX - 0.3) / 0.7);
     backup.item.position = backup.basePosition.add(waistDelta.multiply(factor * 0.5));
@@ -1172,8 +1379,8 @@ export function applyBustAdjust(
     armscyeSide: arm1Pt.clone(),
     waistPoint: waistPt.clone(),
     waistSide: actualSideWaist.clone(),
-    waistCenter: (baseT.waistCenter || baseT.waistSlashStart).clone(),
-    waistSlashStart: (baseT.waistCenter || baseT.waistSlashStart).clone(),
+    waistCenter: cfWaist.clone(),
+    waistSlashStart: cfWaist.clone(),
     waistSlashEnd: actualSideWaist.clone(),
     neckPoint: baseT.neckPoint.clone(),
     sideSeamControl: currCtrl.clone(),

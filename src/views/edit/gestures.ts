@@ -262,14 +262,10 @@ export function setupEditGestures(
           if (t) {
             const handles: Array<[string, paper.Point | null | undefined]> = [
               ["apex", t.apex],
-              ["waistPoint", t.waistPoint],
               ["waistSlashStart", t.waistSlashStart],
               ["waistSlashEnd", t.waistSlashEnd],
               ["waistCenter", t.waistCenter],
               ["waistSide", t.waistSide],
-              ["armholePoint1", t.armholePoint1],
-              ["armscyeSide", t.armscyeSide],
-              ["sideSeamControl", t.sideSeamControl],
               ["shoulderPoint", t.shoulderPoint],
               ["neckPoint", t.neckPoint],
               ["armholePoint4", t.armholePoint4],

@@ -702,28 +702,6 @@ function renderAlterationsSection(
     }, ["Reset Landmark Nodes"]);
     wizardContent.appendChild(resetBtn);
 
-    const angleInput = el("input", {
-      type: "text",
-      value: AlterEngine.getWaistCutAngle().toString(),
-      class: "technical-input angle-input",
-      style: "width: 60px; height: 32px; text-align: center; font-size: 0.8rem; font-weight: 600;",
-      oninput: (e: Event) => {
-        const val = parseFloat((e.target as HTMLInputElement).value);
-        if (!isNaN(val)) {
-          AlterEngine.setWaistCutAngle(val);
-          opts?.renderDrawings?.();
-        }
-      }
-    }) as HTMLInputElement;
-
-    const angleRow = el("div", {
-      style: "display: flex; align-items: center; gap: 4px; width: 100%;"
-    }, [
-      el("span", { style: "font-size: 0.75rem; color: var(--text-muted);" }, ["Waist Angle:"]),
-      angleInput,
-      el("span", { style: "font-size: 0.8rem; color: var(--text-muted);" }, ["°"])
-    ]);
-    wizardContent.appendChild(angleRow);
 
     const saInput = el("input", {
       type: "text",
@@ -781,19 +759,6 @@ function renderAlterationsSection(
     }, [AlterEngine.alterState.spreadDirection === "remove" ? "Overlap (SBA)" : "Spread (FBA)"]);
     controls.appendChild(dirBtn);
 
-    const isAutoSmooth = AlterEngine.alterState.reconnectMethod === "auto_smooth";
-    const reconnectBtn = el("button", {
-      type: "button",
-      class: "btn-ghost",
-      style: `width: 100%; ${btnStyle}`,
-      onclick: () => {
-        AlterEngine.alterState.reconnectMethod = isAutoSmooth ? "bridge_segment" : "auto_smooth";
-        AlterEngine.applyBustAdjust();
-        opts?.renderDrawings?.();
-        actions.refresh();
-      }
-    }, [isAutoSmooth ? "Reconnect: Auto-smooth" : "Reconnect: Bridge Segment"]);
-    controls.appendChild(reconnectBtn);
 
     const showGhostLabel = el("label", {
       style: "display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; cursor: pointer; color: var(--text-main); margin-top: 0.25rem;"

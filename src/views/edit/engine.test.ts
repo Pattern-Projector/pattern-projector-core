@@ -444,23 +444,23 @@ describe('Edit Engine (Paper.js version)', () => {
       ? AlterEngine.alterState.sideWaistPoint.getDistance(AlterEngine.alterState.cfWaistPoint)
       : 0;
 
-    // SBA (remove): waist seam must shorten
+    // SBA (remove): waist seam must shorten and CF moves up
     AlterEngine.applyBustAdjust(0.75, "in", "remove", "auto_smooth");
     expect(AlterEngine.alterState.spreadAmount).toBe(0.75);
     expect(AlterEngine.alterState.spreadDirection).toBe("remove");
-    // Front edge segment at CF waist must remain stationary
+    // Front edge segment at CF waist moves up for SBA
     expect(upperPath.firstSegment.point.x).toBeCloseTo(baseFirstPt.x);
-    expect(upperPath.firstSegment.point.y).toBeCloseTo(baseFirstPt.y);
+    expect(upperPath.firstSegment.point.y).toBeLessThan(baseFirstPt.y);
     const sbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
     const baseTemplateWaistWidth = AlterEngine.alterState.baseBustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
     expect(sbaWaistWidth).toBeLessThan(baseTemplateWaistWidth);
 
-    // FBA (add): waist seam must lengthen
+    // FBA (add): waist seam must lengthen and CF moves down
     AlterEngine.applyBustAdjust(0.75, "in", "add", "auto_smooth");
     expect(AlterEngine.alterState.spreadDirection).toBe("add");
-    // Front edge still stationary
+    // Front edge segment at CF waist moves down for FBA
     expect(upperPath.firstSegment.point.x).toBeCloseTo(baseFirstPt.x);
-    expect(upperPath.firstSegment.point.y).toBeCloseTo(baseFirstPt.y);
+    expect(upperPath.firstSegment.point.y).toBeGreaterThan(baseFirstPt.y);
     const fbaWaistWidth = AlterEngine.alterState.bustTemplate!.waistPoint.getDistance(AlterEngine.alterState.cfWaistPoint!);
     expect(fbaWaistWidth).toBeGreaterThan(baseTemplateWaistWidth);
 
@@ -935,9 +935,9 @@ describe('Edit Engine (Paper.js version)', () => {
     const cfPtBefore = cfSeg.point.clone();
 
     AlterEngine.applyBustAdjust(1.5, "in", "add");
-    // Center front waist point must stay at the same location (center seam length unchanged)
+    // Center front waist point moves down for FBA while staying on vertical grain
     expect(cfSeg.point.x).toBeCloseTo(cfPtBefore.x, 0.1);
-    expect(cfSeg.point.y).toBeCloseTo(cfPtBefore.y, 0.1);
+    expect(cfSeg.point.y).toBeGreaterThan(cfPtBefore.y);
 
     // The side seam nodes in span 5 are directly replaced by the smooth bezier curve
     const span5Backups = AlterEngine.alterState.movedNodes.filter((b) => b.spanIndex === 5);
@@ -946,17 +946,51 @@ describe('Edit Engine (Paper.js version)', () => {
     const lastSpan5 = span5Backups[span5Backups.length - 1];
     expect(lastSpan5.segment.handleIn.isZero()).toBe(false);
 
-    // High spread (3 in FBA) and overlap (3 in SBA) side seam truing tilt checks
+    // High spread (3 in FBA) and overlap (3 in SBA) CF waist movement checks
     AlterEngine.applyBustAdjust(3, "in", "add");
-    const fbaSideWaist = AlterEngine.alterState.bustTemplate!.waistSide!.clone();
+    const fbaCfWaist = AlterEngine.alterState.bustTemplate!.waistCenter!.clone();
     AlterEngine.applyBustAdjust(3, "in", "remove");
-    const sbaSideWaist = AlterEngine.alterState.bustTemplate!.waistSide!.clone();
-    // FBA and SBA side waist truing should move in opposite directions, not both tilt crazy high up
-    expect(fbaSideWaist.y).not.toBeCloseTo(sbaSideWaist.y, 0.5);
-    // Neither should deviate vertically by more than 50px
-    const baseWaistY = AlterEngine.alterState.baseBustTemplate!.waistSide!.y;
-    expect(Math.abs(fbaSideWaist.y - baseWaistY)).toBeLessThanOrEqual(50);
-    expect(Math.abs(sbaSideWaist.y - baseWaistY)).toBeLessThanOrEqual(50);
+    const sbaCfWaist = AlterEngine.alterState.bustTemplate!.waistCenter!.clone();
+    // FBA drops CF waist down, SBA moves CF waist up
+    expect(fbaCfWaist.y).toBeGreaterThan(sbaCfWaist.y);
+    const baseCfWaistY = AlterEngine.alterState.baseBustTemplate!.waistCenter!.y;
+    expect(fbaCfWaist.y).toBeGreaterThan(baseCfWaistY);
+    expect(sbaCfWaist.y).toBeLessThan(baseCfWaistY);
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('preserves waistSide position when re-editing an applied bust adjustment', () => {
+    const scope = Engine.paperScope;
+    const layer = new scope.Layer({ name: "BodicePiece" });
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100)); // CF neck
+    p.add(new scope.Point(200, 100)); // shoulder
+    p.add(new scope.Point(300, 150)); // armscye
+    p.add(new scope.Point(300, 300)); // side waist
+    p.add(new scope.Point(100, 300)); // CF waist
+    p.closed = true;
+    layer.addChild(p);
+
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.applyBustAdjust(1.5, "in", "add");
+    const appliedWaistSide = AlterEngine.alterState.bustTemplate!.waistSide!.clone();
+
+    // Commit alteration (saves record)
+    AlterEngine.commitBustAlteration();
+
+    // Find the altered layer
+    const alteredLayer = scope.project.layers.find((l) => l.name.includes("Altered"));
+    expect(alteredLayer).toBeDefined();
+
+    // Reopen alteration
+    AlterEngine.reopenAlteration(alteredLayer!);
+    expect(AlterEngine.alterState.mode).toBe("bust_adjustment");
+
+    const reloadedWaistSide = AlterEngine.alterState.bustTemplate!.waistSide!.clone();
+    expect(reloadedWaistSide.x).toBeCloseTo(appliedWaistSide.x, 0.5);
+    expect(reloadedWaistSide.y).toBeCloseTo(appliedWaistSide.y, 0.5);
 
     AlterEngine.cancelAlteration();
   });
