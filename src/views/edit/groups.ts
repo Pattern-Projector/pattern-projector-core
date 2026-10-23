@@ -659,97 +659,75 @@ function renderAlterationsSection(
       style: "padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.75rem;"
     }, [
       el("div", { style: "display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: var(--primary);" }, [
-        el("span", {}, ["Bust Adjustment"])
-      ]),
-      el("p", { style: "margin: 0; color: var(--text-muted); line-height: 1.3;" }, [
-        "Drag the colored nodes and waist slash line on canvas to align with the pattern piece, then adjust fullness below."
+        el("span", {}, ["Bust Adjustment"]),
+        el("div", { style: "display: flex; gap: 4px; align-items: center;" }, [
+          el("button", {
+            type: "button",
+            class: "btn-ghost icon-only",
+            title: "Flip Horizontal",
+            onclick: () => {
+              AlterEngine.flipBustTemplate();
+              opts?.renderDrawings?.();
+            }
+          }, [el("span", { class: "material-symbols-rounded" }, ["flip"])]),
+          el("button", {
+            type: "button",
+            class: "btn-ghost icon-only",
+            title: "Flip Vertical",
+            onclick: () => {
+              AlterEngine.flipBustTemplateVertical();
+              opts?.renderDrawings?.();
+            }
+          }, [el("span", { class: "material-symbols-rounded", style: "transform: rotate(90deg)" }, ["flip"])]),
+          el("button", {
+            type: "button",
+            class: "btn-ghost icon-only",
+            title: "Rotate 90°",
+            onclick: () => {
+              AlterEngine.rotateBustTemplate(90);
+              opts?.renderDrawings?.();
+            }
+          }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
+        ])
       ])
     ]);
 
-    const templateToolsRow = el("div", {
-      style: "display: grid; grid-template-columns: 1fr 1fr; gap: 0.375rem; width: 100%;"
-    }, [
-      el("button", {
-        type: "button",
-        class: "btn-ghost",
-        style: btnStyle,
-        onclick: () => {
-          AlterEngine.flipBustTemplate();
-          opts?.renderDrawings?.();
-        }
-      }, ["Flip (H)"]),
-      el("button", {
-        type: "button",
-        class: "btn-ghost",
-        style: btnStyle,
-        onclick: () => {
-          AlterEngine.rotateBustTemplate(90);
-          opts?.renderDrawings?.();
-        }
-      }, ["Rotate 90°"])
-    ]);
-    wizardContent.appendChild(templateToolsRow);
+    const isCm = AlterEngine.alterState.spreadUnit === "cm";
+    const unitLabel = isCm ? "cm" : "in";
+    const saStep = isCm ? 0.25 : 0.125;
+    const spreadStep = isCm ? 0.5 : 0.25;
 
-    const resetBtn = el("button", {
-      type: "button",
-      class: "btn-ghost",
-      style: `width: 100%; ${btnStyle}`,
-      onclick: () => {
-        AlterEngine.initBustTemplate();
-        opts?.renderDrawings?.();
-        actions.refresh();
-      }
-    }, ["Reset Landmark Nodes"]);
-    wizardContent.appendChild(resetBtn);
+    const saStepper = renderStepper(AlterEngine.getBustSeamAllowanceValue(), 0, 20, (val) => {
+      AlterEngine.setBustSeamAllowance(`${val} ${AlterEngine.alterState.spreadUnit}`);
+      opts?.renderDrawings?.();
+    }, saStep);
+    saStepper.style.maxWidth = "120px";
 
-
-    const saInput = el("input", {
-      type: "text",
-      value: AlterEngine.alterState.bustSeamAllowanceStr || "5/8 in",
-      class: "technical-input angle-input",
-      style: "width: 70px; height: 32px; text-align: center; font-size: 0.8rem; font-weight: 600;",
-      oninput: (e: Event) => {
-        const val = (e.target as HTMLInputElement).value;
-        AlterEngine.setBustSeamAllowance(val);
-        opts?.renderDrawings?.();
-      }
-    }) as HTMLInputElement;
-
-    const saRow = el("div", {
-      style: "display: flex; align-items: center; gap: 4px; width: 100%;"
-    }, [
-      el("span", { style: "font-size: 0.75rem; color: var(--text-muted);" }, ["Seam Allowance:"]),
-      saInput,
+    const saRow = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%;" }, [
+      el("span", { style: "font-size: 0.75rem; color: var(--text-muted); font-weight: 500;" }, [`Seam Allowance (${unitLabel}):`]),
+      saStepper,
     ]);
     wizardContent.appendChild(saRow);
 
     const controls = el("div", { style: "display: flex; flex-direction: column; gap: 0.5rem;" });
 
-    const stepper = renderStepper(AlterEngine.alterState.spreadAmount, 0, 50, (val) => {
+    const spreadStepper = renderStepper(AlterEngine.alterState.spreadAmount, 0, 50, (val) => {
       AlterEngine.alterState.spreadAmount = val;
       AlterEngine.applyBustAdjust();
       opts?.renderDrawings?.();
-    }, 0.25);
-    stepper.style.maxWidth = "130px";
+    }, spreadStep);
+    spreadStepper.style.maxWidth = "120px";
 
-    const unitBtn = el("button", {
-      type: "button",
-      class: "btn-ghost",
-      style: `height: 38px; width: 44px; ${btnStyle}`,
-      onclick: () => {
-        AlterEngine.alterState.spreadUnit = AlterEngine.alterState.spreadUnit === "in" ? "cm" : "in";
-        AlterEngine.applyBustAdjust();
-        opts?.renderDrawings?.();
-        actions.refresh();
-      }
-    }, [AlterEngine.alterState.spreadUnit]);
-
-    controls.appendChild(el("div", { style: "display: flex; align-items: center; gap: 0.5rem;" }, [stepper, unitBtn]));
+    const spreadRow = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%;" }, [
+      el("span", { style: "font-size: 0.75rem; color: var(--text-muted); font-weight: 500;" }, [`Adjustment (${unitLabel}):`]),
+      spreadStepper,
+    ]);
+    controls.appendChild(spreadRow);
 
     const dirBtn = el("button", {
       type: "button",
       class: "btn-ghost",
-      style: `width: 100%; ${btnStyle}`,
+      style: `flex: 1; ${btnStyle}`,
       onclick: () => {
         AlterEngine.alterState.spreadDirection = AlterEngine.alterState.spreadDirection === "add" ? "remove" : "add";
         AlterEngine.applyBustAdjust();
@@ -757,23 +735,31 @@ function renderAlterationsSection(
         actions.refresh();
       }
     }, [AlterEngine.alterState.spreadDirection === "remove" ? "Overlap (SBA)" : "Spread (FBA)"]);
-    controls.appendChild(dirBtn);
 
-
-    const showGhostLabel = el("label", {
-      style: "display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; cursor: pointer; color: var(--text-main); margin-top: 0.25rem;"
-    }, [
-      el("input", {
-        type: "checkbox",
-        checked: AlterEngine.alterState.showOriginalPiece,
-        onchange: (e: Event) => {
-          AlterEngine.toggleShowOriginalPiece((e.target as HTMLInputElement).checked);
-          opts?.renderDrawings?.();
+    const unitBtn = el("button", {
+      type: "button",
+      class: "btn-ghost",
+      style: `height: 32px; width: 44px; ${btnStyle}`,
+      title: "Toggle measurement unit (in / cm)",
+      onclick: () => {
+        const isInch = AlterEngine.alterState.spreadUnit === "in";
+        AlterEngine.alterState.spreadUnit = isInch ? "cm" : "in";
+        if (isInch) {
+          AlterEngine.alterState.spreadAmount = Number((AlterEngine.alterState.spreadAmount * 2.54).toFixed(1));
+        } else {
+          AlterEngine.alterState.spreadAmount = Number((AlterEngine.alterState.spreadAmount / 2.54).toFixed(2));
         }
-      }),
-      el("span", {}, ["Show original piece"])
+        AlterEngine.applyBustAdjust();
+        opts?.renderDrawings?.();
+        actions.refresh();
+      }
+    }, [AlterEngine.alterState.spreadUnit]);
+
+    const dirRow = el("div", { style: "display: flex; gap: 0.375rem; width: 100%;" }, [
+      dirBtn,
+      unitBtn
     ]);
-    controls.appendChild(showGhostLabel);
+    controls.appendChild(dirRow);
 
     wizardContent.appendChild(controls);
 

@@ -171,6 +171,22 @@ export function performWaistCut(p1: paper.Point, p2: paper.Point, drawHelpers = 
 
 export function refreshBustWorkflow() {
   if (!alterState.bustTemplate) return;
+  for (const backup of alterState.movedNodes) {
+    backup.segment.point = backup.point.clone();
+    backup.segment.handleIn = backup.handleIn.clone();
+    backup.segment.handleOut = backup.handleOut.clone();
+  }
+  for (const backup of alterState.lowerItemBackups) {
+    if (backup.segments && backup.item instanceof Engine.paperScope.Path) {
+      for (let i = 0; i < backup.segments.length; i++) {
+        backup.item.segments[i].point = backup.segments[i].point.clone();
+        backup.item.segments[i].handleIn = backup.segments[i].handleIn.clone();
+        backup.item.segments[i].handleOut = backup.segments[i].handleOut.clone();
+      }
+    } else if (backup.item) {
+      backup.item.position = backup.basePosition.clone();
+    }
+  }
   const t = alterState.bustTemplate;
   const baseT = alterState.baseBustTemplate;
   const wCenter = baseT ? (baseT.waistCenter || baseT.waistSlashStart) : (t.waistCenter || t.waistSlashStart);
@@ -377,42 +393,19 @@ export function initBustTemplate() {
 export function setBustSeamAllowance(val: string) {
   alterState.bustSeamAllowanceStr = val;
   alterState.bustSeamAllowancePx = parseLengthToPx(val, alterState.spreadUnit);
-  if (alterState.bustTemplate && alterState.upperSectionItems.length > 0) {
-    const paths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof Engine.paperScope.Path);
-    if (paths.length > 0) {
-      paths.sort((a, b) => (b.bounds.width * b.bounds.height) - (a.bounds.width * a.bounds.height));
-      const outline = paths[0];
-      const sa = alterState.bustSeamAllowancePx;
-      const t = alterState.bustTemplate;
-      const offsetEdge = (currPt: paper.Point) => {
-        const loc = outline.getNearestLocation(currPt);
-        if (!loc) return currPt;
-        if (sa <= 0) return loc.point.clone();
-        const testPt1 = loc.point.add(loc.normal);
-        const testPt2 = loc.point.subtract(loc.normal);
-        const inNorm = testPt1.getDistance(t.apex) < testPt2.getDistance(t.apex) ? loc.normal : loc.normal.multiply(-1);
-        return loc.point.add(inNorm.multiply(sa));
-      };
-      t.neckPoint = offsetEdge(t.neckPoint);
-      t.shoulderPoint = offsetEdge(t.shoulderPoint);
-      t.armholePoint5 = offsetEdge(t.armholePoint5);
-      t.armholePoint1 = offsetEdge(t.armholePoint1);
-      t.armholePoint4 = new paper.Point(
-        t.armholePoint5.x + (t.shoulderPoint.x - t.armholePoint5.x) * 0.125,
-        (t.armholePoint5.y + t.shoulderPoint.y) * 0.5
-      );
-    }
+  if (Math.abs(alterState.spreadAmount) > 1e-4) {
+    applyBustAdjust(alterState.spreadAmount);
+  } else {
+    drawBustTemplateHelpers();
   }
-  if (alterState.baseBustTemplate && alterState.bustTemplate) {
-    const t = alterState.bustTemplate;
-    alterState.baseBustTemplate.neckPoint = t.neckPoint.clone();
-    alterState.baseBustTemplate.shoulderPoint = t.shoulderPoint.clone();
-    alterState.baseBustTemplate.armholePoint4 = t.armholePoint4.clone();
-    alterState.baseBustTemplate.armholePoint5 = t.armholePoint5.clone();
-    alterState.baseBustTemplate.armholePoint1 = t.armholePoint1.clone();
-    if (t.armscyeSide) alterState.baseBustTemplate.armscyeSide = t.armscyeSide.clone();
+}
+
+export function getBustSeamAllowanceValue(): number {
+  const px = alterState.bustSeamAllowancePx;
+  if (alterState.spreadUnit === "cm") {
+    return Number(((px / 96) * 2.54).toFixed(2));
   }
-  refreshBustWorkflow();
+  return Number((px / 96).toFixed(3));
 }
 
 export function flipBustTemplate() {
@@ -441,6 +434,36 @@ export function flipBustTemplate() {
   alterState.waistCutStart = t.waistSlashStart.clone();
   alterState.waistCutEnd = t.waistSlashEnd.clone();
 
+  alterState.baseBustTemplate = null;
+  refreshBustWorkflow();
+}
+
+export function flipBustTemplateVertical() {
+  if (!alterState.bustTemplate) return;
+  const t = alterState.bustTemplate;
+
+  const wCenter = t.waistCenter || t.waistSlashStart;
+  const centerY = Engine.paperScope?.view?.bounds
+    ? Engine.paperScope.view.bounds.center.y
+    : (wCenter.y + t.shoulderPoint.y) / 2;
+
+  t.apex.y = 2 * centerY - t.apex.y;
+  t.waistPoint.y = 2 * centerY - t.waistPoint.y;
+  t.armholePoint1.y = 2 * centerY - t.armholePoint1.y;
+  if (t.armscyeSide) t.armscyeSide.y = 2 * centerY - t.armscyeSide.y;
+  t.shoulderPoint.y = 2 * centerY - t.shoulderPoint.y;
+  t.neckPoint.y = 2 * centerY - t.neckPoint.y;
+  t.armholePoint4.y = 2 * centerY - t.armholePoint4.y;
+  t.armholePoint5.y = 2 * centerY - t.armholePoint5.y;
+  if (t.waistSide) t.waistSide.y = 2 * centerY - t.waistSide.y;
+  if (t.waistCenter) t.waistCenter.y = 2 * centerY - t.waistCenter.y;
+  if (t.sideSeamControl) t.sideSeamControl.y = 2 * centerY - t.sideSeamControl.y;
+  t.waistSlashStart.y = 2 * centerY - t.waistSlashStart.y;
+  t.waistSlashEnd.y = 2 * centerY - t.waistSlashEnd.y;
+  alterState.waistCutStart = t.waistSlashStart.clone();
+  alterState.waistCutEnd = t.waistSlashEnd.clone();
+
+  alterState.baseBustTemplate = null;
   refreshBustWorkflow();
 }
 
@@ -468,6 +491,7 @@ export function rotateBustTemplate(deg = 90) {
   alterState.waistCutStart = t.waistSlashStart.clone();
   alterState.waistCutEnd = t.waistSlashEnd.clone();
 
+  alterState.baseBustTemplate = null;
   refreshBustWorkflow();
 }
 

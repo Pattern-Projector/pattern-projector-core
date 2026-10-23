@@ -762,6 +762,12 @@ describe('Edit Engine (Paper.js version)', () => {
     const saMarkers = hGroup.children.filter((c: any) => c instanceof scope.PointText && c.content === "SA");
     expect(saMarkers.length).toBeGreaterThanOrEqual(4);
 
+    const neckXBefore = t.neckPoint.x;
+    AlterEngine.setBustSeamAllowance("1/2 in");
+    expect(t.neckPoint.x).toBeCloseTo(neckXBefore, 1);
+    AlterEngine.setBustSeamAllowance("3/4 in");
+    expect(t.neckPoint.x).toBeCloseTo(neckXBefore, 1);
+
     AlterEngine.cancelAlteration();
   });
 
