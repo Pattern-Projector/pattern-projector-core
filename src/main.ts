@@ -95,7 +95,6 @@ async function bootstrap() {
       : "light");
   document.documentElement.dataset.theme = savedTheme;
 
-  document.documentElement.dataset.menuPosition = state.menuPosition;
   document.documentElement.dataset.showLabels = state.showButtonLabels ? "true" : "false";
 
   initTooltip();

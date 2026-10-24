@@ -56,16 +56,6 @@ html, body {
   transform: translateZ(0);
 }
 
-html[data-menu-position="bottom"] .view-project {
-  flex-direction: column-reverse;
-}
-
-html[data-menu-position="bottom"] .line-settings-toolbar {
-  border-radius: 8px 8px 0 0;
-  border-top: 1px solid var(--border-main);
-  border-bottom: none;
-}
-
 .line-settings-toolbar .control-group {
   flex-direction: row;
   align-items: center;

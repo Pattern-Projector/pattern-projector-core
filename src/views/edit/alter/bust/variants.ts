@@ -10,13 +10,15 @@ export interface BustCutDef {
   hingeToward: "apex" | "slice4";
 }
 
-/** A user-placed point on the template (dart centre / side seam cut). */
+export type BustExtraRide = "side" | "waist" | "centreline" | "centreline_waist";
+
+/** A user-placed point on the template (dart centres, dart points, dart legs, side seam cut). */
 export interface BustExtraDef {
   key: string;
   label: string;
-  /** Where the point rides after the adjustment: along the side seam or the waist line. */
-  rides: "side" | "waist";
-  /** Draw the redrawn dart point (2 in / 5 cm from the bust point) once adjusted. */
+  /** Where the point rides after the adjustment: along the side seam, waist line, or dart centreline. */
+  rides: BustExtraRide;
+  /** Draw dart geometry once adjusted. */
   dart: boolean;
   defaultRatio: number;
 }
@@ -32,7 +34,10 @@ export interface BustVariantDef {
 }
 
 const ARMSCYE_CUT: BustCutDef = { key: "armholePoint5", hingeToward: "apex" };
-const SIDE_DART: BustExtraDef = { key: "sideDartCentre", label: "Side Dart Centre", rides: "side", dart: true, defaultRatio: 0.4 };
+const SIDE_DART_CENTRE: BustExtraDef = { key: "sideDartCentre", label: "Dart Cut", rides: "side", dart: true, defaultRatio: 0.4 };
+const SIDE_DART_POINT: BustExtraDef = { key: "sideDartPoint", label: "Dart Point", rides: "centreline", dart: true, defaultRatio: 0.35 };
+const SIDE_DART_UPPER: BustExtraDef = { key: "sideDartUpper", label: "Upper Dart Leg", rides: "side", dart: true, defaultRatio: 0.33 };
+const SIDE_DART_LOWER: BustExtraDef = { key: "sideDartLower", label: "Lower Dart Leg", rides: "side", dart: true, defaultRatio: 0.47 };
 
 export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
   dartless: {
@@ -52,7 +57,7 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     label: "Side dart",
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
-    extras: [SIDE_DART],
+    extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER],
     reminder: "Redraw the dart: connect the new dart point to the original dart ends.",
   },
   waist_darted: {
@@ -61,8 +66,14 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
     extras: [
-      SIDE_DART,
-      { key: "waistDartCentre", label: "Waist Dart Centre", rides: "waist", dart: true, defaultRatio: 0.35 },
+      SIDE_DART_CENTRE,
+      SIDE_DART_POINT,
+      SIDE_DART_UPPER,
+      SIDE_DART_LOWER,
+      { key: "waistDartCentre", label: "Waist Dart Cut", rides: "waist", dart: true, defaultRatio: 0.35 },
+      { key: "waistDartPoint", label: "Waist Dart Point", rides: "centreline_waist", dart: true, defaultRatio: 0.4 },
+      { key: "waistDartLeft", label: "Waist Dart Left", rides: "waist", dart: true, defaultRatio: 0.30 },
+      { key: "waistDartRight", label: "Waist Dart Right", rides: "waist", dart: true, defaultRatio: 0.40 },
     ],
     reminder: "Redraw both darts: connect each new dart point to its original dart ends.",
   },
@@ -75,6 +86,45 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     reminder: "Remember to adjust the adjoining side panel separately so the princess seams stay the same length.",
   },
 };
+
+export interface TruedDartResult {
+  dartPoint: paper.Point;
+  upperLeg: paper.Point;
+  lowerLeg: paper.Point;
+  truedLength: number;
+  capPoint: paper.Point;
+}
+
+export function trueDart(
+  dartPoint: paper.Point,
+  upperLeg: paper.Point,
+  lowerLeg: paper.Point
+): TruedDartResult {
+  const vu = upperLeg.subtract(dartPoint);
+  const vl = lowerLeg.subtract(dartPoint);
+  const lu = vu.length;
+  const ll = vl.length;
+  const truedLength = Math.max(lu, ll, 10);
+
+  const uNorm = lu > 1e-4 ? vu.normalize() : new paper.Point(1, 0);
+  const lNorm = ll > 1e-4 ? vl.normalize() : new paper.Point(1, 0);
+
+  const truedUpper = dartPoint.add(uNorm.multiply(truedLength));
+  const truedLower = dartPoint.add(lNorm.multiply(truedLength));
+
+  const bisect = uNorm.add(lNorm).normalize();
+  const cosHalf = Math.max(bisect.dot(uNorm), 0.2);
+  const capDist = truedLength / cosHalf;
+  const capPoint = dartPoint.add(bisect.multiply(capDist));
+
+  return {
+    dartPoint: dartPoint.clone(),
+    upperLeg: truedUpper,
+    lowerLeg: truedLower,
+    truedLength,
+    capPoint,
+  };
+}
 
 export function getBustVariant(type: BustPatternType | undefined): BustVariantDef {
   return BUST_VARIANTS[type || "dartless"] || BUST_VARIANTS.dartless;
@@ -92,15 +142,24 @@ export function lerpAlong(a: paper.Point, b: paper.Point, r: number): paper.Poin
 /** Ensure every extra defined by the variant exists on the template; drop the rest. */
 export function ensureBustExtras(variant: BustVariantDef, t: BustTemplate) {
   const next: Record<string, paper.Point> = {};
+  const wCenter = t.waistCenter || t.waistSlashStart;
+  const wSide = t.waistSide || t.waistSlashEnd;
+  const arm = t.armscyeSide || t.armholePoint1;
+
   for (const def of variant.extras) {
     const existing = t.extraPoints?.[def.key];
     if (existing) {
       next[def.key] = existing;
-    } else {
-      const wCenter = t.waistCenter || t.waistSlashStart;
-      const wSide = t.waistSide || t.waistSlashEnd;
-      const arm = t.armscyeSide || t.armholePoint1;
-      next[def.key] = def.rides === "side" ? lerpAlong(arm, wSide, def.defaultRatio) : lerpAlong(wCenter, wSide, def.defaultRatio);
+    } else if (def.rides === "side") {
+      next[def.key] = lerpAlong(arm, wSide, def.defaultRatio);
+    } else if (def.rides === "waist") {
+      next[def.key] = lerpAlong(wCenter, wSide, def.defaultRatio);
+    } else if (def.rides === "centreline") {
+      const centre = next.sideDartCentre || t.extraPoints?.sideDartCentre || lerpAlong(arm, wSide, 0.4);
+      next[def.key] = lerpAlong(t.apex, centre, def.defaultRatio);
+    } else if (def.rides === "centreline_waist") {
+      const centre = next.waistDartCentre || t.extraPoints?.waistDartCentre || lerpAlong(wCenter, wSide, 0.35);
+      next[def.key] = lerpAlong(t.apex, centre, def.defaultRatio);
     }
   }
   t.extraPoints = next;

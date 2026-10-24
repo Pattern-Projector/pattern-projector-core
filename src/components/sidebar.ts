@@ -343,23 +343,8 @@ export function toggleSidebar(initialSection: SidebarSection = "main") {
           ])
         ];
       case "settings": {
-        const isMenuBottom = state.menuPosition === "bottom";
         const isShowLabels = state.showButtonLabels;
         return [
-          el("button", { 
-            class: `menu-item ${isMenuBottom ? "active" : ""}`,
-            onclick: () => {
-              state.menuPosition = isMenuBottom ? "top" : "bottom";
-              updateSidebar();
-            }
-          }, [
-            el("span", { class: "material-symbols-rounded" }, [isMenuBottom ? "vertical_align_top" : "vertical_align_bottom"]),
-            t(`Header.${isMenuBottom ? "menuPositionTop" : "menuPositionBottom"}`),
-            el("span", { 
-              class: "material-symbols-rounded", 
-              style: "margin-left: auto;" 
-            }, [isMenuBottom ? "toggle_on" : "toggle_off"]),
-          ]),
           el("button", {
             class: `menu-item ${isShowLabels ? "active" : ""}`,
             onclick: () => {

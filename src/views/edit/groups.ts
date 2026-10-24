@@ -756,6 +756,25 @@ function renderAlterationsSection(
       wizardContent.appendChild(el("p", { style: "margin: 0; font-size: 0.7rem; color: var(--text-muted); line-height: 1.3;" }, [activeVariant.reminder]));
     }
 
+    if (activeVariant.id === "darted" || activeVariant.id === "waist_darted") {
+      const trueDartCheckbox = el("input", {
+        type: "checkbox",
+        style: "cursor: pointer; width: 14px; height: 14px; accent-color: var(--primary);",
+        onchange: (e: any) => {
+          AlterEngine.alterState.autoTrueDart = e.target.checked;
+          AlterEngine.applyBustAdjust();
+          opts?.renderDrawings?.();
+        }
+      }) as HTMLInputElement;
+      trueDartCheckbox.checked = AlterEngine.alterState.autoTrueDart ?? true;
+
+      const trueDartRow = el("label", { style: "display: flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; color: var(--text-muted); cursor: pointer; user-select: none;" }, [
+        trueDartCheckbox,
+        "Auto-true dart seam",
+      ]);
+      wizardContent.appendChild(trueDartRow);
+    }
+
     const controls = el("div", { style: "display: flex; flex-direction: column; gap: 0.5rem;" });
 
     const spreadStepper = renderStepper(

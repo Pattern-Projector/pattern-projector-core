@@ -220,7 +220,10 @@ export function insertLandmarkNodesIntoPath() {
   ];
   for (const def of variant.extras) {
     if (def.rides === "side" && t.extraPoints?.[def.key]) {
-      landmarks.push({ key: def.key, pt: t.extraPoints[def.key], isCut: true });
+      const isCut = def.key === "sideDartCentre" || def.key === "sideSeamCut";
+      if (isCut) {
+        landmarks.push({ key: def.key, pt: t.extraPoints[def.key], isCut });
+      }
     }
   }
 
@@ -326,7 +329,7 @@ export function backupUpperNodes() {
   }
 
   const cuts = variant.cuts;
-  const sideCuts = variant.extras.filter((e) => e.rides === "side");
+  const sideCuts = variant.extras.filter((e) => e.rides === "side" && (e.key === "sideDartCentre" || e.key === "sideSeamCut"));
   let span = 0;
   for (let i = 0; i < mainOutline.segments.length; i++) {
     const seg = mainOutline.segments[i];

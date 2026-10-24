@@ -494,8 +494,22 @@ export function applyBustAdjust(
   for (const def of variant.extras) {
     const basePt = baseT.extraPoints?.[def.key];
     if (!basePt) continue;
-    if (def.rides === "side") {
+    if (def.key === "sideDartUpper") {
+      displayExtras[def.key] = basePt.rotate(thetas[cuts.length - 1] || totalAngleDeg, H[cuts.length - 1] || arm5Pt);
+    } else if (def.key === "sideDartPoint") {
+      const baseCentre = baseT.extraPoints?.sideDartCentre || baseArmscye.add(baseWSide).multiply(0.4);
+      const upperCut = baseCentre.rotate(thetas[cuts.length - 1] || totalAngleDeg, H[cuts.length - 1] || arm5Pt);
+      const lowerCut = baseCentre.add(waistDelta);
+      const midCut = upperCut.add(lowerCut).multiply(0.5);
+      const d = basePt.subtract(baseT.apex).length;
+      displayExtras[def.key] = apexPt.add(midCut.subtract(apexPt).normalize(Math.min(d, midCut.subtract(apexPt).length * 0.95)));
+    } else if (def.rides === "side") {
       displayExtras[def.key] = basePt.add(waistDelta);
+    } else if (def.rides === "centreline_waist") {
+      const baseCentre = baseT.extraPoints?.waistDartCentre || baseCf.add(baseWSide).multiply(0.35);
+      const midCut = baseCentre.add(waistDelta);
+      const d = basePt.subtract(baseT.apex).length;
+      displayExtras[def.key] = apexPt.add(midCut.subtract(apexPt).normalize(Math.min(d, midCut.subtract(apexPt).length * 0.95)));
     } else {
       const [a0, b0, a1, b1] = [baseCf, baseWSide, cfWaist, actualSideWaist];
       const edge = b0.subtract(a0);

@@ -3,7 +3,7 @@ import * as Engine from "@/views/edit/engine";
 import { BustTemplate } from "../types";
 import { alterState, clearHelpers, getHelperGroup } from "../state";
 import { formatFractionOrDecimal, renderOriginalGhost } from "../utils";
-import { getBustVariant, hasBustCut } from "./variants";
+import { getBustVariant, hasBustCut, trueDart } from "./variants";
 import { computeWaistPointFromCf } from "./init";
 
 export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
@@ -570,11 +570,114 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   if (hasBustCut(variant, "armholePoint4")) addHandle(t.armholePoint4, "armholePoint4", "Armscye Upper", purple, 6.5, new scope.Point(0, -14 / zoom));
   addHandle(t.armholePoint5, "armholePoint5", variant.id === "dartless" ? "Armscye Centre" : "Armscye Cut", purple, 6.5, new scope.Point(0, -14 / zoom));
 
+  const extras = t.extraPoints || {};
+
+  // Draw side dart legs & auto-trued cap if present
+  if (extras.sideDartPoint && extras.sideDartUpper && extras.sideDartLower) {
+    const dPt = extras.sideDartPoint;
+    const uLeg = extras.sideDartUpper;
+    const lLeg = extras.sideDartLower;
+
+    const legU = new scope.Path.Line(dPt, uLeg);
+    legU.strokeColor = new scope.Color(purple);
+    legU.strokeWidth = 1.5;
+    legU.strokeScaling = false;
+    legU.data = { isHelper: true };
+    hGroup.addChild(legU);
+
+    const legL = new scope.Path.Line(dPt, lLeg);
+    legL.strokeColor = new scope.Color(purple);
+    legL.strokeWidth = 1.5;
+    legL.strokeScaling = false;
+    legL.data = { isHelper: true };
+    hGroup.addChild(legL);
+
+    if (alterState.autoTrueDart) {
+      const trued = trueDart(dPt, uLeg, lLeg);
+      const cap1 = new scope.Path.Line(trued.upperLeg, trued.capPoint);
+      cap1.strokeColor = new scope.Color("#4c1d95");
+      cap1.strokeWidth = 1.5;
+      cap1.strokeScaling = false;
+      cap1.data = { isHelper: true };
+      hGroup.addChild(cap1);
+
+      const cap2 = new scope.Path.Line(trued.capPoint, trued.lowerLeg);
+      cap2.strokeColor = new scope.Color("#4c1d95");
+      cap2.strokeWidth = 1.5;
+      cap2.strokeScaling = false;
+      cap2.data = { isHelper: true };
+      hGroup.addChild(cap2);
+
+      const foldL = new scope.Path.Line(dPt, trued.capPoint);
+      foldL.strokeColor = new scope.Color(purple);
+      foldL.strokeWidth = 1;
+      foldL.dashArray = [2, 2];
+      foldL.strokeScaling = false;
+      foldL.data = { isHelper: true };
+      hGroup.addChild(foldL);
+
+      const capMark = new scope.Path.RegularPolygon(trued.capPoint, 4, 4 / zoom);
+      capMark.fillColor = new scope.Color("#4c1d95");
+      capMark.strokeColor = new scope.Color("#ffffff");
+      capMark.strokeWidth = 1;
+      capMark.strokeScaling = false;
+      capMark.data = { isHelper: true };
+      hGroup.addChild(capMark);
+
+      const capLbl = new scope.PointText(trued.capPoint.add(new scope.Point(12 / zoom, 0)));
+      capLbl.content = `Trued dart (${formatLength(trued.truedLength)})`;
+      capLbl.fillColor = new scope.Color("#4c1d95");
+      capLbl.fontSize = 8.5 / zoom;
+      capLbl.fontFamily = "Inter, sans-serif";
+      capLbl.fontWeight = "bold";
+      capLbl.data = { isHelper: true };
+      hGroup.addChild(capLbl);
+    }
+  }
+
+  // Draw waist dart legs & truing if present
+  if (extras.waistDartPoint && extras.waistDartLeft && extras.waistDartRight) {
+    const dPt = extras.waistDartPoint;
+    const lLeg = extras.waistDartLeft;
+    const rLeg = extras.waistDartRight;
+
+    const wLeg1 = new scope.Path.Line(dPt, lLeg);
+    wLeg1.strokeColor = new scope.Color(purple);
+    wLeg1.strokeWidth = 1.5;
+    wLeg1.strokeScaling = false;
+    wLeg1.data = { isHelper: true };
+    hGroup.addChild(wLeg1);
+
+    const wLeg2 = new scope.Path.Line(dPt, rLeg);
+    wLeg2.strokeColor = new scope.Color(purple);
+    wLeg2.strokeWidth = 1.5;
+    wLeg2.strokeScaling = false;
+    wLeg2.data = { isHelper: true };
+    hGroup.addChild(wLeg2);
+
+    if (alterState.autoTrueDart) {
+      const truedW = trueDart(dPt, lLeg, rLeg);
+      const capW1 = new scope.Path.Line(truedW.upperLeg, truedW.capPoint);
+      capW1.strokeColor = new scope.Color("#4c1d95");
+      capW1.strokeWidth = 1.5;
+      capW1.strokeScaling = false;
+      capW1.data = { isHelper: true };
+      hGroup.addChild(capW1);
+
+      const capW2 = new scope.Path.Line(truedW.capPoint, truedW.lowerLeg);
+      capW2.strokeColor = new scope.Color("#4c1d95");
+      capW2.strokeWidth = 1.5;
+      capW2.strokeScaling = false;
+      capW2.data = { isHelper: true };
+      hGroup.addChild(capW2);
+    }
+  }
+
   for (const def of variant.extras) {
     const pt = t.extraPoints?.[def.key];
     if (!pt) continue;
     const basePt = alterState.baseBustTemplate?.extraPoints?.[def.key] || pt;
-    if (isAdjusted && alterState.baseBustTemplate && def.rides === "side") {
+    if (def.key === "sideDartCentre" && isAdjusted && alterState.baseBustTemplate) {
       const bT = alterState.baseBustTemplate;
       const amountPx = alterState.spreadUnit === "cm" ? (alterState.spreadAmount / 2.54) * 96 : alterState.spreadAmount * 96;
       const isCfL = bT.neckPoint.x <= bT.armholePoint1.x;
@@ -597,50 +700,11 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
       addLineWithInfo(t.apex, upperDartPt, purple, [4, 4], false);
       addLineWithInfo(t.apex, lowerDartPt, purple, [4, 4], false);
-
-      if (def.dart) {
-        const dist = alterState.spreadUnit === "cm" ? (5 / 2.54) * 96 : 2 * 96;
-        const midCut = upperDartPt.add(lowerDartPt).multiply(0.5);
-        const dir = midCut.subtract(t.apex);
-        if (dir.length > 1e-3) {
-          const dp = t.apex.add(dir.normalize(Math.min(dist, dir.length * 0.9)));
-          const mark = new scope.Path.RegularPolygon(dp, 4, 5 / zoom);
-          mark.fillColor = new scope.Color(purple);
-          mark.strokeColor = new scope.Color("#ffffff");
-          mark.strokeWidth = 1;
-          mark.strokeScaling = false;
-          mark.data = { isHelper: true };
-          hGroup.addChild(mark);
-
-          const leg1 = new scope.Path.Line(dp, upperDartPt);
-          leg1.strokeColor = new scope.Color(purple);
-          leg1.strokeWidth = 1.5;
-          leg1.strokeScaling = false;
-          leg1.data = { isHelper: true };
-          hGroup.addChild(leg1);
-
-          const leg2 = new scope.Path.Line(dp, lowerDartPt);
-          leg2.strokeColor = new scope.Color(purple);
-          leg2.strokeWidth = 1.5;
-          leg2.strokeScaling = false;
-          leg2.data = { isHelper: true };
-          hGroup.addChild(leg2);
-
-          const lbl = new scope.PointText(dp.add(new scope.Point(0, 14 / zoom)));
-          lbl.content = `New dart point`;
-          lbl.fillColor = new scope.Color("#4c1d95");
-          lbl.fontSize = 9 / zoom;
-          lbl.fontFamily = "Inter, sans-serif";
-          lbl.fontWeight = "bold";
-          lbl.justification = "center";
-          lbl.data = { isHelper: true };
-          hGroup.addChild(lbl);
-        }
-      }
-    } else {
+    } else if (def.rides !== "side" && def.rides !== "centreline") {
       addLineWithInfo(pt, t.apex, purple, [6, 3], false);
     }
-    addHandle(pt, def.key, def.label, purple, 5.5, new scope.Point(0, -14 / zoom));
+    const r = def.key.toLowerCase().includes("point") ? 6 : 5;
+    addHandle(pt, def.key, def.label, purple, r, new scope.Point(0, -14 / zoom));
   }
 
   addHandle(armscyePt, "armscyeSide", "Armscye Side", purple, 6.5, new scope.Point(0, -14 / zoom));

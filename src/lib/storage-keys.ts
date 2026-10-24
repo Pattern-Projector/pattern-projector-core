@@ -14,6 +14,5 @@ export const STORAGE_KEYS = {
   AUTO_FULLSCREEN: "auto-fullscreen",
   HAS_SEEN_AUTO_FULLSCREEN_MODAL: "has-seen-auto-fullscreen-modal",
   SHOW_BUTTON_LABELS: "show-button-labels",
-  MENU_POSITION: "menuPosition",
   IDB_WARNING_DISMISSED: "idb-warning-dismissed",
 } as const;

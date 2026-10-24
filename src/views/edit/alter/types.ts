@@ -87,5 +87,6 @@ export interface AlterState {
 
   // Helper visuals
   customSideSeamControl: paper.Point | null;
+  autoTrueDart: boolean;
   helperGroup: paper.Group | null;
 }

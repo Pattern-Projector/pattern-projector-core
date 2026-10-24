@@ -1098,7 +1098,7 @@ describe('Edit Engine (Paper.js version)', () => {
 
     AlterEngine.setBustPatternType("darted");
     const t = AlterEngine.alterState.bustTemplate!;
-    expect(Object.keys(t.extraPoints || {})).toEqual(["sideDartCentre"]);
+    expect(Object.keys(t.extraPoints || {})).toEqual(["sideDartCentre", "sideDartPoint", "sideDartUpper", "sideDartLower"]);
 
     const upper = AlterEngine.alterState.upperSectionItems.find((i) => i instanceof scope.Path) as paper.Path;
     const cutKeys = upper.segments.map((s) => s.data?.bustCut).filter(Boolean);
@@ -1122,6 +1122,16 @@ describe('Edit Engine (Paper.js version)', () => {
     const helpers = AlterEngine.alterState.helperGroup?.children || [];
     const dartWedge = helpers.find((c) => c instanceof scope.Path && c.closed && c.segments?.length === 3);
     expect(dartWedge).toBeDefined();
+
+    // Auto-truing equalizes dart leg lengths and creates trued cap point
+    const trued = AlterEngine.trueDart(
+      new scope.Point(180, 200),
+      new scope.Point(300, 180),
+      new scope.Point(300, 220)
+    );
+    expect(trued.truedLength).toBeGreaterThan(0);
+    expect(trued.upperLeg.getDistance(trued.dartPoint)).toBeCloseTo(trued.lowerLeg.getDistance(trued.dartPoint), 3);
+    expect(trued.capPoint.x).toBeGreaterThan(trued.upperLeg.x);
 
     // Dart centre is user-placed and survives re-adjustment
     AlterEngine.updateBustHandle("sideDartCentre", new scope.Point(305, 240));

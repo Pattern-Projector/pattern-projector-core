@@ -40,6 +40,7 @@ export const alterState: AlterState = {
   bustSeamAllowancePx: (5 / 8) * 96,
 
   customSideSeamControl: null,
+  autoTrueDart: true,
   helperGroup: null,
 };
 

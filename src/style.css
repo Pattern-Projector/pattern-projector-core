@@ -538,15 +538,6 @@ html[data-show-labels="true"] .app-header .btn-ghost[title] {
   box-shadow: 2px 2px 0 var(--primary-contrast);
 }
 
-html[data-menu-position="bottom"] #app {
-  flex-direction: column-reverse;
-}
-
-html[data-menu-position="bottom"] .dropdown-menu {
-  top: auto;
-  bottom: calc(100% + 4px);
-}
-
 .full-page-loader {
   position: absolute;
   inset: 0;
