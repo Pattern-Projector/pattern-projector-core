@@ -1,5 +1,5 @@
 import paper from "paper";
-import { BustPatternType, BustTemplate } from "./types";
+import { BustPatternType, BustTemplate } from "../types";
 
 export type BustCutKey = "neckPoint" | "shoulderPoint" | "armholePoint4" | "armholePoint5";
 

@@ -2,10 +2,9 @@ import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { AlterMode } from "./types";
 import { alterState, clearHelpers } from "./state";
-import { initBustTemplate, refreshBustWorkflow } from "./bust-adjust";
+import { initBustTemplate, refreshBustWorkflow, ensureBustExtras, getBustVariant } from "./bust";
 import { applySpread, performSlash } from "./slash-spread";
 import { BustTemplate } from "./types";
-import { ensureBustExtras, getBustVariant } from "./bust-variants";
 
 type XY = { x: number; y: number };
 
