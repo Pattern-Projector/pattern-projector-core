@@ -100,7 +100,15 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
   }
 
   const globalActions = s.isCalibrating ? [
-    el("button", { class: "btn-primary", onclick: () => actions.startProjecting() }, [t("Header.project")])
+    el("button", {
+      class: "rail-btn-labeled",
+      title: t("Header.project") || "Project",
+      "aria-label": t("Header.project") || "Project",
+      onclick: () => actions.startProjecting(),
+    }, [
+      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["videocam"]),
+      el("span", { class: "rail-btn-label" }, [t("Header.project") || "Project"]),
+    ])
   ] : [
     el("button", { 
       class: "btn-ghost", 

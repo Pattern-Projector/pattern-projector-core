@@ -12,37 +12,48 @@
 
 .import-wizard-header {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 1.5rem;
-  background: var(--bg-panel);
-  border-bottom: 1px solid var(--border-color);
-  z-index: 10;
 }
 
 .import-steps-indicator {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 1.25rem;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.import-step-dot > span:not(.import-step-number) {
+  font-size: 0.55rem;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: visible;
 }
 
 .import-step-dot {
   display: flex;
+  flex-direction: column-reverse;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.25rem;
+  width: 52px;
+  box-sizing: border-box;
   font-size: 0.85rem;
   color: var(--text-muted);
   cursor: pointer;
-  padding: 0.25rem 0.5rem;
+  padding: 0.35rem 0.15rem;
   border-radius: 8px;
   border: 1px solid transparent;
   transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
 }
 
 .import-step-dot:hover {
-  transform: translate(-4px, -4px);
+  transform: translate(-2px, -2px);
   border-color: var(--primary-contrast);
-  box-shadow: 4px 4px 0 var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
   color: var(--primary-contrast);
 }
 
@@ -52,6 +63,15 @@
   border-color: var(--primary-contrast);
   box-shadow: 2px 2px 0 var(--primary-contrast);
   transform: translate(-2px, -2px);
+}
+
+.import-rail-icon {
+  font-size: 28px !important;
+  height: 28px;
+  width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .import-step-dot.completed {
@@ -371,3 +391,26 @@ html[data-theme="green"] .page-more-btn.active {
   .active-tab-paths path.highlighted-line[stroke="none"] {
     fill: var(--contrast) !important;
   }
+
+/* Floating wizard button (Next: <step> / Import) */
+.import-next-btn {
+  position: absolute;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+button.import-rail-import {
+  background: none;
+  font-family: inherit;
+  color: var(--primary-contrast);
+}
+
+@media (max-width: 400px) {
+  .import-next-step {
+    display: none;
+  }
+}

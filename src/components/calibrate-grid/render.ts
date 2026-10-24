@@ -280,44 +280,22 @@ export function updateSvgGrid(
           paths += `<line x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}" stroke="${gridColor}" stroke-width="${isMajor ? 2 : 1}" opacity="${globalAlpha}" />`;
         }
       }
-
-    if (s.calibrationMode !== "custom_grid" && pts.length === 5 && !isOverlay) {
-      const pM = pts[4];
-      const isA = sEng.activePointIndex === 4;
-      const pT = transformPoint({ x: s.handleUnitsX, y: s.height }, calMatrix3x3);
-      const pL = transformPoint({ x: 0, y: s.height - s.handleUnitsY }, calMatrix3x3);
-      paths += `<polyline points="${pT.x},${pT.y} ${pM.x},${pM.y} ${pL.x},${pL.y}" fill="none" stroke="${isA ? "#9333ea" : gridColor}" stroke-width="4" stroke-linejoin="miter" opacity="${globalAlpha}" />`;
-    }
-
-    if (s.calibrationMode !== "custom_grid" && !isOverlay) {
-      const midTop = getPointInQuad(pts, 0.5, 0);
-      const midLeft = getPointInQuad(pts, 0, 0.5);
-      paths += `<text x="${midTop.x}" y="${midTop.y + 55}" fill="${gridColor}" font-weight="bold" font-size="48" font-family="Inter, system-ui, sans-serif" text-anchor="middle" opacity="0.9">${Number(s.width.toFixed(2))} ${s.unit}</text>`;
-      paths += `<text x="0" y="0" fill="${gridColor}" font-weight="bold" font-size="48" font-family="Inter, system-ui, sans-serif" text-anchor="middle" opacity="0.9" transform="translate(${midLeft.x + 65}, ${midLeft.y}) rotate(-90)">${Number(s.height.toFixed(2))} ${s.unit}</text>`;
     }
   }
-}
 
   const isCal = sEng.isCalibrating ?? true;
   if (isCal && !isOverlay && pts.length > 0) {
     const outlineColor = theme === "green" ? "#00ff00" : (theme === "light" ? "#000000" : "#ffffff");
-    const strokeBase = theme === "green" ? "0, 255, 0" : (theme === "light" ? "0, 0, 0" : "255, 255, 255");
 
-    pts.forEach((p, i) => {
+    pts.slice(0, 4).forEach((p, i) => {
       const isFocused = (focusList.includes(i) || dragList.includes(i)) && focusList.length === 1;
-      const isMarker = i === 4;
       const radius = isFocused ? 24 : 10;
-      const stroke = isFocused ? (isMarker ? "#9333ea" : "#7e22ce") : outlineColor;
+      const stroke = isFocused ? "#7e22ce" : outlineColor;
       const strokeWidth = isFocused ? 8 : 3;
       const isHovered = hoverList.length === 1 && hoverList.includes(i);
       const dash = isHovered ? ' stroke-dasharray="4,4"' : "";
 
       paths += `<circle cx="${p.x}" cy="${p.y}" r="${radius}" fill="none" stroke="${stroke}" stroke-width="${strokeWidth}"${dash} />`;
-
-      if (isMarker) {
-        const fill = isFocused ? stroke : `rgba(${strokeBase}, 0.9)`;
-        paths += `<text x="${p.x + radius + 10}" y="${p.y + 20}" fill="${fill}" font-weight="bold" font-size="56" font-family="Inter, system-ui, sans-serif" text-anchor="start">${s.handleUnitsX}${s.unit}</text>`;
-      }
     });
   }
 

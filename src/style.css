@@ -61,6 +61,13 @@
   --overlay-bg: rgba(23, 15, 30, 0.5);
   --bg-hover: rgba(var(--color-purple-rgb), 0.08);
   --shadow-color: rgba(0, 0, 0, 0.15);
+  --bg-panel: var(--bg-header);
+  --border: var(--border-main);
+  --text: var(--text-main);
+  --text-color: var(--text-main);
+  --bg-surface: var(--card-bg);
+  --bg-active: rgba(var(--color-purple-rgb), 0.12);
+  --radius: 8px;
 }
 
 [data-theme="light"], [data-theme="dark"], [data-theme="green"] {
@@ -100,6 +107,14 @@ html[data-theme="green"] {
   --overlay-bg: rgba(23, 15, 30, 0.6);
   --bg-hover: rgba(var(--color-purple-rgb), 0.1);
   --shadow-color: rgba(0, 0, 0, 0.5);
+  --border-color: rgba(255, 255, 255, 0.25);
+  --bg-panel: var(--bg-header);
+  --border: var(--border-main);
+  --text: var(--text-main);
+  --text-color: var(--text-main);
+  --bg-surface: var(--card-bg);
+  --bg-active: rgba(var(--color-purple-rgb), 0.2);
+  --radius: 8px;
 }
 
 /* Dark mode specific hover refinements */
@@ -155,15 +170,17 @@ svg {
   width: 100%;
   height: 100%;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   container-type: inline-size;
   container-name: app;
 }
 
 #header-container {
-  /* Let header naturally size */
+  /* Left rail */
   position: relative;
   z-index: 1500;
+  flex-shrink: 0;
+  height: 100%;
 }
 
 #view-container {
@@ -171,10 +188,11 @@ svg {
   position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   min-height: 0;
 }
 
-.app-header {
+.app-rail {
   /* Ensure header and its dropdowns are above other view content */
   position: relative; /* Needed for z-index to apply */
   z-index: 1500; /* Higher than toolbars and view content */
@@ -365,8 +383,8 @@ html[data-show-labels="true"] .icon-only[data-tooltip]::before,
 html[data-show-labels="true"] .icon-only[title]::before,
 html[data-show-labels="true"] .app-toolbar .btn-ghost[data-tooltip]::before,
 html[data-show-labels="true"] .app-toolbar .btn-ghost[title]::before,
-html[data-show-labels="true"] .app-header .btn-ghost[data-tooltip]::before,
-html[data-show-labels="true"] .app-header .btn-ghost[title]::before {
+html[data-show-labels="true"] .app-rail .btn-ghost[data-tooltip]::before,
+html[data-show-labels="true"] .app-rail .btn-ghost[title]::before {
   content: attr(data-tooltip);
   display: block;
   font-size: 0.65rem;
@@ -387,8 +405,8 @@ html[data-show-labels="true"] .icon-only[data-tooltip],
 html[data-show-labels="true"] .icon-only[title],
 html[data-show-labels="true"] .app-toolbar .btn-ghost[data-tooltip],
 html[data-show-labels="true"] .app-toolbar .btn-ghost[title],
-html[data-show-labels="true"] .app-header .btn-ghost[data-tooltip],
-html[data-show-labels="true"] .app-header .btn-ghost[title] {
+html[data-show-labels="true"] .app-rail .btn-ghost[data-tooltip],
+html[data-show-labels="true"] .app-rail .btn-ghost[title] {
   display: inline-flex !important;
   flex-direction: column !important;
   align-items: center !important;

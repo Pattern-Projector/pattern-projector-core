@@ -12,7 +12,7 @@ test.describe("Global Layout", () => {
   });
 
   test("header should be visible and contain branding", async ({ page }) => {
-    const header = page.locator(".app-header");
+    const header = page.locator(".app-rail");
     await expect(header).toBeVisible();
 
     // Ensure the critical file input exists
@@ -150,12 +150,12 @@ test.describe("Global Layout", () => {
       await page.waitForSelector(".view-prep");
       await page.waitForSelector(".page-item");
       await page.waitForTimeout(300);
-      await expect(page.locator(".toolbar-header-promotion")).toBeVisible();
+      await expect(page.locator(".rail-toolbar")).toBeVisible();
 
-      const toolbarContainer = page.locator(".header-toolbar-container");
+      const toolbarContainer = page.locator(".rail-tools");
       await expect(toolbarContainer).toBeVisible();
 
-      const leftBoxWide = await page.locator(".header-left").boundingBox();
+      const leftBoxWide = await page.locator(".rail-top").boundingBox();
       const toolbarBoxWide = await toolbarContainer.boundingBox();
 
       expect(leftBoxWide).not.toBeNull();
@@ -183,13 +183,13 @@ test.describe("Global Layout", () => {
       await page.waitForSelector(".view-prep");
       await page.waitForSelector(".page-item");
       await page.waitForTimeout(300);
-      await expect(page.locator(".toolbar-header-promotion")).toBeVisible();
+      await expect(page.locator(".rail-toolbar")).toBeVisible();
 
-      const toolbarContainer = page.locator(".header-toolbar-container");
-      await expect(page.locator(".header-left")).toBeVisible();
+      const toolbarContainer = page.locator(".rail-tools");
+      await expect(page.locator(".rail-top")).toBeVisible();
       await expect(toolbarContainer).toBeVisible();
 
-      const leftBoxNarrow = await page.locator(".header-left").boundingBox();
+      const leftBoxNarrow = await page.locator(".rail-top").boundingBox();
       const toolbarBoxNarrow = await toolbarContainer.boundingBox();
 
       expect(leftBoxNarrow).not.toBeNull();
@@ -229,7 +229,7 @@ test.describe("Global Layout", () => {
       await expect(label).toBeHidden();
     });
 
-    test("should keep header-right on top row and push toolbar down on viewports <= 1000px (e.g. 855px) in trace view", async ({ page }) => {
+    test("should keep rail-bottom on top row and push toolbar down on viewports <= 1000px (e.g. 855px) in trace view", async ({ page }) => {
       await page.setViewportSize({ width: 855, height: 700 });
       await page.goto("/");
 
@@ -251,15 +251,15 @@ test.describe("Global Layout", () => {
       await page.getByRole('button', { name: 'Trace Pattern' }).click();
       await page.waitForTimeout(300);
 
-      const leftBox = await page.locator(".header-left").boundingBox();
-      const rightBox = await page.locator(".header-right").boundingBox();
-      const toolbarBox = await page.locator(".header-toolbar-container").boundingBox();
+      const leftBox = await page.locator(".rail-top").boundingBox();
+      const rightBox = await page.locator(".rail-bottom").boundingBox();
+      const toolbarBox = await page.locator(".rail-tools").boundingBox();
 
       expect(leftBox).not.toBeNull();
       expect(rightBox).not.toBeNull();
       expect(toolbarBox).not.toBeNull();
 
-      // On 855px, header-left and header-right stay on row 1
+      // On 855px, rail-top and rail-bottom stay on row 1
       expect(Math.abs(rightBox!.y - leftBox!.y)).toBeLessThan(20);
 
       // toolbar is pushed down below the top row

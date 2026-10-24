@@ -6,7 +6,7 @@ import { el } from "@/lib/dom";
 import * as Engine from "@/views/import/engine";
 import "@/views/import/style.css";
 import {
-  renderImportToolbar, ToolbarActions, createPathList
+  renderImportToolbar, renderNextButton, ToolbarActions, createPathList
 } from "@/views/import/toolbar";
 import { getWizardSteps } from "./wizard-steps";
 import { handleFileSelection, sniffMimeType } from "@/lib/file-utils";
@@ -939,17 +939,7 @@ export function renderImportView(): ViewResult {
   }
 
   const hasLayers = (Engine.cachedPrepData?.layers?.length || 0) > 0;
-  const toolbar = renderImportToolbar(
-    settings as any,
-    actions,
-    stepIndex,
-    outputMode,
-    layerList,
-    styleListComponent.container,
-    hasLayers,
-    isImage,
-    vs.calibrateSettings,
-    (index) => {
+  const navigateTo = (index: number) => {
       // Don't allow navigating past the end or to uninitialized SVG
       const steps = getWizardSteps(outputMode, hasLayers, isImage);
       if (index >= steps.length) return;
@@ -965,8 +955,8 @@ export function renderImportView(): ViewResult {
       }
       stepIndex = index;
       refreshView();
-    },
-    () => {
+  };
+  const doImport = () => {
       if (isImage) {
         vs.loadPendingExport = true;
         status.style.display = "flex";
@@ -1003,7 +993,19 @@ export function renderImportView(): ViewResult {
         loadingText.textContent = "Exporting...";
         Engine.triggerExport(enabledLayers, disabledStyleIds, "pdf", false, undefined);
       }
-    },
+  };
+  const toolbar = renderImportToolbar(
+    settings as any,
+    actions,
+    stepIndex,
+    outputMode,
+    layerList,
+    styleListComponent.container,
+    hasLayers,
+    isImage,
+    vs.calibrateSettings,
+    navigateTo,
+    doImport,
     pathListComponent.container,
     vs.enhanceSettings,
     (opts) => {
@@ -1120,8 +1122,9 @@ export function renderImportView(): ViewResult {
   }, [
     toolbar,
     body,
-    status
-  ]) as HTMLElement;
+    status,
+    renderNextButton(bodySteps, stepIndex, outputMode, isImage, navigateTo, doImport),
+  ].filter(Boolean) as HTMLElement[]) as HTMLElement;
 
   return {
     element: viewContainer,

@@ -42,18 +42,40 @@ html, body {
   transform: translateZ(0);
 }
 
-.line-settings-toolbar {
-  align-self: center;
-  width: max-content;
+
+.view-project .line-settings-toolbar:not(.scale-menu) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  transform: none;
+  border-radius: 0;
+  border: none;
+  border-bottom: 1px solid var(--border-main);
+  box-shadow: 0 2px 8px var(--shadow-color);
   display: flex;
-  gap: 1.5rem;
-  padding: 0.5rem 1rem;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.75rem;
   background: var(--bg-header);
-  border: 1px solid var(--border-main);
-  border-radius: 0 0 8px 8px;
-  z-index: 900;
-  box-shadow: 0 4px 12px var(--shadow-color);
-  transform: translateZ(0);
+  z-index: 1000;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.view-project .line-settings-toolbar:not(.scale-menu)::-webkit-scrollbar {
+  display: none;
+}
+
+.view-project .line-settings-toolbar:not(.scale-menu) > * {
+  flex-shrink: 0;
 }
 
 .line-settings-toolbar .control-group {

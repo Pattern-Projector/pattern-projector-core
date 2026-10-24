@@ -1,7 +1,6 @@
 import { el } from "@/lib/dom";
 import { t } from "@/lib/i18n";
 import { state } from "@/state";
-import { renderDropdown, DropdownOption } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { renderWarningBanner } from "@/components/warning-banner";
 import { updateSvgGrid } from "./render";
@@ -10,51 +9,31 @@ import type { CalibrateSettings } from "@/views/project/engine";
 import "@/components/calibrate-grid/index.css";
 
 export function renderUnitSelector(s: CalibrateSettings, onUpdate: () => void, onSave?: () => void) {
-  const options: DropdownOption[] = [{ value: "in", label: "in" }, { value: "cm", label: "cm" }];
-  return renderDropdown(options, s.unit, (val) => {
-    const newUnit = val as "in" | "cm";
-    if (newUnit !== s.unit) {
-      s.unit = newUnit;
-      if (s.points.length === 5) {
-        s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
-      }
+  return el("button", {
+    type: "button",
+    class: "btn-ghost calibrate-unit-btn",
+    style: "font-weight: 600; padding: 0 0.5rem; height: 32px; min-width: 40px; cursor: pointer; color: var(--primary-contrast);",
+    title: t("Core.unit") || "Toggle unit (in / cm)",
+    onclick: () => {
+      s.unit = s.unit === "in" ? "cm" : "in";
       onUpdate();
       onSave?.();
     }
-  });
+  }, [s.unit]);
 }
 
-export function renderCalibrateModeSelector(s: CalibrateSettings, onUpdate: () => void, onSave?: () => void) {
-  const options: DropdownOption[] = [
-    { value: "2in", label: "2 in" },
-    { value: "5cm", label: "5 cm" },
-    { value: "custom_marker", label: "Custom Marker" },
-    { value: "custom_grid", label: "Custom Grid" },
-  ];
-  return renderDropdown(options, s.calibrationMode, (val) => {
-    const mode = val as any;
-    s.calibrationMode = mode;
-    if (mode === "2in") { s.unit = "in"; s.handleUnitsX = 2; s.handleUnitsY = 2; }
-    else if (mode === "5cm") { s.unit = "cm"; s.handleUnitsX = 5; s.handleUnitsY = 5; }
-    
-    if (mode === "custom_grid") { if (s.points.length === 5) s.points.pop(); }
-    else if (s.points.length === 4) {
-      s.points.push(getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height));
-    }
-    if (s.points.length === 5) s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
-    onUpdate();
-    onSave?.();
-  });
-}
-
-/** Shared controls for calibration (Reset, Move tool, Mode, Marker size) */
-export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => void, onReset: () => void, onSave?: () => void, hideModeSelector: boolean = false) {
+/** Shared controls for calibration (Reset, Move tool, Unit toggle) */
+export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => void, onReset: () => void, onSave?: () => void) {
   return [
     el("button", { 
-      class: "btn-ghost icon-only", 
-      title: t("Header.delete"),
-      onclick: () => { onReset(); onUpdate(); } 
-    }, [el("span", { class: "material-symbols-rounded" }, ["delete"])]),
+      class: "rail-btn-labeled btn-reset-calibrate", 
+      title: t("Header.delete") || "Reset",
+      "aria-label": t("Header.delete") || "Reset",
+      onclick: () => { onReset(); onUpdate(); },
+    }, [
+      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["delete"]),
+      el("span", { class: "rail-btn-label" }, ["Reset"])
+    ]),
     el("button", {
       class: `btn-ghost icon-only ${s.showMovement ? "active" : ""}`,
       title: s.showMovement ? `${t("Header.hideMovement") || "Hide move tool"} (P)` : `${t("Header.showMovement") || "Show move tool"} (P)`,
@@ -64,18 +43,7 @@ export function renderCalibrateControls(s: CalibrateSettings, onUpdate: () => vo
         onSave?.();
       }
     }, [el("span", { class: "material-symbols-rounded" }, ["open_with"])]),
-    ...(hideModeSelector ? [] : [renderCalibrateModeSelector(s, onUpdate, onSave)]),
-    ...(s.calibrationMode === "custom_marker" && !hideModeSelector ? [
-      renderStepper(s.handleUnitsX, 1, 100, (val) => {
-        s.handleUnitsX = Number(val); s.handleUnitsY = Number(val);
-        if (s.points.length === 5) {
-          s.points[4] = getPointInQuad(s.points, 1, 1);
-        }
-        onUpdate();
-        onSave?.();
-      }, 1)
-    ] : []),
-    ...(s.calibrationMode === "custom_grid" ? [renderUnitSelector(s, onUpdate, onSave)] : []),
+    renderUnitSelector(s, onUpdate, onSave),
   ];
 }
 
@@ -163,9 +131,6 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
 
   const widthStepper = renderStepper(s.width, 1, 1000, (val) => {
     s.width = val;
-    if (s.points.length >= 5) {
-      s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, (s.height - s.handleUnitsY) / s.height);
-    }
     isUpdatingWidth = true;
     updateUI();
     isUpdatingWidth = false;
@@ -174,9 +139,6 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
   });
   const heightStepper = renderStepper(s.height, 1, 1000, (val) => {
     s.height = val;
-    if (s.points.length >= 5) {
-      s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, (s.height - s.handleUnitsY) / s.height);
-    }
     isUpdatingHeight = true;
     updateUI();
     isUpdatingHeight = false;
@@ -232,7 +194,7 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
     const isCal = (s as any).isCalibrating ?? true;
     warningBanner.style.display = (!options.hideWarning && !isConvex && isCal && !isOverlayVal && pts.length >= 4) ? "block" : "none";
 
-    const isGrid = s.calibrationMode === "custom_grid" && !isOverlayVal && isConvex;
+    const isGrid = !isOverlayVal && isConvex;
     wOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
     hOverlay.style.display = isGrid && pts.length >= 4 ? "flex" : "none";
 
@@ -296,13 +258,6 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
           if (e.key === "ArrowDown") p.y += step;
           if (e.key === "ArrowLeft") p.x -= step;
           if (e.key === "ArrowRight") p.x += step;
-        }
-        if (focusIndices.includes(4) && focusIndices.length === 1) {
-          const { u, v } = getNormalizedCoords(s.points[4], s.points);
-          s.width = Math.max(1, s.handleUnitsX / u);
-          s.height = Math.max(1, s.handleUnitsY / v);
-        } else if (s.points.length >= 5) {
-          s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, s.handleUnitsY / s.height);
         }
         updateUI();
         if (focusIndices.length === 1 && s.points[focusIndices[0]]) {
@@ -438,31 +393,17 @@ export function renderCalibrateGrid(s: CalibrateSettings, options: {
       return;
     }
 
-    if (dragIndices.length === 1 && dragIndices[0] === 4) {
-      const targetPoint = { x: x + dragOffsets[0].x, y: y + dragOffsets[0].y };
-      const { u, v } = getNormalizedCoords(targetPoint, s.points);
-      const targetWidth = Math.max(1, Math.min(1000, s.handleUnitsX / u));
-      const targetHeight = Math.max(1, Math.min(1000, s.handleUnitsY / (1 - v)));
-
-      s.width = targetWidth;
-      s.height = targetHeight;
-      s.points[4] = getPointInQuad(s.points, s.handleUnitsX / targetWidth, (targetHeight - s.handleUnitsY) / targetHeight);
-    } else {
-      let dx = x - startDragPos.x;
-      let dy = y - startDragPos.y;
-      if (dragIndices.length === 2) {
-        const isTB = (dragIndices.includes(0) && dragIndices.includes(1)) || (dragIndices.includes(2) && dragIndices.includes(3));
-        const isLR = (dragIndices.includes(0) && dragIndices.includes(3)) || (dragIndices.includes(1) && dragIndices.includes(2));
-        if (isTB) dx = 0;
-        else if (isLR) dy = 0;
-      }
-      for (const idx of dragIndices) {
-        if (idx < 4 && startPoints[idx]) {
-          s.points[idx] = { x: startPoints[idx].x + dx, y: startPoints[idx].y + dy };
-        }
-      }
-      if (s.points.length === 5 && !dragIndices.includes(4)) {
-        s.points[4] = getPointInQuad(s.points, s.handleUnitsX / s.width, (s.height - s.handleUnitsY) / s.height);
+    let dx = x - startDragPos.x;
+    let dy = y - startDragPos.y;
+    if (dragIndices.length === 2) {
+      const isTB = (dragIndices.includes(0) && dragIndices.includes(1)) || (dragIndices.includes(2) && dragIndices.includes(3));
+      const isLR = (dragIndices.includes(0) && dragIndices.includes(3)) || (dragIndices.includes(1) && dragIndices.includes(2));
+      if (isTB) dx = 0;
+      else if (isLR) dy = 0;
+    }
+    for (const idx of dragIndices) {
+      if (idx < 4 && startPoints[idx]) {
+        s.points[idx] = { x: startPoints[idx].x + dx, y: startPoints[idx].y + dy };
       }
     }
     if (dragIndices.length === 1 && s.points[dragIndices[0]]) {

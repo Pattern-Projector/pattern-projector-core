@@ -3,6 +3,7 @@ import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
+import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import "@/views/import/toolbar.css";
 import "@/components/stepper/index.css";
 
@@ -201,6 +202,41 @@ export function renderEnhanceMenu(
   ];
 }
 
+
+/**
+ * Floating wizard button (bottom right). Reads "Next: <step>" until the last
+ * step, where it becomes the primary "Import" / "Export PDF" action.
+ * Hidden on the Output (mode choice) step.
+ */
+export function renderNextButton(
+  steps: string[],
+  stepIndex: number,
+  outputMode: "svg" | "pdf",
+  isImage: boolean,
+  onNavigate: (index: number) => void,
+  onImport: () => void,
+): HTMLElement | null {
+  if (steps[stepIndex] === "Output") return null;
+
+  const isLast = stepIndex >= steps.length - 1;
+  if (isLast) {
+    const label = isImage || outputMode === "svg" ? "Import" : "Export PDF";
+    return el("button", { class: "btn-primary import-next-btn", onclick: onImport }, [
+      el("span", {}, [label]),
+    ]);
+  }
+
+  return el(
+    "button",
+    { class: "btn-primary import-next-btn", onclick: () => onNavigate(stepIndex + 1) },
+    [
+      el("span", {}, ["Next"]),
+      el("span", { class: "import-next-step" }, [`: ${steps[stepIndex + 1]}`]),
+      el("span", { class: "material-symbols-rounded" }, ["arrow_forward"]),
+    ],
+  );
+}
+
 export function renderImportToolbar(
   s: ToolbarState,
   actions: ToolbarActions,
@@ -227,6 +263,7 @@ export function renderImportToolbar(
       "div",
       { 
         class: `import-step-dot ${isActive ? "active" : ""} ${isCompleted ? "completed" : ""}`,
+        title: name,
         onclick: () => onNavigate(idx)
       },
       [
@@ -271,27 +308,26 @@ export function renderImportToolbar(
     }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]);
     
     globalActions.unshift(...calibrateControls, rotateBtn);
-  } else if (stepIndex > 0) {
-    globalActions.push(
-      el("button", {
-        class: "btn-ghost icon-only",
-        title: "Recenter",
-        onclick: () => actions.fitToScreen(),
-      }, [el("span", { class: "material-symbols-rounded" }, ["center_focus_strong"])])
-    );
   }
 
-
+  const railItems: HTMLElement[] = [];
   if (stepName !== "Output") {
-    globalActions.push(
+    const importLabel = isImage ? "Import" : (outputMode === "svg" ? "Import" : "Export PDF");
+    railItems.push(
       el("button", {
-        class: "btn-primary",
+        class: "import-step-dot import-rail-import",
+        title: importLabel,
+        "aria-label": importLabel,
         onclick: onImport,
-      }, [isImage ? "Import" : (outputMode === "svg" ? "Import" : "Export PDF")])
+      }, [
+        el("span", { class: "material-symbols-rounded import-rail-icon", style: "font-size: 28px;" }, [isImage || outputMode === "svg" ? "input" : "picture_as_pdf"]),
+        el("span", {}, [importLabel]),
+      ])
     );
   }
+  railItems.push(stepIndicator);
 
-  state.headerToolbar = el("div", { class: "toolbar-header-promotion import-wizard-header" }, [stepIndicator]);
+  state.headerToolbar = el("div", { class: "rail-toolbar import-wizard-header" }, railItems);
   state.headerActions = globalActions;
 
   let content: HTMLElement[] = [];
@@ -314,29 +350,8 @@ export function renderImportToolbar(
   }
 
   const scrollContainer = el("div", { class: "toolbar-menu-content" }, content);
-  
-  const updateMask = () => {
-    const isAtStart = scrollContainer.scrollLeft <= 0;
-    const isAtEnd = scrollContainer.scrollLeft + scrollContainer.clientWidth >= scrollContainer.scrollWidth - 2;
+  createScrollFade(scrollContainer, "x");
 
-    if (scrollContainer.scrollWidth <= scrollContainer.clientWidth) {
-      scrollContainer.style.maskImage = 'none';
-      scrollContainer.style.webkitMaskImage = 'none';
-    } else if (isAtStart) {
-      scrollContainer.style.maskImage = 'linear-gradient(to right, black calc(100% - 2rem), transparent)';
-      scrollContainer.style.webkitMaskImage = 'linear-gradient(to right, black calc(100% - 2rem), transparent)';
-    } else if (isAtEnd) {
-      scrollContainer.style.maskImage = 'linear-gradient(to right, transparent, black 2rem)';
-      scrollContainer.style.webkitMaskImage = 'linear-gradient(to right, transparent, black 2rem)';
-    } else {
-      scrollContainer.style.maskImage = 'linear-gradient(to right, transparent, black 2rem, black calc(100% - 2rem), transparent)';
-      scrollContainer.style.webkitMaskImage = 'linear-gradient(to right, transparent, black 2rem, black calc(100% - 2rem), transparent)';
-    }
-  };
-
-  scrollContainer.addEventListener('scroll', updateMask, { passive: true });
-  setTimeout(updateMask, 0);
-  new ResizeObserver(updateMask).observe(scrollContainer);
 
   return el("div", { class: "app-toolbar" }, [
     el("div", { class: "toolbar-section" }, [scrollContainer])

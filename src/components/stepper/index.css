@@ -1,12 +1,15 @@
 .stepper {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   border: 1px solid var(--primary-contrast);
   border-radius: 8px;
   background: var(--bg-header);
   height: 38px;
+  width: fit-content;
+  max-width: 140px;
   overflow: hidden;
   transition: transform 0.2s, box-shadow 0.2s;
+  flex-shrink: 0;
 }
 
 .stepper:hover,
@@ -36,9 +39,10 @@
   border: none;
   background: none;
   color: var(--text-main);
-  min-width: 45px;
+  width: 48px;
+  min-width: 36px;
+  max-width: 65px;
   flex: 1;
-  width: 100%;
   text-align: center;
   font-weight: 600;
   height: 100%;

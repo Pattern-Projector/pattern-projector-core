@@ -144,7 +144,7 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
     el("span", {
       class: "material-symbols-rounded",
       style: `font-size: 18px; transition: transform 0.2s; ${isCollapsed ? "transform: rotate(180deg);" : ""}`
-    }, ["chevron_left"])
+    }, ["chevron_right"])
   ]);
 
   if (isCollapsed) {
@@ -164,9 +164,9 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
       class: "arrange-groups-panel",
       style: `
         width: 100%; flex-shrink: 0;
-        background: var(--bg-panel); border-right: 1px solid var(--border);
+        background: var(--bg-header); border-left: 1px solid var(--border-main);
         display: flex; flex-direction: column; align-items: center; z-index: 20;
-        user-select: none; height: 100%; padding: 0.5rem 0;
+        user-select: none; height: 100%; padding: 0.5rem 0; color: var(--text-main);
       `
     }, [
       collapseBtn,
@@ -176,7 +176,7 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
   }
 
   const header = el("div", {
-    style: `display: flex; align-items: center; justify-content: space-between; padding: 0.5rem; border-bottom: 1px solid var(--border);`
+    style: `display: flex; align-items: center; justify-content: space-between; padding: 0.5rem; border-bottom: 1px solid var(--border-main);`
   }, [
     el("div", { style: "display: flex; align-items: center; gap: 0.25rem;" }, [
       collapseBtn,
@@ -254,7 +254,7 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
         const input = el("input", {
           type: "text",
           value: layer.name || `Group ${layers.length - 1 - idx}`,
-          style: "flex: 1; min-width: 0; font-size: 0.75rem; padding: 2px 4px; border: 1px solid var(--primary); border-radius: var(--radius); background: var(--bg-surface, #fff); color: var(--text); outline: none;",
+          style: "flex: 1; min-width: 0; font-size: 0.75rem; padding: 2px 4px; border: 1px solid var(--primary); border-radius: var(--radius); background: var(--card-bg); color: var(--text-main); outline: none;",
           onclick: (e: Event) => e.stopPropagation()
         }) as HTMLInputElement;
 
@@ -421,10 +421,11 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
     class: "arrange-groups-panel",
     style: `
       width: 100%; flex-shrink: 0;
-      background: var(--bg-panel); border-right: 1px solid var(--border);
+      background: var(--bg-header);
       display: flex; flex-direction: column; z-index: 20;
       user-select: none;
       height: 100%;
+      color: var(--text-main);
     `
   }, [
     fileInput,
@@ -451,7 +452,7 @@ function renderAlterationsSection(
   const mode = AlterEngine.alterState.mode;
 
   const alterHeader = el("div", {
-    style: "display: flex; align-items: center; justify-content: space-between; padding: 0.5rem; border-bottom: 1px solid var(--border);"
+    style: "display: flex; align-items: center; justify-content: space-between; padding: 0.5rem; border-bottom: 1px solid var(--border-main);"
   }, [
     el("span", {
       style: "font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);"
@@ -464,23 +465,23 @@ function renderAlterationsSection(
         isActionMenuOpen = !isActionMenuOpen;
         actions.refresh();
       },
-      style: `width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: ${isActionMenuOpen ? "var(--bg-active, rgba(0,0,0,0.08))" : "none"}; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);`
+      style: `width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: ${isActionMenuOpen ? "var(--bg-hover)" : "none"}; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);`
     }, [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["add"])])
   ]);
 
   const container = el("div", {
     class: "alterations-sidebar-section",
-    style: "border-top: 1px solid var(--border); background: var(--bg-panel); display: flex; flex-direction: column;"
+    style: "border-top: 1px solid var(--border-main); background: var(--bg-header); display: flex; flex-direction: column;"
   }, [alterHeader]);
 
   if (isActionMenuOpen && mode === "none") {
     const actionMenu = el("div", {
       class: "alter-action-menu",
-      style: "display: flex; flex-direction: column; gap: 0.375rem; padding: 0.5rem; background: var(--bg-surface, rgba(0,0,0,0.02)); border-bottom: 1px solid var(--border);"
+      style: "display: flex; flex-direction: column; gap: 0.375rem; padding: 0.5rem; background: var(--bg-hover); border-bottom: 1px solid var(--border-main);"
     }, [
       el("button", {
         class: "alter-action-item",
-        style: "display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.5rem; text-align: left; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-panel); cursor: pointer; transition: background 0.15s; width: 100%;",
+        style: "display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.5rem; text-align: left; border: 1px solid var(--border-main); border-radius: var(--radius); background: var(--card-bg); cursor: pointer; transition: background 0.15s; width: 100%;",
         onclick: () => {
           isActionMenuOpen = false;
           AlterEngine.startAlteration("slash_spread");
@@ -490,13 +491,13 @@ function renderAlterationsSection(
       }, [
         el("span", { class: "material-symbols-rounded", style: "color: var(--primary); font-size: 20px; flex-shrink: 0; margin-top: 2px;" }, ["call_split"]),
         el("div", { style: "display: flex; flex-direction: column; gap: 2px; overflow: hidden;" }, [
-          el("strong", { style: "font-size: 0.8rem; color: var(--text);" }, ["Slash & Spread"]),
+          el("strong", { style: "font-size: 0.8rem; color: var(--text-main);" }, ["Slash & Spread"]),
           el("span", { style: "font-size: 0.7rem; color: var(--text-muted); line-height: 1.3;" }, ["Split or alter a piece along a line to add or remove fullness"])
         ])
       ]),
       el("button", {
         class: "alter-action-item",
-        style: "display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.5rem; text-align: left; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-panel); cursor: pointer; transition: background 0.15s; width: 100%;",
+        style: "display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.5rem; text-align: left; border: 1px solid var(--border-main); border-radius: var(--radius); background: var(--card-bg); cursor: pointer; transition: background 0.15s; width: 100%;",
         onclick: () => {
           isActionMenuOpen = false;
           AlterEngine.startBustAdjustment();
@@ -506,7 +507,7 @@ function renderAlterationsSection(
       }, [
         el("span", { class: "material-symbols-rounded", style: "color: var(--primary); font-size: 20px; flex-shrink: 0; margin-top: 2px;" }, ["tune"]),
         el("div", { style: "display: flex; flex-direction: column; gap: 2px; overflow: hidden;" }, [
-          el("strong", { style: "font-size: 0.8rem; color: var(--text);" }, ["Bust Adjustment"]),
+          el("strong", { style: "font-size: 0.8rem; color: var(--text-main);" }, ["Bust Adjustment"]),
           el("span", { style: "font-size: 0.7rem; color: var(--text-muted); line-height: 1.3;" }, ["Adjust bust volume on dartless tops or dresses (SBA / FBA)"])
         ])
       ])
@@ -530,7 +531,7 @@ function renderAlterationsSection(
     if (hasSlashLine) {
       const controls = el("div", { style: "display: flex; flex-direction: column; gap: 0.5rem;" });
 
-      const btnStyle = "justify-content: center; height: 32px; font-size: 0.8rem; border: 1px solid var(--border-main); border-radius: 8px; background: var(--bg-panel); color: var(--text-main); font-weight: 600;";
+      const btnStyle = "justify-content: center; height: 32px; font-size: 0.8rem; border: 1px solid var(--border-main); border-radius: 8px; background: var(--card-bg); color: var(--text-main); font-weight: 600;";
 
       // Cut vs Move Nodes (Split Line vs Stretch Nodes)
       const isMoveNodes = AlterEngine.alterState.slashMethod === "move_nodes";
@@ -656,7 +657,7 @@ function renderAlterationsSection(
     wizardContent.appendChild(wizardActions);
     container.appendChild(wizardContent);
   } else if (mode === "bust_adjustment") {
-    const btnStyle = "justify-content: center; height: 32px; font-size: 0.8rem; border: 1px solid var(--border-main); border-radius: 8px; background: var(--bg-panel); color: var(--text-main); font-weight: 600;";
+    const btnStyle = "justify-content: center; height: 32px; font-size: 0.8rem; border: 1px solid var(--border-main); border-radius: 8px; background: var(--card-bg); color: var(--text-main); font-weight: 600;";
 
     const wizardContent = el("div", {
       style: "padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.75rem;"
@@ -877,19 +878,19 @@ function renderAlterationsSection(
       const btnSmall = "height: 28px; font-size: 0.75rem; padding: 0 0.5rem; display: flex; align-items: center; gap: 4px; border-radius: var(--radius); cursor: pointer;";
 
       const card = el("div", {
-        style: "display: flex; flex-direction: column; gap: 0.375rem; padding: 0.5rem; margin: 0.375rem 0.5rem; background: var(--bg-surface, rgba(0,0,0,0.03)); border: 1px solid var(--border); border-radius: var(--radius);"
+        style: "display: flex; flex-direction: column; gap: 0.375rem; padding: 0.5rem; margin: 0.375rem 0.5rem; background: var(--bg-hover); border: 1px solid var(--border-main); border-radius: var(--radius);"
       }, [
         el("div", { style: "display: flex; align-items: center; justify-content: space-between;" }, [
           el("div", { style: "display: flex; align-items: center; gap: 0.375rem;" }, [
             el("span", { class: "material-symbols-rounded", style: "font-size: 16px; color: var(--primary);" }, [record?.type === "slash_spread" ? "call_split" : "tune"]),
-            el("strong", { style: "font-size: 0.8rem; color: var(--text);" }, [typeLabel]),
+            el("strong", { style: "font-size: 0.8rem; color: var(--text-main);" }, [typeLabel]),
           ]),
           el("span", { style: "font-size: 0.7rem; color: var(--text-muted); font-weight: 500;" }, [detailLabel])
         ]),
         el("div", { style: "display: flex; gap: 0.375rem; justify-content: flex-end; margin-top: 0.25rem;" }, [
           el("button", {
             class: "btn-ghost",
-            style: `${btnSmall} border: 1px solid var(--border); background: var(--bg-panel); color: var(--text);`,
+            style: `${btnSmall} border: 1px solid var(--border-main); background: var(--card-bg); color: var(--text-main);`,
             title: "Revert this alteration",
             onclick: () => {
               AlterEngine.revertAlteration(activeLayer);

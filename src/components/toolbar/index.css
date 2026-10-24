@@ -10,20 +10,19 @@
   display: none;
 }
 
-.toolbar-header-promotion {
+.rail-toolbar {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  flex-wrap: nowrap;
   align-items: center;
-  justify-content: center;
   gap: 0.5rem;
-  width: auto;
-  max-width: 100%;
+  width: 100%;
 }
 
 .toolbar-tabs {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
   gap: 0.25rem;
   background: transparent;
   padding: 0;
@@ -31,10 +30,11 @@
 }
 
 .tab-btn {
-  height: 38px;
-  padding: 0 1rem;
+  width: 40px;
+  height: 40px;
+  padding: 0;
   border: none;
-  border-bottom: 2px solid transparent;
+  border-right: 2px solid transparent;
   background: transparent;
   color: var(--text-muted);
   display: flex;
@@ -46,7 +46,7 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
   cursor: pointer;
-  border-radius: 8px 8px 0 0;
+  border-radius: 8px 0 0 8px;
   position: relative;
   transition: all 0.2s ease;
   white-space: nowrap;
@@ -60,13 +60,55 @@
 .tab-btn.active {
   color: var(--primary-contrast);
   background: var(--bg-hover);
-  border-bottom-color: var(--primary-contrast);
+  border-right-color: var(--primary-contrast);
 }
 
-@container app (max-width: 850px) {
-  .tab-label {
-    display: none;
-  }
+.tab-label {
+  display: none;
+}
+
+.rail-btn-labeled {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 0.25rem;
+  width: 52px;
+  box-sizing: border-box;
+  font-size: 0.85rem;
+  color: var(--primary-contrast);
+  cursor: pointer;
+  padding: 0.35rem 0.15rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  transition: transform 0.2s, box-shadow 0.2s, border-color 0.2s, background 0.2s;
+  background: none;
+  font-family: inherit;
+}
+
+.rail-btn-labeled:hover {
+  transform: translate(-2px, -2px);
+  border-color: var(--primary-contrast);
+  box-shadow: 2px 2px 0 var(--primary-contrast);
+  color: var(--primary-contrast);
+}
+
+.rail-btn-labeled .material-symbols-rounded {
+  font-size: 28px !important;
+  height: 28px;
+  width: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.rail-btn-label {
+  font-size: 0.55rem;
+  line-height: 1;
+  letter-spacing: 0;
+  text-transform: uppercase;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: visible;
 }
 
 .toolbar-section {
@@ -94,6 +136,26 @@
 
 .toolbar-menu-content::-webkit-scrollbar {
   display: none;
+}
+
+/* Secondary toolbar across the top */
+.line-settings-toolbar {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  width: max-content;
+  display: flex;
+  gap: 1.5rem;
+  padding: 0.5rem 1rem;
+  background: var(--bg-header);
+  border: 1px solid var(--border-main);
+  border-radius: 0 0 8px 8px;
+  z-index: 900;
+  box-shadow: 0 4px 12px var(--shadow-color);
 }
 
 .global-controls-group {

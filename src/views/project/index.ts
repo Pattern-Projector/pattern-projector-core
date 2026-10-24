@@ -132,7 +132,7 @@ export function renderProjectView(): ViewResult {
         state.triggerNotify();
       });
       if (existingBanner) {
-        if (existingBanner.querySelector(".warning-text")?.textContent !== warningMessage) {
+        if (!existingBanner.querySelector(".warning-text")?.textContent?.includes(warningMessage)) {
           existingBanner.replaceWith(newBanner);
         }
       } else {
@@ -160,7 +160,7 @@ export function renderProjectView(): ViewResult {
       state.triggerNotify();
       return;
     }
-    const oldHeaderToolbar = document.querySelector(".header-toolbar-container .toolbar-header-promotion");
+    const oldHeaderToolbar = document.querySelector(".rail-tools .rail-toolbar");
     
     
     const isMetadataLoaded = !!(PrepEngine.cachedPrepData && PrepEngine.cachedPrepData.pageCount > 0);
@@ -429,12 +429,16 @@ export function renderProjectView(): ViewResult {
 
   if (Engine.settings.isCalibrating) {
     const projectBtn = el("button", {
-      class: "btn-primary",
+      class: "rail-btn-labeled",
+      title: t("Header.project") || "Project",
+      "aria-label": t("Header.project") || "Project",
       onclick: () => {
-        Engine.settings.isCalibrating = false;
-        state.triggerNotify();
+        toolbarCallbacks.startProjecting();
       },
-    }, [t("Header.project") || "Project"]);
+    }, [
+      el("span", { class: "material-symbols-rounded", style: "font-size: 28px;" }, ["videocam"]),
+      el("span", { class: "rail-btn-label" }, [t("Header.project") || "Project"]),
+    ]);
     state.headerActions = [projectBtn];
   } else {
     state.headerActions = [layerStyleMenu];
@@ -458,7 +462,17 @@ export function renderProjectView(): ViewResult {
     }));
   }
 
+  if (!Engine.settings.isCalibrating && !Engine.settings.savedCalibrationContext) {
+    Engine.settings.savedCalibrationContext = getCalibrationContext(isFullscreen());
+  }
+
   updateWarningBanner();
+
+  const onViewportResize = () => {
+    updateWarningBanner();
+  };
+  window.addEventListener("resize", onViewportResize);
+  window.addEventListener("fullscreenchange", onViewportResize);
 
   if (!vs.resizeObserver) {
     vs.resizeObserver = new ResizeObserver((entries) => {
@@ -476,6 +490,7 @@ export function renderProjectView(): ViewResult {
       }
       vs.lastObservedRect = { w: width, h: height };
       if (vs.currentUpdateTransform) vs.currentUpdateTransform();
+      updateWarningBanner();
       
       const s = Engine.settings;
       const isInvalidated = s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, isFullscreen());
@@ -511,6 +526,8 @@ export function renderProjectView(): ViewResult {
     element: container,
     destroy: () => {
       interactions.destroy();
+      window.removeEventListener("resize", onViewportResize);
+      window.removeEventListener("fullscreenchange", onViewportResize);
       if (document.body.contains(magnifier)) {
         document.body.removeChild(magnifier);
       }

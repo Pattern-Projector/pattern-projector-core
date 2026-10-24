@@ -8,6 +8,7 @@ import { invalidateLoadViewCache } from "@/views/load";
 import { toggleSidebar } from "@/components/sidebar";
 import { showOpenInstructions } from "@/components/install-prompt";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
+import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import "@/components/header/index.css";
 
 
@@ -83,7 +84,7 @@ export function renderHeader() {
       "button",
       {
         id: "btn-install",
-        class: "btn-ghost",
+        class: "rail-btn-labeled",
         onclick: async () => {
           if (looksInstalled) {
             if (isChromeAndroid) {
@@ -117,8 +118,8 @@ export function renderHeader() {
         el("span", { class: "material-symbols-rounded" }, [
           looksInstalled ? "launch" : "install_desktop",
         ]),
-        el("span", { class: "btn-text" }, [
-          looksInstalled ? t("Core.openInApp") : t("InstallButton.title"),
+        el("span", { class: "rail-btn-label" }, [
+          looksInstalled ? "Open" : "Install",
         ]),
       ],
     );
@@ -136,68 +137,20 @@ export function renderHeader() {
     ),
   ];
 
-  const header = el("header", { class: "app-header", "data-view": state.view }, [
-    el("div", { class: "header-content" }, [
-      el("div", { class: "header-left" }, headerLeftContent),
-      el("div", { class: "header-toolbar-container" }, state.headerToolbar ? [state.headerToolbar] : []),
-      el("div", { class: "header-right" }, [
-        el("div", { class: "header-actions" }, actions)
-      ]),
+  const toolbarContainer = el(
+    "div",
+    { class: "rail-tools" },
+    state.headerToolbar ? [state.headerToolbar] : [],
+  );
+  createScrollFade(toolbarContainer, "y");
+
+  const header = el("header", { class: "app-rail", "data-view": state.view }, [
+    el("div", { class: "rail-content" }, [
+      el("div", { class: "rail-top" }, headerLeftContent),
+      el("div", { class: "rail-actions" }, actions),
+      toolbarContainer,
     ]),
   ]);
 
-  setupHeaderAutoWrap(header);
-
   return header;
-}
-
-function setupHeaderAutoWrap(header: HTMLElement) {
-  const checkWrap = () => {
-    if (!header.isConnected) return;
-    const content = header.querySelector(".header-content") as HTMLElement | null;
-    const left = header.querySelector(".header-left") as HTMLElement | null;
-    const toolbarContainer = header.querySelector(".header-toolbar-container") as HTMLElement | null;
-    const right = header.querySelector(".header-right") as HTMLElement | null;
-
-    if (!content || !left || !right) return;
-
-    const toolbarChild = toolbarContainer?.firstElementChild as HTMLElement | null;
-    if (!toolbarChild || toolbarContainer?.children.length === 0) {
-      header.removeAttribute("data-wrapped");
-      return;
-    }
-
-    const leftWidth = left.offsetWidth;
-    const rightWidth = right.offsetWidth;
-    const availableWidth = content.clientWidth;
-
-    const container = (toolbarChild.firstElementChild?.classList.contains("toolbar-tabs"))
-      ? (toolbarChild.firstElementChild as HTMLElement)
-      : toolbarChild;
-    const items = Array.from(container.children) as HTMLElement[];
-    const toolbarNaturalWidth = items.length > 0
-      ? items.reduce((sum, item) => sum + item.offsetWidth, 0) + Math.max(0, items.length - 1) * 8
-      : toolbarChild.scrollWidth;
-
-    const gapSafety = 32;
-    if (leftWidth + toolbarNaturalWidth + rightWidth + gapSafety > availableWidth) {
-      header.setAttribute("data-wrapped", "true");
-    } else {
-      header.removeAttribute("data-wrapped");
-    }
-  };
-
-  if (typeof ResizeObserver !== "undefined") {
-    const ro = new ResizeObserver(() => {
-      checkWrap();
-    });
-    ro.observe(header);
-    const content = header.querySelector(".header-content");
-    if (content) ro.observe(content);
-    const toolbarContainer = header.querySelector(".header-toolbar-container");
-    if (toolbarContainer) ro.observe(toolbarContainer);
-  }
-
-  queueMicrotask(() => checkWrap());
-  requestAnimationFrame(() => checkWrap());
 }

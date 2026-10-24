@@ -189,7 +189,7 @@ export async function renderEditView(): Promise<ViewResult> {
   function refreshUI() {
     if (!sidebar) return;
     const { subToolbar: newSubToolbar } = createToolbar();
-    const headerContainer = document.querySelector(".header-toolbar-container");
+    const headerContainer = document.querySelector(".rail-tools");
     if (headerContainer && state.headerToolbar) {
       headerContainer.replaceChildren(state.headerToolbar);
     }
@@ -275,12 +275,13 @@ export async function renderEditView(): Promise<ViewResult> {
   }); }
 
   const initialToolbar = createToolbar();
-  const headerContainer = document.querySelector(".header-toolbar-container");
+  const headerContainer = document.querySelector(".rail-tools");
   if (headerContainer && state.headerToolbar) {
     headerContainer.replaceChildren(state.headerToolbar);
   }
   subToolbarContainer = el("div", {
-    style: "background: var(--bg-panel); border-bottom: 1px solid var(--border); display: none;"
+    class: "secondary-top-toolbar",
+    style: "display: none;"
   });
   if (initialToolbar.subToolbar) {
     subToolbarContainer.appendChild(initialToolbar.subToolbar);
@@ -289,14 +290,18 @@ export async function renderEditView(): Promise<ViewResult> {
 
   sidebar = el("div", {
     class: "edit-sidebar",
-    style: "width: 260px; flex-shrink: 0; background: var(--bg-panel); border-right: 1px solid var(--border); overflow-y: auto; transition: width 0.2s;",
+    style: "width: 260px; flex-shrink: 0; background: var(--bg-header); border-left: 1px solid var(--border-main); color: var(--text-main); overflow-y: auto; transition: width 0.2s;",
   });
+
+  const canvasWrapper = el("div", {
+    class: "canvas-wrapper",
+    style: "flex: 1; display: flex; position: relative; overflow: hidden; min-width: 0; min-height: 0;"
+  }, [canvasContext.workspace, subToolbarContainer]);
 
   const workspaceWrapper = el("div", {
     style: "flex: 1; display: flex; position: relative; overflow: hidden;"
-  }, [sidebar, canvasContext.workspace]);
+  }, [canvasWrapper, sidebar]);
 
-  container.appendChild(subToolbarContainer);
   container.appendChild(workspaceWrapper);
 
   const resizeObserver = new ResizeObserver(() => {
@@ -317,7 +322,7 @@ export async function renderEditView(): Promise<ViewResult> {
     destroy: () => {
       isDestroyed = true;
       state.headerToolbar = null;
-      const headerContainer = document.querySelector(".header-toolbar-container");
+      const headerContainer = document.querySelector(".rail-tools");
       if (headerContainer) {
         headerContainer.replaceChildren();
       }

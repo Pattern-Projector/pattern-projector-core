@@ -1,5 +1,6 @@
 import { el } from "@/lib/dom";
 import { state } from "@/state";
+import { createScrollFade } from "@/components/toolbar/scroll-fade";
 import "@/components/toolbar/index.css";
 
 export interface ToolbarTab {
@@ -18,7 +19,7 @@ export function renderToolbar(content: HTMLElement | HTMLElement[], globalAction
   const actionsArray = globalActions ? (Array.isArray(globalActions) ? globalActions : [globalActions]) : [];
 
   // Split promotion: content stays centered, actions move right
-  state.headerToolbar = el("div", { class: "toolbar-header-promotion" }, contentArray);
+  state.headerToolbar = el("div", { class: "rail-toolbar" }, contentArray);
   state.headerActions = actionsArray;
 
   return el("div", { class: "app-toolbar" });
@@ -41,36 +42,12 @@ export function renderTabbedToolbar(tabs: ToolbarTab[], content: HTMLElement | H
   const actionsArray = globalActions ? (Array.isArray(globalActions) ? globalActions : [globalActions]) : [];
 
   // Split promotion: tabs stay centered, actions move right
-  state.headerToolbar = el("div", { class: "toolbar-header-promotion" }, [tabsEl]);
+  state.headerToolbar = el("div", { class: "rail-toolbar" }, [tabsEl]);
   state.headerActions = actionsArray;
 
   const scrollContainer = el("div", { class: "toolbar-menu-content" }, Array.isArray(content) ? content : [content]);
 
-  const updateMask = () => {
-    const isAtStart = scrollContainer.scrollLeft <= 0;
-    // Use a 2px threshold to account for rounding errors in scroll positioning
-    const isAtEnd = scrollContainer.scrollLeft + scrollContainer.clientWidth >= scrollContainer.scrollWidth - 2;
-
-    if (scrollContainer.scrollWidth <= scrollContainer.clientWidth) {
-      scrollContainer.style.maskImage = 'none';
-      scrollContainer.style.webkitMaskImage = 'none';
-    } else if (isAtStart) {
-      scrollContainer.style.maskImage = 'linear-gradient(to right, black calc(100% - 2rem), transparent)';
-      scrollContainer.style.webkitMaskImage = 'linear-gradient(to right, black calc(100% - 2rem), transparent)';
-    } else if (isAtEnd) {
-      scrollContainer.style.maskImage = 'linear-gradient(to right, transparent, black 2rem)';
-      scrollContainer.style.webkitMaskImage = 'linear-gradient(to right, transparent, black 2rem)';
-    } else {
-      scrollContainer.style.maskImage = 'linear-gradient(to right, transparent, black 2rem, black calc(100% - 2rem), transparent)';
-      scrollContainer.style.webkitMaskImage = 'linear-gradient(to right, transparent, black 2rem, black calc(100% - 2rem), transparent)';
-    }
-  };
-
-  scrollContainer.addEventListener('scroll', updateMask, { passive: true });
-  // Initial check must be deferred so the DOM elements have layout
-  setTimeout(updateMask, 0);
-  // Also observe resize to re-check if overflowing
-  new ResizeObserver(updateMask).observe(scrollContainer);
+  createScrollFade(scrollContainer, "x");
 
   return el("div", { class: "app-toolbar" }, [
     el("div", { class: "toolbar-section" }, [

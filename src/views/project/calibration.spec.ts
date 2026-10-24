@@ -539,7 +539,7 @@ test.describe('Project View', () => {
     });
   });
 
-  test('should keep header-right on top row and push toolbar down on viewports <= 650px in project view', async ({ page }) => {
+  test('should keep rail-bottom on top row and push toolbar down on viewports <= 650px in project view', async ({ page }) => {
     await page.setViewportSize({ width: 550, height: 700 });
     await page.goto('/');
     await page.waitForSelector('.open-card');
@@ -554,15 +554,15 @@ test.describe('Project View', () => {
     await page.click('.dropdown-item:has-text("Project")');
     await page.waitForSelector('.view-project');
 
-    const leftBox = await page.locator('.header-left').boundingBox();
-    const rightBox = await page.locator('.header-right').boundingBox();
-    const toolbarBox = await page.locator('.header-toolbar-container').boundingBox();
+    const leftBox = await page.locator('.rail-top').boundingBox();
+    const rightBox = await page.locator('.rail-bottom').boundingBox();
+    const toolbarBox = await page.locator('.rail-tools').boundingBox();
 
     expect(leftBox).not.toBeNull();
     expect(rightBox).not.toBeNull();
     expect(toolbarBox).not.toBeNull();
 
-    // header-left and header-right should be on the same top row
+    // rail-top and rail-bottom should be on the same top row
     expect(Math.abs(rightBox!.y - leftBox!.y)).toBeLessThan(20);
 
     // toolbar should be pushed down below the top row

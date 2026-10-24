@@ -5,5 +5,88 @@
   min-height: 0;
   overflow: hidden;
   position: relative;
-  background-color: #ffffff !important;
+  background-color: var(--bg-app);
+  color: var(--text-main);
 }
+
+.edit-workspace {
+  background-color: #ffffff;
+}
+
+.edit-sidebar {
+  background: var(--bg-header);
+  border-left: 1px solid var(--border-main);
+  color: var(--text-main);
+}
+
+.arrange-groups-panel {
+  background: var(--bg-header);
+  color: var(--text-main);
+}
+
+.group-row {
+  color: var(--text-main);
+}
+
+.group-row:hover:not(.active) {
+  background: var(--bg-hover);
+}
+
+.btn-icon-sm:hover {
+  background: var(--bg-hover) !important;
+  color: var(--primary-contrast) !important;
+}
+
+.alter-action-item:hover {
+  background: var(--bg-hover) !important;
+}
+
+
+.secondary-top-toolbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  z-index: 1000;
+}
+
+.edit-sub-toolbar {
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.4rem 0.75rem;
+  background: var(--bg-header);
+  border-bottom: 1px solid var(--border-main);
+  box-shadow: 0 2px 8px var(--shadow-color);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.edit-sub-toolbar::-webkit-scrollbar {
+  display: none;
+}
+
+.edit-sub-toolbar > * {
+  flex-shrink: 0;
+}
+
+.edit-sub-toolbar .toolbar-group {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  padding-right: 0.75rem;
+  margin-right: 0.25rem;
+  border-right: 1px solid var(--border-main);
+}
+

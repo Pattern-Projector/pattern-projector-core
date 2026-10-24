@@ -125,7 +125,7 @@ export const settings: ProjectSettings = {
   height: 18,
   points: [],
   unit: "in",
-  calibrationMode: "2in",
+  calibrationMode: "custom_grid",
   handleUnitsX: 2,
   handleUnitsY: 2,
   showMovement: isTouchScreenDevice(),
@@ -551,9 +551,6 @@ export function resetPoints(width: number, height: number, customSettings = sett
     { x: ox + w, y: oy + h },
     { x: ox, y: oy + h },
   ];
-  if (customSettings.calibrationMode !== "custom_grid") {
-    customSettings.points.push(getPointInQuad(customSettings.points, customSettings.handleUnitsX / tw, (th - customSettings.handleUnitsY) / th));
-  }
 }
 
 export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: number, useInversePan = false): Matrix3x3 {

@@ -4,6 +4,7 @@ import { t } from "@/lib/i18n";
 import * as Engine from "@/views/edit/engine";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
+import { createScrollFade } from "@/components/toolbar/scroll-fade";
 
 export interface EditToolbarActions {
   onToolChange: (tool: Engine.EditSettings["activeTool"]) => void;
@@ -20,14 +21,14 @@ export interface EditToolbarActions {
 
 export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar: HTMLElement, subToolbar: HTMLElement | null } {
   const container = el("div", {
-    class: "toolbar-header-promotion edit-header-toolbar",
+    class: "rail-toolbar edit-header-toolbar",
     style: "display: flex; justify-content: center; gap: 0.5rem; align-items: center; width: 100%;",
   });
 
   // Tools
   const toolsGroup = el("div", {
     class: "edit-tools-group",
-    style: "display: flex; gap: 4px; border-right: 1px solid var(--border-color); padding-right: 0.5rem; align-items: center;",
+    style: "display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; align-items: center;",
   });
 
   const drawTools: Array<{ id: Engine.EditSettings["activeTool"]; icon: string; title: string }> = [
@@ -81,7 +82,7 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
   // Undo / Redo / Fit Screen
   const actionsGroup = el("div", {
     class: "edit-actions-group",
-    style: "display: flex; gap: 4px; align-items: center;",
+    style: "display: flex; flex-direction: column; gap: 4px; align-items: center;",
   }, [
     el("button", {
       class: `btn-ghost icon-only ${!Engine.canUndo() ? "disabled" : ""}`,
@@ -851,7 +852,7 @@ function getSelectedTextItem(): paper.PointText | null {
     }, [fab.unit || "in"]);
 
     subtoolbarItems.push(
-      el("div", { class: "toolbar-group", style: "display: flex; gap: 6px; align-items: center; flex-wrap: wrap;" }, [
+      el("div", { class: "toolbar-group", style: "display: flex; gap: 6px; align-items: center; flex-wrap: nowrap;" }, [
         el("button", {
           class: `btn-ghost ${isMulti ? "active" : ""}`,
           title: "Touch Multi-Select: Tap pieces on canvas to add/remove from selection",
@@ -944,9 +945,9 @@ function getSelectedTextItem(): paper.PointText | null {
   let subToolbar: HTMLElement | null = null;
   if (subtoolbarItems.length > 0) {
     subToolbar = el("div", {
-      class: "edit-sub-toolbar",
-      style: "display: flex; justify-content: center; gap: 0.5rem; align-items: center; padding: 4px 8px; background: var(--bg-subpanel); overflow-x: auto; border-bottom: 1px solid var(--border-color); width: 100%;",
+      class: "edit-sub-toolbar toolbar-menu-content",
     }, subtoolbarItems);
+    createScrollFade(subToolbar, "x");
   }
 
   return { headerToolbar: container, subToolbar };

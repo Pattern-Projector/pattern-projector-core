@@ -27,7 +27,7 @@ describe("movement-pad", () => {
       width: 20,
       height: 15,
       unit: "in",
-      calibrationMode: "2in",
+      calibrationMode: "custom_grid",
       handleUnitsX: 2,
       handleUnitsY: 2,
       showMovement: true,
@@ -75,7 +75,7 @@ describe("movement-pad", () => {
     unitBtn.click();
     expect(settings.moveUnit).toBe("cm");
     expect(settings.unit).toBe("in"); // Calibration unit remains untouched!
-    expect(settings.calibrationMode).toBe("2in"); // Calibration mode remains untouched!
+    expect(settings.calibrationMode).toBe("custom_grid"); // Calibration mode remains untouched!
     expect(settings.moveAmount).toBe("0.5");
     expect(unitBtn.textContent).toBe("cm");
 

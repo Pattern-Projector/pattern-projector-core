@@ -27,7 +27,7 @@ export function renderScaleMenu(
   ]);
 
   const container = el("div", { 
-    class: "line-settings-toolbar", // Reuse existing floating toolbar style
+    class: "line-settings-toolbar scale-menu", // Reuse existing floating toolbar style
     style: "position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 100; display: flex; flex-direction: column; align-items: center; justify-content: center; touch-action: none; border-radius: var(--radius-md); overflow: hidden;" 
   }, [
     header,
