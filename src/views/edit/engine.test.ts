@@ -1103,12 +1103,25 @@ describe('Edit Engine (Paper.js version)', () => {
     const upper = AlterEngine.alterState.upperSectionItems.find((i) => i instanceof scope.Path) as paper.Path;
     const cutKeys = upper.segments.map((s) => s.data?.bustCut).filter(Boolean);
     expect(cutKeys).toContain("armholePoint5_end");
+    expect(cutKeys).toContain("sideDartCentre_end");
+    expect(cutKeys).toContain("sideDartCentre_start");
     expect(cutKeys).not.toContain("neckPoint_end");
 
     const neckBefore = t.neckPoint.clone();
     AlterEngine.applyBustAdjust(0.75, "in", "add");
     expect(AlterEngine.alterState.bustTemplate!.armholePoint1.getDistance(AlterEngine.alterState.baseBustTemplate!.armholePoint1)).toBeGreaterThan(0.5);
     expect(AlterEngine.alterState.bustTemplate!.neckPoint.getDistance(neckBefore)).toBeLessThan(1e-6);
+
+    const segDartEnd = upper.segments.find((s) => s.data?.bustCut === "sideDartCentre_end")!;
+    const segDartStart = upper.segments.find((s) => s.data?.bustCut === "sideDartCentre_start")!;
+    expect(segDartEnd.point.getDistance(segDartStart.point)).toBeGreaterThan(0.5);
+
+    // When SBA (remove) is applied, side dart edges overlap and dart wedge is rendered
+    AlterEngine.applyBustAdjust(0.75, "in", "remove");
+    expect(segDartEnd.point.getDistance(segDartStart.point)).toBeGreaterThan(0.5);
+    const helpers = AlterEngine.alterState.helperGroup?.children || [];
+    const dartWedge = helpers.find((c) => c instanceof scope.Path && c.closed && c.segments?.length === 3);
+    expect(dartWedge).toBeDefined();
 
     // Dart centre is user-placed and survives re-adjustment
     AlterEngine.updateBustHandle("sideDartCentre", new scope.Point(305, 240));

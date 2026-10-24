@@ -244,10 +244,9 @@ export function refreshBustWorkflow() {
   const wSide = baseT ? (baseT.waistSide || baseT.waistSlashEnd) : (t.waistSide || t.waistSlashEnd);
   const armscye = baseT ? (baseT.armscyeSide || baseT.armholePoint1) : (t.armscyeSide || t.armholePoint1);
 
+  ensureBustExtras(getBustVariant(alterState.bustPatternType), t);
   performWaistCut(wCenter, wSide, false);
   insertLandmarkNodesIntoPath();
-
-  ensureBustExtras(getBustVariant(alterState.bustPatternType), t);
 
   if (!alterState.baseBustTemplate) {
     alterState.baseBustTemplate = {
@@ -931,6 +930,52 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       hGroup.addChild(wedge5);
     }
 
+    const amountPx = alterState.spreadUnit === "cm" ? (alterState.spreadAmount / 2.54) * 96 : alterState.spreadAmount * 96;
+    const cfWaistPtHelper = alterState.cfWaistPoint || (isCfLeft
+      ? new paper.Point(baseT.neckPoint.x, baseT.waistPoint.y)
+      : new paper.Point(baseT.neckPoint.x, baseT.waistPoint.y));
+    const sideWaistPtHelper = alterState.sideWaistPoint || (isCfLeft
+      ? new paper.Point(baseT.armholePoint1.x, baseT.waistPoint.y)
+      : new paper.Point(baseT.armholePoint1.x, baseT.waistPoint.y));
+    const waistVecHelper = sideWaistPtHelper.subtract(cfWaistPtHelper);
+    const waistDirHelper = waistVecHelper.length > 1e-4 ? waistVecHelper.normalize() : new paper.Point(isCfLeft ? 1 : -1, 0);
+    const waistDeltaHelper = isRemove ? waistDirHelper.multiply(-amountPx) : waistDirHelper.multiply(amountPx);
+    const vHingeToWaistHelper = sideWaistPtHelper.subtract(baseT[variant.lengthRef]);
+    const crossHelper = vHingeToWaistHelper.x * waistDeltaHelper.y - vHingeToWaistHelper.y * waistDeltaHelper.x;
+    const rotSignHelper = crossHelper >= 0 ? 1 : -1;
+    const armLengthHelper = Math.max(vHingeToWaistHelper.length, 50);
+    const totalAngleDegHelper = (amountPx / armLengthHelper) * (180 / Math.PI) * rotSignHelper;
+
+    for (const def of variant.extras) {
+      const basePt = baseT.extraPoints?.[def.key];
+      if (!basePt || def.rides !== "side") continue;
+      const upperDartPt = basePt.rotate(totalAngleDegHelper, arm5Hinge);
+      const lowerDartPt = basePt.add(waistDeltaHelper);
+
+      if (upperDartPt.getDistance(lowerDartPt) > 0.5) {
+        const dartWedge = new scope.Path([t.apex, upperDartPt, lowerDartPt]);
+        dartWedge.closed = true;
+        dartWedge.fillColor = wedgeColor;
+        dartWedge.strokeColor = new scope.Color(purple);
+        dartWedge.strokeWidth = 1;
+        dartWedge.dashArray = [2, 2];
+        dartWedge.data = { isHelper: true };
+        hGroup.addChild(dartWedge);
+
+        const formattedAmount = formatFractionOrDecimal(alterState.spreadAmount, alterState.spreadUnit);
+        const overlapText = `${formattedAmount} ${alterState.spreadUnit} ${isRemove ? "Overlap" : "Spread"}`;
+        const lbl = new scope.PointText(dartWedge.bounds.center);
+        lbl.content = overlapText;
+        lbl.fillColor = isRemove ? new scope.Color("#ffffff") : new scope.Color(purple);
+        lbl.fontSize = 10 / zoom;
+        lbl.fontFamily = "Inter, sans-serif";
+        lbl.fontWeight = "bold";
+        lbl.justification = "center";
+        lbl.data = { isHelper: true };
+        hGroup.addChild(lbl);
+      }
+    }
+
     // Shift vector of the realigned waistline and CF section
     const cfShift = wCenter.subtract(baseT.waistCenter || baseT.waistSlashStart);
     const cfApex = baseT.apex.add(cfShift);
@@ -1078,30 +1123,72 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   for (const def of variant.extras) {
     const pt = t.extraPoints?.[def.key];
     if (!pt) continue;
-    addLineWithInfo(pt, t.apex, purple, [6, 3], false);
-    if (def.dart && isAdjusted) {
-      // Redrawn dart point: fixed distance from the bust point along the dart centreline.
-      const dist = alterState.spreadUnit === "cm" ? (5 / 2.54) * 96 : 2 * 96;
-      const dir = pt.subtract(t.apex);
-      if (dir.length > 1e-3) {
-        const dp = t.apex.add(dir.normalize(Math.min(dist, dir.length * 0.9)));
-        const mark = new scope.Path.RegularPolygon(dp, 4, 5 / zoom);
-        mark.fillColor = new scope.Color(purple);
-        mark.strokeColor = new scope.Color("#ffffff");
-        mark.strokeWidth = 1;
-        mark.strokeScaling = false;
-        mark.data = { isHelper: true };
-        hGroup.addChild(mark);
-        const lbl = new scope.PointText(dp.add(new scope.Point(0, 14 / zoom)));
-        lbl.content = `New dart point`;
-        lbl.fillColor = new scope.Color("#4c1d95");
-        lbl.fontSize = 9 / zoom;
-        lbl.fontFamily = "Inter, sans-serif";
-        lbl.fontWeight = "bold";
-        lbl.justification = "center";
-        lbl.data = { isHelper: true };
-        hGroup.addChild(lbl);
+    const basePt = alterState.baseBustTemplate?.extraPoints?.[def.key] || pt;
+    if (isAdjusted && alterState.baseBustTemplate && def.rides === "side") {
+      const bT = alterState.baseBustTemplate;
+      const amountPx = alterState.spreadUnit === "cm" ? (alterState.spreadAmount / 2.54) * 96 : alterState.spreadAmount * 96;
+      const isCfL = bT.neckPoint.x <= bT.armholePoint1.x;
+      const cfW = alterState.cfWaistPoint || (isCfL
+        ? new paper.Point(bT.neckPoint.x, bT.waistPoint.y)
+        : new paper.Point(bT.neckPoint.x, bT.waistPoint.y));
+      const sideW = alterState.sideWaistPoint || (isCfL
+        ? new paper.Point(bT.armholePoint1.x, bT.waistPoint.y)
+        : new paper.Point(bT.armholePoint1.x, bT.waistPoint.y));
+      const wV = sideW.subtract(cfW);
+      const wD = wV.length > 1e-4 ? wV.normalize() : new paper.Point(isCfL ? 1 : -1, 0);
+      const wDelta = isRemove ? wD.multiply(-amountPx) : wD.multiply(amountPx);
+      const vH = sideW.subtract(bT[variant.lengthRef]);
+      const cr = vH.x * wDelta.y - vH.y * wDelta.x;
+      const rSign = cr >= 0 ? 1 : -1;
+      const aLen = Math.max(vH.length, 50);
+      const deg = (amountPx / aLen) * (180 / Math.PI) * rSign;
+      const upperDartPt = basePt.rotate(deg, arm5Hinge);
+      const lowerDartPt = basePt.add(wDelta);
+
+      addLineWithInfo(t.apex, upperDartPt, purple, [4, 4], false);
+      addLineWithInfo(t.apex, lowerDartPt, purple, [4, 4], false);
+
+      if (def.dart) {
+        const dist = alterState.spreadUnit === "cm" ? (5 / 2.54) * 96 : 2 * 96;
+        const midCut = upperDartPt.add(lowerDartPt).multiply(0.5);
+        const dir = midCut.subtract(t.apex);
+        if (dir.length > 1e-3) {
+          const dp = t.apex.add(dir.normalize(Math.min(dist, dir.length * 0.9)));
+          const mark = new scope.Path.RegularPolygon(dp, 4, 5 / zoom);
+          mark.fillColor = new scope.Color(purple);
+          mark.strokeColor = new scope.Color("#ffffff");
+          mark.strokeWidth = 1;
+          mark.strokeScaling = false;
+          mark.data = { isHelper: true };
+          hGroup.addChild(mark);
+
+          const leg1 = new scope.Path.Line(dp, upperDartPt);
+          leg1.strokeColor = new scope.Color(purple);
+          leg1.strokeWidth = 1.5;
+          leg1.strokeScaling = false;
+          leg1.data = { isHelper: true };
+          hGroup.addChild(leg1);
+
+          const leg2 = new scope.Path.Line(dp, lowerDartPt);
+          leg2.strokeColor = new scope.Color(purple);
+          leg2.strokeWidth = 1.5;
+          leg2.strokeScaling = false;
+          leg2.data = { isHelper: true };
+          hGroup.addChild(leg2);
+
+          const lbl = new scope.PointText(dp.add(new scope.Point(0, 14 / zoom)));
+          lbl.content = `New dart point`;
+          lbl.fillColor = new scope.Color("#4c1d95");
+          lbl.fontSize = 9 / zoom;
+          lbl.fontFamily = "Inter, sans-serif";
+          lbl.fontWeight = "bold";
+          lbl.justification = "center";
+          lbl.data = { isHelper: true };
+          hGroup.addChild(lbl);
+        }
       }
+    } else {
+      addLineWithInfo(pt, t.apex, purple, [6, 3], false);
     }
     addHandle(pt, def.key, def.label, purple, 5.5, new scope.Point(0, -14 / zoom));
   }
@@ -1255,10 +1342,15 @@ function insertLandmarkNodesIntoPath() {
   if (!alterState.bustTemplate || !Engine.paperScope) return;
   const t = alterState.bustTemplate;
   const variant = getBustVariant(alterState.bustPatternType);
-  const landmarks: Array<{ key: keyof BustTemplate; pt: paper.Point; isCut: boolean }> = [
-    ...variant.cuts.map((c) => ({ key: c.key as keyof BustTemplate, pt: t[c.key], isCut: true })),
+  const landmarks: Array<{ key: string; pt: paper.Point; isCut: boolean }> = [
+    ...variant.cuts.map((c) => ({ key: c.key as string, pt: (t as any)[c.key], isCut: true })),
     { key: "armholePoint1", pt: t.armholePoint1, isCut: false },
   ];
+  for (const def of variant.extras) {
+    if (def.rides === "side" && t.extraPoints?.[def.key]) {
+      landmarks.push({ key: def.key, pt: t.extraPoints[def.key], isCut: true });
+    }
+  }
 
   const paths = alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof Engine.paperScope.Path);
   if (paths.length === 0) return;
@@ -1307,7 +1399,11 @@ function insertLandmarkNodesIntoPath() {
       }
     }
 
-    (t as any)[lm.key] = loc.point.clone();
+    if (t.extraPoints && lm.key in t.extraPoints) {
+      t.extraPoints[lm.key] = loc.point.clone();
+    } else {
+      (t as any)[lm.key] = loc.point.clone();
+    }
   }
 }
 
@@ -1354,11 +1450,13 @@ function backupUpperNodes() {
   const cfWaistPt = segs[0].point.clone();
   const sideWaistPt = segs[n - 1].point.clone();
 
-  if (Math.abs(alterState.spreadAmount) > 1e-4 && rawArm1 >= Math.floor(n / 2) && n - 2 >= rawArm1 + 1) {
+  const variant = getBustVariant(alterState.bustPatternType);
+  if (variant.id === "dartless" && Math.abs(alterState.spreadAmount) > 1e-4 && rawArm1 >= Math.floor(n / 2) && n - 2 >= rawArm1 + 1) {
     mainOutline.removeSegments(rawArm1 + 1, n - 2);
   }
 
-  const cuts = getBustVariant(alterState.bustPatternType).cuts;
+  const cuts = variant.cuts;
+  const sideCuts = variant.extras.filter((e) => e.rides === "side");
   let span = 0;
   for (let i = 0; i < mainOutline.segments.length; i++) {
     const seg = mainOutline.segments[i];
@@ -1373,8 +1471,13 @@ function backupUpperNodes() {
     const cutIdx = cuts.findIndex((c) => seg.data?.bustCut === `${c.key}_end`);
     if (cutIdx >= 0) {
       span = cutIdx + 1;
-    } else if (seg.data?.bustCut === "armholePoint1" || i === rawArm1) {
-      span = cuts.length + 1;
+    } else {
+      const sideCutIdx = sideCuts.findIndex((c) => seg.data?.bustCut === `${c.key}_end`);
+      if (sideCutIdx >= 0) {
+        span = cuts.length + 1 + sideCutIdx;
+      } else if (variant.id === "dartless" && (seg.data?.bustCut === "armholePoint1" || i === rawArm1)) {
+        span = cuts.length + 1;
+      }
     }
   }
 
@@ -1648,49 +1751,53 @@ export function applyBustAdjust(
       const totalR = thetas.slice(0, span).reduce((a, b) => a + b, 0);
       if (!baseHIn.isZero()) seg.handleIn = baseHIn.rotate(totalR);
       if (!baseHOut.isZero()) seg.handleOut = baseHOut.rotate(totalR);
+    } else if (variant.id !== "dartless") {
+      seg.point = baseP.add(waistDelta);
     }
   }
 
-  const lastCutBackups = alterState.movedNodes.filter((b) => b.spanIndex === cuts.length);
-  if (lastCutBackups.length > 0) {
-    const arm1Seg = lastCutBackups[lastCutBackups.length - 1].segment;
-    arm1Seg.point = arm1Pt.clone();
-    if (alterState.customSideSeamControl) {
-      arm1Seg.handleOut = currCtrl.subtract(arm1Pt).multiply(2 / 3);
-    } else {
-      arm1Seg.handleOut = new paper.Point(0, 0);
-    }
-  }
-
-  const span5Backups = alterState.movedNodes.filter((b) => b.spanIndex === cuts.length + 1);
-  if (span5Backups.length > 0) {
-    const m = span5Backups.length;
-    for (let k = 0; k < m; k++) {
-      const waistSeg = span5Backups[k].segment;
-      if (k === m - 1) {
-        waistSeg.point = actualSideWaist.clone();
-        if (alterState.customSideSeamControl) {
-          waistSeg.handleIn = currCtrl.subtract(actualSideWaist).multiply(2 / 3);
-        } else {
-          waistSeg.handleIn = new paper.Point(0, 0);
-        }
-        waistSeg.handleOut = new paper.Point(0, 0);
+  if (variant.id === "dartless") {
+    const lastCutBackups = alterState.movedNodes.filter((b) => b.spanIndex === cuts.length);
+    if (lastCutBackups.length > 0) {
+      const arm1Seg = lastCutBackups[lastCutBackups.length - 1].segment;
+      arm1Seg.point = arm1Pt.clone();
+      if (alterState.customSideSeamControl) {
+        arm1Seg.handleOut = currCtrl.subtract(arm1Pt).multiply(2 / 3);
       } else {
-        const tParam = (k + 1) / m;
-        if (alterState.customSideSeamControl) {
-          const pt = arm1Pt.multiply((1 - tParam) * (1 - tParam))
-            .add(currCtrl.multiply(2 * (1 - tParam) * tParam))
-            .add(actualSideWaist.multiply(tParam * tParam));
-          waistSeg.point = pt;
-          const tan = currCtrl.subtract(arm1Pt).multiply(2 * (1 - tParam))
-            .add(actualSideWaist.subtract(currCtrl).multiply(2 * tParam));
-          const segDist = actualSideWaist.subtract(arm1Pt).length / m;
-          waistSeg.handleIn = tan.normalize().multiply(-segDist / 3);
-          waistSeg.handleOut = tan.normalize().multiply(segDist / 3);
-        } else {
-          waistSeg.point = arm1Pt.multiply(1 - tParam).add(actualSideWaist.multiply(tParam));
-          waistSeg.handleIn = new paper.Point(0, 0);
+        arm1Seg.handleOut = new paper.Point(0, 0);
+      }
+    }
+
+    const span5Backups = alterState.movedNodes.filter((b) => b.spanIndex === cuts.length + 1);
+    if (span5Backups.length > 0) {
+      const m = span5Backups.length;
+      for (let k = 0; k < m; k++) {
+        const waistSeg = span5Backups[k].segment;
+        if (k === m - 1) {
+          waistSeg.point = actualSideWaist.clone();
+          if (alterState.customSideSeamControl) {
+            waistSeg.handleIn = currCtrl.subtract(actualSideWaist).multiply(2 / 3);
+          } else {
+            waistSeg.handleIn = new paper.Point(0, 0);
+          }
           waistSeg.handleOut = new paper.Point(0, 0);
+        } else {
+          const tParam = (k + 1) / m;
+          if (alterState.customSideSeamControl) {
+            const pt = arm1Pt.multiply((1 - tParam) * (1 - tParam))
+              .add(currCtrl.multiply(2 * (1 - tParam) * tParam))
+              .add(actualSideWaist.multiply(tParam * tParam));
+            waistSeg.point = pt;
+            const tan = currCtrl.subtract(arm1Pt).multiply(2 * (1 - tParam))
+              .add(actualSideWaist.subtract(currCtrl).multiply(2 * tParam));
+            const segDist = actualSideWaist.subtract(arm1Pt).length / m;
+            waistSeg.handleIn = tan.normalize().multiply(-segDist / 3);
+            waistSeg.handleOut = tan.normalize().multiply(segDist / 3);
+          } else {
+            waistSeg.point = arm1Pt.multiply(1 - tParam).add(actualSideWaist.multiply(tParam));
+            waistSeg.handleIn = new paper.Point(0, 0);
+            waistSeg.handleOut = new paper.Point(0, 0);
+          }
         }
       }
     }
@@ -1740,12 +1847,14 @@ export function applyBustAdjust(
   for (const def of variant.extras) {
     const basePt = baseT.extraPoints?.[def.key];
     if (!basePt) continue;
-    const [a0, b0, a1, b1] = def.rides === "side"
-      ? [baseArmscye, baseWSide, arm1Pt, actualSideWaist]
-      : [baseCf, baseWSide, cfWaist, actualSideWaist];
-    const edge = b0.subtract(a0);
-    const r = edge.length > 1e-3 ? basePt.subtract(a0).dot(edge) / (edge.length * edge.length) : 0;
-    displayExtras[def.key] = lerpAlong(a1, b1, r);
+    if (def.rides === "side") {
+      displayExtras[def.key] = basePt.add(waistDelta);
+    } else {
+      const [a0, b0, a1, b1] = [baseCf, baseWSide, cfWaist, actualSideWaist];
+      const edge = b0.subtract(a0);
+      const r = edge.length > 1e-3 ? basePt.subtract(a0).dot(edge) / (edge.length * edge.length) : 0;
+      displayExtras[def.key] = lerpAlong(a1, b1, r);
+    }
   }
 
   const displayTemplate: BustTemplate = {
