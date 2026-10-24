@@ -37,6 +37,33 @@ export function parseLengthToPx(str: string, defaultUnit: "in" | "cm" = "in"): n
   return unit === "cm" ? (val / 2.54) * 96 : val * 96;
 }
 
+export function formatFractionOrDecimal(val: number, unit: "in" | "cm" = "in"): string {
+  if (unit === "cm") {
+    return Number(val.toFixed(2)).toString();
+  }
+  if (Math.abs(val) < 1e-4) return "0";
+  const sign = val < 0 ? "-" : "";
+  const abs = Math.abs(val);
+  const whole = Math.floor(abs);
+  const frac = abs - whole;
+
+  const eighths = Math.round(frac * 8);
+  if (eighths === 0) return `${sign}${whole}`;
+  if (eighths === 8) return `${sign}${whole + 1}`;
+
+  let num = eighths;
+  let den = 8;
+  if (num % 4 === 0) {
+    num /= 4;
+    den = 2;
+  } else if (num % 2 === 0) {
+    num /= 2;
+    den = 4;
+  }
+
+  return whole === 0 ? `${sign}${num}/${den}` : `${sign}${whole} ${num}/${den}`;
+}
+
 export function joinBoundaryPaths(layer: paper.Layer): paper.Path | null {
   const scope = Engine.paperScope;
   if (!scope || !layer) return null;
@@ -195,14 +222,21 @@ export function renderOriginalGhost() {
     if (!item.data?.isHelper && item.name !== "fabricBoundary") {
       const cloned = item.clone({ insert: false, deep: true });
       cloned.data = { isHelper: true, isOriginalGhost: true };
-      if (cloned instanceof scope.Path || cloned instanceof scope.CompoundPath) {
-        cloned.strokeColor = new scope.Color("#3b82f6");
-        cloned.dashArray = [5, 4];
-        cloned.strokeWidth = 1.5;
-        cloned.strokeScaling = false;
-        cloned.opacity = 0.6;
-        if (cloned.fillColor) cloned.fillColor = null;
-      }
+      const styleGhost = (it: paper.Item) => {
+        if (it instanceof scope.Path || it instanceof scope.CompoundPath) {
+          it.strokeColor = new scope.Color("#3b82f6");
+          it.dashArray = [5, 4];
+          it.strokeWidth = 1.5;
+          it.strokeScaling = false;
+          it.opacity = 0.6;
+          if (it.fillColor) it.fillColor = null;
+        } else if (it instanceof scope.Group) {
+          for (const ch of it.children) {
+            styleGhost(ch);
+          }
+        }
+      };
+      styleGhost(cloned);
       ghostGroup.addChild(cloned);
     }
   }

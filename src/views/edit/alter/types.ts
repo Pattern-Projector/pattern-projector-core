@@ -6,7 +6,7 @@ export type SpreadType = "pivot" | "parallel";
 export type SpreadUnit = "in" | "cm";
 export type SpreadDirection = "add" | "remove";
 export type SlashMethod = "move_nodes" | "cut";
-export type BustPatternType = "dartless" | "darted" | "princess";
+export type BustPatternType = "dartless" | "darted" | "waist_darted" | "princess";
 export type BustStep = "select_type" | "cut_waist" | "template" | "adjust";
 export type ReconnectMethod = "auto_smooth" | "bridge_segment";
 
@@ -24,6 +24,8 @@ export interface BustTemplate {
   waistSlashStart: paper.Point;
   waistSlashEnd: paper.Point;
   sideSeamControl: paper.Point;
+  /** Variant-specific user-placed points (dart centres, side seam cut), keyed by BustExtraDef.key */
+  extraPoints?: Record<string, paper.Point>;
 }
 
 export interface AlterNodeBackup {

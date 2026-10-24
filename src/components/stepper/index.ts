@@ -1,8 +1,11 @@
 import { el } from "@/lib/dom";
 
 export function evaluateMath(raw: string, allowTrailingDot = false): number | null {
-  const str = raw.trim();
+  let str = raw.trim();
   if (!str) return null;
+  str = str.replace(/^([+-]?\d+)\s+(\d+)\/(\d+)$/, (_, whole, num, den) => {
+    return whole.startsWith("-") ? `${whole}-${num}/${den}` : `${whole}+${num}/${den}`;
+  });
   if (!/^[0-9.+\-*/()\s]+$/.test(str)) return null;
   if (!allowTrailingDot && /\.\s*($|[^0-9])/.test(str)) return null;
 
@@ -122,14 +125,15 @@ export function renderStepper(
   max: number | null,
   oninput: (val: number) => void,
   stepAmount: number = 1,
-  vertical: boolean = false
+  vertical: boolean = false,
+  formatValue?: (val: number) => string
 ) {
   let lastValidValue = value;
 
   const input = el("input", {
     type: "text",
     inputmode: "decimal",
-    value: value.toString(),
+    value: formatValue ? formatValue(value) : value.toString(),
     class: "stepper-input"
   }) as HTMLInputElement;
   if (min !== null) input.min = min.toString();
@@ -142,7 +146,7 @@ export function renderStepper(
     val = Math.round(val * 100000) / 100000;
     lastValidValue = val;
     if (!fromInput) {
-      input.value = val.toString();
+      input.value = formatValue ? formatValue(val) : val.toString();
     }
     oninput(val);
   };

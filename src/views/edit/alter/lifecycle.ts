@@ -4,6 +4,24 @@ import { AlterMode } from "./types";
 import { alterState, clearHelpers } from "./state";
 import { initBustTemplate, refreshBustWorkflow } from "./bust-adjust";
 import { applySpread, performSlash } from "./slash-spread";
+import { BustTemplate } from "./types";
+import { ensureBustExtras, getBustVariant } from "./bust-variants";
+
+type XY = { x: number; y: number };
+
+function serializeBustTemplate(t: BustTemplate): Record<string, any> {
+  const out: Record<string, any> = {};
+  for (const [k, v] of Object.entries(t)) {
+    if (k === "extraPoints") {
+      out.extraPoints = Object.fromEntries(
+        Object.entries(v as Record<string, paper.Point>).map(([ek, ev]) => [ek, { x: ev.x, y: ev.y } as XY])
+      );
+    } else if (v) {
+      out[k] = { x: (v as paper.Point).x, y: (v as paper.Point).y } as XY;
+    }
+  }
+  return out;
+}
 
 export function startAlteration(mode: AlterMode) {
   cancelAlteration();
@@ -12,7 +30,7 @@ export function startAlteration(mode: AlterMode) {
   const activeLayer = Engine.getActiveLayer();
   if (!activeLayer || activeLayer.name === "Background" || Engine.isLayerLocked(activeLayer)) return;
 
-  if (activeLayer.data?.isAlteredLayer || activeLayer.name.endsWith(" (Altered)")) {
+  if (activeLayer.data?.alterationRecord?.type === mode) {
     reopenAlteration(activeLayer);
     return;
   }
@@ -37,7 +55,7 @@ export function startAlteration(mode: AlterMode) {
 
   for (const item of activeLayer.children) {
     if (!item.data?.isHelper && item.name !== "fabricBoundary") {
-      const cloned = item.clone({ insert: false });
+      const cloned = item.clone({ insert: false, deep: true });
       alteredLayer.addChild(cloned);
     }
   }
@@ -293,36 +311,9 @@ export function commitBustAlteration() {
             bustSeamAllowancePx: alterState.bustSeamAllowancePx,
             waistCutStart: alterState.baseBustTemplate?.waistCenter ? { x: alterState.baseBustTemplate.waistCenter.x, y: alterState.baseBustTemplate.waistCenter.y } : (alterState.waistCutStart ? { x: alterState.waistCutStart.x, y: alterState.waistCutStart.y } : null),
             waistCutEnd: alterState.baseBustTemplate?.waistSide ? { x: alterState.baseBustTemplate.waistSide.x, y: alterState.baseBustTemplate.waistSide.y } : (alterState.waistCutEnd ? { x: alterState.waistCutEnd.x, y: alterState.waistCutEnd.y } : null),
-            baseBustTemplate: alterState.baseBustTemplate ? {
-              apex: { x: alterState.baseBustTemplate.apex.x, y: alterState.baseBustTemplate.apex.y },
-              waistPoint: { x: alterState.baseBustTemplate.waistPoint.x, y: alterState.baseBustTemplate.waistPoint.y },
-              armscyeSide: alterState.baseBustTemplate.armscyeSide ? { x: alterState.baseBustTemplate.armscyeSide.x, y: alterState.baseBustTemplate.armscyeSide.y } : null,
-              armholePoint1: { x: alterState.baseBustTemplate.armholePoint1.x, y: alterState.baseBustTemplate.armholePoint1.y },
-              shoulderPoint: { x: alterState.baseBustTemplate.shoulderPoint.x, y: alterState.baseBustTemplate.shoulderPoint.y },
-              neckPoint: { x: alterState.baseBustTemplate.neckPoint.x, y: alterState.baseBustTemplate.neckPoint.y },
-              armholePoint4: { x: alterState.baseBustTemplate.armholePoint4.x, y: alterState.baseBustTemplate.armholePoint4.y },
-              armholePoint5: { x: alterState.baseBustTemplate.armholePoint5.x, y: alterState.baseBustTemplate.armholePoint5.y },
-              waistSide: alterState.baseBustTemplate.waistSide ? { x: alterState.baseBustTemplate.waistSide.x, y: alterState.baseBustTemplate.waistSide.y } : null,
-              waistCenter: alterState.baseBustTemplate.waistCenter ? { x: alterState.baseBustTemplate.waistCenter.x, y: alterState.baseBustTemplate.waistCenter.y } : null,
-              waistSlashStart: { x: alterState.baseBustTemplate.waistSlashStart.x, y: alterState.baseBustTemplate.waistSlashStart.y },
-              waistSlashEnd: { x: alterState.baseBustTemplate.waistSlashEnd.x, y: alterState.baseBustTemplate.waistSlashEnd.y },
-              sideSeamControl: alterState.baseBustTemplate.sideSeamControl ? { x: alterState.baseBustTemplate.sideSeamControl.x, y: alterState.baseBustTemplate.sideSeamControl.y } : null,
-            } : null,
-            bustTemplate: alterState.bustTemplate ? {
-              apex: { x: alterState.bustTemplate.apex.x, y: alterState.bustTemplate.apex.y },
-              waistPoint: { x: alterState.bustTemplate.waistPoint.x, y: alterState.bustTemplate.waistPoint.y },
-              armscyeSide: alterState.bustTemplate.armscyeSide ? { x: alterState.bustTemplate.armscyeSide.x, y: alterState.bustTemplate.armscyeSide.y } : null,
-              armholePoint1: { x: alterState.bustTemplate.armholePoint1.x, y: alterState.bustTemplate.armholePoint1.y },
-              shoulderPoint: { x: alterState.bustTemplate.shoulderPoint.x, y: alterState.bustTemplate.shoulderPoint.y },
-              neckPoint: { x: alterState.bustTemplate.neckPoint.x, y: alterState.bustTemplate.neckPoint.y },
-              armholePoint4: { x: alterState.bustTemplate.armholePoint4.x, y: alterState.bustTemplate.armholePoint4.y },
-              armholePoint5: { x: alterState.bustTemplate.armholePoint5.x, y: alterState.bustTemplate.armholePoint5.y },
-              waistSide: alterState.bustTemplate.waistSide ? { x: alterState.bustTemplate.waistSide.x, y: alterState.bustTemplate.waistSide.y } : null,
-              waistCenter: alterState.bustTemplate.waistCenter ? { x: alterState.bustTemplate.waistCenter.x, y: alterState.bustTemplate.waistCenter.y } : null,
-              waistSlashStart: { x: alterState.bustTemplate.waistSlashStart.x, y: alterState.bustTemplate.waistSlashStart.y },
-              waistSlashEnd: { x: alterState.bustTemplate.waistSlashEnd.x, y: alterState.bustTemplate.waistSlashEnd.y },
-              sideSeamControl: alterState.bustTemplate.sideSeamControl ? { x: alterState.bustTemplate.sideSeamControl.x, y: alterState.bustTemplate.sideSeamControl.y } : null,
-            } : null,
+            bustPatternType: alterState.bustPatternType,
+            baseBustTemplate: alterState.baseBustTemplate ? serializeBustTemplate(alterState.baseBustTemplate) : null,
+            bustTemplate: alterState.bustTemplate ? serializeBustTemplate(alterState.bustTemplate) : null,
           },
         };
       }
@@ -414,7 +405,7 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
   alterState.mode = mode;
 
   if (mode === "bust_adjustment") {
-    alterState.bustPatternType = "dartless";
+    alterState.bustPatternType = record?.bustPatternType ?? "dartless";
     alterState.bustStep = "adjust";
     alterState.showOriginalPiece = true;
     alterState.spreadAmount = record?.spreadAmount ?? 0;
@@ -479,6 +470,15 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
         waistSlashEnd: parsedBase.waistSlashEnd.clone(),
         sideSeamControl: parsedBase.sideSeamControl ? parsedBase.sideSeamControl.clone() : parsedBase.armscyeSide.add(parsedBase.waistSide).multiply(0.5),
       };
+      const parseExtras = () =>
+        Object.fromEntries(
+          Object.entries((bt.extraPoints || {}) as Record<string, { x: number; y: number }>).map(([k, v]) => [k, new scope.Point(v.x, v.y)])
+        );
+      alterState.baseBustTemplate.extraPoints = parseExtras();
+      alterState.bustTemplate.extraPoints = parseExtras();
+      const variant = getBustVariant(alterState.bustPatternType);
+      ensureBustExtras(variant, alterState.baseBustTemplate);
+      ensureBustExtras(variant, alterState.bustTemplate);
       alterState.waistCutStart = parsedBase.waistCenter.clone();
       alterState.waistCutEnd = parsedBase.waistSide.clone();
       refreshBustWorkflow();

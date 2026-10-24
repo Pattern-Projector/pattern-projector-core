@@ -14,6 +14,8 @@ describe("evaluateMath", () => {
     expect(evaluateMath("(10-2)")).toBe(8);
     expect(evaluateMath("1 + (1/2)")).toBe(1.5);
     expect(evaluateMath("1 + 1/2")).toBe(1.5);
+    expect(evaluateMath("1 1/8")).toBe(1.125);
+    expect(evaluateMath("5/8")).toBe(0.625);
     expect(evaluateMath("(1 + 1) / 2")).toBe(1);
     expect(evaluateMath("10 - 2 * 3")).toBe(4);
     expect(evaluateMath("10 - 2 - 3")).toBe(5);
@@ -108,6 +110,23 @@ describe("renderStepper", () => {
 
     expect(input.value).toBe("2");
     expect(oninput).toHaveBeenLastCalledWith(2);
+    stepper.remove();
+  });
+
+  it("applies formatValue for display when provided", () => {
+    const oninput = vi.fn();
+    const formatValue = (v: number) => `${Math.round(v * 100)}%`;
+    const stepper = renderStepper(0.5, 0, 1, oninput, 0.1, false, formatValue);
+    document.body.appendChild(stepper);
+    const input = stepper.querySelector("input") as HTMLInputElement;
+
+    expect(input.value).toBe("50%");
+    const buttons = stepper.querySelectorAll("button");
+    buttons[1].dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1, bubbles: true }));
+    document.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+
+    expect(input.value).toBe("60%");
+    expect(oninput).toHaveBeenCalledWith(0.6);
     stepper.remove();
   });
 });

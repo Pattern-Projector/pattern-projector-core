@@ -794,6 +794,10 @@ describe('Edit Engine (Paper.js version)', () => {
     const grainline = new scope.Path.Line(new scope.Point(140, 150), new scope.Point(140, 250));
     const initialLen = grainline.length;
 
+    // Internal circle marking near armscye
+    const circle = new scope.Path.Circle(new scope.Point(280, 160), 6);
+    const initialCirclePos = circle.position.clone();
+
     AlterEngine.startBustAdjustment();
     AlterEngine.initBustTemplate();
     AlterEngine.applyBustAdjust(1, "in", "remove"); // Small Bust Adjustment (SBA)
@@ -801,6 +805,12 @@ describe('Edit Engine (Paper.js version)', () => {
     // Grainline length must NOT be deformed/shredded
     const alteredLayer = scope.project.layers.find((l: any) => l.name === `${layer.name} (Altered)`);
     expect(alteredLayer).toBeDefined();
+
+    // Internal circle must have both horizontal and vertical offset
+    const alteredCircle = alteredLayer.children.find((c: any) => c.className === "Path" && c.bounds.width <= 15 && c.bounds.height <= 15);
+    expect(alteredCircle).toBeDefined();
+    expect(Math.abs(alteredCircle.position.x - initialCirclePos.x)).toBeGreaterThan(0.1);
+    expect(Math.abs(alteredCircle.position.y - initialCirclePos.y)).toBeGreaterThan(0.1);
 
     AlterEngine.cancelAlteration();
   });
@@ -950,11 +960,14 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(cfSeg.point.x).toBeCloseTo(cfPtBefore.x, 0.1);
     expect(cfSeg.point.y).toBeGreaterThan(cfPtBefore.y);
 
-    // The side seam nodes in span 5 are directly replaced by the smooth bezier curve
+    // The side seam nodes in span 5 are straight by default after adjustment
     const span5Backups = AlterEngine.alterState.movedNodes.filter((b) => b.spanIndex === 5);
     expect(span5Backups.length).toBeGreaterThan(0);
-    // End of side seam connects to waist
     const lastSpan5 = span5Backups[span5Backups.length - 1];
+    expect(lastSpan5.segment.handleIn.isZero()).toBe(true);
+
+    // Moving sideSeamControl makes the side seam curve
+    AlterEngine.updateBustHandle("sideSeamControl", new scope.Point(330, 200));
     expect(lastSpan5.segment.handleIn.isZero()).toBe(false);
 
     // High spread (3 in FBA) and overlap (3 in SBA) CF waist movement checks
@@ -1003,6 +1016,117 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(reloadedWaistSide.x).toBeCloseTo(appliedWaistSide.x, 0.5);
     expect(reloadedWaistSide.y).toBeCloseTo(appliedWaistSide.y, 0.5);
 
+    AlterEngine.cancelAlteration();
+  });
+
+  it('pivots about seam allowance point along cut lines and connects p0 to p1 directly', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "BodiceSeamAllowanceTest" });
+    layer.activate();
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100)); // CF neck
+    p.add(new scope.Point(140, 100)); // Neckline center
+    p.add(new scope.Point(200, 100)); // Shoulder
+    p.add(new scope.Point(300, 150)); // Armscye side
+    p.add(new scope.Point(300, 300)); // Side waist
+    p.add(new scope.Point(100, 300)); // CF waist
+    p.closed = true;
+    layer.addChild(p);
+
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.initBustTemplate();
+
+    // Set seam allowance to 0.5 in
+    AlterEngine.setBustSeamAllowance("0.5 in");
+    expect(AlterEngine.alterState.bustSeamAllowancePx).toBeCloseTo(48);
+
+    // Apply bust adjustment
+    AlterEngine.applyBustAdjust(1.0, "in", "add");
+
+    // Verify upper section outline has two nodes for cut points (p0 and p1)
+    const uPaths = AlterEngine.alterState.upperSectionItems.filter((i): i is paper.Path => i instanceof scope.Path);
+    const upper = uPaths[0];
+    expect(upper).toBeDefined();
+
+    const segEnd = upper.segments.find((s) => s.data?.bustCut === "neckPoint_end");
+    const segStart = upper.segments.find((s) => s.data?.bustCut === "neckPoint_start");
+    expect(segEnd).toBeDefined();
+    expect(segStart).toBeDefined();
+
+    // When SA > 0 and spread applied, p0 and p1 separate because of rotation around the inset seam allowance hinge
+    const dist = segEnd!.point.getDistance(segStart!.point);
+    expect(dist).toBeGreaterThan(0);
+
+    // Straight connection between p0 and p1
+    expect(segEnd!.handleOut.isZero()).toBe(true);
+    expect(segStart!.handleIn.isZero()).toBe(true);
+
+    AlterEngine.setBustSeamAllowance("0.25 in");
+    const posStartQuarter = segStart!.point.clone();
+    AlterEngine.setBustSeamAllowance("1.0 in");
+    const posStartOne = segStart!.point.clone();
+    expect(posStartOne.getDistance(posStartQuarter)).toBeGreaterThan(0.5);
+
+    AlterEngine.cancelAlteration();
+  });
+
+  it('runs darted and princess bust adjustment variants with a single armscye cut and persists the variant', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "VariantBodice" });
+    layer.activate();
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100));
+    p.add(new scope.Point(140, 100));
+    p.add(new scope.Point(200, 100));
+    p.add(new scope.Point(300, 150));
+    p.add(new scope.Point(300, 300));
+    p.add(new scope.Point(100, 300));
+    p.closed = true;
+    layer.addChild(p);
+
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+
+    AlterEngine.setBustPatternType("darted");
+    const t = AlterEngine.alterState.bustTemplate!;
+    expect(Object.keys(t.extraPoints || {})).toEqual(["sideDartCentre"]);
+
+    const upper = AlterEngine.alterState.upperSectionItems.find((i) => i instanceof scope.Path) as paper.Path;
+    const cutKeys = upper.segments.map((s) => s.data?.bustCut).filter(Boolean);
+    expect(cutKeys).toContain("armholePoint5_end");
+    expect(cutKeys).not.toContain("neckPoint_end");
+
+    const neckBefore = t.neckPoint.clone();
+    AlterEngine.applyBustAdjust(0.75, "in", "add");
+    expect(AlterEngine.alterState.bustTemplate!.armholePoint1.getDistance(AlterEngine.alterState.baseBustTemplate!.armholePoint1)).toBeGreaterThan(0.5);
+    expect(AlterEngine.alterState.bustTemplate!.neckPoint.getDistance(neckBefore)).toBeLessThan(1e-6);
+
+    // Dart centre is user-placed and survives re-adjustment
+    AlterEngine.updateBustHandle("sideDartCentre", new scope.Point(305, 240));
+    expect(AlterEngine.alterState.baseBustTemplate!.extraPoints!.sideDartCentre).toBeDefined();
+
+    AlterEngine.setBustPatternType("princess");
+    expect(Object.keys(AlterEngine.alterState.bustTemplate!.extraPoints || {})).toEqual(["sideSeamCut"]);
+    expect(AlterEngine.getBustVariant("princess").reminder).toMatch(/side panel/);
+
+    AlterEngine.applyBustAdjust(0.5, "in", "remove");
+    AlterEngine.commitBustAlteration();
+    const altered = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
+    expect(altered.data.alterationRecord.bustPatternType).toBe("princess");
+
+    Engine.settings.activeLayerName = altered.name;
+    AlterEngine.reopenAlteration(altered);
+    expect(AlterEngine.alterState.bustPatternType).toBe("princess");
+    expect(AlterEngine.alterState.bustTemplate!.extraPoints!.sideSeamCut).toBeDefined();
     AlterEngine.cancelAlteration();
   });
 });

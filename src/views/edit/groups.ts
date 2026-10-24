@@ -546,11 +546,14 @@ function renderAlterationsSection(
       }, [isMoveNodes ? "Stretch Nodes" : "Cut Line"]);
 
       // Stepper + Unit button
-      const stepper = renderStepper(AlterEngine.alterState.spreadAmount, 0.1, 50, (val) => {
+      const isCmSpread = AlterEngine.alterState.spreadUnit === "cm";
+      const spreadStepAmount = isCmSpread ? 0.5 : 0.125;
+      const formatSpreadVal = (val: number) => AlterEngine.formatFractionOrDecimal(val, AlterEngine.alterState.spreadUnit);
+      const stepper = renderStepper(AlterEngine.alterState.spreadAmount, 0, 50, (val) => {
         AlterEngine.alterState.spreadAmount = val;
         AlterEngine.applySpread();
         opts?.renderDrawings?.();
-      }, 0.25);
+      }, spreadStepAmount, false, formatSpreadVal);
       stepper.style.maxWidth = "130px";
 
       const unitBtn = el("button", {
@@ -688,6 +691,19 @@ function renderAlterationsSection(
               opts?.renderDrawings?.();
             }
           }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
+          el("button", {
+            type: "button",
+            class: "btn-ghost icon-only",
+            title: "Print & Copy Landmark Locations",
+            onclick: () => {
+              const locs = AlterEngine.getBustLandmarkLocations();
+              if (locs) {
+                const str = JSON.stringify(locs, null, 2);
+                console.log("Bust Landmark Locations:\n" + str);
+                navigator.clipboard?.writeText(str).catch(() => {});
+              }
+            }
+          }, [el("span", { class: "material-symbols-rounded" }, ["data_object"])]),
         ])
       ])
     ]);
@@ -695,31 +711,71 @@ function renderAlterationsSection(
     const isCm = AlterEngine.alterState.spreadUnit === "cm";
     const unitLabel = isCm ? "cm" : "in";
     const saStep = isCm ? 0.25 : 0.125;
-    const spreadStep = isCm ? 0.5 : 0.25;
+    const spreadStep = isCm ? 0.5 : 0.125;
+    const formatVal = (val: number) => AlterEngine.formatFractionOrDecimal(val, AlterEngine.alterState.spreadUnit);
 
-    const saStepper = renderStepper(AlterEngine.getBustSeamAllowanceValue(), 0, 20, (val) => {
-      AlterEngine.setBustSeamAllowance(`${val} ${AlterEngine.alterState.spreadUnit}`);
-      opts?.renderDrawings?.();
-    }, saStep);
-    saStepper.style.maxWidth = "120px";
+    const saStepper = renderStepper(
+      AlterEngine.getBustSeamAllowanceValue(),
+      0,
+      20,
+      (val) => {
+        AlterEngine.setBustSeamAllowance(`${val} ${AlterEngine.alterState.spreadUnit}`);
+        opts?.renderDrawings?.();
+      },
+      saStep,
+      false,
+      formatVal
+    );
+    saStepper.style.width = "135px";
+    saStepper.style.flexShrink = "0";
 
-    const saRow = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%;" }, [
-      el("span", { style: "font-size: 0.75rem; color: var(--text-muted); font-weight: 500;" }, [`Seam Allowance (${unitLabel}):`]),
+    const activeVariant = AlterEngine.getBustVariant(AlterEngine.alterState.bustPatternType);
+    const variantRow = el("div", { style: "display: flex; flex-wrap: wrap; gap: 4px;" },
+      Object.values(AlterEngine.BUST_VARIANTS).map((v) =>
+        el("button", {
+          type: "button",
+          class: "btn-ghost",
+          style: `${btnStyle} height: 28px; padding: 0 8px; font-size: 0.7rem; ${v.id === activeVariant.id ? "border-color: var(--primary); color: var(--primary);" : ""}`,
+          onclick: () => {
+            AlterEngine.setBustPatternType(v.id);
+            opts?.renderDrawings?.();
+            actions.refresh();
+          }
+        }, [v.label])
+      )
+    );
+    wizardContent.appendChild(variantRow);
+
+    const saRow = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 0.375rem; width: 100%;" }, [
+      el("span", { style: "font-size: 0.75rem; color: var(--text-muted); font-weight: 500; white-space: nowrap;" }, ["Seam Allowance:"]),
       saStepper,
     ]);
     wizardContent.appendChild(saRow);
 
+    if (activeVariant.reminder) {
+      wizardContent.appendChild(el("p", { style: "margin: 0; font-size: 0.7rem; color: var(--text-muted); line-height: 1.3;" }, [activeVariant.reminder]));
+    }
+
     const controls = el("div", { style: "display: flex; flex-direction: column; gap: 0.5rem;" });
 
-    const spreadStepper = renderStepper(AlterEngine.alterState.spreadAmount, 0, 50, (val) => {
-      AlterEngine.alterState.spreadAmount = val;
-      AlterEngine.applyBustAdjust();
-      opts?.renderDrawings?.();
-    }, spreadStep);
-    spreadStepper.style.maxWidth = "120px";
+    const spreadStepper = renderStepper(
+      AlterEngine.alterState.spreadAmount,
+      0,
+      50,
+      (val) => {
+        AlterEngine.alterState.spreadAmount = val;
+        AlterEngine.applyBustAdjust();
+        opts?.renderDrawings?.();
+      },
+      spreadStep,
+      false,
+      formatVal
+    );
+    spreadStepper.style.width = "135px";
+    spreadStepper.style.flexShrink = "0";
 
-    const spreadRow = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; width: 100%;" }, [
-      el("span", { style: "font-size: 0.75rem; color: var(--text-muted); font-weight: 500;" }, [`Adjustment (${unitLabel}):`]),
+    const spreadRow = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 0.375rem; width: 100%;" }, [
+      el("span", { style: "font-size: 0.75rem; color: var(--text-muted); font-weight: 500; white-space: nowrap;" }, ["Adjustment:"]),
       spreadStepper,
     ]);
     controls.appendChild(spreadRow);
@@ -790,7 +846,7 @@ function renderAlterationsSection(
     container.appendChild(wizardContent);
   } else {
     const activeLayer = Engine.getActiveLayer();
-    const isAltered = activeLayer && (activeLayer.data?.isAlteredLayer || activeLayer.name.endsWith(" (Altered)"));
+    const isAltered = activeLayer && (activeLayer.data?.isAlteredLayer || activeLayer.name?.endsWith(" (Altered)"));
 
     if (isAltered) {
       const record = activeLayer.data?.alterationRecord;
