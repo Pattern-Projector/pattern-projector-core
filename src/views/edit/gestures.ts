@@ -1780,7 +1780,7 @@ export function setupEditGestures(
             content: `${roundedDeg}°`,
             fillColor: new Engine.paperScope.Color("#ef4444"),
             fontSize: 11 / s.zoom,
-            fontFamily: "Inter, sans-serif",
+            fontFamily: "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif",
             fontWeight: "bold",
           });
         } else {

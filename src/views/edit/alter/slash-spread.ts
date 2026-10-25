@@ -45,7 +45,7 @@ export function drawSlashHelpers(p1: paper.Point, p2: paper.Point) {
     content: `${getSlashAngle()}°`,
     fillColor: new scope.Color("#ef4444"),
     fontSize: 12 / zoom,
-    fontFamily: "Inter, sans-serif",
+    fontFamily: "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif",
     fontWeight: "bold",
   });
   angleText.data = { isHelper: true };

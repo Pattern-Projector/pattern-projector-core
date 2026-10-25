@@ -1,6 +1,6 @@
 ## Load
 **Load your pattern file.**
-Supported formats include PDF, SVG, and images (JPG, PNG). You can also provide a calibration matrix if projecting.
+Supported formats include PDF, SVG, JPEG, and PNG. You can also provide a calibration matrix if projecting.
 
 ## Prep
 **Prepare your pattern for layout.**

@@ -109,7 +109,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     halo.strokeWidth = 3 / zoom;
     halo.fillColor = new scope.Color("#ffffff");
     halo.fontSize = 9 / zoom;
-    halo.fontFamily = "Inter, sans-serif";
+    halo.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
     halo.fontWeight = "bold";
     halo.justification = "center";
     halo.data = { isHelper: true };
@@ -119,7 +119,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     txt.content = textContent;
     txt.fillColor = new scope.Color("#4c1d95");
     txt.fontSize = 9 / zoom;
-    txt.fontFamily = "Inter, sans-serif";
+    txt.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
     txt.fontWeight = "bold";
     txt.justification = "center";
     txt.data = { isHelper: true };
@@ -393,7 +393,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     halo.strokeWidth = 3 / zoom;
     halo.fillColor = new scope.Color("#ffffff");
     halo.fontSize = 9 / zoom;
-    halo.fontFamily = "Inter, sans-serif";
+    halo.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
     halo.fontWeight = "bold";
     halo.justification = "left";
     halo.data = { isHelper: true };
@@ -403,7 +403,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     txt.content = labelText;
     txt.fillColor = new scope.Color("#4c1d95");
     txt.fontSize = 9 / zoom;
-    txt.fontFamily = "Inter, sans-serif";
+    txt.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
     txt.fontWeight = "bold";
     txt.justification = "left";
     txt.data = { isHelper: true };
@@ -462,7 +462,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       halo.strokeWidth = 3 / zoom;
       halo.fillColor = new scope.Color("#ffffff");
       halo.fontSize = 8 / zoom;
-      halo.fontFamily = "Inter, sans-serif";
+      halo.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
       halo.fontWeight = "bold";
       halo.justification = "center";
       halo.data = { isHelper: true };
@@ -472,7 +472,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       txt.content = "SA";
       txt.fillColor = new scope.Color("#4c1d95");
       txt.fontSize = 8 / zoom;
-      txt.fontFamily = "Inter, sans-serif";
+      txt.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
       txt.fontWeight = "bold";
       txt.justification = "center";
       txt.data = { isHelper: true };
@@ -590,7 +590,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       sliceLabel.content = overlapText;
       sliceLabel.fillColor = isRemove ? new scope.Color("#ffffff") : new scope.Color(purple);
       sliceLabel.fontSize = 11 / zoom;
-      sliceLabel.fontFamily = "Inter, sans-serif";
+      sliceLabel.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
       sliceLabel.fontWeight = "bold";
       sliceLabel.justification = "center";
       if (waistSlice.bounds.height > waistSlice.bounds.width * 1.5) {
@@ -685,7 +685,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       halo.strokeWidth = 3 / zoom;
       halo.fillColor = new scope.Color("#ffffff");
       halo.fontSize = 10 / zoom;
-      halo.fontFamily = "Inter, sans-serif";
+      halo.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
       halo.fontWeight = "bold";
       halo.justification = "center";
       halo.data = { isHelper: true };
@@ -695,7 +695,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       label.content = labelText;
       label.fillColor = new scope.Color("#1e1b4b");
       label.fontSize = 10 / zoom;
-      label.fontFamily = "Inter, sans-serif";
+      label.fontFamily = "'Atkinson Hyperlegible Next Variable', 'Atkinson Hyperlegible Next', sans-serif";
       label.fontWeight = "bold";
       label.justification = "center";
       label.data = { isHelper: true };
