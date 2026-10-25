@@ -31,34 +31,57 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
     style: "display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--border-color); padding-bottom: 0.5rem; align-items: center;",
   });
 
-  const drawTools: Array<{ id: Engine.EditSettings["activeTool"]; icon: string; title: string }> = [
-    { id: "select", icon: "near_me", title: "Select Tool (V)" },
-    { id: "layout", icon: "dashboard", title: "Fabric Layout & Move Pieces (L)" },
-    { id: "trace", icon: "edit", title: "Pen / Trace Tool (P)" },
-    { id: "notch", icon: "content_cut", title: "Notch Tool" },
-    { id: "grainline", icon: "straighten", title: "Grainline Tool" },
-    { id: "text", icon: "text_fields", title: "Text Label" },
-    { id: "stamp", icon: "approval", title: "Stamp" },
-    { id: "seam_allowance", icon: "select_all", title: "Seam Allowance" },
-    { id: "duplicate", icon: "content_copy", title: "Duplicate & Mirror (D)" },
+  const selectionTools: Array<{ id: Engine.EditSettings["activeTool"]; icon: string; title: string }> = [
+    { id: "select", icon: "near_me", title: "Move Tool (V)" },
+    { id: "node", icon: "gesture", title: "Node Tool (A)" },
   ];
 
-  drawTools.forEach((tool) => {
-    toolsGroup.appendChild(
-      el("button", {
-        class: `btn-ghost icon-only ${Engine.settings.activeTool === tool.id ? "active" : ""}`,
-        title: tool.title,
-        onclick: () => {
-          Engine.settings.activeTool = tool.id;
-          Engine.settings.isAddingPoint = false;
-          Engine.settings.currentTracePoints = [];
-          actions.onToolChange(tool.id);
-        },
-      }, [el("span", { class: "material-symbols-rounded" }, [tool.icon])])
-    );
+  const drawingTools: Array<{ id: Engine.EditSettings["activeTool"]; icon: string; title: string }> = [
+    { id: "trace", icon: "edit", title: "Pen / Trace Tool (P)" },
+    { id: "rectangle", icon: "crop_square", title: "Rectangle Tool (R)" },
+    { id: "text", icon: "text_fields", title: "Text Label" },
+    { id: "stamp", icon: "approval", title: "Stamp" },
+  ];
+
+  const patternTools: Array<{ id: Engine.EditSettings["activeTool"]; icon: string; title: string }> = [
+    { id: "notch", icon: "content_cut", title: "Notch Tool" },
+    { id: "seam_allowance", icon: "select_all", title: "Seam Allowance" },
+    { id: "duplicate", icon: "content_copy", title: "Duplicate & Mirror (D)" },
+    { id: "guideline", icon: "square_foot", title: "Guideline Tool (G)" },
+  ];
+
+  const layoutTools: Array<{ id: Engine.EditSettings["activeTool"]; icon: string; title: string }> = [
+    { id: "layout", icon: "dashboard", title: "Fabric Layout & Move Pieces (L)" },
+  ];
+
+  const createToolButton = (tool: { id: Engine.EditSettings["activeTool"]; icon: string; title: string }) => {
+    return el("button", {
+      class: `btn-ghost icon-only ${Engine.settings.activeTool === tool.id ? "active" : ""}`,
+      title: tool.title,
+      onclick: () => {
+        Engine.settings.activeTool = tool.id;
+        Engine.settings.isAddingPoint = false;
+        Engine.settings.currentTracePoints = [];
+        actions.onToolChange(tool.id);
+      },
+    }, [el("span", { class: "material-symbols-rounded" }, [tool.icon])]);
+  };
+
+  const createDivider = () => el("div", {
+    class: "rail-toolbar-divider",
+    style: "width: 24px; height: 1px; background-color: var(--border-color); margin: 2px 0;",
   });
 
-  // Layout mode tools
+  const toolCategories = [selectionTools, drawingTools, patternTools, layoutTools];
+  toolCategories.forEach((group, index) => {
+    if (index > 0) {
+      toolsGroup.appendChild(createDivider());
+    }
+    group.forEach((tool) => toolsGroup.appendChild(createToolButton(tool)));
+  });
+
+  // Transform section
+  toolsGroup.appendChild(createDivider());
   const layoutButtons = [
     el("button", {
       class: "btn-ghost icon-only",
@@ -75,39 +98,14 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
       title: "Rotate 90°",
       onclick: actions.onRotate,
     }, [el("span", { class: "material-symbols-rounded" }, ["rotate_right"])]),
-  ];
-  layoutButtons.forEach((btn) => toolsGroup.appendChild(btn));
-  container.appendChild(toolsGroup);
-
-  // Undo / Redo / Fit Screen
-  const actionsGroup = el("div", {
-    class: "edit-actions-group",
-    style: "display: flex; flex-direction: column; gap: 4px; align-items: center;",
-  }, [
-    el("button", {
-      class: `btn-ghost icon-only ${!Engine.canUndo() ? "disabled" : ""}`,
-      title: "Undo (⌘Z / Ctrl+Z)",
-      disabled: !Engine.canUndo(),
-      onclick: actions.onUndo,
-    }, [el("span", { class: "material-symbols-rounded" }, ["undo"])]),
-    el("button", {
-      class: `btn-ghost icon-only ${!Engine.canRedo() ? "disabled" : ""}`,
-      title: "Redo (⌘⇧Z / Ctrl+Y)",
-      disabled: !Engine.canRedo(),
-      onclick: actions.onRedo,
-    }, [el("span", { class: "material-symbols-rounded" }, ["redo"])]),
     el("button", {
       class: "btn-ghost icon-only",
       title: "Fit to Screen",
       onclick: actions.onFitToScreen,
     }, [el("span", { class: "material-symbols-rounded" }, ["fit_screen"])]),
-    el("button", {
-      class: "btn-ghost icon-only",
-      title: "Export (SVG/PDF)",
-      onclick: actions.onExport,
-    }, [el("span", { class: "material-symbols-rounded" }, ["download"])]),
-  ]);
-  container.appendChild(actionsGroup);
+  ];
+  layoutButtons.forEach((btn) => toolsGroup.appendChild(btn));
+  container.appendChild(toolsGroup);
 
   state.headerToolbar = container;
 
@@ -116,7 +114,74 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
 
   if (Engine.settings.activeTool === "trace") {
     subtoolbarItems.push(
-      el("div", { class: "toolbar-group" }, [
+      el("div", { class: "toolbar-group", style: "display: flex; gap: 6px; align-items: center;" }, [
+        el("div", { style: "display: flex; gap: 2px; align-items: center;" }, [
+          el("button", {
+            class: `btn-ghost icon-only ${Engine.settings.traceArrowMode === "none" && !Engine.settings.traceIsGrainline ? "active" : ""}`,
+            title: "Plain Line",
+            onclick: () => {
+              Engine.setTraceIsGrainline(false);
+              Engine.setTraceArrowMode("none");
+              actions.onRefresh();
+              actions.onRefreshCanvas();
+            }
+          }, [el("span", { class: "material-symbols-rounded" }, ["horizontal_rule"])]),
+          el("button", {
+            class: `btn-ghost icon-only ${Engine.settings.traceArrowMode === "end" && !Engine.settings.traceIsGrainline ? "active" : ""}`,
+            title: "Arrow Line (Directional)",
+            onclick: () => {
+              Engine.setTraceIsGrainline(false);
+              Engine.setTraceArrowMode("end");
+              actions.onRefresh();
+              actions.onRefreshCanvas();
+            }
+          }, [el("span", { class: "material-symbols-rounded" }, ["arrow_forward"])]),
+          el("button", {
+            class: `btn-ghost icon-only ${Engine.settings.traceArrowMode === "both" && !Engine.settings.traceIsGrainline ? "active" : ""}`,
+            title: "Double Arrow Line",
+            onclick: () => {
+              Engine.setTraceIsGrainline(false);
+              Engine.setTraceArrowMode("both");
+              actions.onRefresh();
+              actions.onRefreshCanvas();
+            }
+          }, [el("span", { class: "material-symbols-rounded" }, ["swap_horiz"])])
+        ]),
+
+        el("div", { style: "border-left: 1px solid var(--border-color); height: 20px; margin: 0 4px;" }),
+
+        el("button", {
+          class: `btn-ghost ${Engine.settings.traceIsGrainline ? "active" : ""}`,
+          title: "Mark as Grainline (adds label & layout grain info)",
+          style: "display: flex; align-items: center; gap: 4px;",
+          onclick: () => {
+            const next = !Engine.settings.traceIsGrainline;
+            Engine.setTraceIsGrainline(next);
+            if (next && Engine.settings.traceArrowMode === "none") {
+              Engine.setTraceArrowMode("both");
+            }
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["straighten"]),
+          t("Core.grainline") || "Grainline"
+        ]),
+
+        ...(Engine.settings.traceIsGrainline ? [
+          el("button", {
+            class: "btn-ghost",
+            title: "Align Group to Grainline",
+            onclick: () => {
+              Engine.alignGroupToGrainline();
+              actions.onRefresh();
+              actions.onRefreshCanvas();
+            }
+          }, [el("span", { class: "material-symbols-rounded" }, ["straighten"]), "Align"])
+        ] : []),
+
+        el("div", { style: "border-left: 1px solid var(--border-color); height: 20px; margin: 0 4px;" }),
+
         el("button", { 
           class: `btn-ghost icon-only ${Engine.settings.isAddingPoint ? "active" : ""}`,
           title: "Add Point Along Path",
@@ -144,10 +209,11 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
         }, [
           el("span", { class: "material-symbols-rounded" }, ["backspace"])
         ]),
-        ...(Engine.settings.currentTracePoints.length > 0 ? [
+        ...(Engine.settings.currentTracePoints.length > 0 || (Engine.activeTracePath && Engine.activeTracePath.segments.length > 0) ? [
           el("button", { 
-            class: "btn-ghost icon-only",
-            title: "Finish Path (Enter / Esc)",
+            class: "btn-ghost",
+            title: "Finish Line (Enter / Esc)",
+            style: "font-weight: 500; display: flex; align-items: center; gap: 4px;",
             onclick: () => {
               Engine.finishActiveTrace();
               Engine.settings.isAddingPoint = false;
@@ -157,7 +223,8 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
               actions.onRefreshCanvas();
             }
           }, [
-            el("span", { class: "material-symbols-rounded" }, ["done"])
+            el("span", { class: "material-symbols-rounded" }, ["done"]),
+            "Finish Line"
           ]),
           el("button", { 
             class: "btn-ghost icon-only",
@@ -177,16 +244,104 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
     );
   }
 
-  if (Engine.settings.activeTool === "select") {
+  if (Engine.settings.activeTool === "rectangle") {
+    const s = Engine.settings;
+    const selectedRect = Engine.getSelectedRectangleItem();
+    const wVal = parseFloat(s.rectangleWidth) || 4;
+    const hVal = parseFloat(s.rectangleHeight) || 4;
+    const unit = s.rectangleUnit || "in";
+
+    subtoolbarItems.push(
+      el("div", { class: "toolbar-group", style: "display: flex; gap: 8px; align-items: center;" }, [
+        el("div", { style: "display: flex; align-items: center; gap: 4px;" }, [
+          el("span", { style: "font-size: 0.85rem; font-weight: 500; color: var(--text-color);" }, ["W:"]),
+          renderStepper(
+            wVal,
+            0.1,
+            null,
+            (val) => {
+              Engine.updateSelectedRectangleDimensions(val.toFixed(2), undefined);
+              actions.onRefresh();
+              actions.onRefreshCanvas();
+            },
+            unit === "in" ? 0.5 : 1,
+            false,
+            (val) => (Math.round(val * 100) / 100).toString()
+          ),
+        ]),
+
+        el("div", { style: "display: flex; align-items: center; gap: 4px;" }, [
+          el("span", { style: "font-size: 0.85rem; font-weight: 500; color: var(--text-color);" }, ["H:"]),
+          renderStepper(
+            hVal,
+            0.1,
+            null,
+            (val) => {
+              Engine.updateSelectedRectangleDimensions(undefined, val.toFixed(2));
+              actions.onRefresh();
+              actions.onRefreshCanvas();
+            },
+            unit === "in" ? 0.5 : 1,
+            true,
+            (val) => (Math.round(val * 100) / 100).toString()
+          ),
+        ]),
+
+        el("button", {
+          type: "button",
+          style: "font-weight: 600; padding: 0 0.5rem; height: 100%; border: none; background: none; cursor: pointer; color: var(--primary-contrast);",
+          title: "Click to toggle between in and cm",
+          onclick: () => {
+            Engine.toggleRectangleUnit();
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+          }
+        }, [unit]),
+
+        el("button", {
+          class: "btn-primary",
+          style: "height: 32px; padding: 0 0.75rem; display: flex; align-items: center; gap: 4px; font-size: 0.82rem;",
+          title: selectedRect ? "Update Rectangle" : "Create Rectangle",
+          onclick: () => {
+            if (selectedRect) {
+              Engine.updateSelectedRectangleDimensions(s.rectangleWidth, s.rectangleHeight);
+            } else {
+              Engine.createRectangle();
+            }
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, [selectedRect ? "check" : "add_box"]),
+          selectedRect ? "Update" : "Add Rectangle"
+        ]),
+
+        ...(selectedRect ? [
+          el("button", {
+            class: "btn-ghost danger icon-only",
+            title: "Delete Rectangle",
+            onclick: () => {
+              Engine.deleteSelectedRectangle();
+              actions.onRefresh();
+              actions.onRefreshCanvas();
+            }
+          }, [
+            el("span", { class: "material-symbols-rounded" }, ["delete"])
+          ])
+        ] : [])
+      ])
+    );
+  }
+
+  if (Engine.settings.activeTool === "node") {
     const selectedPaperItems = Engine.paperScope?.project?.selectedItems.filter(
       (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
     ) || [];
-    const hasSelection = selectedPaperItems.length > 0;
     const hasLineSelection = selectedPaperItems.some(
       (item) => item.className === 'Path' || item.className === 'CompoundPath'
     );
 
-    // Target toggle
+    // Target toggle (entire path vs individual segments)
     subtoolbarItems.push(
       el("div", { class: "toolbar-group", style: "display: flex; border-right: 1px solid var(--border-color); padding-right: 8px;" }, [
         el("button", {
@@ -210,7 +365,34 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
       ])
     );
 
-    // Tool toggle
+    // Add point to line
+    subtoolbarItems.push(
+      el("div", { class: "toolbar-group" }, [
+        el("button", {
+          class: `btn-ghost icon-only ${Engine.settings.isAddingPoint ? "active" : ""}`,
+          title: "Add Point to Line",
+          disabled: !hasLineSelection,
+          onclick: () => {
+            if (!hasLineSelection) return;
+            Engine.settings.isAddingPoint = !Engine.settings.isAddingPoint;
+            Engine.saveSettings();
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["add_circle"])
+        ])
+      ])
+    );
+  }
+
+  if (Engine.settings.activeTool === "select") {
+    const selectedPaperItems = Engine.paperScope?.project?.selectedItems.filter(
+      (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
+    ) || [];
+    const hasSelection = selectedPaperItems.length > 0;
+
+    // Tool toggle (pointer, lasso, box)
     subtoolbarItems.push(
       el("div", { class: "toolbar-group", style: "display: flex; border-right: 1px solid var(--border-color); padding-right: 8px;" }, [
         el("button", {
@@ -245,20 +427,6 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
 
     subtoolbarItems.push(
       el("div", { class: "toolbar-group" }, [
-        el("button", {
-          class: `btn-ghost icon-only ${Engine.settings.isAddingPoint ? "active" : ""}`,
-          title: "Add Point to Line",
-          disabled: !hasLineSelection,
-          onclick: () => {
-            if (!hasLineSelection) return;
-            Engine.settings.isAddingPoint = !Engine.settings.isAddingPoint;
-            Engine.saveSettings();
-            actions.onRefresh();
-            actions.onRefreshCanvas();
-          }
-        }, [
-          el("span", { class: "material-symbols-rounded" }, ["add_circle"])
-        ]),
         (() => {
           const activeLayer = Engine.getActiveLayer();
           const existingLayers = Engine.paperScope?.project?.layers.filter(
@@ -402,137 +570,119 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
 
   if (Engine.settings.activeTool === "notch") {
     subtoolbarItems.push(
-      el("div", { class: "toolbar-group" }, [1, 2, 3].map(n => 
-        el("button", {
-          class: `btn-ghost ${Engine.settings.notchType === n ? "active" : ""}`,
-          onclick: () => { 
-            Engine.settings.notchType = n as 1 | 2 | 3; 
+      el("div", { class: "toolbar-group", style: "display: flex; gap: 8px; align-items: center;" }, [
+        el("span", { style: "font-size: 0.85rem; font-weight: 500; color: var(--text-color);" }, ["Notch Count:"]),
+        renderStepper(
+          Engine.settings.notchType,
+          1,
+          5,
+          (val) => {
+            Engine.settings.notchType = Math.max(1, Math.min(5, Math.round(val)));
             Engine.saveSettings();
-            actions.onRefresh(); 
-          }
-        }, [`${n}`])
-      ))
+          },
+          1,
+          false,
+          (val) => Math.round(val).toString()
+        )
+      ])
     );
   }
 
-  if (Engine.settings.activeTool === "grainline") {
+  if (Engine.settings.activeTool === "guideline") {
+    const s = Engine.settings;
+    const selectedIdx = s.selectedGuidelineIndex;
+    const selectedGl = (selectedIdx >= 0 && selectedIdx < s.guidelines.length)
+      ? s.guidelines[selectedIdx]
+      : null;
+
     subtoolbarItems.push(
-      el("div", { class: "toolbar-group" }, [
-        el("div", { class: "stepper" }, [
-          el("input", {
-            type: "text",
-            class: "stepper-input",
-            value: Engine.activeGrainlineItem?.data?.grainlineLabel || "GRAINLINE",
-            style: "width: 110px; text-align: left; padding: 0 0.5rem;",
-            placeholder: "Label",
-            autocomplete: "off",
-            oninput: (e: any) => {
-              Engine.updateSelectedGrainlineLabel(e.target.value);
-              actions.onRefreshCanvas();
-            },
-          }),
+      el("div", { class: "toolbar-group", style: "display: flex; gap: 6px; align-items: center;" }, [
+        el("div", { class: "toolbar-text", style: "font-size: 0.82rem; color: var(--text-muted); font-weight: 500;" }, [
+          `${s.guidelines.length} ${s.guidelines.length === 1 ? "line" : "lines"}`
         ]),
-        renderDropdown(
-          [
-            { label: "None", value: "none" },
-            { label: "Start", value: "start" },
-            { label: "End", value: "end" },
-            { label: "Both", value: "both" }
-          ],
-          Engine.settings.grainlineArrows || "both",
-          (val: string) => {
-            Engine.settings.grainlineArrows = val as any;
-            Engine.updateSelectedGrainlineArrows(val as any);
-            Engine.saveSettings();
-            actions.onRefresh();
-            actions.onRefreshCanvas();
-          }
-        ),
-        el("button", {
-          class: "btn-ghost",
-          title: "Align Group to Grainline",
-          onclick: () => {
-            Engine.alignGroupToGrainline();
-            actions.onRefresh();
-            actions.onRefreshCanvas();
-          }
-        }, [el("span", { class: "material-symbols-rounded" }, ["straighten"]), "Align"]),
-        (() => {
-          const info = Engine.getSelectedGrainlineInfo();
-          const lengthVal = info ? info.length.toString() : "";
-          const angleVal = info ? info.angle.toString() : "";
-          const unitStr = info ? info.unit : Engine.settings.fabricDimensions.unit;
-
-          const distanceInput = el("input", {
-            type: "text",
-            value: lengthVal,
-            placeholder: "--",
-            style: "width: 50px;",
-            class: "stepper-input",
-            onchange: (e: Event) => {
-              const val = parseFloat((e.target as HTMLInputElement).value);
-              if (!isNaN(val) && val > 0) {
-                Engine.updateSelectedGrainlineLength(val);
+        ...(selectedGl ? [
+          (() => {
+            const distanceInput = el("input", {
+              type: "text",
+              value: selectedGl.distance,
+              placeholder: "--",
+              style: "width: 52px; text-align: center;",
+              class: "stepper-input",
+              onchange: (e: Event) => {
+                const val = (e.target as HTMLInputElement).value;
+                Engine.updateSelectedGuidelineDistance(val);
                 actions.onRefresh();
                 actions.onRefreshCanvas();
               }
-            }
-          }) as HTMLInputElement;
+            }) as HTMLInputElement;
 
-          const unitButton = el("button", {
-            type: "button",
-            style: "font-weight: 600; padding: 0 0.5rem; height: 100%; border: none; background: none; cursor: pointer; color: var(--primary-contrast);",
-            title: "Click to toggle between in and cm",
-            onclick: () => {
-              Engine.settings.fabricDimensions.unit = Engine.settings.fabricDimensions.unit === "in" ? "cm" : "in";
-              Engine.saveSettings();
-              actions.onRefresh();
-              actions.onRefreshCanvas();
-            }
-          }, [unitStr]);
-
-          const angleInput = el("input", {
-            type: "text",
-            value: angleVal,
-            placeholder: "--",
-            style: "width: 45px;",
-            class: "stepper-input",
-            onchange: (e: Event) => {
-              const val = parseFloat((e.target as HTMLInputElement).value);
-              if (!isNaN(val)) {
-                Engine.updateSelectedGrainlineAngle(val);
+            const unitButton = el("button", {
+              type: "button",
+              style: "font-weight: 600; padding: 0 0.5rem; height: 100%; border: none; background: none; cursor: pointer; color: var(--primary-contrast);",
+              title: "Toggle unit (in / cm)",
+              onclick: () => {
+                selectedGl.unit = selectedGl.unit === "in" ? "cm" : "in";
+                Engine.updateSelectedGuidelineDistance(selectedGl.distance);
+                Engine.saveSettings();
                 actions.onRefresh();
                 actions.onRefreshCanvas();
               }
-            }
-          }) as HTMLInputElement;
+            }, [selectedGl.unit]);
 
-          return el("div", { class: "toolbar-group", style: "display: flex; gap: 8px; align-items: center;" }, [
-            el("div", { class: "stepper", style: "display: flex; align-items: center;" }, [
-              distanceInput,
-              unitButton
-            ]),
-            el("div", { class: "stepper", style: "display: flex; align-items: center;" }, [
-              angleInput,
-              el("span", { style: "padding: 0 0.5rem 0 0.2rem; font-weight: 600; color: var(--primary-contrast);" }, ["°"])
-            ])
-          ]);
-        })(),
-        ...(Engine.activeGrainlineItem ? [
-          el("button", {
-            class: "btn-ghost danger icon-only",
-            title: "Delete Selected",
-            onclick: () => {
-              Engine.pushHistory();
-              Engine.activeGrainlineItem?.remove();
-              Engine.setActiveGrainlineItem(null);
-              Engine.saveSettings();
-              actions.onRefresh();
-              actions.onRefreshCanvas();
-            }
-          }, [
-            el("span", { class: "material-symbols-rounded" }, ["delete"])
-          ])
+            const p0 = new Engine.paperScope!.Point(selectedGl.points[0].x, selectedGl.points[0].y);
+            const p1 = new Engine.paperScope!.Point(selectedGl.points[1].x, selectedGl.points[1].y);
+            const dx = p1.x - p0.x;
+            const dy = p1.y - p0.y;
+            let a = (Math.atan2(-dy, dx) * 180) / Math.PI;
+            if (a < 0) a += 360;
+            if (a === 360) a = 0;
+            const angleVal = Math.round(a).toString();
+
+            const angleInput = el("input", {
+              type: "text",
+              value: angleVal,
+              placeholder: "--",
+              style: "width: 45px; text-align: center;",
+              class: "stepper-input",
+              onchange: (e: Event) => {
+                const val = parseFloat((e.target as HTMLInputElement).value);
+                if (!isNaN(val)) {
+                  Engine.updateSelectedGuidelineAngle(val);
+                  actions.onRefresh();
+                  actions.onRefreshCanvas();
+                }
+              }
+            }) as HTMLInputElement;
+
+            return el("div", { style: "display: flex; gap: 6px; align-items: center;" }, [
+              el("div", { class: "stepper", style: "display: flex; align-items: center;" }, [
+                distanceInput,
+                unitButton
+              ]),
+              el("div", { class: "stepper", style: "display: flex; align-items: center;" }, [
+                angleInput,
+                el("span", { style: "padding: 0 0.5rem 0 0.2rem; font-weight: 600; color: var(--primary-contrast);" }, ["°"])
+              ]),
+              el("button", {
+                class: "btn-ghost icon-only",
+                title: "Flip Arrow Direction",
+                onclick: () => {
+                  Engine.flipSelectedGuidelineArrow();
+                  actions.onRefresh();
+                  actions.onRefreshCanvas();
+                }
+              }, [el("span", { class: "material-symbols-rounded" }, ["swap_horiz"])]),
+              el("button", {
+                class: "btn-ghost danger icon-only",
+                title: "Delete Line",
+                onclick: () => {
+                  Engine.deleteSelectedGuideline();
+                  actions.onRefresh();
+                  actions.onRefreshCanvas();
+                }
+              }, [el("span", { class: "material-symbols-rounded" }, ["delete"])])
+            ]);
+          })()
         ] : [])
       ])
     );
@@ -617,39 +767,33 @@ function getSelectedTextItem(): paper.PointText | null {
   }
 
   if (Engine.settings.activeTool === "stamp") {
-    subtoolbarItems.push(
-      el("div", { class: "toolbar-group", style: "display: flex; gap: 8px; align-items: center; padding: 4px 8px;" }, [
-        renderDropdown([
-          { val: "svg-buttonhole", title: "Button Hole" },
-          { val: "close", title: "X (Close)", icon: "close" },
-          { val: "add", title: "+ (Add)", icon: "add" },
-          { val: "radio_button_unchecked", title: "Circle", icon: "radio_button_unchecked" },
-          { val: "add_circle", title: "Circle with +", icon: "add_circle" },
-          { val: "star", title: "Star", icon: "star" },
-          { val: "custom_material", title: "Custom Material Symbol", icon: "font_download" },
-          { val: "import_svg", title: "Import SVG", icon: "upload_file" }
-        ].map(opt => {
-          const isStandard = ["svg-buttonhole", "close", "add", "radio_button_unchecked", "add_circle", "star", "svg-custom"].includes(Engine.settings.currentStampIcon);
-          const isActive = 
-            opt.val === Engine.settings.currentStampIcon || 
-            (opt.val === "custom_material" && !isStandard) ||
-            (opt.val === "import_svg" && Engine.settings.currentStampIcon === "svg-custom");
+    const stampOptions = [
+      { val: "svg-buttonhole", title: "Button Hole" },
+      { val: "close", title: "X (Close)", icon: "close" },
+      { val: "add", title: "+ (Add)", icon: "add" },
+      { val: "radio_button_unchecked", title: "Circle", icon: "radio_button_unchecked" },
+      { val: "add_circle", title: "Circle with +", icon: "add_circle" },
+      { val: "star", title: "Star", icon: "star" },
+      { val: "import_svg", title: "Import SVG", icon: "upload_file" }
+    ];
 
-          return {
-            value: opt.val,
-            title: opt.title,
-            label: () => el("div", { style: "display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;" }, [
-              opt.val === "svg-buttonhole" 
-                ? el("svg", { viewBox: "-12 -12 24 24", style: "width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2;" }, [
-                    el("line", { x1: "0", y1: "-10", x2: "0", y2: "10" }),
-                    el("line", { x1: "-5", y1: "-10", x2: "5", y2: "-10" }),
-                    el("line", { x1: "-5", y1: "10", x2: "5", y2: "10" })
-                  ])
-                : el("span", { class: "material-symbols-rounded" }, [opt.icon!])
-            ])
-          };
-        }), Engine.settings.currentStampIcon, (val) => {
-          if (val === "import_svg") {
+    const stampButtons = stampOptions.map(opt => {
+      const isActive = opt.val === "import_svg"
+        ? Engine.settings.currentStampIcon === "svg-custom"
+        : opt.val === Engine.settings.currentStampIcon;
+
+      return el("button", {
+        class: `btn-ghost icon-only ${isActive ? "active" : ""}`,
+        title: opt.title,
+        draggable: "true",
+        ondragstart: (e: DragEvent) => {
+          const iconVal = opt.val === "import_svg" ? "svg-custom" : opt.val;
+          e.dataTransfer?.setData("text/plain", iconVal);
+          Engine.settings.currentStampIcon = iconVal;
+          actions.onRefresh();
+        },
+        onclick: () => {
+          if (opt.val === "import_svg") {
             const input = document.createElement('input');
             input.type = 'file';
             input.accept = '.svg';
@@ -670,49 +814,25 @@ function getSelectedTextItem(): paper.PointText | null {
             };
             input.click();
           } else {
-            Engine.pushHistory();
-            Engine.settings.currentStampIcon = val === "custom_material" ? "" : val;
+            Engine.settings.currentStampIcon = opt.val;
             Engine.saveSettings();
             actions.onRefresh();
-            actions.onRefreshCanvas();
           }
-        }, undefined, "display: grid; grid-template-columns: repeat(4, 1fr); min-width: auto; padding: 0.5rem; gap: 0.25rem;"),
-        
-        ...(Engine.settings.currentStampIcon !== "svg-buttonhole" && Engine.settings.currentStampIcon !== "close" && Engine.settings.currentStampIcon !== "add" && Engine.settings.currentStampIcon !== "radio_button_unchecked" && Engine.settings.currentStampIcon !== "add_circle" && Engine.settings.currentStampIcon !== "star" && Engine.settings.currentStampIcon !== "svg-custom" ? [
-          el("div", { class: "stepper" }, [
-            el("input", {
-              type: "text",
-              class: "stepper-input",
-              value: Engine.settings.currentStampIcon,
-              style: "width: 120px; text-align: left; padding: 0 0.5rem;",
-              placeholder: "Material Icon name",
-              autocomplete: "off",
-              oninput: (e: any) => {
-                Engine.settings.currentStampIcon = e.target.value;
-                Engine.saveSettings();
-              }
-            })
-          ])
-        ] : []),
+        }
+      }, [
+        opt.val === "svg-buttonhole"
+          ? el("svg", { viewBox: "-12 -12 24 24", style: "width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2;" }, [
+              el("line", { x1: "0", y1: "-10", x2: "0", y2: "10" }),
+              el("line", { x1: "-5", y1: "-10", x2: "5", y2: "-10" }),
+              el("line", { x1: "-5", y1: "10", x2: "5", y2: "10" })
+            ])
+          : el("span", { class: "material-symbols-rounded" }, [opt.icon!])
+      ]);
+    });
 
-        renderStepper(Engine.settings.stampSize, 8, 144, (val) => {
-          Engine.settings.stampSize = val;
-          Engine.saveSettings();
-          actions.onRefreshCanvas();
-        }, 1),
-        el("button", {
-          class: "btn-ghost",
-          onclick: () => {
-            Engine.pushHistory();
-            Engine.settings.stampRotation = (Engine.settings.stampRotation + 90) % 360;
-            Engine.rotateSelectedStamp(90);
-            Engine.saveSettings();
-            actions.onRefresh();
-            actions.onRefreshCanvas();
-          }
-        }, [
-          el("span", { class: "material-symbols-rounded" }, ["rotate_90_degrees_cw"])
-        ]),
+    subtoolbarItems.push(
+      el("div", { class: "toolbar-group", style: "display: flex; gap: 4px; align-items: center;" }, [
+        ...stampButtons,
         ...(Engine.getSelectedStampItem() ? [
           el("button", {
             class: "btn-ghost danger icon-only",
@@ -723,6 +843,7 @@ function getSelectedTextItem(): paper.PointText | null {
               if (stampItem) {
                 stampItem.remove();
                 Engine.setActiveStampItem(null);
+                Engine.clearLayoutSelectionBoxes();
               }
               Engine.saveSettings();
               actions.onRefresh();
@@ -790,12 +911,12 @@ function getSelectedTextItem(): paper.PointText | null {
     const widthInput = el("input", {
       type: "text",
       class: "stepper-input",
-      value: String(fab.width ?? 45),
+      value: String(fab.width ?? 0),
       title: "Fabric Width",
       style: "width: 52px; text-align: center; padding: 0 0.25rem;",
       onchange: (e: Event) => {
         const val = parseFloat((e.target as HTMLInputElement).value);
-        if (!isNaN(val) && val > 0) {
+        if (!isNaN(val) && val >= 0) {
           Engine.pushHistory();
           Engine.settings.fabricDimensions.width = val;
           Engine.saveSettings();
@@ -812,12 +933,12 @@ function getSelectedTextItem(): paper.PointText | null {
     const lengthInput = el("input", {
       type: "text",
       class: "stepper-input",
-      value: String(fab.length ?? 72),
+      value: String(fab.length ?? 0),
       title: "Fabric Length",
       style: "width: 52px; text-align: center; padding: 0 0.25rem;",
       onchange: (e: Event) => {
         const val = parseFloat((e.target as HTMLInputElement).value);
-        if (!isNaN(val) && val > 0) {
+        if (!isNaN(val) && val >= 0) {
           Engine.pushHistory();
           Engine.settings.fabricDimensions.length = val;
           Engine.saveSettings();

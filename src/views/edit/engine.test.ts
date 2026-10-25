@@ -9,6 +9,8 @@ describe('Edit Engine (Paper.js version)', () => {
 
   it('should initialize with default settings', () => {
     expect(Engine.settings.activeTool).toBe("select");
+    expect(Engine.settings.fabricDimensions.width).toBe(0);
+    expect(Engine.settings.fabricDimensions.length).toBe(0);
   });
 
   it('rotates and flips items around the center of the workspace', () => {
@@ -95,7 +97,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Math.round(item2.position.y)).toBe(200);
   });
 
-  it('rotates and flips all selected groups when multiple are checked', () => {
+  it('preserves individual groups and their names across export and import', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -103,30 +105,89 @@ describe('Edit Engine (Paper.js version)', () => {
 
     Engine.settings.fabricDimensions = { width: 10, length: 20, unit: "in" };
 
-    const layer1 = new scope.Layer({ name: "Group 1" });
-    const item1 = new scope.Path.Circle(new scope.Point(480, 860), 10);
+    const layer1 = new scope.Layer({ name: "Front Bodice" });
+    new scope.Path.Circle(new scope.Point(100, 100), 10);
 
-    const layer2 = new scope.Layer({ name: "Group 2" });
-    const item2 = new scope.Path.Circle(new scope.Point(480, 860), 10);
+    const layer2 = new scope.Layer({ name: "Back Bodice" });
+    new scope.Path.Circle(new scope.Point(200, 200), 10);
 
-    const layer3 = new scope.Layer({ name: "Group 3" });
-    const item3 = new scope.Path.Circle(new scope.Point(200, 200), 10);
+    const layer3 = new scope.Layer({ name: "Sleeve" });
+    new scope.Path.Circle(new scope.Point(300, 300), 10);
 
-    // Select Group 1 and Group 2, but not Group 3
-    Engine.settings.activeLayerName = "Group 1";
-    Engine.settings.selectedLayerNames = ["Group 1", "Group 2"];
+    const exportedSvg = Engine.exportSVG();
+    expect(exportedSvg).toContain('Front Bodice');
+    expect(exportedSvg).toContain('Back Bodice');
+    expect(exportedSvg).toContain('Sleeve');
 
-    Engine.rotate90();
+    // Create a new scope for re-import
+    const importScope = new paper.PaperScope();
+    importScope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(importScope);
 
-    // item1 and item2 should rotate around workspace center (480, 960) -> (580, 960)
-    expect(Math.round(item1.position.x)).toBe(580);
-    expect(Math.round(item1.position.y)).toBe(960);
-    expect(Math.round(item2.position.x)).toBe(580);
-    expect(Math.round(item2.position.y)).toBe(960);
+    const { svg: preparedSvg } = Engine.prepareSvgForPaperImport(exportedSvg);
+    const item = importScope.project.importSVG(preparedSvg) as paper.Item;
+    const unpacked = Engine.unpackImportedSvgLayers(item, "pattern.svg");
 
-    // item3 in Group 3 should remain untouched
-    expect(Math.round(item3.position.x)).toBe(200);
-    expect(Math.round(item3.position.y)).toBe(200);
+    const importedLayers = importScope.project.layers.filter((l: paper.Layer) => l.name !== "Background");
+    expect(importedLayers.length).toBe(3);
+    expect(importedLayers.map((l: paper.Layer) => l.name)).toEqual(["Front Bodice", "Back Bodice", "Sleeve"]);
+  });
+
+  it('creates rotate and scale selection handles around a selected stamp item in move tool', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    const stampGroup = new scope.Group();
+    stampGroup.data = { isStamp: true, icon: "close" };
+    const circle = new scope.Path.Circle(new scope.Point(150, 150), 20);
+    stampGroup.addChild(circle);
+    stampGroup.selected = true;
+    Engine.setActiveStampItem(stampGroup);
+
+    Engine.settings.activeTool = "select";
+    Engine.updateLayoutSelectionBoxes();
+
+    expect(Engine.layoutSelectionGroup).not.toBeNull();
+    const rotateHandle = Engine.layoutSelectionGroup!.children.find(
+      (c: any) => c.data?.isRotateHandle && c.data?.targetItem === stampGroup
+    );
+    expect(rotateHandle).toBeDefined();
+
+    const scaleHandles = Engine.layoutSelectionGroup!.children.filter(
+      (c: any) => c.data?.isScaleHandle && c.data?.targetItem === stampGroup
+    );
+    expect(scaleHandles.length).toBe(4);
+  });
+
+  it('creates rotate and scale selection handles around a selected text item', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    const textItem = new scope.PointText({
+      point: new scope.Point(200, 200),
+      content: "Bodice Front",
+      fontSize: 16
+    });
+    textItem.selected = true;
+    Engine.settings.activeTool = "select";
+    Engine.updateLayoutSelectionBoxes();
+
+    expect(Engine.layoutSelectionGroup).not.toBeNull();
+    const rotateHandle = Engine.layoutSelectionGroup!.children.find(
+      (c: any) => c.data?.isRotateHandle && c.data?.targetItem === textItem
+    );
+    expect(rotateHandle).toBeDefined();
+
+    const scaleHandles = Engine.layoutSelectionGroup!.children.filter(
+      (c: any) => c.data?.isScaleHandle && c.data?.targetItem === textItem
+    );
+    expect(scaleHandles.length).toBe(4);
   });
 
   it('moves selected items to a new group', () => {
@@ -644,7 +705,6 @@ describe('Edit Engine (Paper.js version)', () => {
     const layer = new scope.Layer({ name: "Piece Layer" });
     layer.activate();
     Engine.settings.activeLayerName = layer.name;
-    Engine.settings.selectedLayerNames = [layer.name];
 
     const pathInside = new scope.Path.Rectangle(new scope.Rectangle(10, 10, 50, 50));
     const pathOutside = new scope.Path.Rectangle(new scope.Rectangle(500, 500, 50, 50));
@@ -1152,5 +1212,308 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(AlterEngine.alterState.bustTemplate!.extraPoints!.sideSeamCut).toBeDefined();
     AlterEngine.cancelAlteration();
   });
+
+  it('renders notch count stepper in notch tool toolbar', async () => {
+    const { renderEditToolbar } = await import('./toolbar');
+    Engine.settings.activeTool = "notch";
+    Engine.settings.notchType = 2;
+
+    const { subToolbar } = renderEditToolbar({
+      onToolChange: () => {},
+      onUndo: () => {},
+      onRedo: () => {},
+      onFitToScreen: () => {},
+      onFlipH: () => {},
+      onFlipV: () => {},
+      onRotate: () => {},
+      onRefresh: () => {},
+      onRefreshCanvas: () => {},
+      onExport: () => {},
+    });
+
+    expect(subToolbar).not.toBeNull();
+    expect(subToolbar!.textContent).toContain("Notch Count:");
+    const input = subToolbar!.querySelector("input.stepper-input") as HTMLInputElement;
+    expect(input).not.toBeNull();
+    expect(input.value).toBe("2");
+  });
+
+  it('marks trace path as grainline with arrows and label upon finishing trace', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    const tracePath = new scope.Path();
+    tracePath.add(new scope.Point(100, 100));
+    tracePath.add(new scope.Point(100, 300));
+    Engine.setActiveTracePath(tracePath);
+    Engine.setTraceIsGrainline(true);
+    Engine.setTraceArrowMode("both");
+
+    Engine.finishActiveTrace();
+
+    expect(Engine.activeTracePath).toBeNull();
+    expect(Engine.activeGrainlineItem).not.toBeNull();
+    expect(Engine.activeGrainlineItem!.data?.isGrainline).toBe(true);
+    expect(Engine.activeGrainlineItem!.data?.grainlineArrows).toBe("both");
+
+    const label = Engine.activeGrainlineItem!.children.find((c: any) => c.className === 'PointText') as paper.PointText;
+    expect(label).toBeDefined();
+    expect(label.content).toBe("Grainline");
+  });
+
+  it('attaches arrowheads to trace path when arrow mode is enabled', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    const tracePath = new scope.Path();
+    tracePath.add(new scope.Point(100, 100));
+    tracePath.add(new scope.Point(200, 100));
+    Engine.setActiveTracePath(tracePath);
+    Engine.setTraceIsGrainline(false);
+    Engine.setTraceArrowMode("end");
+
+    Engine.finishActiveTrace();
+
+    expect(Engine.activeTracePath).toBeNull();
+    const arrowGroup = layer.children.find((c: any) => c.data?.isArrowGroup);
+    expect(arrowGroup).toBeDefined();
+    expect(arrowGroup.children.length).toBeGreaterThan(1);
+  });
+
+  it('manages guidelines with length/angle and excludes them from SVG export', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Pattern Layer" });
+    const rect = new scope.Path.Rectangle(new scope.Rectangle(50, 50, 100, 100));
+
+    Engine.settings.activeTool = "guideline";
+    Engine.addGuideline(new scope.Point(100, 100), new scope.Point(196, 100), "in");
+
+    expect(Engine.settings.guidelines.length).toBe(1);
+    expect(Engine.settings.guidelines[0].distance).toBe("1.00");
+    expect(Engine.guidelinesGroup).not.toBeNull();
+
+    // Guidelines are helpers and must not be exported to SVG
+    const svg = Engine.exportSVG();
+    expect(svg).not.toContain('1.00in');
+    expect(svg).not.toContain('data-line-index');
+
+    // Distance update
+    Engine.updateSelectedGuidelineDistance("2.5");
+    expect(Engine.settings.guidelines[0].distance).toBe("2.50");
+
+    // Deletion
+    Engine.deleteSelectedGuideline();
+    expect(Engine.settings.guidelines.length).toBe(0);
+  });
+
+  it('creates, resizes, unit-toggles, and deletes rectangles via engine and subtoolbar', async () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Pattern Layer" });
+    layer.activate();
+
+    Engine.settings.activeTool = "rectangle";
+    Engine.settings.rectangleWidth = "4.00";
+    Engine.settings.rectangleHeight = "3.00";
+    Engine.settings.rectangleUnit = "in";
+
+    // 1. Create rectangle
+    const rect = Engine.createRectangle(4, 3, "in", new scope.Point(200, 200));
+    expect(rect).not.toBeNull();
+    expect(rect!.data?.isRectangle).toBe(true);
+    expect(rect!.selected).toBe(true);
+    expect(Engine.getSelectedRectangleItem()).toBe(rect);
+    expect(Math.round(rect!.bounds.width)).toBe(4 * 96);
+    expect(Math.round(rect!.bounds.height)).toBe(3 * 96);
+
+    // 2. Update dimensions via inputs
+    Engine.updateSelectedRectangleDimensions("5.50", "2.50");
+    expect(Math.round(rect!.bounds.width)).toBe(Math.round(5.5 * 96));
+    expect(Math.round(rect!.bounds.height)).toBe(Math.round(2.5 * 96));
+    expect(Engine.settings.rectangleWidth).toBe("5.50");
+    expect(Engine.settings.rectangleHeight).toBe("2.50");
+
+    // 3. Unit toggle (in -> cm)
+    Engine.toggleRectangleUnit();
+    expect(Engine.settings.rectangleUnit).toBe("cm");
+    const ppiCm = 96 / 2.54;
+    expect(Math.round(parseFloat(Engine.settings.rectangleWidth))).toBe(Math.round(rect!.bounds.width / ppiCm));
+
+    // 4. Test toolbar rendering for rectangle tool
+    const { renderEditToolbar } = await import('./toolbar');
+    const { subToolbar } = renderEditToolbar({
+      onToolChange: () => {},
+      onUndo: () => {},
+      onRedo: () => {},
+      onFitToScreen: () => {},
+      onFlipH: () => {},
+      onFlipV: () => {},
+      onRotate: () => {},
+      onRefresh: () => {},
+      onRefreshCanvas: () => {},
+      onExport: () => {},
+    });
+    expect(subToolbar).not.toBeNull();
+    expect(subToolbar!.textContent).toContain("W:");
+    expect(subToolbar!.textContent).toContain("H:");
+    expect(subToolbar!.textContent).toContain("cm");
+    expect(subToolbar!.textContent).toContain("Update");
+
+    // 5. Delete rectangle
+    expect(Engine.deleteSelectedRectangle()).toBe(true);
+    expect(Engine.getSelectedRectangleItem()).toBeNull();
+    expect(rect!.parent).toBeNull();
+  });
+
+  it('manages labeled history and supports direct navigation via goToHistoryIndex', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    // Initial state pushed on setup or manually
+    Engine.resetHistory("Initial");
+
+    expect(Engine.getHistoryList().length).toBe(1);
+    expect(Engine.getHistoryList()[0].label).toBe("Initial");
+    expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
+
+    // Make change 1: Pen stroke
+    Engine.settings.activeTool = "pen";
+    const layer = scope.project.activeLayer;
+    new scope.Path.Line(new scope.Point(0, 0), new scope.Point(100, 100));
+    Engine.pushHistory("Pen stroke");
+
+    // Make change 2: Stamp
+    Engine.settings.activeTool = "stamp";
+    new scope.Path.Circle(new scope.Point(50, 50), 20);
+    Engine.pushHistory("Stamp");
+
+    let history = Engine.getHistoryList();
+    expect(history.length).toBe(3);
+    expect(history.map(h => h.label)).toEqual(["Initial", "Pen stroke", "Stamp"]);
+    expect(history[2].isCurrent).toBe(true);
+    expect(Engine.canUndo()).toBe(true);
+    expect(Engine.canRedo()).toBe(false);
+
+    // Navigate to step 0 (Initial)
+    expect(Engine.goToHistoryIndex(0)).toBe(true);
+    expect(Engine.canUndo()).toBe(false);
+    expect(Engine.canRedo()).toBe(true);
+    history = Engine.getHistoryList();
+    expect(history[0].isCurrent).toBe(true);
+    expect(history[2].isCurrent).toBe(false);
+
+    // Navigate to step 1 (Pen stroke)
+    expect(Engine.goToHistoryIndex(1)).toBe(true);
+    expect(Engine.canUndo()).toBe(true);
+    expect(Engine.canRedo()).toBe(true);
+    expect(Engine.settings.activeTool).toBe("pen");
+
+    // Invalid index
+    expect(Engine.goToHistoryIndex(-1)).toBe(false);
+    expect(Engine.goToHistoryIndex(99)).toBe(false);
+  });
+
+  it('renders all 4 sections in the Groups panel (Groups, Alterations, History, Export)', async () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    Engine.resetHistory("Step 1");
+    Engine.settings.activeTool = "pen";
+    Engine.pushHistory("Step 2");
+
+    const { renderGroupsPanel } = await import('./groups');
+    const panel = renderGroupsPanel();
+    expect(panel).not.toBeNull();
+
+    // 1. Verify Groups section header
+    expect(panel.textContent).toContain("Groups");
+
+    // 2. Verify Alterations section header
+    expect(panel.textContent).toContain("Alterations");
+
+    // 3. Verify History section header, Undo/Redo buttons, and rows
+    expect(panel.textContent).toContain("History");
+    const historySection = panel.querySelector(".history-sidebar-section");
+    expect(historySection).not.toBeNull();
+    const historyRows = historySection!.querySelectorAll(".history-row");
+    expect(historyRows.length).toBe(2);
+    expect(historyRows[0].textContent).toContain("Step 1");
+    expect(historyRows[1].textContent).toContain("Step 2");
+
+    // Test clicking on a history row navigates history
+    (historyRows[0] as HTMLElement).click();
+    expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
+    expect(Engine.getHistoryList()[1].isCurrent).toBe(false);
+
+    // 4. Verify Export section header and controls
+    expect(panel.textContent).toContain("Export");
+    const exportSection = panel.querySelector(".export-sidebar-section");
+    expect(exportSection).not.toBeNull();
+    expect(exportSection!.querySelector("input[type='text']")).not.toBeNull();
+    expect(exportSection!.textContent).toContain("SVG");
+    expect(exportSection!.textContent).toContain("PDF");
+    expect(exportSection!.textContent).toContain("Load after export");
+    expect(exportSection!.textContent).toContain("Export SVG");
+  });
+
+  it('triggers undo on Command+U / Ctrl+U keyboard shortcut in edit view', async () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    Engine.resetHistory("Initial");
+    Engine.settings.activeTool = "pen";
+    new scope.Path.Line(new scope.Point(0, 0), new scope.Point(50, 50));
+    Engine.pushHistory("Line drawn");
+
+    expect(Engine.getHistoryList().length).toBe(2);
+    expect(Engine.getHistoryList()[1].isCurrent).toBe(true);
+
+    const { setupEditGestures } = await import('./gestures');
+    const wrapper = document.createElement("div");
+    let uiRefreshed = false;
+    let drawingsRendered = false;
+    const cleanup = setupEditGestures(wrapper, {
+      updateTransform: () => {},
+      renderDrawings: () => { drawingsRendered = true; },
+      refreshUI: () => { uiRefreshed = true; },
+    });
+
+    // Fire Command+U
+    const event = new KeyboardEvent("keydown", {
+      key: "u",
+      code: "KeyU",
+      metaKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
+    expect(uiRefreshed).toBe(true);
+    expect(drawingsRendered).toBe(true);
+
+    cleanup();
+  });
 });
+
 

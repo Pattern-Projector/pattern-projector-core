@@ -36,10 +36,11 @@ export async function renderEditView(): Promise<ViewResult> {
     const vh = ws.clientHeight || 600;
     const fab = Engine.settings.fabricDimensions;
     const ppi = fab.unit === "in" ? 96 : 96 / 2.54;
-    const fw = Math.max(100, fab.width * ppi);
-    const fh = Math.max(100, fab.length * ppi);
+    const hasFabric = fab.width > 0 && fab.length > 0;
+    const fw = hasFabric ? fab.width * ppi : 0;
+    const fh = hasFabric ? fab.length * ppi : 0;
 
-    let totalBounds = Engine.paperScope ? new Engine.paperScope.Rectangle(0, 0, fw, fh) : null;
+    let totalBounds: paper.Rectangle | null = (hasFabric && Engine.paperScope) ? new Engine.paperScope.Rectangle(0, 0, fw, fh) : null;
     if (Engine.paperScope && Engine.paperScope.project) {
       Engine.paperScope.project.layers.forEach(layer => {
         if (layer.name !== "Background" && layer.visible) {
@@ -51,8 +52,8 @@ export async function renderEditView(): Promise<ViewResult> {
       });
     }
 
-    const targetW = totalBounds ? Math.max(100, totalBounds.width) : fw;
-    const targetH = totalBounds ? Math.max(100, totalBounds.height) : fh;
+    const targetW = totalBounds ? Math.max(100, totalBounds.width) : (fw || 100);
+    const targetH = totalBounds ? Math.max(100, totalBounds.height) : (fh || 100);
     const targetCx = totalBounds ? totalBounds.center.x : fw / 2;
     const targetCy = totalBounds ? totalBounds.center.y : fh / 2;
 
@@ -66,7 +67,7 @@ export async function renderEditView(): Promise<ViewResult> {
   };
 
   let isInitialSvgLoaded = false;
-  const handleInitialSvg = (svg: string, name: string) => {
+  const handleInitialSvg = async (svg: string, name: string): Promise<void> => {
     if (isInitialSvgLoaded) return;
     isInitialSvgLoaded = true;
     console.log("[handleInitialSvg] Starting SVG import. Length:", svg.length, "Name:", name);
@@ -78,92 +79,92 @@ export async function renderEditView(): Promise<ViewResult> {
     let scaleY = 96;
 
     if (Engine.paperScope && Engine.paperScope.project) {
-       import("@/worker/svg-processor").then(({ inlineStyles }) => {
-         const finalSvg = inlineStyles(preparedSvg);
-         console.log("[handleInitialSvg] SVG processed, calling importSVG");
-         Engine.paperScope!.project.importSVG(finalSvg, {
-           onLoad: (item: any) => {
-             console.log("[handleInitialSvg] importSVG onLoad triggered! Item bounds:", item.bounds.toString());
-             
-             // Calculate scale factor
-             if (wPx && item.bounds.width > 0) {
-               scaleX = wPx / item.bounds.width;
-             } else if (viewBoxStr) {
-               // If there's a viewBox but no physical width, assume the viewBox is in points (like MuPDF)
-               const vb = viewBoxStr.split(/\s+/).map(parseFloat);
-               if (vb.length === 4 && vb[2] > 0) {
-                 const intendedW = (vb[2] / 72) * 96;
-                 scaleX = intendedW / item.bounds.width;
-               }
-             }
-             
-             if (hPx && item.bounds.height > 0) {
-               scaleY = hPx / item.bounds.height;
-             } else if (viewBoxStr) {
-               const vb = viewBoxStr.split(/\s+/).map(parseFloat);
-               if (vb.length === 4 && vb[3] > 0) {
-                 const intendedH = (vb[3] / 72) * 96;
-                 scaleY = intendedH / item.bounds.height;
-               }
-             }
-             
-             // Keep aspect ratio uniform
-             const finalScale = Math.min(scaleX, scaleY);
-             console.log(`[handleInitialSvg] Scaling items by factor: ${finalScale} (wPx: ${wPx}, hPx: ${hPx})`);
-             
-             item.scale(finalScale, new Engine.paperScope!.Point(0, 0));
-             
-             // Remove all clipping masks to prevent pieces from disappearing when moved
-             const clipItems = item.getItems({ match: (i: paper.Item) => i.clipMask });
-             clipItems.forEach((c: paper.Item) => {
-               if (c.parent) {
-                 (c.parent as any).clipped = false;
-               }
-               c.remove();
-             });
-             
-             item.name = name;
-             
-             let pathCount = 0;
-             item.getItems({ match: (i: paper.Item) => true }).forEach((p: paper.Item) => {
-               if (p.className === 'Path' || p.className === 'CompoundPath' || p.className === 'Shape') {
-                 if (!p.strokeColor && !p.fillColor) {
-                   p.remove();
-                   return;
-                 }
-                 pathCount++;
-                 p.strokeScaling = false;
-                 if (p.strokeColor) {
-                   p.strokeWidth = 1;
-                 }
-               }
-             });
-             
-             console.log("[handleInitialSvg] Found", pathCount, "drawable paths. Setting position...");
-             item.position = new Engine.paperScope!.Point(
-               (Engine.settings.fabricDimensions.width * 96) / 2,
-               (Engine.settings.fabricDimensions.length * 96) / 2
-             );
-             console.log("[handleInitialSvg] New item position:", item.position.toString());
+      const { inlineStyles } = await import("@/worker/svg-processor");
+      const finalSvg = inlineStyles(preparedSvg);
+      console.log("[handleInitialSvg] SVG processed, calling importSVG");
+      await new Promise<void>((resolve) => {
+        Engine.paperScope!.project.importSVG(finalSvg, {
+          onLoad: (item: any) => {
+            console.log("[handleInitialSvg] importSVG onLoad triggered! Item bounds:", item.bounds.toString());
+            
+            // Calculate scale factor
+            if (wPx && item.bounds.width > 0) {
+              scaleX = wPx / item.bounds.width;
+            } else if (viewBoxStr) {
+              // If there's a viewBox but no physical width, assume the viewBox is in points (like MuPDF)
+              const vb = viewBoxStr.split(/\s+/).map(parseFloat);
+              if (vb.length === 4 && vb[2] > 0) {
+                const intendedW = (vb[2] / 72) * 96;
+                scaleX = intendedW / item.bounds.width;
+              }
+            }
+            
+            if (hPx && item.bounds.height > 0) {
+              scaleY = hPx / item.bounds.height;
+            } else if (viewBoxStr) {
+              const vb = viewBoxStr.split(/\s+/).map(parseFloat);
+              if (vb.length === 4 && vb[3] > 0) {
+                const intendedH = (vb[3] / 72) * 96;
+                scaleY = intendedH / item.bounds.height;
+              }
+            }
+            
+            // Keep aspect ratio uniform
+            const finalScale = Math.min(scaleX, scaleY);
+            console.log(`[handleInitialSvg] Scaling items by factor: ${finalScale} (wPx: ${wPx}, hPx: ${hPx})`);
+            
+            item.scale(finalScale, new Engine.paperScope!.Point(0, 0));
+            
+            // Remove all clipping masks to prevent pieces from disappearing when moved
+            const clipItems = item.getItems({ match: (i: paper.Item) => i.clipMask });
+            clipItems.forEach((c: paper.Item) => {
+              if (c.parent) {
+                (c.parent as any).clipped = false;
+              }
+              c.remove();
+            });
+            
+            item.name = name;
+            
+            let pathCount = 0;
+            item.getItems({ match: (i: paper.Item) => true }).forEach((p: paper.Item) => {
+              if (p.className === 'Path' || p.className === 'CompoundPath' || p.className === 'Shape') {
+                if (!p.strokeColor && !p.fillColor) {
+                  p.strokeColor = new Engine.paperScope!.Color('black');
+                  p.strokeWidth = 1;
+                }
+                pathCount++;
+                p.strokeScaling = false;
+                if (p.strokeColor && !p.strokeWidth) {
+                  p.strokeWidth = 1;
+                }
+              }
+            });
+            
+            console.log("[handleInitialSvg] Found", pathCount, "drawable paths. Setting position...");
+            if (Engine.settings.fabricDimensions.width > 0 && Engine.settings.fabricDimensions.length > 0) {
+              item.position = new Engine.paperScope!.Point(
+                (Engine.settings.fabricDimensions.width * 96) / 2,
+                (Engine.settings.fabricDimensions.length * 96) / 2
+              );
+            }
+            console.log("[handleInitialSvg] New item position:", item.position.toString());
 
-             const targetLayer = item.layer || Engine.paperScope?.project.activeLayer;
-             if (targetLayer) {
-               targetLayer.name = name;
-               targetLayer.activate();
-               Engine.settings.activeLayerName = name;
-             }
+            Engine.unpackImportedSvgLayers(item, name);
 
-             fitToScreen();
-             Engine.pushHistory();
-             Engine.saveSettings();
-             canvasContext.renderDrawings();
-             refreshUI();
-           },
-           onError: (err: any) => {
-             console.error("[handleInitialSvg] Error importing SVG:", err);
-           }
-         });
-       });
+            fitToScreen();
+            Engine.pushHistory();
+            Engine.saveSettings();
+            canvasContext.renderDrawings();
+            refreshUI();
+            resolve();
+          },
+          onError: (err: any) => {
+            console.error("[handleInitialSvg] Error importing SVG:", err);
+            resolve();
+          }
+        });
+      });
     } else {
       console.error("[handleInitialSvg] paperScope or project is missing!");
     }
@@ -171,12 +172,11 @@ export async function renderEditView(): Promise<ViewResult> {
 
   if (!Engine.settings.paperJSON) {
     if (state.currentSvg) {
-      handleInitialSvg(state.currentSvg, fileName || "Base Pattern");
-    } else if (state.fileData instanceof File && state.fileData.type.includes("svg")) {
-      state.fileData.text().then((svg) => {
-        state.currentSvg = svg;
-        handleInitialSvg(svg, (state.fileData as File)!.name || "Base Pattern");
-      });
+      await handleInitialSvg(state.currentSvg, fileName || "Base Pattern");
+    } else if (state.fileData && (state.fileData.type?.includes("svg") || fileName?.toLowerCase().endsWith(".svg"))) {
+      const svg = await state.fileData.text();
+      state.currentSvg = svg;
+      await handleInitialSvg(svg, fileName || "Base Pattern");
     } else {
       canvasContext.renderDrawings();
       refreshUI();
@@ -204,7 +204,7 @@ export async function renderEditView(): Promise<ViewResult> {
       }
     }
 
-    sidebar.style.width = isSidebarCollapsed ? "42px" : "260px";
+    sidebar.style.width = isSidebarCollapsed ? "42px" : "200px";
     sidebar.replaceChildren(renderGroupsPanel({
       isCollapsed: isSidebarCollapsed,
       onToggleCollapse: () => {
@@ -290,7 +290,7 @@ export async function renderEditView(): Promise<ViewResult> {
 
   sidebar = el("div", {
     class: "edit-sidebar",
-    style: "width: 260px; flex-shrink: 0; background: var(--bg-header); border-left: 1px solid var(--border-main); color: var(--text-main); overflow-y: auto; transition: width 0.2s;",
+    style: "width: 200px; flex-shrink: 0; background: var(--bg-header); border-left: 1px solid var(--border-main); color: var(--text-main); overflow-y: auto; transition: width 0.2s;",
   });
 
   const canvasWrapper = el("div", {

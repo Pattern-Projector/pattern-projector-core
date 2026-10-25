@@ -1,4 +1,5 @@
 import { state } from "@/state";
+import { t } from "@/lib/i18n";
 import { updateFileMetadata, getFileById, getAllRecentFiles } from "@/lib/storage";
 import { parseDistanceToPixels, offsetPath, type EditLine } from "@/lib/math/geometry";
 import paper from "paper";
@@ -70,15 +71,105 @@ export function clearLayoutSelectionBoxes() {
   }
 }
 
+export function getSelectedTextItem(): paper.PointText | null {
+  if (!paperScope || !paperScope.project) return null;
+  for (const item of paperScope.project.selectedItems) {
+    if (item.className === 'PointText' && !item.data?.isHelper) {
+      return item as paper.PointText;
+    }
+  }
+  return null;
+}
+
 export function updateLayoutSelectionBoxes() {
   clearLayoutSelectionBoxes();
-  if (!paperScope || !paperScope.project || (settings.activeTool !== "layout" && settings.activeTool !== "select")) return;
-
-  const targetLayers = getSelectedLayers();
-  if (targetLayers.length === 0) return;
+  if (!paperScope || !paperScope.project || (settings.activeTool !== "layout" && settings.activeTool !== "select" && settings.activeTool !== "stamp" && settings.activeTool !== "text")) return;
 
   layoutSelectionGroup = new paperScope.Group();
   layoutSelectionGroup.data = { isHelper: true };
+
+  const zoom = paperScope.view.zoom || settings.zoom || 1;
+  const selectedStamp = getSelectedStampItem();
+  const selectedText = getSelectedTextItem();
+
+  if (selectedStamp || selectedText) {
+    const item = (selectedStamp || selectedText)!;
+    const itemBounds = item.bounds;
+    const fs = typeof (item as any).fontSize === "number" ? (item as any).fontSize : 20;
+    const bounds = (itemBounds && itemBounds.width > 0 && itemBounds.height > 0)
+      ? itemBounds
+      : new paperScope.Rectangle(item.bounds.center.x - 25, item.bounds.center.y - fs / 2, 50, fs);
+    if (bounds) {
+      const strokeCol = '#2563eb';
+      const expandedBounds = bounds.expand(Math.max(6 / zoom, 3));
+      const box = new paperScope.Path.Rectangle(expandedBounds);
+      box.strokeColor = new paperScope.Color(strokeCol);
+      box.strokeWidth = 1.5 / zoom;
+      box.dashArray = [5 / zoom, 4 / zoom];
+      box.strokeScaling = false;
+      box.data = { isHelper: true };
+      layoutSelectionGroup.addChild(box);
+
+      const stemLength = 24 / zoom;
+      const handleRadius = 6 / zoom;
+      const topCenter = new paperScope.Point(bounds.center.x, expandedBounds.top);
+      const rotateHandlePos = new paperScope.Point(bounds.center.x, expandedBounds.top - stemLength);
+
+      const stemLine = new paperScope.Path.Line(topCenter, rotateHandlePos);
+      stemLine.strokeColor = new paperScope.Color(strokeCol);
+      stemLine.strokeWidth = 1.5 / zoom;
+      stemLine.strokeScaling = false;
+      stemLine.data = { isHelper: true };
+      layoutSelectionGroup.addChild(stemLine);
+
+      const rotateHandle = new paperScope.Path.Circle({
+        center: rotateHandlePos,
+        radius: handleRadius,
+        fillColor: new paperScope.Color('#ffffff'),
+        strokeColor: new paperScope.Color(strokeCol),
+        strokeWidth: 2 / zoom,
+        strokeScaling: false,
+      });
+      rotateHandle.data = {
+        isRotateHandle: true,
+        targetItem: item,
+        center: bounds.center,
+        isHelper: true,
+      };
+      layoutSelectionGroup.addChild(rotateHandle);
+
+      const cornerRadius = 4 / zoom;
+      const corners = [expandedBounds.topLeft, expandedBounds.topRight, expandedBounds.bottomLeft, expandedBounds.bottomRight];
+      corners.forEach((cornerPt, idx) => {
+        const cornerBox = new paperScope!.Path.Rectangle({
+          center: cornerPt,
+          size: new paperScope!.Size(cornerRadius * 2, cornerRadius * 2),
+          fillColor: new paperScope!.Color('#ffffff'),
+          strokeColor: new paperScope!.Color(strokeCol),
+          strokeWidth: 1.5 / zoom,
+          strokeScaling: false,
+        });
+        cornerBox.data = {
+          isScaleHandle: true,
+          cornerIndex: idx,
+          targetItem: item,
+          center: bounds.center,
+          isHelper: true,
+        };
+        layoutSelectionGroup!.addChild(cornerBox);
+      });
+
+      const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+      if (topLayer) {
+        topLayer.addChild(layoutSelectionGroup);
+      }
+      layoutSelectionGroup.bringToFront();
+      return;
+    }
+  }
+
+  const targetLayers = getSelectedLayers();
+  if (targetLayers.length === 0) return;
 
   const unit = settings.fabricDimensions.unit || "in";
   const ppi = unit === "in" ? 96 : 96 / 2.54;
@@ -90,11 +181,13 @@ export function updateLayoutSelectionBoxes() {
     const bounds = getLayerContentBounds(layer);
     if (!bounds || bounds.width <= 0 || bounds.height <= 0) return;
 
+    const hasFabric = fabricW > 0 && fabricH > 0;
     const isOutOfBounds =
-      bounds.left < -1 ||
+      hasFabric &&
+      (bounds.left < -1 ||
       bounds.top < -1 ||
       bounds.right > fabricBounds.right + 1 ||
-      bounds.bottom > fabricBounds.bottom + 1;
+      bounds.bottom > fabricBounds.bottom + 1);
 
     const strokeCol = isOutOfBounds ? '#ef4444' : '#2563eb';
     const box = new paperScope!.Path.Rectangle(bounds);
@@ -104,6 +197,49 @@ export function updateLayoutSelectionBoxes() {
     box.strokeScaling = false;
     box.data = { isHelper: true };
     layoutSelectionGroup!.addChild(box);
+
+    const stemLength = 26 / zoom;
+    const handleRadius = 6 / zoom;
+    const topCenter = new paperScope!.Point(bounds.center.x, bounds.top);
+    const rotateHandlePos = new paperScope!.Point(bounds.center.x, bounds.top - stemLength);
+
+    const stemLine = new paperScope!.Path.Line(topCenter, rotateHandlePos);
+    stemLine.strokeColor = new paperScope!.Color(strokeCol);
+    stemLine.strokeWidth = 1.5 / zoom;
+    stemLine.strokeScaling = false;
+    stemLine.data = { isHelper: true };
+    layoutSelectionGroup!.addChild(stemLine);
+
+    const rotateHandle = new paperScope!.Path.Circle({
+      center: rotateHandlePos,
+      radius: handleRadius,
+      fillColor: new paperScope!.Color('#ffffff'),
+      strokeColor: new paperScope!.Color(strokeCol),
+      strokeWidth: 2 / zoom,
+      strokeScaling: false,
+    });
+    rotateHandle.data = {
+      isRotateHandle: true,
+      layer,
+      center: bounds.center,
+      isHelper: true,
+    };
+    layoutSelectionGroup!.addChild(rotateHandle);
+
+    const cornerRadius = 3 / zoom;
+    const corners = [bounds.topLeft, bounds.topRight, bounds.bottomLeft, bounds.bottomRight];
+    corners.forEach(cornerPt => {
+      const cornerBox = new paperScope!.Path.Rectangle({
+        center: cornerPt,
+        size: new paperScope!.Size(cornerRadius * 2, cornerRadius * 2),
+        fillColor: new paperScope!.Color('#ffffff'),
+        strokeColor: new paperScope!.Color(strokeCol),
+        strokeWidth: 1.5 / zoom,
+        strokeScaling: false,
+      });
+      cornerBox.data = { isHelper: true };
+      layoutSelectionGroup!.addChild(cornerBox);
+    });
   });
 
   const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
@@ -123,7 +259,7 @@ export function clearPathHandles() {
 
 export function updatePathHandles(targetPath?: paper.Path | null) {
   clearPathHandles();
-  if (!paperScope || !paperScope.project) return;
+  if (!paperScope || !paperScope.project || settings.activeTool !== "node") return;
 
   let path = targetPath;
   if (!path) {
@@ -214,16 +350,92 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
   pathHandlesGroup.bringToFront();
 }
 
+export function attachArrowsToPath(path: paper.Path, arrowMode: "end" | "both") {
+  if (!paperScope || path.segments.length < 2) return;
+  const parent = path.parent;
+  const group = new paperScope.Group();
+  if (parent) {
+    parent.addChild(group);
+  }
+  group.addChild(path);
+  group.data = { isArrowGroup: true, arrowMode };
+
+  const arrowLen = 14;
+  const arrowAngle = 25;
+  const drawHead = (pos: paper.Point, vector: paper.Point) => {
+    const dir = vector.normalize();
+    const left = dir.rotate(180 - arrowAngle).multiply(arrowLen);
+    const right = dir.rotate(180 + arrowAngle).multiply(arrowLen);
+    const head = new paperScope!.Path([pos.add(left), pos, pos.add(right)]);
+    head.strokeColor = path.strokeColor || new paperScope!.Color(EDIT_ANNOTATION_COLOR);
+    head.strokeWidth = path.strokeWidth || 1;
+    head.strokeScaling = false;
+    group.addChild(head);
+  };
+
+  const lastPt = path.lastSegment.point;
+  const secondLastPt = path.segments[path.segments.length - 2].point;
+  drawHead(lastPt, lastPt.subtract(secondLastPt));
+
+  if (arrowMode === "both") {
+    const startPt = path.firstSegment.point;
+    const secondPt = path.segments[1].point;
+    drawHead(startPt, startPt.subtract(secondPt));
+  }
+}
+
 export function finishActiveTrace() {
   clearTraceNodeMarkers();
   if (activeTracePath) {
     if (activeTracePath.segments.length < 2) {
       activeTracePath.remove();
+    } else {
+      if (settings.traceIsGrainline) {
+        const startPt = activeTracePath.firstSegment.point.clone();
+        const endPt = activeTracePath.lastSegment.point.clone();
+        const mid = startPt.add(endPt).divide(2);
+        const hit = paperScope!.project.hitTest(mid, { fill: true, stroke: true, tolerance: 30 });
+        let targetGroup: paper.Item | null = null;
+        if (hit && hit.item) {
+          let curr = hit.item;
+          while (curr.parent && curr.parent.className === 'Group' && curr.parent.name !== 'Background') {
+            targetGroup = curr.parent;
+            curr = curr.parent;
+          }
+        }
+        const glGroup = new paperScope!.Group();
+        const arrowMode: GrainlineArrowMode = settings.traceArrowMode === "none" ? "both" : (settings.traceArrowMode === "end" ? "end" : "both");
+        const grainlineLabel = t("Core.grainline") || "GRAINLINE";
+        renderGrainlineContent(glGroup, startPt, endPt, arrowMode, grainlineLabel);
+        if (targetGroup && targetGroup !== glGroup) {
+          targetGroup.addChild(glGroup);
+        }
+        activeTracePath.remove();
+        activeGrainlineItem = glGroup;
+        paperScope!.project.deselectAll();
+        glGroup.selected = true;
+      } else if (settings.traceArrowMode !== "none") {
+        attachArrowsToPath(activeTracePath, settings.traceArrowMode);
+      }
     }
     activeTracePath = null;
     settings.currentTracePoints = [];
     pushHistory();
   }
+}
+
+export function setTraceArrowMode(mode: "none" | "end" | "both") {
+  settings.traceArrowMode = mode;
+  if (activeGrainlineItem && activeGrainlineItem.project) {
+    const arrowMode: GrainlineArrowMode = mode === "none" ? "none" : (mode === "end" ? "end" : "both");
+    updateSelectedGrainlineArrows(arrowMode);
+  }
+  saveSettings();
+}
+
+export function setTraceIsGrainline(isGl: boolean) {
+  settings.traceIsGrainline = isGl;
+  saveSettings();
 }
 
 export function cancelActiveTrace() {
@@ -249,6 +461,383 @@ export function deleteLastTracePoint() {
     }
     pushHistory();
   }
+}
+
+export let guidelinesGroup: paper.Group | null = null;
+export let liveGuidelineGroup: paper.Group | null = null;
+
+export function clearGuidelinesOverlay() {
+  if (guidelinesGroup) {
+    guidelinesGroup.remove();
+    guidelinesGroup = null;
+  }
+  clearLiveGuidelinePreview();
+}
+
+export function clearLiveGuidelinePreview() {
+  if (liveGuidelineGroup) {
+    liveGuidelineGroup.remove();
+    liveGuidelineGroup = null;
+  }
+}
+
+export function renderLiveGuidelinePreview(startPt: paper.Point, endPt: paper.Point) {
+  clearLiveGuidelinePreview();
+  if (!paperScope || !paperScope.project) return;
+  liveGuidelineGroup = new paperScope.Group();
+  liveGuidelineGroup.data = { isHelper: true };
+
+  const zoom = paperScope.view.zoom || settings.zoom || 1;
+  const line = new paperScope.Path.Line(startPt, endPt);
+  line.strokeColor = new paperScope.Color('#2563eb');
+  line.strokeWidth = 2 / zoom;
+  line.dashArray = [5 / zoom, 4 / zoom];
+  line.strokeScaling = false;
+  line.data = { isHelper: true };
+  liveGuidelineGroup.addChild(line);
+
+  const unit = settings.fabricDimensions.unit || "in";
+  const ppi = unit === "in" ? 96 : 96 / 2.54;
+  const dist = (startPt.getDistance(endPt) / ppi).toFixed(2);
+  const dir = endPt.subtract(startPt);
+  let a = (Math.atan2(-dir.y, dir.x) * 180) / Math.PI;
+  if (a < 0) a += 360;
+  if (a === 360) a = 0;
+  const angle = Math.round(a);
+
+  const mid = startPt.add(endPt).divide(2);
+  const text = new paperScope.PointText({
+    point: mid.add(new paperScope.Point(0, -12 / zoom)),
+    content: `${dist}${unit} ${angle}°`,
+    fillColor: new paperScope.Color('#2563eb'),
+    fontSize: 12 / zoom,
+    fontFamily: 'sans-serif',
+    justification: 'center'
+  });
+  text.data = { isHelper: true };
+  liveGuidelineGroup.addChild(text);
+
+  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+  if (topLayer) topLayer.addChild(liveGuidelineGroup);
+  liveGuidelineGroup.bringToFront();
+}
+
+export function updateGuidelinesOverlay() {
+  if (!paperScope || !paperScope.project) return;
+  if (guidelinesGroup) {
+    guidelinesGroup.remove();
+    guidelinesGroup = null;
+  }
+  if (settings.activeTool !== "guideline" && settings.guidelines.length === 0) return;
+
+  guidelinesGroup = new paperScope.Group();
+  guidelinesGroup.data = { isHelper: true };
+  const zoom = paperScope.view.zoom || settings.zoom || 1;
+
+  settings.guidelines.forEach((gl, idx) => {
+    const isSelected = idx === settings.selectedGuidelineIndex && settings.activeTool === "guideline";
+    const p0 = new paperScope!.Point(gl.points[0].x, gl.points[0].y);
+    const p1 = new paperScope!.Point(gl.points[1].x, gl.points[1].y);
+    if (p0.getDistance(p1) === 0) return;
+
+    const strokeCol = isSelected ? '#2563eb' : EDIT_ANNOTATION_COLOR;
+    const ppi = gl.unit === "in" ? 96 : 96 / 2.54;
+    const dist = (p0.getDistance(p1) / ppi).toFixed(2);
+    gl.distance = dist;
+
+    const dx = p1.x - p0.x;
+    const dy = p1.y - p0.y;
+    let a = (Math.atan2(-dy, dx) * 180) / Math.PI;
+    if (a < 0) a += 360;
+    if (a === 360) a = 0;
+    const angle = Math.round(a);
+
+    // Hit-target line
+    const hitLine = new paperScope!.Path.Line(p0, p1);
+    hitLine.strokeColor = new paperScope!.Color(0, 0, 0, 0.001);
+    hitLine.strokeWidth = 28 / zoom;
+    hitLine.data = { isGuidelineLine: true, lineIndex: idx, isHelper: true };
+    guidelinesGroup!.addChild(hitLine);
+
+    // Visible guideline
+    const mainLine = new paperScope!.Path.Line(p0, p1);
+    mainLine.strokeColor = new paperScope!.Color(strokeCol);
+    mainLine.strokeWidth = 2 / zoom;
+    mainLine.dashArray = [6 / zoom, 4 / zoom];
+    mainLine.strokeScaling = false;
+    mainLine.data = { isHelper: true };
+    guidelinesGroup!.addChild(mainLine);
+
+    const dir = p1.subtract(p0).normalize();
+    const arrowLen = 14 / zoom;
+    const arrowAngle = 25;
+    const arrowPt = gl.arrowEndIndex === 1 ? p1 : p0;
+    const arrowDir = gl.arrowEndIndex === 1 ? dir : dir.multiply(-1);
+
+    const left = arrowDir.rotate(180 - arrowAngle).multiply(arrowLen);
+    const right = arrowDir.rotate(180 + arrowAngle).multiply(arrowLen);
+    const head = new paperScope!.Path([arrowPt.add(left), arrowPt, arrowPt.add(right)]);
+    head.strokeColor = new paperScope!.Color(strokeCol);
+    head.strokeWidth = 2 / zoom;
+    head.strokeScaling = false;
+    head.data = { isHelper: true };
+    guidelinesGroup!.addChild(head);
+
+    // Handles at both ends (when active tool is guideline)
+    if (settings.activeTool === "guideline") {
+      [p0, p1].forEach((pt, hIdx) => {
+        const handle = new paperScope!.Path.Circle({
+          center: pt,
+          radius: (isSelected ? 7 : 5) / zoom,
+          fillColor: new paperScope!.Color('#ffffff'),
+          strokeColor: new paperScope!.Color(strokeCol),
+          strokeWidth: 2 / zoom,
+          strokeScaling: false,
+        });
+        handle.data = { isGuidelineHandle: true, lineIndex: idx, handleIndex: hIdx, isHelper: true };
+        guidelinesGroup!.addChild(handle);
+      });
+    }
+
+    // Label with distance & angle
+    const mid = p0.add(p1).divide(2);
+    const normal = dir.rotate(-90);
+    const labelPos = mid.add(normal.multiply(14 / zoom));
+    const label = new paperScope!.PointText({
+      point: labelPos,
+      content: `${dist}${gl.unit} ${angle}°`,
+      fillColor: new paperScope!.Color(strokeCol),
+      fontSize: 12 / zoom,
+      fontFamily: 'sans-serif',
+      justification: 'center'
+    });
+    label.data = { isHelper: true };
+    guidelinesGroup!.addChild(label);
+  });
+
+  const topLayer = paperScope.project.layers[paperScope.project.layers.length - 1];
+  if (topLayer) topLayer.addChild(guidelinesGroup);
+  guidelinesGroup.bringToFront();
+}
+
+export function addGuideline(startPt: paper.Point, endPt: paper.Point, unit: "in" | "cm" = "in") {
+  pushHistory();
+  const ppi = unit === "in" ? 96 : 96 / 2.54;
+  const dist = (startPt.getDistance(endPt) / ppi).toFixed(2);
+  settings.guidelines.push({
+    points: [
+      { x: startPt.x, y: startPt.y },
+      { x: endPt.x, y: endPt.y }
+    ],
+    distance: dist,
+    unit,
+    arrowEndIndex: 1
+  });
+  settings.selectedGuidelineIndex = settings.guidelines.length - 1;
+  saveSettings();
+  updateGuidelinesOverlay();
+}
+
+export function deleteSelectedGuideline() {
+  if (settings.selectedGuidelineIndex >= 0 && settings.selectedGuidelineIndex < settings.guidelines.length) {
+    pushHistory();
+    settings.guidelines.splice(settings.selectedGuidelineIndex, 1);
+    settings.selectedGuidelineIndex = -1;
+    saveSettings();
+    updateGuidelinesOverlay();
+  }
+}
+
+export function updateSelectedGuidelineDistance(val: number | string) {
+  const idx = settings.selectedGuidelineIndex;
+  if (idx < 0 || idx >= settings.guidelines.length || !paperScope) return;
+  const num = typeof val === "string" ? parseFloat(val) : val;
+  if (isNaN(num) || num <= 0) return;
+  const gl = settings.guidelines[idx];
+  const p0 = new paperScope.Point(gl.points[0].x, gl.points[0].y);
+  const p1 = new paperScope.Point(gl.points[1].x, gl.points[1].y);
+  const dir = p1.subtract(p0).normalize();
+  const ppi = gl.unit === "in" ? 96 : 96 / 2.54;
+  const newP1 = p0.add(dir.multiply(num * ppi));
+  gl.points[1] = { x: newP1.x, y: newP1.y };
+  gl.distance = num.toString();
+  saveSettings();
+  updateGuidelinesOverlay();
+}
+
+export function updateSelectedGuidelineAngle(angleDeg: number) {
+  const idx = settings.selectedGuidelineIndex;
+  if (idx < 0 || idx >= settings.guidelines.length || !paperScope) return;
+  const gl = settings.guidelines[idx];
+  const p0 = new paperScope.Point(gl.points[0].x, gl.points[0].y);
+  const p1 = new paperScope.Point(gl.points[1].x, gl.points[1].y);
+  const len = p0.getDistance(p1);
+  const rad = (-angleDeg * Math.PI) / 180;
+  const newP1 = p0.add(new paperScope.Point(Math.cos(rad) * len, Math.sin(rad) * len));
+  gl.points[1] = { x: newP1.x, y: newP1.y };
+  saveSettings();
+  updateGuidelinesOverlay();
+}
+
+export function flipSelectedGuidelineArrow() {
+  const idx = settings.selectedGuidelineIndex;
+  if (idx < 0 || idx >= settings.guidelines.length) return;
+  settings.guidelines[idx].arrowEndIndex = settings.guidelines[idx].arrowEndIndex === 1 ? 0 : 1;
+  saveSettings();
+}
+
+export let activeRectangleItem: paper.Path | null = null;
+
+export function setActiveRectangleItem(item: paper.Path | null) {
+  activeRectangleItem = item;
+}
+
+export function getSelectedRectangleItem(): paper.Path | null {
+  if (activeRectangleItem && !activeRectangleItem.parent) {
+    activeRectangleItem = null;
+  }
+  if (activeRectangleItem && activeRectangleItem.selected) {
+    return activeRectangleItem;
+  }
+  if (paperScope?.project) {
+    const selected = paperScope.project.selectedItems.find(
+      (i) => (i.className === 'Path' || i.className === 'Shape') && i.data?.isRectangle && !i.data?.isHelper
+    );
+    if (selected) {
+      activeRectangleItem = selected as paper.Path;
+      return activeRectangleItem;
+    }
+  }
+  return null;
+}
+
+export let liveRectanglePreview: paper.Path.Rectangle | null = null;
+
+export function renderLiveRectanglePreview(start: paper.Point, current: paper.Point) {
+  clearLiveRectanglePreview();
+  if (!paperScope || !paperScope.project) return;
+  const from = new paperScope.Point(Math.min(start.x, current.x), Math.min(start.y, current.y));
+  const to = new paperScope.Point(Math.max(start.x, current.x), Math.max(start.y, current.y));
+  liveRectanglePreview = new paperScope.Path.Rectangle(from, to);
+  liveRectanglePreview.strokeColor = new paperScope.Color(EDIT_ANNOTATION_COLOR);
+  liveRectanglePreview.strokeWidth = 1;
+  liveRectanglePreview.dashArray = [4, 4];
+  liveRectanglePreview.strokeScaling = false;
+  liveRectanglePreview.data = { isHelper: true };
+}
+
+export function clearLiveRectanglePreview() {
+  if (liveRectanglePreview) {
+    liveRectanglePreview.remove();
+    liveRectanglePreview = null;
+  }
+}
+
+export function createRectangle(
+  width?: number,
+  height?: number,
+  unit?: "in" | "cm",
+  pos?: paper.Point
+): paper.Path | null {
+  if (!paperScope || !paperScope.project) return null;
+
+  pushHistory();
+  const u = unit || settings.rectangleUnit || "in";
+  const ppi = u === "in" ? 96 : 96 / 2.54;
+  const w = width !== undefined ? width : parseFloat(settings.rectangleWidth) || 4;
+  const h = height !== undefined ? height : parseFloat(settings.rectangleHeight) || 4;
+  const wPx = Math.max(1, w * ppi);
+  const hPx = Math.max(1, h * ppi);
+
+  const center = pos || getWorkspaceCenter();
+  const from = new paperScope.Point(center.x - wPx / 2, center.y - hPx / 2);
+  const to = new paperScope.Point(center.x + wPx / 2, center.y + hPx / 2);
+
+  const rect = new paperScope.Path.Rectangle(from, to);
+  rect.strokeColor = new paperScope.Color(0, 0, 0);
+  rect.strokeWidth = 1;
+  rect.strokeScaling = false;
+  rect.data = { isRectangle: true };
+  rect.name = "Rectangle";
+
+  const activeLayer = getActiveLayer();
+  if (activeLayer) {
+    activeLayer.addChild(rect);
+  }
+
+  paperScope.project.deselectAll();
+  rect.selected = true;
+  setActiveRectangleItem(rect);
+
+  settings.rectangleWidth = w.toFixed(2);
+  settings.rectangleHeight = h.toFixed(2);
+  settings.rectangleUnit = u;
+  saveSettings();
+  return rect;
+}
+
+export function updateSelectedRectangleDimensions(widthVal?: number | string, heightVal?: number | string): paper.Path | null {
+  if (widthVal !== undefined) {
+    settings.rectangleWidth = typeof widthVal === "number" ? widthVal.toFixed(2) : widthVal;
+  }
+  if (heightVal !== undefined) {
+    settings.rectangleHeight = typeof heightVal === "number" ? heightVal.toFixed(2) : heightVal;
+  }
+
+  const rect = getSelectedRectangleItem();
+  if (rect && paperScope) {
+    pushHistory();
+    const u = settings.rectangleUnit || "in";
+    const ppi = u === "in" ? 96 : 96 / 2.54;
+    const w = Math.max(0.01, parseFloat(settings.rectangleWidth) || 0.01);
+    const h = Math.max(0.01, parseFloat(settings.rectangleHeight) || 0.01);
+    const wPx = w * ppi;
+    const hPx = h * ppi;
+
+    const topLeft = rect.bounds.topLeft;
+    rect.removeSegments();
+    rect.add(topLeft);
+    rect.add(new paperScope.Point(topLeft.x + wPx, topLeft.y));
+    rect.add(new paperScope.Point(topLeft.x + wPx, topLeft.y + hPx));
+    rect.add(new paperScope.Point(topLeft.x, topLeft.y + hPx));
+    rect.closed = true;
+
+    updateLayoutSelectionBoxes();
+    saveSettings();
+    return rect;
+  } else {
+    return createRectangle();
+  }
+}
+
+export function toggleRectangleUnit() {
+  const oldUnit = settings.rectangleUnit || "in";
+  const newUnit = oldUnit === "in" ? "cm" : "in";
+  settings.rectangleUnit = newUnit;
+
+  const rect = getSelectedRectangleItem();
+  if (rect) {
+    const ppi = newUnit === "in" ? 96 : 96 / 2.54;
+    settings.rectangleWidth = (rect.bounds.width / ppi).toFixed(2);
+    settings.rectangleHeight = (rect.bounds.height / ppi).toFixed(2);
+  } else {
+    const factor = newUnit === "cm" ? 2.54 : 1 / 2.54;
+    const w = parseFloat(settings.rectangleWidth) || 4;
+    const h = parseFloat(settings.rectangleHeight) || 4;
+    settings.rectangleWidth = (w * factor).toFixed(2);
+    settings.rectangleHeight = (h * factor).toFixed(2);
+  }
+  saveSettings();
+}
+
+export function deleteSelectedRectangle(): boolean {
+  const rect = getSelectedRectangleItem();
+  if (!rect) return false;
+  pushHistory();
+  rect.remove();
+  activeRectangleItem = null;
+  saveSettings();
+  return true;
 }
 
 export type GrainlineArrowMode = "none" | "start" | "end" | "both";
@@ -324,7 +913,7 @@ export function setActiveStampItem(item: paper.Item | null) {
 }
 
 export function getSelectedStampItem(): paper.Item | null {
-  if (activeStampItem && activeStampItem.data?.isStamp) {
+  if (activeStampItem && activeStampItem.data?.isStamp && activeStampItem.selected && activeStampItem.project === paperScope?.project) {
     return activeStampItem;
   }
   if (paperScope) {
@@ -353,9 +942,19 @@ export function rotateSelectedStamp(deg: number = 90) {
 export function getWorkspaceCenter(): paper.Point {
   const w = settings.fabricDimensions.width;
   const l = settings.fabricDimensions.length;
-  const wPx = settings.fabricDimensions.unit === "in" ? w * 96 : (w / 2.54) * 96;
-  const lPx = settings.fabricDimensions.unit === "in" ? l * 96 : (l / 2.54) * 96;
-  return new paperScope!.Point(wPx / 2, lPx / 2);
+  if (w > 0 && l > 0) {
+    const wPx = settings.fabricDimensions.unit === "in" ? w * 96 : (w / 2.54) * 96;
+    const lPx = settings.fabricDimensions.unit === "in" ? l * 96 : (l / 2.54) * 96;
+    return new paperScope!.Point(wPx / 2, lPx / 2);
+  }
+  if (paperScope && paperScope.project) {
+    const active = getActiveLayer();
+    const activeBounds = active ? getLayerContentBounds(active) : null;
+    if (activeBounds && activeBounds.width > 0 && activeBounds.height > 0) {
+      return activeBounds.center;
+    }
+  }
+  return new paperScope!.Point(0, 0);
 }
 
 export function getActiveLayer(): paper.Layer | null {
@@ -370,37 +969,7 @@ export function getActiveLayer(): paper.Layer | null {
 }
 
 export function isLayerLocked(layer: paper.Layer | null | undefined): boolean {
-  if (!layer) return false;
-  return !!layer.locked || (settings.lockedLayerNames?.includes(layer.name) ?? false);
-}
-
-export function setLayerLocked(layer: paper.Layer, locked: boolean) {
-  pushHistory();
-  layer.locked = locked;
-  if (!settings.lockedLayerNames) {
-    settings.lockedLayerNames = [];
-  }
-  if (locked) {
-    if (!settings.lockedLayerNames.includes(layer.name)) {
-      settings.lockedLayerNames.push(layer.name);
-    }
-    for (const item of layer.children) {
-      item.selected = false;
-    }
-    clearPathHandles();
-    if (activeGrainlineItem && activeGrainlineItem.layer === layer) {
-      setActiveGrainlineItem(null);
-    }
-    if (activeStampItem && activeStampItem.layer === layer) {
-      setActiveStampItem(null);
-    }
-    if (activeSeamAllowancePath && activeSeamAllowancePath.layer === layer) {
-      setActiveSeamAllowancePath(null, -1);
-    }
-  } else {
-    settings.lockedLayerNames = settings.lockedLayerNames.filter(n => n !== layer.name);
-  }
-  saveSettings();
+  return false;
 }
 
 export function isLayerVisible(layer: paper.Layer | null | undefined): boolean {
@@ -423,9 +992,6 @@ export function setLayerVisible(layer: paper.Layer, visible: boolean) {
     for (const item of layer.children) {
       item.selected = false;
     }
-    if (settings.selectedLayerNames) {
-      settings.selectedLayerNames = settings.selectedLayerNames.filter(n => n !== layer.name);
-    }
     clearPathHandles();
   } else {
     settings.hiddenLayerNames = settings.hiddenLayerNames.filter(n => n !== layer.name);
@@ -435,13 +1001,8 @@ export function setLayerVisible(layer: paper.Layer, visible: boolean) {
 
 export function getSelectedLayers(): paper.Layer[] {
   if (!paperScope || !paperScope.project) return [];
-  const layers = paperScope.project.layers.filter(l => l.name !== 'Background' && isLayerVisible(l) && !isLayerLocked(l));
-  if (settings.selectedLayerNames && settings.selectedLayerNames.length > 0) {
-    const matched = layers.filter(l => settings.selectedLayerNames!.includes(l.name));
-    if (matched.length > 0) return matched;
-  }
   const active = getActiveLayer();
-  return (active && isLayerVisible(active) && !isLayerLocked(active)) ? [active] : [];
+  return (active && isLayerVisible(active)) ? [active] : [];
 }
 
 function getItemsToTransform(): paper.Item[] {
@@ -1037,8 +1598,8 @@ export function autofitPieces(): AutofitResult {
     l.children.some(c => c.name !== 'fabricBoundary' && !c.data?.isHelper && c.visible !== false)
   );
 
-  if (layers.length === 0) {
-    return { placedCount: 0, unplacedNames: [], usedWidthPx: 0, usedLengthPx: 0 };
+  if (layers.length === 0 || settings.fabricDimensions.width <= 0 || settings.fabricDimensions.length <= 0) {
+    return { placedCount: 0, unplacedNames: layers.map(l => l.name), usedWidthPx: 0, usedLengthPx: 0 };
   }
 
   pushHistory();
@@ -1665,11 +2226,6 @@ export function moveSelectionToGroup(targetGroupName: string): paper.Layer | nul
 
   targetLayer.activate();
   settings.activeLayerName = targetLayer.name;
-  if (settings.selectedLayerNames && settings.selectedLayerNames.length > 0) {
-    if (!settings.selectedLayerNames.includes(targetLayer.name)) {
-      settings.selectedLayerNames.push(targetLayer.name);
-    }
-  }
 
   clearPathHandles();
   updatePathHandles();
@@ -1693,6 +2249,13 @@ export interface PatternGroup {
   lines: EditLine[]; texts: EditText[]; stamps: EditStamp[];
 }
 
+export interface EditGuideline {
+  points: [{ x: number; y: number }, { x: number; y: number }];
+  distance: string;
+  unit: "in" | "cm";
+  arrowEndIndex: 0 | 1;
+}
+
 export interface EditSettings {
   zoom: number;
   panX: number;
@@ -1700,11 +2263,9 @@ export interface EditSettings {
 
   paperJSON?: string;
   activeLayerName?: string;
-  selectedLayerNames?: string[];
-  lockedLayerNames?: string[];
   hiddenLayerNames?: string[];
 
-  activeTool: "select" | "trace" | "notch" | "grainline" | "text" | "stamp" | "seam_allowance" | "mirror" | "duplicate" | "alter" | "layout";
+  activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "text" | "stamp" | "seam_allowance" | "mirror" | "duplicate" | "alter" | "layout";
   duplicateMode?: "duplicate" | "linked_mirror" | "unfold" | "mirror_line";
   selectTarget?: "path" | "segment";
   selectTool?: "pointer" | "lasso" | "box";
@@ -1729,10 +2290,19 @@ export interface EditSettings {
   isSelectingFoldLine?: boolean;
   currentTracePathId?: string;
 
+  traceArrowMode: "none" | "end" | "both";
+  traceIsGrainline: boolean;
+  guidelines: EditGuideline[];
+  selectedGuidelineIndex: number;
+
+  rectangleWidth: string;
+  rectangleHeight: string;
+  rectangleUnit: "in" | "cm";
+
   currentStampIcon: string;
   stampSize: number;
   stampRotation: number;
-  notchType: 1 | 2 | 3;
+  notchType: number;
   grainlineArrows: GrainlineArrowMode;
   currentText: string;
   textFontSize: number;
@@ -1755,8 +2325,6 @@ export const defaultSettings: EditSettings = {
   zoom: 1,
   panX: 0,
   panY: 0,
-  selectedLayerNames: [],
-  lockedLayerNames: [],
   hiddenLayerNames: [],
   
   activeTool: "select",
@@ -1774,6 +2342,15 @@ export const defaultSettings: EditSettings = {
   isAddingPoint: false,
   currentTracePoints: [],
 
+  traceArrowMode: "none",
+  traceIsGrainline: false,
+  guidelines: [],
+  selectedGuidelineIndex: -1,
+
+  rectangleWidth: "4.00",
+  rectangleHeight: "4.00",
+  rectangleUnit: "in",
+
   currentStampIcon: "svg-buttonhole",
   stampSize: 32,
   stampRotation: 0,
@@ -1787,8 +2364,8 @@ export const defaultSettings: EditSettings = {
   seamAllowanceUnit: "in",
 
   fabricDimensions: {
-    width: 45,
-    length: 72,
+    width: 0,
+    length: 0,
     unit: "in",
     crossGrainAxis: "width",
     directional: false,
@@ -1798,7 +2375,12 @@ export const defaultSettings: EditSettings = {
 
 export const settings: EditSettings = JSON.parse(JSON.stringify(defaultSettings));
 
-let historyStack: string[] = [];
+export interface HistoryEntry {
+  stateStr: string;
+  label: string;
+}
+
+let historyStack: HistoryEntry[] = [];
 let historyIndex = -1;
 
 function purgeHelperAndBackgroundItems() {
@@ -1811,7 +2393,25 @@ function purgeHelperAndBackgroundItems() {
   staleHelpers.forEach(i => i.remove());
 }
 
-export function pushHistory() {
+function getDefaultActionLabel(tool: string): string {
+  switch (tool) {
+    case "select": return "Move Selection";
+    case "node": return "Edit Nodes";
+    case "trace": return "Pen Line";
+    case "rectangle": return "Rectangle";
+    case "notch": return "Add Notch";
+    case "guideline": return "Guideline";
+    case "text": return "Text Label";
+    case "stamp": return "Stamp";
+    case "seam_allowance": return "Seam Allowance";
+    case "duplicate": return "Duplicate Piece";
+    case "alter": return "Alteration";
+    case "layout": return "Fabric Layout";
+    default: return "Edit Action";
+  }
+}
+
+export function pushHistory(actionLabel?: string) {
   clearSeamSegmentHighlight();
   clearTraceNodeMarkers();
   clearPathHandles();
@@ -1829,10 +2429,11 @@ export function pushHistory() {
     });
   }
   
+  const label = actionLabel || getDefaultActionLabel(settings.activeTool);
   const stateStr = JSON.stringify(settings);
-  if (historyIndex >= 0 && historyStack[historyIndex] === stateStr) return;
+  if (historyIndex >= 0 && historyStack[historyIndex] && historyStack[historyIndex].stateStr === stateStr) return;
   historyStack = historyStack.slice(0, historyIndex + 1);
-  historyStack.push(stateStr);
+  historyStack.push({ stateStr, label });
   if (historyStack.length > 50) historyStack.shift();
   historyIndex = historyStack.length - 1;
   if (settings.activeTool === "layout") {
@@ -1844,7 +2445,7 @@ export function pushHistory() {
 export function undo(): boolean {
   if (historyIndex > 0) {
     historyIndex--;
-    const snapshot = JSON.parse(historyStack[historyIndex]);
+    const snapshot = JSON.parse(historyStack[historyIndex].stateStr);
     Object.assign(settings, snapshot);
     if (settings.paperJSON && paperScope) {
       paperScope.project.clear();
@@ -1879,7 +2480,7 @@ export function canRedo(): boolean {
 export function redo(): boolean {
   if (historyIndex < historyStack.length - 1) {
     historyIndex++;
-    const snapshot = JSON.parse(historyStack[historyIndex]);
+    const snapshot = JSON.parse(historyStack[historyIndex].stateStr);
     Object.assign(settings, snapshot);
     if (settings.paperJSON && paperScope) {
       paperScope.project.clear();
@@ -1902,6 +2503,47 @@ export function redo(): boolean {
   }
   return false;
 }
+
+export function goToHistoryIndex(targetIndex: number): boolean {
+  if (targetIndex < 0 || targetIndex >= historyStack.length || targetIndex === historyIndex) {
+    return false;
+  }
+  historyIndex = targetIndex;
+  const snapshot = JSON.parse(historyStack[historyIndex].stateStr);
+  Object.assign(settings, snapshot);
+  if (settings.paperJSON && paperScope) {
+    paperScope.project.clear();
+    paperScope.project.importJSON(settings.paperJSON);
+    purgeHelperAndBackgroundItems();
+    for (const l of paperScope.project.layers) {
+      l.locked = isLayerLocked(l);
+      l.visible = isLayerVisible(l);
+    }
+  }
+  clearTraceNodeMarkers();
+  clearPathHandles();
+  if (settings.activeTool === "layout") {
+    updateLayoutSelectionBoxes();
+  } else {
+    clearLayoutSelectionBoxes();
+  }
+  saveSettings();
+  return true;
+}
+
+export function resetHistory(initialLabel = "Initial") {
+  historyStack = [{ stateStr: JSON.stringify(settings), label: initialLabel }];
+  historyIndex = 0;
+}
+
+export function getHistoryList(): { label: string; index: number; isCurrent: boolean }[] {
+  return historyStack.map((item, idx) => ({
+    label: item.label,
+    index: idx,
+    isCurrent: idx === historyIndex
+  }));
+}
+
 
 export function deleteSelected() {
   if (!paperScope || !paperScope.project) return;
@@ -2062,7 +2704,6 @@ export function duplicateSelection(item?: paper.Item): paper.Item[] {
   newLayer.name = getUniqueLayerName(`${sourceLayer.name || "Group"} Copy`);
   newLayer.activate();
   settings.activeLayerName = newLayer.name;
-  settings.selectedLayerNames = [newLayer.name];
 
   const offsetDistance = 24;
   const pivot = sourceBounds.center;
@@ -2112,7 +2753,6 @@ export function createLinkedMirror(item?: paper.Item): paper.Item | null {
   newLayer.name = getUniqueLayerName(`${sourceLayer.name || "Group"} Mirror`);
   newLayer.activate();
   settings.activeLayerName = newLayer.name;
-  settings.selectedLayerNames = [newLayer.name];
 
   const offsetDistance = 24;
   const pivot = sourceBounds.center;
@@ -2276,8 +2916,7 @@ export async function loadSettings(fileName: string) {
     Object.assign(settings, JSON.parse(JSON.stringify(defaultSettings)));
     if (paperScope) paperScope.project.clear();
   }
-  historyStack = [JSON.stringify(settings)];
-  historyIndex = 0;
+  resetHistory("Initial");
 }
 
 export function exportSVG(): string {
@@ -2297,6 +2936,11 @@ export function exportSVG(): string {
         index: item.parent ? item.parent.children.indexOf(item) : -1
       });
       item.remove();
+    } else if (item.className === 'Path' || item.className === 'CompoundPath' || item.className === 'Shape') {
+      if (!item.strokeColor && !item.fillColor) {
+        item.strokeColor = new paperScope!.Color('black');
+        item.strokeWidth = 1;
+      }
     }
   });
 
@@ -2354,7 +2998,109 @@ export function exportSVG(): string {
     svg = svg.replace(/<svg/, `<svg height="${hPt}pt"`);
   }
 
+  // Preserve exact layer/group names on top-level groups and remove Background group
+  try {
+    const parser = new DOMParser();
+    const doc = parser.parseFromString(svg, "image/svg+xml");
+    if (doc.documentElement) {
+      doc.querySelectorAll('g[id="Background"]').forEach(el => el.remove());
+
+      const realLayers = paperScope.project.layers.filter(
+        l => l.name !== "Background" && l.children.filter(c => !c.data?.isHelper && c.name !== 'fabricBoundary').length > 0
+      );
+      const topGroups = Array.from(doc.documentElement.children).filter(
+        el => el.tagName.toLowerCase() === 'g'
+      );
+      topGroups.forEach((g, idx) => {
+        if (idx < realLayers.length) {
+          const layerName = realLayers[idx].name;
+          if (layerName) {
+            g.setAttribute("id", layerName);
+            g.setAttribute("data-group-name", layerName);
+          }
+        }
+      });
+      svg = new XMLSerializer().serializeToString(doc);
+    }
+  } catch (e) {
+    console.warn("Could not post-process exported SVG with DOMParser:", e);
+  }
+
   return svg;
+}
+
+export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: string): paper.Layer[] {
+  if (!paperScope || !paperScope.project) return [];
+  const project = paperScope.project;
+
+  const childGroups = importedRoot.children
+    ? (importedRoot.children.filter(
+        c => c.className === "Group" && c.name !== "Background"
+      ) as paper.Group[])
+    : [];
+
+  const createdLayers: paper.Layer[] = [];
+
+  if (childGroups.length > 0) {
+    childGroups.forEach((group, idx) => {
+      const groupName = group.name || (group.data && group.data.groupName) || `Group ${idx + 1}`;
+      const layer = new paperScope!.Layer({ name: groupName });
+      const children = [...group.children];
+      children.forEach(child => {
+        layer.addChild(child);
+      });
+      createdLayers.push(layer);
+    });
+
+    const remainingChildren = [...(importedRoot.children || [])].filter(
+      c => c.className !== "Group" &&
+           c.name !== "fabricBoundary" &&
+           !c.data?.isHelper &&
+           !c.clipMask &&
+           !(c.className === 'Shape' && !c.strokeColor && !c.fillColor) &&
+           (c.strokeColor || c.fillColor || (c.className === 'Path' && (c as paper.Path).segments?.length > 0))
+    );
+    if (remainingChildren.length > 0) {
+      const looseLayer = new paperScope.Layer({ name: fallbackName || "Imported Items" });
+      remainingChildren.forEach(child => {
+        if (!child.strokeColor && !child.fillColor) {
+          child.strokeColor = new paperScope!.Color('black');
+          child.strokeWidth = 1;
+        }
+        looseLayer.addChild(child);
+      });
+      createdLayers.push(looseLayer);
+    }
+
+    if (importedRoot.parent) importedRoot.remove();
+  } else {
+    const targetLayer = new paperScope.Layer({ name: fallbackName || "Base Pattern" });
+    const children = [...(importedRoot.children || [importedRoot])];
+    children.forEach(child => {
+      if (child !== importedRoot) {
+        if (!child.strokeColor && !child.fillColor) {
+          child.strokeColor = new paperScope!.Color('black');
+          child.strokeWidth = 1;
+        }
+        targetLayer.addChild(child);
+      }
+    });
+    if (importedRoot.parent) importedRoot.remove();
+    createdLayers.push(targetLayer);
+  }
+
+  // Remove any empty layers left behind (such as Paper.js initial default layer)
+  const emptyLayers = project.layers.filter(
+    l => !createdLayers.includes(l) && l.name !== "Background" && l.children.length === 0
+  );
+  emptyLayers.forEach(l => l.remove());
+
+  if (createdLayers.length > 0) {
+    createdLayers[0].activate();
+    settings.activeLayerName = createdLayers[0].name;
+  }
+
+  return createdLayers;
 }
 
 export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: number | null; hPx: number | null; viewBoxStr: string | null } {
@@ -2366,6 +3112,14 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
   const viewBoxStr = svgEl.getAttribute("viewBox");
   const widthStr = svgEl.getAttribute("width") || "";
   const heightStr = svgEl.getAttribute("height") || "";
+
+  // 0. Preserve group names from data-group-name or inkscape:label
+  Array.from(doc.querySelectorAll("g")).forEach(g => {
+    const groupName = g.getAttribute("data-group-name") || g.getAttribute("inkscape:label");
+    if (groupName) {
+      g.setAttribute("id", groupName);
+    }
+  });
 
   // 1. Remove all hidden elements via CSS in <style> tags
   const styleTags = Array.from(doc.querySelectorAll("style"));

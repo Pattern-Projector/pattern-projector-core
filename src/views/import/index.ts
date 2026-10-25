@@ -732,7 +732,7 @@ export function renderImportView(): ViewResult {
         e.preventDefault();
         clearSelectedPaths();
       }
-    } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === "z") {
+    } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key.toLowerCase() === "z" || e.key.toLowerCase() === "u" || e.code === "KeyZ" || e.code === "KeyU")) {
       e.preventDefault();
       undoDeletedPaths();
     }

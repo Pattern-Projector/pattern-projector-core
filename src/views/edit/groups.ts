@@ -1,4 +1,5 @@
-import { el } from "@/lib/dom";
+import { el, showToast } from "@/lib/dom";
+import { state } from "@/state";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderStepper } from "@/components/stepper";
@@ -109,14 +110,15 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
               }
             });
 
-            // Center on fabric
-            item.position = new Engine.paperScope!.Point(
-              (Engine.settings.fabricDimensions.width * 96) / 2,
-              (Engine.settings.fabricDimensions.length * 96) / 2
-            );
+            // Center on fabric if set
+            if (Engine.settings.fabricDimensions.width > 0 && Engine.settings.fabricDimensions.length > 0) {
+              item.position = new Engine.paperScope!.Point(
+                (Engine.settings.fabricDimensions.width * 96) / 2,
+                (Engine.settings.fabricDimensions.length * 96) / 2
+              );
+            }
 
-            newLayer.name = file.name;
-            Engine.settings.activeLayerName = newLayer.name;
+            Engine.unpackImportedSvgLayers(item, file.name);
             Engine.saveSettings();
             if (opts?.renderDrawings) opts.renderDrawings();
             Engine.paperScope!.view.update();
@@ -153,11 +155,36 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
       title: "Alterations",
       onclick: () => {
         if (opts?.onToggleCollapse) opts.onToggleCollapse();
+        isAlterationsSectionOpen = true;
         isActionMenuOpen = true;
+      },
+      style: "width: 24px; height: 24px; margin-top: 0.5rem; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
+    }, [
+      el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["auto_fix_high"])
+    ]);
+
+    const historyCollapsedBtn = el("button", {
+      class: "btn-icon-sm",
+      title: "History",
+      onclick: () => {
+        if (opts?.onToggleCollapse) opts.onToggleCollapse();
+        isHistorySectionOpen = true;
+      },
+      style: "width: 24px; height: 24px; margin-top: 0.25rem; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
+    }, [
+      el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["history"])
+    ]);
+
+    const exportCollapsedBtn = el("button", {
+      class: "btn-icon-sm",
+      title: "Export",
+      onclick: () => {
+        if (opts?.onToggleCollapse) opts.onToggleCollapse();
+        isExportSectionOpen = true;
       },
       style: "width: 24px; height: 24px; margin-top: auto; margin-bottom: 0.5rem; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
     }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["auto_fix_high"])
+      el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["download"])
     ]);
 
     const collapsedPanel = el("div", {
@@ -170,25 +197,49 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
       `
     }, [
       collapseBtn,
-      alterCollapsedBtn
+      alterCollapsedBtn,
+      historyCollapsedBtn,
+      exportCollapsedBtn
     ]);
     return collapsedPanel;
   }
 
-  const header = el("div", {
-    style: `display: flex; align-items: center; justify-content: space-between; padding: 0.5rem; border-bottom: 1px solid var(--border-main);`
+  const groupsToggleBtn = el("button", {
+    class: "btn-icon-sm",
+    style: "width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); padding: 0;",
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      isGroupsSectionOpen = !isGroupsSectionOpen;
+      actions.refresh();
+    }
   }, [
-    el("div", { style: "display: flex; align-items: center; gap: 0.25rem;" }, [
+    el("span", {
+      class: "material-symbols-rounded",
+      style: "font-size: 16px;"
+    }, [isGroupsSectionOpen ? "keyboard_arrow_down" : "keyboard_arrow_right"])
+  ]);
+
+  const header = el("div", {
+    style: `display: flex; align-items: center; justify-content: space-between; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border-main); background: var(--bg-header);`
+  }, [
+    el("div", {
+      style: "display: flex; align-items: center; gap: 0.25rem; cursor: pointer;",
+      onclick: () => {
+        isGroupsSectionOpen = !isGroupsSectionOpen;
+        actions.refresh();
+      }
+    }, [
       collapseBtn,
-      el("span", { style: "font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);" }, ["Groups"])
+      groupsToggleBtn,
+      el("span", { style: "font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);" }, ["Groups"])
     ]),
     el("div", { style: "display: flex; gap: 0.25rem;" }, [
       el("button", {
         class: "btn-icon-sm",
         title: "Import SVG",
         onclick: () => fileInput.click(),
-        style: "width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
-      }, [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["file_open"])]),
+        style: "width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
+      }, [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["file_open"])]),
       el("button", {
         class: "btn-icon-sm",
         title: "Add Empty Group",
@@ -202,8 +253,8 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
             actions.refresh();
           }
         },
-        style: "width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
-      }, [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["add"])]),
+        style: "width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
+      }, [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["add"])]),
     ])
   ]);
 
@@ -214,48 +265,17 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
     const reversedLayers = [...layers].reverse(); // display top-down
     const activeLayer = Engine.getActiveLayer();
 
-    if (!Engine.settings.selectedLayerNames) {
-      Engine.settings.selectedLayerNames = [];
-    }
-
-    const allChecked = layers.length > 0 && layers.every(l => Engine.settings.selectedLayerNames?.includes(l.name));
-    const someChecked = layers.some(l => Engine.settings.selectedLayerNames?.includes(l.name));
-
-    const selectAllCheckbox = el("input", {
-      type: "checkbox",
-      title: "Select All Groups",
-      style: "cursor: pointer; width: 14px; height: 14px; accent-color: var(--primary);",
-      onclick: (e: Event) => {
-        e.stopPropagation();
-        const checkbox = e.target as HTMLInputElement;
-        if (checkbox.checked) {
-          Engine.settings.selectedLayerNames = layers.map(l => l.name);
-        } else {
-          Engine.settings.selectedLayerNames = [];
-        }
-        Engine.saveSettings();
-        opts?.renderDrawings?.();
-        actions.refresh();
-      }
-    }) as HTMLInputElement;
-    selectAllCheckbox.checked = allChecked;
-    selectAllCheckbox.indeterminate = !allChecked && someChecked;
-
-    header.prepend(selectAllCheckbox);
-
     groupRows = reversedLayers.map((layer, idx) => {
       const isActive = layer === activeLayer;
-      const isSelected = Engine.settings.selectedLayerNames?.includes(layer.name) ?? false;
-      const isLocked = Engine.isLayerLocked(layer);
       const isVisible = Engine.isLayerVisible(layer);
       
       const startRenaming = (spanEl: HTMLElement) => {
-        if (isLocked) return;
         const input = el("input", {
           type: "text",
           value: layer.name || `Group ${layers.length - 1 - idx}`,
           style: "flex: 1; min-width: 0; font-size: 0.75rem; padding: 2px 4px; border: 1px solid var(--primary); border-radius: var(--radius); background: var(--card-bg); color: var(--text-main); outline: none;",
-          onclick: (e: Event) => e.stopPropagation()
+          onclick: (e: Event) => e.stopPropagation(),
+          ondblclick: (e: Event) => e.stopPropagation()
         }) as HTMLInputElement;
 
         let finished = false;
@@ -267,14 +287,8 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
             Engine.pushHistory();
             const oldName = layer.name;
             layer.name = newName;
-            if (isActive) {
+            if (layer === Engine.getActiveLayer()) {
               Engine.settings.activeLayerName = newName;
-            }
-            if (Engine.settings.selectedLayerNames) {
-              Engine.settings.selectedLayerNames = Engine.settings.selectedLayerNames.map(n => n === oldName ? newName : n);
-            }
-            if (Engine.settings.lockedLayerNames) {
-              Engine.settings.lockedLayerNames = Engine.settings.lockedLayerNames.map(n => n === oldName ? newName : n);
             }
             if (Engine.settings.hiddenLayerNames) {
               Engine.settings.hiddenLayerNames = Engine.settings.hiddenLayerNames.map(n => n === oldName ? newName : n);
@@ -300,7 +314,7 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
       };
 
       const nameSpan = el("span", {
-        style: `flex: 1; font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; ${!isVisible ? "opacity: 0.4;" : isLocked ? "opacity: 0.75;" : ""}`
+        style: `flex: 1; font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; ${!isVisible ? "opacity: 0.4;" : ""}`
       }, [layer.name || `Group ${layers.length - 1 - idx}`]);
 
       // Double-click to rename
@@ -323,30 +337,8 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
         if (longPressTimer) clearTimeout(longPressTimer);
       };
 
-      const groupCheckbox = el("input", {
-        type: "checkbox",
-        title: isLocked ? "Group is locked" : "Select Group for Transform/Drag",
-        disabled: isLocked,
-        style: `cursor: ${isLocked ? "not-allowed" : "pointer"}; width: 14px; height: 14px; accent-color: var(--primary); opacity: ${isLocked ? "0.4" : "1"};`,
-        onclick: (e: Event) => {
-          e.stopPropagation();
-          const checkbox = e.target as HTMLInputElement;
-          if (!Engine.settings.selectedLayerNames) Engine.settings.selectedLayerNames = [];
-          if (checkbox.checked) {
-            if (!Engine.settings.selectedLayerNames.includes(layer.name)) {
-              Engine.settings.selectedLayerNames.push(layer.name);
-            }
-          } else {
-            Engine.settings.selectedLayerNames = Engine.settings.selectedLayerNames.filter(n => n !== layer.name);
-          }
-          Engine.saveSettings();
-          opts?.renderDrawings?.();
-          actions.refresh();
-        }
-      }) as HTMLInputElement;
-      groupCheckbox.checked = isSelected;
-
       const activeBadge = el("span", {
+        class: "active-badge",
         title: isActive ? "Active group (new items added here)" : "Click row to set active",
         style: `width: 6px; height: 6px; border-radius: 50%; background: ${isActive ? "var(--primary)" : "transparent"}; flex-shrink: 0;`
       });
@@ -357,32 +349,33 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
           display: flex; align-items: center; gap: 0.375rem; padding: 0.375rem 0.5rem;
           cursor: pointer; border-radius: var(--radius); margin: 0 0.25rem;
           transition: background 0.15s;
-          ${isActive ? "background: color-mix(in srgb, var(--primary) 20%, transparent); outline: 1px solid var(--primary);" : isSelected ? "background: color-mix(in srgb, var(--primary) 8%, transparent);" : ""}
+          ${isActive ? "background: color-mix(in srgb, var(--primary) 20%, transparent); outline: 1px solid var(--primary);" : ""}
         `,
         onclick: () => {
-          Engine.pushHistory();
-          layer.activate();
-          Engine.settings.activeLayerName = layer.name;
-          Engine.saveSettings();
-          opts?.renderDrawings?.();
-          actions.refresh();
+          if (layer !== Engine.getActiveLayer()) {
+            Engine.pushHistory();
+            layer.activate();
+            Engine.settings.activeLayerName = layer.name;
+            Engine.saveSettings();
+            opts?.renderDrawings?.();
+            const listEl = row.closest(".groups-list");
+            if (listEl) {
+              listEl.querySelectorAll(".group-row").forEach(r => {
+                (r as HTMLElement).style.background = "";
+                (r as HTMLElement).style.outline = "";
+                const badge = r.querySelector(".active-badge") as HTMLElement;
+                if (badge) badge.style.background = "transparent";
+              });
+            }
+            row.style.background = "color-mix(in srgb, var(--primary) 20%, transparent)";
+            row.style.outline = "1px solid var(--primary)";
+            activeBadge.style.background = "var(--primary)";
+          }
         }
       }, [
         activeBadge,
-        groupCheckbox,
         nameSpan,
         
-        el("button", {
-          style: `width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: ${isLocked ? "var(--primary)" : "var(--text-muted)"};`,
-          title: isLocked ? "Unlock Group" : "Lock Group",
-          onclick: (e: Event) => {
-            e.stopPropagation();
-            Engine.setLayerLocked(layer, !isLocked);
-            actions.refresh();
-            opts?.renderDrawings?.();
-          }
-        }, [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [isLocked ? "lock" : "lock_open"])]),
-
         el("button", {
           style: "width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted);",
           title: "Toggle Visibility",
@@ -395,11 +388,9 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
         }, [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, [isVisible ? "visibility" : "visibility_off"])]),
         
         el("button", {
-          style: `width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: ${isLocked ? "not-allowed" : "pointer"}; color: var(--text-muted); opacity: ${isLocked ? "0.3" : "1"};`,
-          title: isLocked ? "Group is locked" : "Delete Group",
-          disabled: isLocked,
+          style: "width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted);",
+          title: "Delete Group",
           onclick: async (e: Event) => {
-            if (isLocked) return;
             e.stopPropagation();
             if (await confirm("Delete this group?")) {
               Engine.pushHistory();
@@ -415,7 +406,21 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
     });
   }
 
+  const groupsBody = el("div", {
+    class: "groups-list",
+    style: `padding: 0.25rem 0; display: ${isGroupsSectionOpen ? "flex" : "none"}; flex-direction: column; gap: 2px;`
+  }, groupRows.length > 0 ? groupRows : [
+    el("div", { style: "padding: 0.5rem; text-align: center; color: var(--text-muted); font-size: 0.7rem;" }, ["No groups"])
+  ]);
+
+  const groupsSection = el("div", {
+    class: "groups-sidebar-section",
+    style: "display: flex; flex-direction: column;"
+  }, [header, groupsBody]);
+
   const alterationsSection = renderAlterationsSection(actions, opts);
+  const historySection = renderHistorySection(actions, opts);
+  const exportSection = renderExportSection(actions);
 
   const panel = el("div", {
     class: "arrange-groups-panel",
@@ -429,20 +434,26 @@ export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
     `
   }, [
     fileInput,
-    header,
     el("div", {
       style: "flex: 1; overflow-y: auto; display: flex; flex-direction: column;"
     }, [
-      el("div", {
-        style: "padding: 0.25rem 0; display: flex; flex-direction: column; gap: 2px;"
-      }, groupRows),
-      alterationsSection
+      groupsSection,
+      alterationsSection,
+      historySection,
+      exportSection
     ])
   ]);
 
   return panel;
 }
 
+let isGroupsSectionOpen = true;
+let isAlterationsSectionOpen = true;
+let isHistorySectionOpen = true;
+let isExportSectionOpen = true;
+let exportFormat: "svg" | "pdf" = "svg";
+let exportFileName = "";
+let loadAfterExport = false;
 let isActionMenuOpen = false;
 
 function renderAlterationsSection(
@@ -451,28 +462,57 @@ function renderAlterationsSection(
 ): HTMLElement {
   const mode = AlterEngine.alterState.mode;
 
-  const alterHeader = el("div", {
-    style: "display: flex; align-items: center; justify-content: space-between; padding: 0.5rem; border-bottom: 1px solid var(--border-main);"
+  const toggleBtn = el("button", {
+    class: "btn-icon-sm",
+    style: "width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); padding: 0;",
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      isAlterationsSectionOpen = !isAlterationsSectionOpen;
+      actions.refresh();
+    }
   }, [
     el("span", {
-      style: "font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);"
-    }, ["Alterations"]),
+      class: "material-symbols-rounded",
+      style: "font-size: 16px;"
+    }, [isAlterationsSectionOpen ? "keyboard_arrow_down" : "keyboard_arrow_right"])
+  ]);
+
+  const alterHeader = el("div", {
+    style: "display: flex; align-items: center; justify-content: space-between; padding: 0.35rem 0.5rem; border-top: 1px solid var(--border-main); border-bottom: 1px solid var(--border-main); background: var(--bg-header);"
+  }, [
+    el("div", {
+      style: "display: flex; align-items: center; gap: 0.25rem; cursor: pointer;",
+      onclick: () => {
+        isAlterationsSectionOpen = !isAlterationsSectionOpen;
+        actions.refresh();
+      }
+    }, [
+      toggleBtn,
+      el("span", {
+        style: "font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);"
+      }, ["Alterations"])
+    ]),
     el("button", {
       class: "btn-icon-sm",
       title: "Add Alteration",
       onclick: (e: Event) => {
         e.stopPropagation();
+        isAlterationsSectionOpen = true;
         isActionMenuOpen = !isActionMenuOpen;
         actions.refresh();
       },
-      style: `width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; border: none; background: ${isActionMenuOpen ? "var(--bg-hover)" : "none"}; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);`
-    }, [el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["add"])])
+      style: `width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: ${isActionMenuOpen ? "var(--bg-hover)" : "none"}; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);`
+    }, [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["add"])])
   ]);
 
   const container = el("div", {
     class: "alterations-sidebar-section",
-    style: "border-top: 1px solid var(--border-main); background: var(--bg-header); display: flex; flex-direction: column;"
+    style: "display: flex; flex-direction: column;"
   }, [alterHeader]);
+
+  if (!isAlterationsSectionOpen) {
+    return container;
+  }
 
   if (isActionMenuOpen && mode === "none") {
     const actionMenu = el("div", {
@@ -918,13 +958,233 @@ function renderAlterationsSection(
       ]);
 
       container.appendChild(card);
-    } else {
-      container.appendChild(el("div", {
-        style: "padding: 0.5rem; text-align: center; color: var(--text-muted); font-size: 0.7rem;"
-      }, ["Click + to add an alteration."]));
     }
   }
 
   return container;
+}
+
+function renderHistorySection(
+  actions: { refresh: () => void },
+  opts?: GroupsPanelOptions
+): HTMLElement {
+  const toggleBtn = el("button", {
+    class: "btn-icon-sm",
+    style: "width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); padding: 0;",
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      isHistorySectionOpen = !isHistorySectionOpen;
+      actions.refresh();
+    }
+  }, [
+    el("span", {
+      class: "material-symbols-rounded",
+      style: "font-size: 16px;"
+    }, [isHistorySectionOpen ? "keyboard_arrow_down" : "keyboard_arrow_right"])
+  ]);
+
+  const historyHeader = el("div", {
+    style: "display: flex; align-items: center; justify-content: space-between; padding: 0.35rem 0.5rem; border-top: 1px solid var(--border-main); border-bottom: 1px solid var(--border-main); background: var(--bg-header);"
+  }, [
+    el("div", {
+      style: "display: flex; align-items: center; gap: 0.25rem; cursor: pointer;",
+      onclick: () => {
+        isHistorySectionOpen = !isHistorySectionOpen;
+        actions.refresh();
+      }
+    }, [
+      toggleBtn,
+      el("span", {
+        style: "font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);"
+      }, ["History"])
+    ]),
+    el("div", { style: "display: flex; gap: 0.25rem; align-items: center;" }, [
+      el("button", {
+        class: `btn-icon-sm ${!Engine.canUndo() ? "disabled" : ""}`,
+        title: "Undo (⌘Z / ⌘U)",
+        disabled: !Engine.canUndo(),
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          if (AlterEngine.alterState.mode !== "none") {
+            AlterEngine.cancelAlteration();
+            opts?.renderDrawings?.();
+            actions.refresh();
+          } else if (Engine.undo()) {
+            opts?.renderDrawings?.();
+            actions.refresh();
+          }
+        },
+        style: `width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); opacity: ${Engine.canUndo() ? "1" : "0.35"};`
+      }, [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["undo"])]),
+      el("button", {
+        class: `btn-icon-sm ${!Engine.canRedo() ? "disabled" : ""}`,
+        title: "Redo (⌘⇧Z / Ctrl+Y)",
+        disabled: !Engine.canRedo(),
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          if (Engine.redo()) {
+            opts?.renderDrawings?.();
+            actions.refresh();
+          }
+        },
+        style: `width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius); opacity: ${Engine.canRedo() ? "1" : "0.35"};`
+      }, [el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["redo"])])
+    ])
+  ]);
+
+  const historyList = Engine.getHistoryList();
+  const currentIdx = historyList.findIndex(i => i.isCurrent);
+
+  const historyRows = historyList.map((item) => {
+    const isFuture = currentIdx >= 0 && item.index > currentIdx;
+    return el("div", {
+      class: "history-row",
+      style: `
+        display: flex; align-items: center; gap: 6px; padding: 3px 6px; font-size: 0.72rem;
+        cursor: pointer; border-radius: var(--radius); transition: background 0.15s; margin: 1px 0.25rem;
+        ${item.isCurrent
+          ? "background: color-mix(in srgb, var(--primary) 15%, transparent); font-weight: 600; color: var(--primary); outline: 1px solid var(--primary);"
+          : isFuture
+            ? "opacity: 0.45; color: var(--text-muted);"
+            : "color: var(--text-main);"}
+      `,
+      onclick: () => {
+        if (Engine.goToHistoryIndex(item.index)) {
+          opts?.renderDrawings?.();
+          actions.refresh();
+        }
+      }
+    }, [
+      el("span", {
+        class: "material-symbols-rounded",
+        style: `font-size: 14px; opacity: ${item.isCurrent ? "1" : "0.7"}; color: ${item.isCurrent ? "var(--primary)" : "inherit"}; flex-shrink: 0;`
+      }, [item.isCurrent ? "radio_button_checked" : "history"]),
+      el("span", {
+        style: "flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+      }, [item.label])
+    ]);
+  });
+
+  const body = el("div", {
+    class: "history-list-container",
+    style: `display: ${isHistorySectionOpen ? "flex" : "none"}; flex-direction: column; gap: 1px; padding: 0.25rem 0; max-height: 140px; overflow-y: auto;`
+  }, historyRows.length > 0 ? historyRows : [
+    el("div", { style: "padding: 0.5rem; text-align: center; color: var(--text-muted); font-size: 0.7rem;" }, ["No history"])
+  ]);
+
+  return el("div", {
+    class: "history-sidebar-section",
+    style: "display: flex; flex-direction: column;"
+  }, [historyHeader, body]);
+}
+
+function renderExportSection(
+  actions: { refresh: () => void }
+): HTMLElement {
+  const toggleBtn = el("button", {
+    class: "btn-icon-sm",
+    style: "width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); padding: 0;",
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      isExportSectionOpen = !isExportSectionOpen;
+      actions.refresh();
+    }
+  }, [
+    el("span", {
+      class: "material-symbols-rounded",
+      style: "font-size: 16px;"
+    }, [isExportSectionOpen ? "keyboard_arrow_down" : "keyboard_arrow_right"])
+  ]);
+
+  const exportHeader = el("div", {
+    style: "display: flex; align-items: center; justify-content: space-between; padding: 0.35rem 0.5rem; border-top: 1px solid var(--border-main); border-bottom: 1px solid var(--border-main); background: var(--bg-header);"
+  }, [
+    el("div", {
+      style: "display: flex; align-items: center; gap: 0.25rem; cursor: pointer;",
+      onclick: () => {
+        isExportSectionOpen = !isExportSectionOpen;
+        actions.refresh();
+      }
+    }, [
+      toggleBtn,
+      el("span", {
+        style: "font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);"
+      }, ["Export"])
+    ])
+  ]);
+
+  if (!exportFileName) {
+    exportFileName = (state.file?.name?.replace(/\.[^/.]+$/, "") || "pattern") + "-edited";
+  }
+
+  const nameInput = el("input", {
+    type: "text",
+    value: exportFileName,
+    placeholder: "File name",
+    style: "width: 100%; box-sizing: border-box; font-size: 0.75rem; padding: 4px 6px; border: 1px solid var(--border-main); border-radius: var(--radius); background: var(--card-bg); color: var(--text-main); outline: none;",
+    oninput: (e: any) => { exportFileName = e.target.value; }
+  });
+
+  const formatToggle = el("div", {
+    style: "display: flex; gap: 4px; width: 100%;"
+  }, [
+    el("button", {
+      class: exportFormat === "svg" ? "btn-primary" : "btn-ghost",
+      style: `flex: 1; height: 26px; font-size: 0.72rem; padding: 0; font-weight: ${exportFormat === "svg" ? "600" : "400"}; ${exportFormat !== "svg" ? "border: 1px solid var(--border-main);" : ""}`,
+      onclick: () => { exportFormat = "svg"; actions.refresh(); }
+    }, ["SVG"]),
+    el("button", {
+      class: exportFormat === "pdf" ? "btn-primary" : "btn-ghost",
+      style: `flex: 1; height: 26px; font-size: 0.72rem; padding: 0; font-weight: ${exportFormat === "pdf" ? "600" : "400"}; ${exportFormat !== "pdf" ? "border: 1px solid var(--border-main);" : ""}`,
+      onclick: () => { exportFormat = "pdf"; actions.refresh(); }
+    }, ["PDF"]),
+  ]);
+
+  const loadCheckbox = el("input", {
+    type: "checkbox",
+    checked: loadAfterExport,
+    style: "cursor: pointer; margin: 0;",
+    onchange: (e: any) => { loadAfterExport = e.target.checked; }
+  });
+  const loadLabel = el("label", {
+    style: "display: flex; align-items: center; gap: 6px; font-size: 0.7rem; color: var(--text-muted); cursor: pointer; user-select: none;"
+  }, [loadCheckbox, "Load after export"]);
+
+  const exportBtn = el("button", {
+    class: "btn-primary",
+    style: "width: 100%; height: 30px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.78rem; font-weight: 600;",
+    onclick: async () => {
+      try {
+        exportBtn.setAttribute("disabled", "true");
+        const svgString = Engine.exportSVG();
+        const { exportSvgContent } = await import("@/lib/pdf-export");
+        await exportSvgContent(svgString, exportFormat, exportFileName.trim() || "pattern-edited", loadAfterExport);
+        showToast(`Exported ${exportFormat.toUpperCase()}`);
+      } catch (err) {
+        console.error("[Export] Failed:", err);
+        showToast("Export failed");
+      } finally {
+        exportBtn.removeAttribute("disabled");
+      }
+    }
+  }, [
+    el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["download"]),
+    `Export ${exportFormat.toUpperCase()}`
+  ]);
+
+  const body = el("div", {
+    class: "export-sidebar-body",
+    style: `display: ${isExportSectionOpen ? "flex" : "none"}; flex-direction: column; gap: 0.5rem; padding: 0.5rem;`
+  }, [
+    nameInput,
+    formatToggle,
+    loadLabel,
+    exportBtn
+  ]);
+
+  return el("div", {
+    class: "export-sidebar-section",
+    style: "display: flex; flex-direction: column;"
+  }, [exportHeader, body]);
 }
 

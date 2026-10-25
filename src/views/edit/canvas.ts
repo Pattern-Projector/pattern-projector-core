@@ -76,13 +76,20 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void }): EditCanvas
     if (Engine.activeTracePath) {
       Engine.updateTraceNodeMarkers();
     }
-    if (Engine.selectedPathForHandles) {
+    if (Engine.selectedPathForHandles && Engine.settings.activeTool === "node") {
       Engine.updatePathHandles(Engine.selectedPathForHandles);
+    } else if (Engine.settings.activeTool !== "node") {
+      Engine.clearPathHandles();
     }
-    if (Engine.settings.activeTool === "layout" || Engine.settings.activeTool === "select") {
+    if (Engine.settings.activeTool === "layout" || Engine.settings.activeTool === "select" || Engine.settings.activeTool === "rectangle") {
       Engine.updateLayoutSelectionBoxes();
     } else {
       Engine.clearLayoutSelectionBoxes();
+    }
+    if (Engine.settings.activeTool === "guideline") {
+      Engine.updateGuidelinesOverlay();
+    } else {
+      Engine.clearGuidelinesOverlay();
     }
   };
 
