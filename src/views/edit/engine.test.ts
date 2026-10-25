@@ -13,39 +13,50 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Engine.settings.fabricDimensions.length).toBe(0);
   });
 
-  it('rotates and flips items around the center of the workspace', () => {
+  it('rotates and flips items around the center of the current selection or group', () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
 
-    Engine.settings.fabricDimensions = { width: 10, length: 20, unit: "in" };
-    // Workspace center in px: (10 * 96 / 2, 20 * 96 / 2) = (480, 960)
-    const center = Engine.getWorkspaceCenter();
-    expect(center.x).toBe(480);
-    expect(center.y).toBe(960);
+    const layer = new scope.Layer({ name: "Group 1" });
+    Engine.settings.activeLayerName = "Group 1";
+    layer.activate();
 
-    const path = new scope.Path.Circle(new scope.Point(480, 860), 10);
-    expect(path.position.x).toBe(480);
-    expect(path.position.y).toBe(860);
+    // Two items in the group at (200, 300) and (400, 300)
+    // Group bounds: x: 190 to 410, y: 290 to 310 -> center is (300, 300)
+    const item1 = new scope.Path.Circle(new scope.Point(200, 300), 10);
+    const item2 = new scope.Path.Circle(new scope.Point(400, 300), 10);
 
-    // Rotate 90 deg clockwise around center (480, 960)
-    // (480, 860) has delta (0, -100). Rotated 90 deg cw -> (100, 0) -> (580, 960)
+    // 1. With nothing selected, rotates entire group around group center (300, 300)
+    // (200, 300) has delta (-100, 0) -> rotates 90 deg cw to (300, 200)
+    // (400, 300) has delta (100, 0) -> rotates 90 deg cw to (300, 400)
     Engine.rotate90();
-    expect(Math.round(path.position.x)).toBe(580);
-    expect(Math.round(path.position.y)).toBe(960);
+    expect(Math.round(item1.position.x)).toBe(300);
+    expect(Math.round(item1.position.y)).toBe(200);
+    expect(Math.round(item2.position.x)).toBe(300);
+    expect(Math.round(item2.position.y)).toBe(400);
 
-    // Flip horizontal around center (480, 960)
-    // (580, 960) has delta (+100, 0) from 480. Flipped -> 480 - 100 = 380
-    Engine.flipHorizontal();
-    expect(Math.round(path.position.x)).toBe(380);
-    expect(Math.round(path.position.y)).toBe(960);
-
-    // Flip vertical around center (480, 960)
-    // (380, 960) y delta is 0 -> remains 960
+    // 2. Flip vertical around group center (300, 300)
+    // item1 at (300, 200) flips to (300, 400)
+    // item2 at (300, 400) flips to (300, 200)
     Engine.flipVertical();
-    expect(Math.round(path.position.x)).toBe(380);
-    expect(Math.round(path.position.y)).toBe(960);
+    expect(Math.round(item1.position.x)).toBe(300);
+    expect(Math.round(item1.position.y)).toBe(400);
+    expect(Math.round(item2.position.x)).toBe(300);
+    expect(Math.round(item2.position.y)).toBe(200);
+
+    // 3. Selection-only transform: select ONLY item1
+    item1.selected = true;
+    item2.selected = false;
+    // item1 is at (300, 400). Its own center is (300, 400).
+    // Rotating item1 rotates it around its own center, remaining at (300, 400)
+    Engine.rotate90();
+    expect(Math.round(item1.position.x)).toBe(300);
+    expect(Math.round(item1.position.y)).toBe(400);
+    // item2 was NOT selected, so it must not have moved
+    expect(Math.round(item2.position.x)).toBe(300);
+    expect(Math.round(item2.position.y)).toBe(200);
   });
 
   it('groups seam allowance and notches to the path', () => {
@@ -74,10 +85,9 @@ describe('Edit Engine (Paper.js version)', () => {
     scope.setup(new paper.Size(800, 600));
     Engine.setPaperScope(scope);
 
-    Engine.settings.fabricDimensions = { width: 10, length: 20, unit: "in" };
-
     const layer1 = new scope.Layer({ name: "Group 1" });
-    const item1 = new scope.Path.Circle(new scope.Point(480, 860), 10);
+    const item1 = new scope.Path.Circle(new scope.Point(400, 300), 10);
+    new scope.Path.Circle(new scope.Point(400, 500), 10);
 
     const layer2 = new scope.Layer({ name: "Group 2" });
     const item2 = new scope.Path.Circle(new scope.Point(200, 200), 10);
@@ -86,13 +96,14 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.settings.activeLayerName = "Group 1";
     layer1.activate();
 
+    // Group 1 center is (400, 400)
     Engine.rotate90();
 
-    // item1 should rotate around workspace center (480, 960) -> (580, 960)
-    expect(Math.round(item1.position.x)).toBe(580);
-    expect(Math.round(item1.position.y)).toBe(960);
+    // item1 at (400, 300) delta (0, -100) -> rotates 90 deg cw to (500, 400)
+    expect(Math.round(item1.position.x)).toBe(500);
+    expect(Math.round(item1.position.y)).toBe(400);
 
-    // item2 in Group 2 should remain unchanged
+    // item2 in Group 2 should remain completely unchanged
     expect(Math.round(item2.position.x)).toBe(200);
     expect(Math.round(item2.position.y)).toBe(200);
   });
@@ -1438,8 +1449,9 @@ describe('Edit Engine (Paper.js version)', () => {
     Engine.settings.activeTool = "pen";
     Engine.pushHistory("Step 2");
 
-    const { renderGroupsPanel } = await import('./groups');
-    const panel = renderGroupsPanel();
+    const { renderPanel, renderGroupsPanel } = await import('./panel');
+    const panel = renderPanel();
+    expect(renderGroupsPanel).toBe(renderPanel);
     expect(panel).not.toBeNull();
 
     // 1. Verify Groups section header

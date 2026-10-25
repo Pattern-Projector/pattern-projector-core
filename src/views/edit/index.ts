@@ -5,8 +5,7 @@ import { renderEditToolbar } from "@/views/edit/toolbar";
 import { createEditCanvas } from "@/views/edit/canvas";
 import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
-
-import { renderGroupsPanel } from "@/views/edit/groups";
+import { renderPanel } from "@/views/edit/panel";
 import { showExportModal } from "@/components/export-modal";
 
 export async function renderEditView(): Promise<ViewResult> {
@@ -205,7 +204,7 @@ export async function renderEditView(): Promise<ViewResult> {
     }
 
     sidebar.style.width = isSidebarCollapsed ? "42px" : "200px";
-    sidebar.replaceChildren(renderGroupsPanel({
+    sidebar.replaceChildren(renderPanel({
       isCollapsed: isSidebarCollapsed,
       onToggleCollapse: () => {
         isSidebarCollapsed = !isSidebarCollapsed;

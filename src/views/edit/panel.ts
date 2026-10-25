@@ -7,18 +7,19 @@ import { confirm } from "@/components/modal";
 import { parseDistanceToPixels } from "@/lib/math/geometry";
 import paper from "paper";
 
-export interface GroupsPanelOptions {
+export interface EditPanelOptions {
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
   renderDrawings?: () => void;
 }
+export type GroupsPanelOptions = EditPanelOptions;
 
-export function renderGroupsPanel(opts?: GroupsPanelOptions): HTMLElement {
+export function renderPanel(opts?: EditPanelOptions): HTMLElement {
   const isCollapsed = opts?.isCollapsed ?? false;
 
   const actions = {
     refresh: () => {
-      const nextPanel = renderGroupsPanel(opts);
+      const nextPanel = renderPanel(opts);
       if (panel.isConnected && panel.parentNode) {
         panel.parentNode.replaceChild(nextPanel, panel);
       }
@@ -1187,4 +1188,7 @@ function renderExportSection(
     style: "display: flex; flex-direction: column;"
   }, [exportHeader, body]);
 }
+
+export const renderGroupsPanel = renderPanel;
+
 
