@@ -715,6 +715,9 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   if (extras.sideDartPoint && t.apex && t.apex.getDistance(extras.sideDartPoint) > 5) {
     addLineWithInfo(t.apex, extras.sideDartPoint, purple, [3, 3], true, 0.5);
   }
+  if (extras.waistDartPoint && t.apex && t.apex.getDistance(extras.waistDartPoint) > 5) {
+    addLineWithInfo(t.apex, extras.waistDartPoint, purple, [3, 3], true, 0.5);
+  }
 
   // Draw side dart legs & auto-trued cap if present
   if (extras.sideDartPoint && extras.sideDartUpper && extras.sideDartLower) {
@@ -781,8 +784,44 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   // Draw waist dart legs & truing if present
   if (extras.waistDartPoint && extras.waistDartLeft && extras.waistDartRight) {
     const dPt = extras.waistDartPoint;
-    const lLeg = extras.waistDartLeft;
-    const rLeg = extras.waistDartRight;
+    let lLeg = extras.waistDartLeft;
+    let rLeg = extras.waistDartRight;
+
+    if (alterState.autoTrueDart) {
+      const truedW = trueDart(dPt, lLeg, rLeg);
+      lLeg = truedW.upperLeg;
+      rLeg = truedW.lowerLeg;
+
+      const capW1 = new scope.Path.Line(truedW.upperLeg, truedW.capPoint);
+      capW1.strokeColor = new scope.Color("#4c1d95");
+      capW1.strokeWidth = 1.5;
+      capW1.strokeScaling = false;
+      capW1.data = { isHelper: true };
+      hGroup.addChild(capW1);
+
+      const capW2 = new scope.Path.Line(truedW.capPoint, truedW.lowerLeg);
+      capW2.strokeColor = new scope.Color("#4c1d95");
+      capW2.strokeWidth = 1.5;
+      capW2.strokeScaling = false;
+      capW2.data = { isHelper: true };
+      hGroup.addChild(capW2);
+
+      const foldL = new scope.Path.Line(dPt, truedW.capPoint);
+      foldL.strokeColor = new scope.Color(purple);
+      foldL.strokeWidth = 1;
+      foldL.dashArray = [2, 2];
+      foldL.strokeScaling = false;
+      foldL.data = { isHelper: true };
+      hGroup.addChild(foldL);
+
+      const capMark = new scope.Path.RegularPolygon(truedW.capPoint, 4, 4 / zoom);
+      capMark.fillColor = new scope.Color("#4c1d95");
+      capMark.strokeColor = new scope.Color("#ffffff");
+      capMark.strokeWidth = 1;
+      capMark.strokeScaling = false;
+      capMark.data = { isHelper: true };
+      hGroup.addChild(capMark);
+    }
 
     const wLeg1 = new scope.Path.Line(dPt, lLeg);
     wLeg1.strokeColor = new scope.Color(purple);
@@ -797,32 +836,15 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     wLeg2.strokeScaling = false;
     wLeg2.data = { isHelper: true };
     hGroup.addChild(wLeg2);
-
-    if (alterState.autoTrueDart) {
-      const truedW = trueDart(dPt, lLeg, rLeg);
-      const capW1 = new scope.Path.Line(truedW.upperLeg, truedW.capPoint);
-      capW1.strokeColor = new scope.Color("#4c1d95");
-      capW1.strokeWidth = 1.5;
-      capW1.strokeScaling = false;
-      capW1.data = { isHelper: true };
-      hGroup.addChild(capW1);
-
-      const capW2 = new scope.Path.Line(truedW.capPoint, truedW.lowerLeg);
-      capW2.strokeColor = new scope.Color("#4c1d95");
-      capW2.strokeWidth = 1.5;
-      capW2.strokeScaling = false;
-      capW2.data = { isHelper: true };
-      hGroup.addChild(capW2);
-    }
   }
 
   for (const def of variant.extras) {
     const pt = t.extraPoints?.[def.key];
     if (!pt) continue;
     const basePt = alterState.baseBustTemplate?.extraPoints?.[def.key] || pt;
-    if (def.key === "sideDartCentre" || def.key === "sideSeamCut") {
+    if (def.key === "sideDartCentre" || def.key === "waistDartCentre" || def.key === "sideSeamCut") {
       addLineWithInfo(pt, t.apex, purple, [4, 4], false);
-    } else if (def.rides !== "side" && def.rides !== "centreline") {
+    } else if (def.rides !== "side" && def.rides !== "waist" && def.rides !== "centreline" && def.rides !== "centreline_waist") {
       addLineWithInfo(pt, t.apex, purple, [6, 3], false);
     }
     const r = def.key.toLowerCase().includes("point") ? 6 : 5;

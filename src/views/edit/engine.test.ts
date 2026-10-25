@@ -1357,6 +1357,63 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(bpMark?.children?.length).toBe(3);
   });
 
+  it('commits side and waist dart alteration with trued dart legs and deleted original darts', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "WaistDartBodice" });
+    layer.activate();
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100));
+    p.add(new scope.Point(140, 100));
+    p.add(new scope.Point(200, 100));
+    p.add(new scope.Point(300, 150));
+    p.add(new scope.Point(300, 300));
+    p.add(new scope.Point(100, 300));
+    p.closed = true;
+    layer.addChild(p);
+
+    // Add an original waist dart
+    const origWaistDart = new scope.Path();
+    origWaistDart.add(new scope.Point(160, 270));
+    origWaistDart.add(new scope.Point(180, 230));
+    origWaistDart.add(new scope.Point(200, 270));
+    origWaistDart.closed = false;
+    layer.addChild(origWaistDart);
+
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("waist_darted");
+
+    AlterEngine.updateBustHandle("waistDartPoint", new scope.Point(180, 230));
+    AlterEngine.updateBustHandle("waistDartLeft", new scope.Point(160, 270));
+    AlterEngine.updateBustHandle("waistDartRight", new scope.Point(200, 270));
+
+    AlterEngine.applyBustAdjust(0.75, "in", "add");
+
+    // Check preview has waist dart helpers (measurement, fold line)
+    const helpers = AlterEngine.alterState.helperGroup?.children || [];
+    const foldLine = helpers.find((c) => c instanceof scope.Path && c.dashArray?.length === 2);
+    expect(foldLine).toBeDefined();
+
+    AlterEngine.commitBustAlteration();
+
+    const alteredLayer = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
+    expect(alteredLayer).toBeDefined();
+
+    // Verify original waist dart was deleted
+    expect(alteredLayer.children.includes(origWaistDart)).toBe(false);
+
+    // Verify both side and waist dart legs exist on the altered layer
+    const waistDartLegs = alteredLayer.children.filter((c) => c.data?.isDartLeg === true && c.data?.dartType === "waist");
+    expect(waistDartLegs.length).toBe(2);
+
+    const sideDartLegs = alteredLayer.children.filter((c) => c.data?.isDartLeg === true && c.data?.dartType === "side");
+    expect(sideDartLegs.length).toBe(2);
+  });
+
   it('renders notch count stepper in notch tool toolbar', async () => {
     const { renderEditToolbar } = await import('./toolbar');
     Engine.settings.activeTool = "notch";
@@ -1572,7 +1629,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Engine.goToHistoryIndex(99)).toBe(false);
   });
 
-  it('renders all 4 sections in the Groups panel (Groups, Alterations, History, Export)', async () => {
+  it('renders all sections in the Groups panel (Groups, Fabric Layout, Alterations, History, Export)', async () => {
     const paper = require('paper');
     const scope = new paper.PaperScope();
     scope.setup(new paper.Size(800, 600));
@@ -1590,10 +1647,13 @@ describe('Edit Engine (Paper.js version)', () => {
     // 1. Verify Groups section header
     expect(panel.textContent).toContain("Groups");
 
-    // 2. Verify Alterations section header
+    // 2. Verify Fabric Layout section header and controls
+    expect(panel.textContent).toContain("Fabric Layout");
+
+    // 3. Verify Alterations section header
     expect(panel.textContent).toContain("Alterations");
 
-    // 3. Verify History section header, Undo/Redo buttons, and rows
+    // 4. Verify History section header, Undo/Redo buttons, and rows
     expect(panel.textContent).toContain("History");
     const historySection = panel.querySelector(".history-sidebar-section");
     expect(historySection).not.toBeNull();
@@ -1607,7 +1667,7 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(Engine.getHistoryList()[0].isCurrent).toBe(true);
     expect(Engine.getHistoryList()[1].isCurrent).toBe(false);
 
-    // 4. Verify Export section header and controls
+    // 5. Verify Export section header and controls
     expect(panel.textContent).toContain("Export");
     const exportSection = panel.querySelector(".export-sidebar-section");
     expect(exportSection).not.toBeNull();
@@ -1617,28 +1677,34 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(exportSection!.textContent).toContain("Load after export");
     expect(exportSection!.textContent).toContain("Export SVG");
 
-    // 5. Verify default section open/close states (all closed except groups)
+    // 6. Verify default section open/close states (all closed except groups)
     localStorage.removeItem("edit-panel-sections");
     const freshPanel = renderPanel();
     const groupsBody = freshPanel.querySelector(".groups-sidebar-section > div:nth-child(2)") as HTMLElement;
+    const layoutBody = freshPanel.querySelector(".fabric-layout-body") as HTMLElement;
     const historyBody = freshPanel.querySelector(".history-list-container") as HTMLElement;
     const exportBody = freshPanel.querySelector(".export-sidebar-body") as HTMLElement;
     expect(groupsBody?.style.display).not.toBe("none");
+    expect(layoutBody).toBeNull(); // Fabric Layout section body is not rendered when closed
     expect(historyBody?.style.display).toBe("none");
     expect(exportBody?.style.display).toBe("none");
 
-    // 6. Verify section states persist across sessions
+    // 7. Verify section states persist across sessions
     localStorage.setItem("edit-panel-sections", JSON.stringify({
       groups: false,
+      fabricLayout: true,
       alterations: true,
       history: true,
       export: true,
     }));
     const restoredPanel = renderPanel();
     const restoredGroups = restoredPanel.querySelector(".groups-sidebar-section > div:nth-child(2)") as HTMLElement;
+    const restoredLayout = restoredPanel.querySelector(".fabric-layout-body") as HTMLElement;
     const restoredHistory = restoredPanel.querySelector(".history-list-container") as HTMLElement;
     const restoredExport = restoredPanel.querySelector(".export-sidebar-body") as HTMLElement;
     expect(restoredGroups?.style.display).toBe("none");
+    expect(restoredLayout).not.toBeNull();
+    expect(restoredLayout.textContent).toContain("Autofit");
     expect(restoredHistory?.style.display).toBe("flex");
     expect(restoredExport?.style.display).toBe("flex");
 

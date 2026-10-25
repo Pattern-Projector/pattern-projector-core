@@ -126,7 +126,7 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
         formats: ["pdf", "svg"],
         defaultFormat: "svg",
         defaultNameSuffix: "-drafted",
-        onExport: (format, fileName, extraData) => actions.export(format, fileName, extraData.loadAfterExport)
+        onExport: (format, fileName, extraData) => actions.export(format, fileName, extraData.loadAfterExport, extraData.pdfOptions)
       })
     }, [el("span", { class: "material-symbols-rounded" }, ["download"])])
   ];

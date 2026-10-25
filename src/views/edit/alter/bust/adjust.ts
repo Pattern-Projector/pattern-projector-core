@@ -687,5 +687,22 @@ export function applyBustAdjust(
     }
   }
 
+  const hasWaistDart = variant.extras.some((e) => e.key === "waistDartCentre");
+  if (hasWaistDart && displayExtras.waistDartPoint && displayExtras.waistDartLeft && displayExtras.waistDartRight) {
+    const truedW = trueDart(
+      displayExtras.waistDartPoint,
+      displayExtras.waistDartLeft,
+      displayExtras.waistDartRight
+    );
+    displayExtras.waistDartLeft = truedW.upperLeg.clone();
+    displayExtras.waistDartRight = truedW.lowerLeg.clone();
+    displayExtras.waistDartCentre = truedW.upperLeg.add(truedW.lowerLeg).multiply(0.5);
+    if (t.extraPoints) {
+      t.extraPoints.waistDartLeft = truedW.upperLeg.clone();
+      t.extraPoints.waistDartRight = truedW.lowerLeg.clone();
+      t.extraPoints.waistDartCentre = displayExtras.waistDartCentre.clone();
+    }
+  }
+
   drawBustTemplateHelpers(displayTemplate);
 }

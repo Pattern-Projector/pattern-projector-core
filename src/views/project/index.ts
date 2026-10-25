@@ -314,7 +314,7 @@ export function renderProjectView(): ViewResult {
         formats: ["svg", "pdf"],
         defaultFormat: "svg",
         defaultNameSuffix: "-drafted",
-        onExport: (format, fileName, extraData) => actions.export(format, fileName, extraData.loadAfterExport)
+        onExport: (format, fileName, extraData) => actions.export(format, fileName, extraData.loadAfterExport, extraData.pdfOptions)
       });
     }
   };
@@ -381,11 +381,11 @@ export function renderProjectView(): ViewResult {
     translatePatternByLine: interactions.translatePatternByLine,
     updateLineDistance: interactions.updateLineDistance,
     updateLineAngle: interactions.updateLineAngle,
-    export: (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean) => {
+    export: (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean, pdfOptions?: any) => {
       import("@/lib/pdf-export").then(({ exportSvgContent }) => {
         const svgContent = getProjectSvgWithAnnotations();
         if (!svgContent) return;
-        exportSvgContent(svgContent, format, fileName, loadAfterExport);
+        exportSvgContent(svgContent, format, fileName, loadAfterExport, pdfOptions);
       });
     },
     save: handleProjectSave

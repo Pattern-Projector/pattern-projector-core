@@ -373,6 +373,23 @@ export function backupUpperNodes() {
         }
       }
     }
+
+    const baseWDPt = baseT.extraPoints?.waistDartPoint;
+    const baseWDLeft = baseT.extraPoints?.waistDartLeft;
+    const baseWDRight = baseT.extraPoints?.waistDartRight;
+
+    if (baseWDPt && (baseWDLeft || baseWDRight)) {
+      for (let i = alterState.upperSectionItems.length - 1; i >= 0; i--) {
+        const item = alterState.upperSectionItems[i];
+        if (item === mainOutline || !(item instanceof Engine.paperScope.Path)) continue;
+        const isOriginalWaistDart = item.segments.some((s) => s.point.getDistance(baseWDPt) < 30) &&
+          item.segments.some((s) => (baseWDLeft && s.point.getDistance(baseWDLeft) < 30) || (baseWDRight && s.point.getDistance(baseWDRight) < 30));
+        if (isOriginalWaistDart) {
+          item.remove();
+          alterState.upperSectionItems.splice(i, 1);
+        }
+      }
+    }
   }
 
   const cuts = variant.cuts;

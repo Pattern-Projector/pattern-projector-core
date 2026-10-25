@@ -6,6 +6,7 @@ import { renderStepper } from "@/components/stepper";
 import { confirm } from "@/components/modal";
 import { parseDistanceToPixels } from "@/lib/math/geometry";
 import { STORAGE_KEYS } from "@/lib/storage-keys";
+import type { PdfPageSize, PdfTilingStyle, PdfOrientation } from "@/lib/pdf-export";
 import paper from "paper";
 
 export interface EditPanelOptions {
@@ -19,6 +20,7 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
   const isCollapsed = opts?.isCollapsed ?? false;
   const currentStates = loadPanelSectionStates();
   isGroupsSectionOpen = currentStates.groups;
+  isFabricLayoutSectionOpen = currentStates.fabricLayout;
   isAlterationsSectionOpen = currentStates.alterations;
   isHistorySectionOpen = currentStates.history;
   isExportSectionOpen = currentStates.export;
@@ -157,6 +159,19 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
   ]);
 
   if (isCollapsed) {
+    const layoutCollapsedBtn = el("button", {
+      class: "btn-icon-sm",
+      title: "Fabric Layout",
+      onclick: () => {
+        if (opts?.onToggleCollapse) opts.onToggleCollapse();
+        isFabricLayoutSectionOpen = true;
+        savePanelSectionStates();
+      },
+      style: "width: 24px; height: 24px; margin-top: 0.5rem; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
+    }, [
+      el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["dashboard"])
+    ]);
+
     const alterCollapsedBtn = el("button", {
       class: "btn-icon-sm",
       title: "Alterations",
@@ -166,7 +181,7 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
         savePanelSectionStates();
         isActionMenuOpen = true;
       },
-      style: "width: 24px; height: 24px; margin-top: 0.5rem; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
+      style: "width: 24px; height: 24px; margin-top: 0.25rem; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
     }, [
       el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["auto_fix_high"])
     ]);
@@ -207,6 +222,7 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
       `
     }, [
       collapseBtn,
+      layoutCollapsedBtn,
       alterCollapsedBtn,
       exportCollapsedBtn,
       historyCollapsedBtn
@@ -430,6 +446,7 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
     style: "display: flex; flex-direction: column;"
   }, [header, groupsBody]);
 
+  const fabricLayoutSection = renderFabricLayoutSection(actions, opts);
   const alterationsSection = renderAlterationsSection(actions, opts);
   const exportSection = renderExportSection(actions);
   const historySection = renderHistorySection(actions, opts);
@@ -450,6 +467,7 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
       style: "flex: 1; overflow-y: auto; display: flex; flex-direction: column;"
     }, [
       groupsSection,
+      fabricLayoutSection,
       alterationsSection,
       exportSection,
       historySection
@@ -459,13 +477,14 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
   return panel;
 }
 
-function loadPanelSectionStates(): { groups: boolean; alterations: boolean; history: boolean; export: boolean } {
+function loadPanelSectionStates(): { groups: boolean; fabricLayout: boolean; alterations: boolean; history: boolean; export: boolean } {
   try {
     const raw = localStorage.getItem(STORAGE_KEYS.EDIT_PANEL_SECTIONS);
     if (raw) {
       const parsed = JSON.parse(raw);
       return {
         groups: typeof parsed.groups === "boolean" ? parsed.groups : true,
+        fabricLayout: typeof parsed.fabricLayout === "boolean" ? parsed.fabricLayout : false,
         alterations: typeof parsed.alterations === "boolean" ? parsed.alterations : false,
         history: typeof parsed.history === "boolean" ? parsed.history : false,
         export: typeof parsed.export === "boolean" ? parsed.export : false,
@@ -474,6 +493,7 @@ function loadPanelSectionStates(): { groups: boolean; alterations: boolean; hist
   } catch {}
   return {
     groups: true,
+    fabricLayout: false,
     alterations: false,
     history: false,
     export: false,
@@ -486,6 +506,7 @@ function savePanelSectionStates() {
       STORAGE_KEYS.EDIT_PANEL_SECTIONS,
       JSON.stringify({
         groups: isGroupsSectionOpen,
+        fabricLayout: isFabricLayoutSectionOpen,
         alterations: isAlterationsSectionOpen,
         history: isHistorySectionOpen,
         export: isExportSectionOpen,
@@ -496,13 +517,247 @@ function savePanelSectionStates() {
 
 const initialSectionStates = loadPanelSectionStates();
 let isGroupsSectionOpen = initialSectionStates.groups;
+let isFabricLayoutSectionOpen = initialSectionStates.fabricLayout;
 let isAlterationsSectionOpen = initialSectionStates.alterations;
 let isHistorySectionOpen = initialSectionStates.history;
 let isExportSectionOpen = initialSectionStates.export;
 let exportFormat: "svg" | "pdf" = "svg";
+let exportPageSize: PdfPageSize = "a4";
+let exportTilingStyle: PdfTilingStyle = "trimless";
+let exportOrientation: PdfOrientation = "portrait";
 let exportFileName = "";
 let loadAfterExport = false;
 let isActionMenuOpen = false;
+
+function renderFabricLayoutSection(
+  actions: { refresh: () => void },
+  opts?: GroupsPanelOptions
+): HTMLElement {
+  const toggleBtn = el("button", {
+    class: "btn-icon-sm",
+    style: "width: 20px; height: 20px; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); padding: 0;",
+    onclick: (e: Event) => {
+      e.stopPropagation();
+      isFabricLayoutSectionOpen = !isFabricLayoutSectionOpen;
+      savePanelSectionStates();
+      actions.refresh();
+    }
+  }, [
+    el("span", {
+      class: "material-symbols-rounded",
+      style: "font-size: 16px;"
+    }, [isFabricLayoutSectionOpen ? "keyboard_arrow_down" : "keyboard_arrow_right"])
+  ]);
+
+  const layoutHeader = el("div", {
+    style: "display: flex; align-items: center; justify-content: space-between; padding: 0.35rem 0.5rem; border-top: 1px solid var(--border-main); border-bottom: 1px solid var(--border-main); background: var(--bg-header);"
+  }, [
+    el("div", {
+      style: "display: flex; align-items: center; gap: 0.25rem; cursor: pointer;",
+      onclick: () => {
+        isFabricLayoutSectionOpen = !isFabricLayoutSectionOpen;
+        savePanelSectionStates();
+        actions.refresh();
+      }
+    }, [
+      toggleBtn,
+      el("span", {
+        style: "font-weight: 600; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted);"
+      }, ["Fabric Layout"])
+    ])
+  ]);
+
+  const container = el("div", {
+    class: "fabric-layout-sidebar-section",
+    style: "display: flex; flex-direction: column;"
+  }, [layoutHeader]);
+
+  if (!isFabricLayoutSectionOpen) {
+    return container;
+  }
+
+  const fab = Engine.settings.fabricDimensions;
+  const crossAxis = fab.crossGrainAxis || "width";
+  const isDirectional = !!fab.directional;
+  const isMulti = !!Engine.settings.layoutMultiSelect;
+
+  const widthInput = el("input", {
+    type: "number",
+    value: String(fab.width ?? 0),
+    min: "0",
+    step: "any",
+    style: "width: 100%; box-sizing: border-box; font-size: 0.75rem; padding: 3px 5px; border: 1px solid var(--border-main); border-radius: var(--radius); background: var(--card-bg); color: var(--text-main); outline: none; text-align: center;",
+    onchange: (e: Event) => {
+      const val = parseFloat((e.target as HTMLInputElement).value);
+      if (!isNaN(val) && val >= 0) {
+        Engine.pushHistory();
+        Engine.settings.fabricDimensions.width = val;
+        Engine.saveSettings();
+        opts?.renderDrawings?.();
+        actions.refresh();
+      }
+    },
+    onkeydown: (e: KeyboardEvent) => {
+      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+    }
+  }) as HTMLInputElement;
+
+  const lengthInput = el("input", {
+    type: "number",
+    value: String(fab.length ?? 0),
+    min: "0",
+    step: "any",
+    style: "width: 100%; box-sizing: border-box; font-size: 0.75rem; padding: 3px 5px; border: 1px solid var(--border-main); border-radius: var(--radius); background: var(--card-bg); color: var(--text-main); outline: none; text-align: center;",
+    onchange: (e: Event) => {
+      const val = parseFloat((e.target as HTMLInputElement).value);
+      if (!isNaN(val) && val >= 0) {
+        Engine.pushHistory();
+        Engine.settings.fabricDimensions.length = val;
+        Engine.saveSettings();
+        opts?.renderDrawings?.();
+        actions.refresh();
+      }
+    },
+    onkeydown: (e: KeyboardEvent) => {
+      if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+    }
+  }) as HTMLInputElement;
+
+  const unitBtn = el("button", {
+    type: "button",
+    style: "height: 25px; padding: 0 0.5rem; border: 1px solid var(--border-main); border-radius: var(--radius); background: var(--card-bg); cursor: pointer; color: var(--text-main); font-size: 0.75rem; font-weight: 600;",
+    title: "Toggle fabric unit (in / cm)",
+    onclick: () => {
+      Engine.pushHistory();
+      const oldUnit = fab.unit || "in";
+      const newUnit = oldUnit === "in" ? "cm" : "in";
+      const factor = newUnit === "cm" ? 2.54 : 1 / 2.54;
+      fab.width = Math.round(fab.width * factor * 10) / 10;
+      fab.length = Math.round(fab.length * factor * 10) / 10;
+      if (fab.gap !== undefined) {
+        fab.gap = Math.round(fab.gap * factor * 100) / 100;
+      }
+      fab.unit = newUnit;
+      Engine.saveSettings();
+      opts?.renderDrawings?.();
+      actions.refresh();
+    }
+  }, [fab.unit || "in"]);
+
+  const dimensionsRow = el("div", {
+    style: "display: flex; gap: 6px; align-items: flex-end;"
+  }, [
+    el("div", { style: "flex: 1; display: flex; flex-direction: column; gap: 2px;" }, [
+      el("span", { style: "font-size: 0.68rem; color: var(--text-muted); font-weight: 600;" }, ["Width"]),
+      widthInput
+    ]),
+    el("div", { style: "flex: 1; display: flex; flex-direction: column; gap: 2px;" }, [
+      el("span", { style: "font-size: 0.68rem; color: var(--text-muted); font-weight: 600;" }, ["Length"]),
+      lengthInput
+    ]),
+    el("div", { style: "display: flex; flex-direction: column; gap: 2px;" }, [
+      el("span", { style: "font-size: 0.68rem; color: var(--text-muted); font-weight: 600;" }, ["Unit"]),
+      unitBtn
+    ])
+  ]);
+
+  const multiSelectBtn = el("button", {
+    class: `btn-ghost ${isMulti ? "active" : ""}`,
+    style: `width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 6px; font-size: 0.72rem; padding: 4px 6px; border: 1px solid var(--border-main); border-radius: var(--radius); text-align: left; ${isMulti ? "background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary); font-weight: 600;" : ""}`,
+    title: "Touch Multi-Select: Tap pieces on canvas to add/remove from selection",
+    onclick: () => {
+      Engine.settings.layoutMultiSelect = !Engine.settings.layoutMultiSelect;
+      Engine.saveSettings();
+      actions.refresh();
+    }
+  }, [
+    el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["checklist"]),
+    "Multi-Select"
+  ]);
+
+  const crossGrainBtn = el("button", {
+    class: "btn-ghost",
+    style: "width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 6px; font-size: 0.72rem; padding: 4px 6px; border: 1px solid var(--border-main); border-radius: var(--radius); text-align: left;",
+    title: "Choose which fabric dimension is the Cross-Grain (selvedge-to-selvedge width)",
+    onclick: () => {
+      Engine.pushHistory();
+      fab.crossGrainAxis = crossAxis === "width" ? "length" : "width";
+      Engine.saveSettings();
+      opts?.renderDrawings?.();
+      actions.refresh();
+    }
+  }, [
+    el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["swap_horiz"]),
+    crossAxis === "width" ? "Cross-Grain: Width" : "Cross-Grain: Length"
+  ]);
+
+  const directionalBtn = el("button", {
+    class: `btn-ghost ${isDirectional ? "active" : ""}`,
+    style: `width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 6px; font-size: 0.72rem; padding: 4px 6px; border: 1px solid var(--border-main); border-radius: var(--radius); text-align: left; ${isDirectional ? "background: color-mix(in srgb, var(--primary) 15%, transparent); color: var(--primary); font-weight: 600;" : ""}`,
+    title: "Directional / Nap: Force all pieces to keep top-to-bottom orientation (no 180° flip)",
+    onclick: () => {
+      Engine.pushHistory();
+      fab.directional = !isDirectional;
+      Engine.saveSettings();
+      opts?.renderDrawings?.();
+      actions.refresh();
+    }
+  }, [
+    el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["south"]),
+    "Directional / Nap"
+  ]);
+
+  const snapBtn = el("button", {
+    class: "btn-ghost",
+    style: "width: 100%; display: flex; align-items: center; justify-content: flex-start; gap: 6px; font-size: 0.72rem; padding: 4px 6px; border: 1px solid var(--border-main); border-radius: var(--radius); text-align: left;",
+    title: "Rotate selected piece(s) to align parallel with fabric grainline",
+    onclick: () => {
+      Engine.snapSelectedPiecesToGrain();
+      opts?.renderDrawings?.();
+      actions.refresh();
+    }
+  }, [
+    el("span", { class: "material-symbols-rounded", style: "font-size: 16px;" }, ["straighten"]),
+    "Snap to Grain"
+  ]);
+
+  const autofitBtn = el("button", {
+    class: "btn-primary",
+    style: "width: 100%; height: 28px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 0.75rem; font-weight: 600;",
+    title: "Automatically pack all visible, unlocked pieces inside the fabric rectangle without flipping and respecting grainlines/arrows",
+    onclick: () => {
+      const res = Engine.autofitPieces();
+      opts?.renderDrawings?.();
+      actions.refresh();
+      if (res.unplacedNames.length > 0) {
+        showToast(`Placed ${res.placedCount} piece(s). Doesn't fit: ${res.unplacedNames.join(", ")}`);
+      } else if (res.placedCount > 0) {
+        const u = fab.unit || "in";
+        const ppi = u === "in" ? 96 : 96 / 2.54;
+        const usedL = (res.usedLengthPx / ppi).toFixed(1);
+        showToast(`Autofit ${res.placedCount} piece(s) (Used length: ${usedL} ${u})`);
+      }
+    }
+  }, [
+    el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["auto_awesome_mosaic"]),
+    "Autofit"
+  ]);
+
+  const body = el("div", {
+    class: "fabric-layout-body",
+    style: "padding: 0.5rem; display: flex; flex-direction: column; gap: 0.4rem;"
+  }, [
+    dimensionsRow,
+    multiSelectBtn,
+    crossGrainBtn,
+    directionalBtn,
+    snapBtn,
+    autofitBtn
+  ]);
+
+  container.appendChild(body);
+  return container;
+}
 
 function renderAlterationsSection(
   actions: { refresh: () => void },
@@ -1209,6 +1464,70 @@ function renderExportSection(
     }, ["PDF"]),
   ]);
 
+  const pdfOptionsContainer = exportFormat === "pdf" ? el("div", {
+    style: "display: flex; flex-direction: column; gap: 0.35rem; padding: 0.2rem 0;"
+  }, [
+    el("div", { style: "display: flex; flex-direction: column; gap: 2px;" }, [
+      el("span", { style: "font-size: 0.68rem; color: var(--text-muted); font-weight: 600;" }, ["Page Size"]),
+      el("div", { style: "display: flex; gap: 4px;" }, [
+        el("button", {
+          class: exportPageSize === "a4" ? "btn-primary" : "btn-ghost",
+          style: `flex: 1; height: 24px; font-size: 0.7rem; padding: 0; ${exportPageSize !== "a4" ? "border: 1px solid var(--border-main);" : ""}`,
+          onclick: () => { exportPageSize = "a4"; actions.refresh(); }
+        }, ["A4"]),
+        el("button", {
+          class: exportPageSize === "letter" ? "btn-primary" : "btn-ghost",
+          style: `flex: 1; height: 24px; font-size: 0.7rem; padding: 0; ${exportPageSize !== "letter" ? "border: 1px solid var(--border-main);" : ""}`,
+          onclick: () => { exportPageSize = "letter"; actions.refresh(); }
+        }, ["Letter"]),
+        el("button", {
+          class: exportPageSize === "a0" ? "btn-primary" : "btn-ghost",
+          style: `flex: 1; height: 24px; font-size: 0.7rem; padding: 0; ${exportPageSize !== "a0" ? "border: 1px solid var(--border-main);" : ""}`,
+          onclick: () => { exportPageSize = "a0"; actions.refresh(); }
+        }, ["A0"]),
+        el("button", {
+          class: exportPageSize === "all" ? "btn-primary" : "btn-ghost",
+          style: `flex: 1; height: 24px; font-size: 0.7rem; padding: 0; ${exportPageSize !== "all" ? "border: 1px solid var(--border-main);" : ""}`,
+          onclick: () => { exportPageSize = "all"; actions.refresh(); }
+        }, ["Untiled"]),
+      ])
+    ]),
+    ...(exportPageSize !== "all" ? [
+      el("div", { style: "display: flex; gap: 6px;" }, [
+        el("div", { style: "flex: 1; display: flex; flex-direction: column; gap: 2px;" }, [
+          el("span", { style: "font-size: 0.68rem; color: var(--text-muted); font-weight: 600;" }, ["Style"]),
+          el("div", { style: "display: flex; gap: 2px;" }, [
+            el("button", {
+              class: exportTilingStyle === "trimless" ? "btn-primary" : "btn-ghost",
+              style: `flex: 1; height: 24px; font-size: 0.68rem; padding: 0; ${exportTilingStyle !== "trimless" ? "border: 1px solid var(--border-main);" : ""}`,
+              onclick: () => { exportTilingStyle = "trimless"; actions.refresh(); }
+            }, ["Trimless"]),
+            el("button", {
+              class: exportTilingStyle === "trim" ? "btn-primary" : "btn-ghost",
+              style: `flex: 1; height: 24px; font-size: 0.68rem; padding: 0; ${exportTilingStyle !== "trim" ? "border: 1px solid var(--border-main);" : ""}`,
+              onclick: () => { exportTilingStyle = "trim"; actions.refresh(); }
+            }, ["Trim"]),
+          ])
+        ]),
+        el("div", { style: "flex: 1; display: flex; flex-direction: column; gap: 2px;" }, [
+          el("span", { style: "font-size: 0.68rem; color: var(--text-muted); font-weight: 600;" }, ["Orientation"]),
+          el("div", { style: "display: flex; gap: 2px;" }, [
+            el("button", {
+              class: exportOrientation === "portrait" ? "btn-primary" : "btn-ghost",
+              style: `flex: 1; height: 24px; font-size: 0.68rem; padding: 0; ${exportOrientation !== "portrait" ? "border: 1px solid var(--border-main);" : ""}`,
+              onclick: () => { exportOrientation = "portrait"; actions.refresh(); }
+            }, ["Portrait"]),
+            el("button", {
+              class: exportOrientation === "landscape" ? "btn-primary" : "btn-ghost",
+              style: `flex: 1; height: 24px; font-size: 0.68rem; padding: 0; ${exportOrientation !== "landscape" ? "border: 1px solid var(--border-main);" : ""}`,
+              onclick: () => { exportOrientation = "landscape"; actions.refresh(); }
+            }, ["Landscape"]),
+          ])
+        ])
+      ])
+    ] : [])
+  ]) : null;
+
   const loadCheckbox = el("input", {
     type: "checkbox",
     checked: loadAfterExport,
@@ -1227,7 +1546,12 @@ function renderExportSection(
         exportBtn.setAttribute("disabled", "true");
         const svgString = Engine.exportSVG();
         const { exportSvgContent } = await import("@/lib/pdf-export");
-        await exportSvgContent(svgString, exportFormat, exportFileName.trim() || "pattern-edited", loadAfterExport);
+        const pdfOptions = exportFormat === "pdf" ? {
+          pageSize: exportPageSize,
+          tilingStyle: exportTilingStyle,
+          orientation: exportOrientation,
+        } : undefined;
+        await exportSvgContent(svgString, exportFormat, exportFileName.trim() || "pattern-edited", loadAfterExport, pdfOptions);
         showToast(`Exported ${exportFormat.toUpperCase()}`);
       } catch (err) {
         console.error("[Export] Failed:", err);
@@ -1247,6 +1571,7 @@ function renderExportSection(
   }, [
     nameInput,
     formatToggle,
+    ...(pdfOptionsContainer ? [pdfOptionsContainer] : []),
     loadLabel,
     exportBtn
   ]);

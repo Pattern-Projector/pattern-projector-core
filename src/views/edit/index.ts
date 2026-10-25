@@ -33,7 +33,7 @@ export async function renderEditView(): Promise<ViewResult> {
         defaultNameSuffix: "-edited",
         onExport: async (format, exportName, extraData) => {
           const { exportSvgContent } = await import("@/lib/pdf-export");
-          await exportSvgContent(svgString, format, exportName, extraData.loadAfterExport);
+          await exportSvgContent(svgString, format, exportName, extraData.loadAfterExport, extraData.pdfOptions);
         }
       });
     }
@@ -294,7 +294,7 @@ export async function renderEditView(): Promise<ViewResult> {
         onExport: async (format, exportName, extraData) => {
           const svgString = Engine.exportSVG();
           const { exportSvgContent } = await import("@/lib/pdf-export");
-          await exportSvgContent(svgString, format, exportName, extraData.loadAfterExport);
+          await exportSvgContent(svgString, format, exportName, extraData.loadAfterExport, extraData.pdfOptions);
         }
       });
     },

@@ -358,6 +358,48 @@ export function commitBustAlteration() {
       }
     }
 
+    const hasWaistDart = variant.extras.some((e) => e.key === "waistDartCentre");
+    if (hasWaistDart && ep?.waistDartPoint && ep?.waistDartLeft && ep?.waistDartRight) {
+      const truedW = trueDart(
+        ep.waistDartPoint,
+        ep.waistDartLeft,
+        ep.waistDartRight
+      );
+      const alteredLayer = alterState.alteredLayerName
+        ? scope.project.layers.find((l) => l.name === alterState.alteredLayerName)
+        : scope.project.activeLayer;
+
+      if (alteredLayer) {
+        const baseT = alterState.baseBustTemplate;
+        const bPt = baseT?.extraPoints?.waistDartPoint;
+        const bL = baseT?.extraPoints?.waistDartLeft;
+        const bR = baseT?.extraPoints?.waistDartRight;
+        if (bPt && (bL || bR)) {
+          const toRemove = alteredLayer.children.filter((ch) => {
+            if (!(ch instanceof scope.Path) || ch.closed) return false;
+            return ch.segments.some((s) => s.point.getDistance(bPt) < 30) &&
+              ch.segments.some((s) => (bL && s.point.getDistance(bL) < 30) || (bR && s.point.getDistance(bR) < 30));
+          });
+          for (const rem of toRemove) rem.remove();
+        }
+
+        const strokeColor = new scope.Color("#000000");
+        const wLeg1 = new scope.Path.Line(truedW.dartPoint, truedW.upperLeg);
+        wLeg1.strokeColor = strokeColor;
+        wLeg1.strokeWidth = 1;
+        wLeg1.strokeScaling = false;
+        wLeg1.data = { isDartLeg: true, dartType: "waist", leg: "left" };
+        alteredLayer.addChild(wLeg1);
+
+        const wLeg2 = new scope.Path.Line(truedW.dartPoint, truedW.lowerLeg);
+        wLeg2.strokeColor = strokeColor;
+        wLeg2.strokeWidth = 1;
+        wLeg2.strokeScaling = false;
+        wLeg2.data = { isDartLeg: true, dartType: "waist", leg: "right" };
+        alteredLayer.addChild(wLeg2);
+      }
+    }
+
     for (const name of alterState.hiddenLayerNames) {
       const layer = scope.project.layers.find((l) => l.name === name);
       if (layer) layer.visible = true;

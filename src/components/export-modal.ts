@@ -3,6 +3,7 @@ import { el } from "@/lib/dom";
 import { state } from "@/state";
 import { createModal } from "@/components/modal";
 import { renderDropdown } from "@/components/dropdown";
+import type { PdfExportOptions, PdfPageSize, PdfTilingStyle, PdfOrientation } from "@/lib/pdf-export";
 
 export type ExportFormat = "pdf" | "svg";
 
@@ -13,8 +14,9 @@ export interface ExportModalOptions {
   extraFields?: {
     stitch?: boolean;
     loadAfterExport?: boolean;
+    pdfOptions?: PdfExportOptions;
   };
-  onExport: (format: ExportFormat, fileName: string, extraData: { stitch: boolean, loadAfterExport: boolean }) => void;
+  onExport: (format: ExportFormat, fileName: string, extraData: { stitch: boolean, loadAfterExport: boolean, pdfOptions?: PdfExportOptions }) => void;
 }
 
 export function showExportModal(options: ExportModalOptions) {
@@ -24,6 +26,10 @@ export function showExportModal(options: ExportModalOptions) {
   
   let localStitch = options.extraFields?.stitch ?? false;
   let loadAfterExport = options.extraFields?.loadAfterExport ?? false;
+
+  let localPageSize: PdfPageSize = options.extraFields?.pdfOptions?.pageSize || "a4";
+  let localTilingStyle: PdfTilingStyle = options.extraFields?.pdfOptions?.tilingStyle || "trimless";
+  let localOrientation: PdfOrientation = options.extraFields?.pdfOptions?.orientation || "portrait";
 
   const container = el("div", { style: "display: flex; flex-direction: column; gap: 1.5rem;" });
   let modal: { close: () => void };
@@ -57,6 +63,62 @@ export function showExportModal(options: ExportModalOptions) {
             el("span", { style: "color: var(--text-muted); font-size: 0.875rem;" }, [localFormat.toUpperCase()])
           ])
     ];
+
+    if (localFormat === "pdf") {
+      children.push(
+        el("div", { class: "control-group" }, [
+          el("label", {}, ["Page Size"]),
+          renderDropdown(
+            [
+              { value: "a4", label: "A4 (210 × 297 mm)" },
+              { value: "letter", label: "US Letter (8.5 × 11 in)" },
+              { value: "a0", label: "A0 (841 × 1189 mm)" },
+              { value: "all", label: "Continuous / Untiled" },
+            ],
+            localPageSize,
+            (val) => {
+              localPageSize = val as any;
+              renderContent();
+            }
+          )
+        ])
+      );
+
+      if (localPageSize !== "all") {
+        children.push(
+          el("div", { style: "display: flex; gap: 1rem;" }, [
+            el("div", { class: "control-group", style: "flex: 1;" }, [
+              el("label", {}, ["Assembly Style"]),
+              renderDropdown(
+                [
+                  { value: "trimless", label: "Trimless (Overlap)" },
+                  { value: "trim", label: "Trim (Cut Margins)" },
+                ],
+                localTilingStyle,
+                (val) => {
+                  localTilingStyle = val as any;
+                  renderContent();
+                }
+              )
+            ]),
+            el("div", { class: "control-group", style: "flex: 1;" }, [
+              el("label", {}, ["Orientation"]),
+              renderDropdown(
+                [
+                  { value: "portrait", label: "Portrait" },
+                  { value: "landscape", label: "Landscape" },
+                ],
+                localOrientation,
+                (val) => {
+                  localOrientation = val as any;
+                  renderContent();
+                }
+              )
+            ])
+          ])
+        );
+      }
+    }
 
     if (options.extraFields?.stitch !== undefined) {
       children.push(
@@ -99,10 +161,14 @@ export function showExportModal(options: ExportModalOptions) {
         {
           class: "btn-primary",
           onclick: () => {
-            console.log("EXPORT MODAL TRIGGERED:", { localFormat, exportName, localStitch, loadAfterExport });
             options.onExport(localFormat, exportName, {
               stitch: localStitch,
-              loadAfterExport: loadAfterExport
+              loadAfterExport: loadAfterExport,
+              pdfOptions: localFormat === "pdf" ? {
+                pageSize: localPageSize,
+                tilingStyle: localTilingStyle,
+                orientation: localOrientation
+              } : undefined
             });
             modal.close();
           },
