@@ -98,8 +98,9 @@ export interface EditSettings {
 
   activeTool: "select" | "node" | "trace" | "rectangle" | "notch" | "grainline" | "guideline" | "text" | "stamp" | "seam_allowance" | "mirror" | "duplicate" | "alter" | "layout";
   duplicateMode?: "duplicate" | "linked_mirror" | "unfold" | "mirror_line";
-  selectTarget?: "path" | "segment";
   selectTool?: "pointer" | "lasso" | "box";
+  nodeSelectTool?: "pointer" | "lasso" | "box";
+  nodeUnit?: "in" | "cm" | "px" | "pt";
   layoutMultiSelect?: boolean;
 
   // legacy props for toolbar.ts
@@ -160,8 +161,9 @@ export const defaultSettings: EditSettings = {
   
   activeTool: "select",
   duplicateMode: "duplicate",
-  selectTarget: "path",
   selectTool: "pointer",
+  nodeSelectTool: "pointer",
+  nodeUnit: "in",
   layoutMultiSelect: false,
 
   groups: [],

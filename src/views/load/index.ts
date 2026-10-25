@@ -33,7 +33,33 @@ function renderCard(file: Omit<RecentFile, "data"> | "open") {
       "div",
       {
         class: "recent-card open-card",
-        onclick: () => document.getElementById("header-file-input")?.click(),
+        onclick: async () => {
+          if (typeof window !== "undefined" && "showOpenFilePicker" in window) {
+            try {
+              const [handle] = await (window as any).showOpenFilePicker({
+                types: [
+                  {
+                    description: "Pattern Files",
+                    accept: {
+                      "image/svg+xml": [".svg"],
+                      "application/pdf": [".pdf"],
+                      "image/*": [".jpg", ".jpeg", ".png", ".webp"]
+                    }
+                  }
+                ]
+              });
+              if (handle) {
+                state.fileHandle = handle;
+                const file = await handle.getFile();
+                await handleFileSelection(file, () => state.triggerNotify());
+                return;
+              }
+            } catch (err: any) {
+              if (err.name === "AbortError") return;
+            }
+          }
+          document.getElementById("header-file-input")?.click();
+        },
       },
       [
         el("div", { class: "name-area" }, [
@@ -274,6 +300,15 @@ export function renderLoadView(): ViewResult {
   dropOverlay.ondrop = async (e: DragEvent) => {
     e.preventDefault();
     viewLoad.classList.remove("drag-active");
+    const item = e.dataTransfer?.items?.[0];
+    if (item && "getAsFileSystemHandle" in item) {
+      try {
+        const handle = await (item as any).getAsFileSystemHandle();
+        if (handle && handle.kind === "file") {
+          state.fileHandle = handle as FileSystemFileHandle;
+        }
+      } catch (err) {}
+    }
     const file = e.dataTransfer?.files[0];
     if (file) {
       await handleFileSelection(file, () => state.triggerNotify());

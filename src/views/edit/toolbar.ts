@@ -5,6 +5,7 @@ import * as Engine from "@/views/edit/engine";
 import { renderDropdown } from "@/components/dropdown";
 import { renderStepper } from "@/components/stepper";
 import { createScrollFade } from "@/components/toolbar/scroll-fade";
+import "@/components/toolbar/index.css";
 
 export interface EditToolbarActions {
   onToolChange: (tool: Engine.EditSettings["activeTool"]) => void;
@@ -17,6 +18,7 @@ export interface EditToolbarActions {
   onRefresh: () => void;
   onRefreshCanvas: () => void;
   onExport: () => void;
+  onSave?: () => void;
 }
 
 export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar: HTMLElement, subToolbar: HTMLElement | null } {
@@ -103,6 +105,19 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
       title: "Fit to Screen",
       onclick: actions.onFitToScreen,
     }, [el("span", { class: "material-symbols-rounded" }, ["fit_screen"])]),
+    el("button", {
+      class: "btn-ghost icon-only",
+      title: "Save (Ctrl+S)",
+      onclick: () => {
+        if (actions.onSave) actions.onSave();
+        else actions.onExport();
+      },
+    }, [el("span", { class: "material-symbols-rounded" }, ["save"])]),
+    el("button", {
+      class: "btn-ghost icon-only",
+      title: "Export",
+      onclick: actions.onExport,
+    }, [el("span", { class: "material-symbols-rounded" }, ["download"])]),
   ];
   layoutButtons.forEach((btn) => toolsGroup.appendChild(btn));
   container.appendChild(toolsGroup);
@@ -337,37 +352,49 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
     const selectedPaperItems = Engine.paperScope?.project?.selectedItems.filter(
       (item) => item.name !== 'fabricBoundary' && !item.data?.isHelper
     ) || [];
-    const hasLineSelection = selectedPaperItems.some(
+    const hasLineSelection = !!Engine.selectedPathForHandles || selectedPaperItems.some(
       (item) => item.className === 'Path' || item.className === 'CompoundPath'
     );
 
-    // Target toggle (entire path vs individual segments)
+    const selectedNodes = Engine.getSelectedSegmentsForHandles();
+    const canDeleteNode = selectedNodes.length > 0 && ((Engine.selectedPathForHandles?.segments.length || 0) > 2);
+
+    // Node select tool toggle (pointer, lasso, box)
     subtoolbarItems.push(
       el("div", { class: "toolbar-group", style: "display: flex; border-right: 1px solid var(--border-color); padding-right: 8px;" }, [
         el("button", {
-          class: `btn-ghost ${Engine.settings.selectTarget === "path" ? "active" : ""}`,
-          title: "Select Entire Paths",
+          class: `btn-ghost icon-only ${Engine.settings.nodeSelectTool === "pointer" ? "active" : ""}`,
+          title: "Pointer Click/Drag Nodes",
           onclick: () => {
-            Engine.settings.selectTarget = "path";
+            Engine.settings.nodeSelectTool = "pointer";
             Engine.saveSettings();
             actions.onRefresh();
           }
-        }, [el("span", { class: "material-symbols-rounded" }, ["all_out"])]),
+        }, [el("span", { class: "material-symbols-rounded" }, ["arrow_selector_tool"])]),
         el("button", {
-          class: `btn-ghost ${Engine.settings.selectTarget === "segment" ? "active" : ""}`,
-          title: "Select Individual Segments",
+          class: `btn-ghost icon-only ${Engine.settings.nodeSelectTool === "lasso" ? "active" : ""}`,
+          title: "Lasso Select Nodes",
           onclick: () => {
-            Engine.settings.selectTarget = "segment";
+            Engine.settings.nodeSelectTool = "lasso";
             Engine.saveSettings();
             actions.onRefresh();
           }
-        }, [el("span", { class: "material-symbols-rounded" }, ["timeline"])])
+        }, [el("span", { class: "material-symbols-rounded" }, ["gesture"])]),
+        el("button", {
+          class: `btn-ghost icon-only ${Engine.settings.nodeSelectTool === "box" ? "active" : ""}`,
+          title: "Box Select Nodes",
+          onclick: () => {
+            Engine.settings.nodeSelectTool = "box";
+            Engine.saveSettings();
+            actions.onRefresh();
+          }
+        }, [el("span", { class: "material-symbols-rounded" }, ["highlight_alt"])])
       ])
     );
 
-    // Add point to line
+    // Add point and delete node(s)
     subtoolbarItems.push(
-      el("div", { class: "toolbar-group" }, [
+      el("div", { class: "toolbar-group", style: "display: flex; border-right: 1px solid var(--border-color); padding-right: 8px;" }, [
         el("button", {
           class: `btn-ghost icon-only ${Engine.settings.isAddingPoint ? "active" : ""}`,
           title: "Add Point to Line",
@@ -381,7 +408,113 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
           }
         }, [
           el("span", { class: "material-symbols-rounded" }, ["add_circle"])
+        ]),
+        el("button", {
+          class: "btn-ghost danger icon-only",
+          title: "Delete Selected Node(s)",
+          disabled: !canDeleteNode,
+          onclick: () => {
+            if (!canDeleteNode) return;
+            Engine.deleteSelectedNodes();
+            actions.onRefresh();
+            actions.onRefreshCanvas();
+          }
+        }, [
+          el("span", { class: "material-symbols-rounded" }, ["delete"])
         ])
+      ])
+    );
+
+    // Node position X/Y inputs with math evaluation & unit dropdown
+    const unit = Engine.settings.nodeUnit || "in";
+    const hasNodeSelection = selectedNodes.length > 0;
+    let avgPt = { x: 0, y: 0 };
+    let currentX = 0;
+    let currentY = 0;
+
+    if (hasNodeSelection) {
+      avgPt = {
+        x: selectedNodes.reduce((sum, s) => sum + s.point.x, 0) / selectedNodes.length,
+        y: selectedNodes.reduce((sum, s) => sum + s.point.y, 0) / selectedNodes.length,
+      };
+      currentX = Number(Engine.projectToUnit(avgPt.x, unit).toFixed(2));
+      currentY = Number(Engine.projectToUnit(avgPt.y, unit).toFixed(2));
+    }
+
+    subtoolbarItems.push(
+      el("div", { class: "toolbar-group", style: "display: flex; gap: 6px; align-items: center;" }, [
+        el("span", { style: "font-size: 0.85rem; font-weight: 500; color: var(--text-color);" }, ["X:"]),
+        el("div", { class: "stepper" }, [
+          el("input", {
+            type: "text",
+            class: "stepper-input",
+            value: hasNodeSelection ? String(currentX) : "",
+            placeholder: "-",
+            disabled: !hasNodeSelection,
+            style: "width: 65px; text-align: center; padding: 0 0.4rem;",
+            onchange: (e: any) => {
+              if (!hasNodeSelection) return;
+              const val = Engine.evaluateMathExpression(e.target.value);
+              if (val !== null) {
+                const targetPx = Engine.unitToProject(val, unit);
+                const deltaX = targetPx - avgPt.x;
+                Engine.moveSelectedNodes(deltaX, 0);
+                actions.onRefresh();
+                actions.onRefreshCanvas();
+              } else {
+                e.target.value = String(currentX);
+              }
+            },
+            onkeydown: (e: KeyboardEvent) => {
+              if (e.key === "Enter") {
+                (e.target as HTMLInputElement).blur();
+              }
+            }
+          })
+        ]),
+        el("span", { style: "font-size: 0.85rem; font-weight: 500; color: var(--text-color);" }, ["Y:"]),
+        el("div", { class: "stepper" }, [
+          el("input", {
+            type: "text",
+            class: "stepper-input",
+            value: hasNodeSelection ? String(currentY) : "",
+            placeholder: "-",
+            disabled: !hasNodeSelection,
+            style: "width: 65px; text-align: center; padding: 0 0.4rem;",
+            onchange: (e: any) => {
+              if (!hasNodeSelection) return;
+              const val = Engine.evaluateMathExpression(e.target.value);
+              if (val !== null) {
+                const targetPx = Engine.unitToProject(val, unit);
+                const deltaY = targetPx - avgPt.y;
+                Engine.moveSelectedNodes(0, deltaY);
+                actions.onRefresh();
+                actions.onRefreshCanvas();
+              } else {
+                e.target.value = String(currentY);
+              }
+            },
+            onkeydown: (e: KeyboardEvent) => {
+              if (e.key === "Enter") {
+                (e.target as HTMLInputElement).blur();
+              }
+            }
+          })
+        ]),
+        renderDropdown(
+          [
+            { label: "in", value: "in" },
+            { label: "cm", value: "cm" },
+            { label: "px", value: "px" },
+            { label: "pt", value: "pt" },
+          ],
+          unit,
+          (val: string) => {
+            Engine.settings.nodeUnit = val as any;
+            Engine.saveSettings();
+            actions.onRefresh();
+          }
+        )
       ])
     );
   }
@@ -1062,6 +1195,8 @@ function getSelectedTextItem(): paper.PointText | null {
       ])
     );
   }
+
+
 
   let subToolbar: HTMLElement | null = null;
   if (subtoolbarItems.length > 0) {

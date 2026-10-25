@@ -93,11 +93,12 @@ export function exportSVG(): string {
     svg = svg.replace(/<svg/, `<svg height="${hPt}pt"`);
   }
 
-  // Preserve exact layer/group names on top-level groups and remove Background group
+  // Preserve exact layer/group names on top-level groups and mark as SVG layers
   try {
     const parser = new DOMParser();
     const doc = parser.parseFromString(svg, "image/svg+xml");
     if (doc.documentElement) {
+      doc.documentElement.setAttribute("xmlns:inkscape", "http://www.inkscape.org/namespaces/inkscape");
       doc.querySelectorAll('g[id="Background"]').forEach(el => el.remove());
 
       const realLayers = paperScope.project.layers.filter(
@@ -112,6 +113,8 @@ export function exportSVG(): string {
           if (layerName) {
             g.setAttribute("id", layerName);
             g.setAttribute("data-group-name", layerName);
+            g.setAttribute("inkscape:groupmode", "layer");
+            g.setAttribute("inkscape:label", layerName);
           }
         }
       });
@@ -128,17 +131,21 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
   if (!paperScope || !paperScope.project) return [];
   const project = paperScope.project;
 
-  const childGroups = importedRoot.children
-    ? (importedRoot.children.filter(
+  const allChildGroups = (importedRoot.children
+    ? importedRoot.children.filter(
         c => c.className === "Group" && c.name !== "Background"
-      ) as paper.Group[])
-    : [];
+      )
+    : []) as paper.Group[];
+
+  const layerGroups = allChildGroups.filter(
+    g => g.data?.isLayer === true || g.data?.isLayer === "true"
+  );
 
   const createdLayers: paper.Layer[] = [];
 
-  if (childGroups.length > 0) {
-    childGroups.forEach((group, idx) => {
-      const groupName = group.name || (group.data && group.data.groupName) || `Group ${idx + 1}`;
+  if (layerGroups.length > 0) {
+    layerGroups.forEach((group, idx) => {
+      const groupName = group.name || (group.data && group.data.groupName) || `Layer ${idx + 1}`;
       const layer = new paperScope!.Layer({ name: groupName });
       const children = [...group.children];
       children.forEach(child => {
@@ -148,17 +155,17 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
     });
 
     const remainingChildren = [...(importedRoot.children || [])].filter(
-      c => c.className !== "Group" &&
+      c => !layerGroups.includes(c as paper.Group) &&
            c.name !== "fabricBoundary" &&
            !c.data?.isHelper &&
            !c.clipMask &&
            !(c.className === 'Shape' && !c.strokeColor && !c.fillColor) &&
-           (c.strokeColor || c.fillColor || (c.className === 'Path' && (c as paper.Path).segments?.length > 0))
+           (c.strokeColor || c.fillColor || (c.className === 'Path' && (c as paper.Path).segments?.length > 0) || c.className === 'Group')
     );
     if (remainingChildren.length > 0) {
-      const looseLayer = new paperScope.Layer({ name: fallbackName || "Imported Items" });
+      const looseLayer = new paperScope!.Layer({ name: fallbackName || "Base Pattern" });
       remainingChildren.forEach(child => {
-        if (!child.strokeColor && !child.fillColor) {
+        if (!child.strokeColor && !child.fillColor && child.className !== 'Group') {
           child.strokeColor = new paperScope!.Color('black');
           child.strokeWidth = 1;
         }
@@ -169,11 +176,12 @@ export function unpackImportedSvgLayers(importedRoot: paper.Item, fallbackName: 
 
     if (importedRoot.parent) importedRoot.remove();
   } else {
-    const targetLayer = new paperScope.Layer({ name: fallbackName || "Base Pattern" });
+    // No explicit SVG layers: place all children in a single base layer, keeping groups intact
+    const targetLayer = new paperScope!.Layer({ name: fallbackName || "Base Pattern" });
     const children = [...(importedRoot.children || [importedRoot])];
     children.forEach(child => {
       if (child !== importedRoot) {
-        if (!child.strokeColor && !child.fillColor) {
+        if (!child.strokeColor && !child.fillColor && child.className !== 'Group') {
           child.strokeColor = new paperScope!.Color('black');
           child.strokeWidth = 1;
         }
@@ -208,11 +216,30 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
   const widthStr = svgEl.getAttribute("width") || "";
   const heightStr = svgEl.getAttribute("height") || "";
 
-  // 0. Preserve group names from data-group-name or inkscape:label
+  // 0. Remove width and height if viewBox exists to prevent Paper.js from misinterpreting "in" or "cm" as raw pixels
+  // which scales the entire imported SVG down to sub-pixel sizes.
+  if (svgEl.hasAttribute("viewBox")) {
+    svgEl.removeAttribute("width");
+    svgEl.removeAttribute("height");
+  }
+
+  // 0. Mark explicit SVG layers with isLayer data
   Array.from(doc.querySelectorAll("g")).forEach(g => {
-    const groupName = g.getAttribute("data-group-name") || g.getAttribute("inkscape:label");
-    if (groupName) {
-      g.setAttribute("id", groupName);
+    const isLayer = g.getAttribute("inkscape:groupmode") === "layer" ||
+                    g.getAttribute("data-groupmode") === "layer" ||
+                    g.getAttribute("data-layer") === "true";
+    if (isLayer) {
+      g.setAttribute("data-paper-data", JSON.stringify({ isLayer: true }));
+      const layerName = g.getAttribute("inkscape:label") || g.getAttribute("data-group-name") || g.getAttribute("id");
+      if (layerName) {
+        g.setAttribute("id", layerName);
+        g.setAttribute("data-group-name", layerName);
+      }
+    } else {
+      const groupName = g.getAttribute("data-group-name") || g.getAttribute("inkscape:label");
+      if (groupName && !g.getAttribute("id")) {
+        g.setAttribute("id", groupName);
+      }
     }
   });
 
@@ -251,7 +278,9 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
     }
   });
 
-  // 4. Strip clipPath elements and [clip-path] attributes
+  // 4. Strip all clip-path attributes and clipPath elements to prevent Paper.js clipping bugs
+  // We were previously removing clipMasks after import, but Paper.js has bugs where un-clipping groups
+  // or removing clip masks can cause the remaining items (like lines) to become invisible or used as masks.
   Array.from(doc.querySelectorAll("clipPath")).forEach(cp => cp.remove());
   Array.from(doc.querySelectorAll("[clip-path]")).forEach(el => el.removeAttribute("clip-path"));
   Array.from(doc.querySelectorAll("mask")).forEach(m => m.remove());
@@ -275,7 +304,7 @@ export function prepareSvgForPaperImport(svgText: string): { svg: string; wPx: n
     }
   });
 
-  // 7. Remove defs to prevent phantom duplicated symbols/patterns
+  // 7. Remove defs after resolving <use> instances
   Array.from(doc.querySelectorAll("defs")).forEach(d => d.remove());
 
   // 8. Convert nested <svg> elements into <g> groups with translation

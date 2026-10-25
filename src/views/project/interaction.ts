@@ -123,6 +123,7 @@ export interface ProjectInteractionContext {
     updateTransform: () => void;
     refreshView: () => void;
     getStitchedDimensions: () => { totalW: number; totalH: number; isSVG: boolean };
+    save?: () => void;
   };
 }
 

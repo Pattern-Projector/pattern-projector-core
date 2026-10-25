@@ -13,7 +13,7 @@ export interface EditCanvasContext {
   cleanup: () => void;
 }
 
-export function createEditCanvas(opts?: { onUIUpdate?: () => void }): EditCanvasContext {
+export function createEditCanvas(opts?: { onUIUpdate?: () => void; onSave?: () => void }): EditCanvasContext {
   const workspace = el("div", {
     class: "edit-workspace",
     style: "flex: 1; position: relative; overflow: hidden; background: transparent; cursor: default; touch-action: none; min-height: 0; min-width: 0;",
@@ -262,7 +262,8 @@ export function createEditCanvas(opts?: { onUIUpdate?: () => void }): EditCanvas
     magCanvas,
     updateTransform,
     renderDrawings,
-    refreshUI: opts?.onUIUpdate
+    refreshUI: opts?.onUIUpdate,
+    onSave: opts?.onSave
   });
 
   return {

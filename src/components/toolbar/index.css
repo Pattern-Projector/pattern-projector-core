@@ -262,3 +262,37 @@
   align-items: center;
 }
 
+.shared-tab-container {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  width: 100%;
+  gap: 1rem;
+  overflow: visible;
+  padding: 0 4px;
+}
+
+.shared-sticky-controls {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  border-right: 1px solid var(--border-main);
+  padding: 0 1rem 0 0;
+  align-items: center;
+}
+
+.shared-list-scrollable {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  width: 100%;
+  scroll-behavior: smooth;
+  scrollbar-width: thin;
+  padding-bottom: 4px;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+

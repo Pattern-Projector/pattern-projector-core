@@ -13,6 +13,12 @@ export function setupKeyboard(ctx: ProjectInteractionContext) {
     if (Engine.settings.isCalibrating) return;
     
     const s = Engine.settings;
+    if ((e.ctrlKey || e.metaKey) && (e.key === "s" || e.key === "S")) {
+      e.preventDefault();
+      ctx.callbacks.save?.();
+      return;
+    }
+
     if (e.key === "Escape") {
       Actions.cancelOrDeselect(ctx);
       e.preventDefault();

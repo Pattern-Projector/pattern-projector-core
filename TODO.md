@@ -12,3 +12,4 @@
 ## App
 - Switch font to Atkinson Hyperlegible
 - User Chrome capability to edit the file within the file system rather than having to export on edit
+- Cut line for dress developer pattern not rendering

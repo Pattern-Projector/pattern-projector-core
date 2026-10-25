@@ -7,6 +7,7 @@ import * as Engine from "@/views/edit/engine";
 import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderPanel } from "@/views/edit/panel";
 import { showExportModal } from "@/components/export-modal";
+import { getFileById } from "@/lib/storage";
 
 export async function renderEditView(): Promise<ViewResult> {
   let isDestroyed = false;
@@ -20,8 +21,27 @@ export async function renderEditView(): Promise<ViewResult> {
     style: "display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden;",
   });
 
+  const handleSave = async () => {
+    const svgString = Engine.exportSVG();
+    if (!svgString) return;
+    const { saveFileDirectly, isFileSystemAccessSupported } = await import("@/lib/file-system");
+    const saved = await saveFileDirectly(svgString);
+    if (!saved && !isFileSystemAccessSupported()) {
+      showExportModal({
+        formats: ["svg", "pdf"],
+        defaultFormat: "svg",
+        defaultNameSuffix: "-edited",
+        onExport: async (format, exportName, extraData) => {
+          const { exportSvgContent } = await import("@/lib/pdf-export");
+          await exportSvgContent(svgString, format, exportName, extraData.loadAfterExport);
+        }
+      });
+    }
+  };
+
   const canvasContext = createEditCanvas({
-    onUIUpdate: () => refreshUI()
+    onUIUpdate: () => refreshUI(),
+    onSave: handleSave
   });
 
   const fileName = state.currentFileName || (state.fileData as File)?.name;
@@ -114,15 +134,9 @@ export async function renderEditView(): Promise<ViewResult> {
             
             item.scale(finalScale, new Engine.paperScope!.Point(0, 0));
             
-            // Remove all clipping masks to prevent pieces from disappearing when moved
-            const clipItems = item.getItems({ match: (i: paper.Item) => i.clipMask });
-            clipItems.forEach((c: paper.Item) => {
-              if (c.parent) {
-                (c.parent as any).clipped = false;
-              }
-              c.remove();
-            });
-            
+            // Note: Do not remove clipMasks or un-clip groups after import, as Paper.js has bugs
+            // where un-clipping groups causes items (like lines) to become invisible or used as masks.
+            // Clip paths and masks are stripped beforehand in prepareSvgForPaperImport.
             item.name = name;
             
             let pathCount = 0;
@@ -169,7 +183,20 @@ export async function renderEditView(): Promise<ViewResult> {
     }
   };
 
-  if (!Engine.settings.paperJSON) {
+  const hasContent = Engine.paperScope?.project?.layers.some(
+    l => l.name !== "Background" && l.children.some(c => !c.data?.isHelper && c.name !== 'fabricBoundary')
+  );
+
+  if (!Engine.settings.paperJSON || !hasContent) {
+    if (!state.currentSvg && fileName) {
+      const stored = await getFileById(fileName);
+      if (stored && stored.data) {
+        const text = await stored.data.text();
+        if (text.includes("<svg")) {
+          state.currentSvg = text;
+        }
+      }
+    }
     if (state.currentSvg) {
       await handleInitialSvg(state.currentSvg, fileName || "Base Pattern");
     } else if (state.fileData && (state.fileData.type?.includes("svg") || fileName?.toLowerCase().endsWith(".svg"))) {
@@ -270,7 +297,8 @@ export async function renderEditView(): Promise<ViewResult> {
           await exportSvgContent(svgString, format, exportName, extraData.loadAfterExport);
         }
       });
-    }
+    },
+    onSave: handleSave
   }); }
 
   const initialToolbar = createToolbar();

@@ -11,6 +11,7 @@ export interface SharedListCallbacks<T extends SharedListItem> {
   getItems: () => T[];
   onItemChange: () => void;
   onHighlightItem?: (id: string | null) => void;
+  onToggleAll?: (targetVisible: boolean) => void;
   renderItem: (item: T, list: HTMLElement, updateList: () => void) => void;
 }
 
@@ -44,7 +45,11 @@ export function createSharedList<T extends SharedListItem>(
         if (callbacks.onHighlightItem) callbacks.onHighlightItem(null);
 
         const target = !anyVisible;
-        items.forEach((item) => (item.visible = target)); 
+        if (callbacks.onToggleAll) {
+          callbacks.onToggleAll(target);
+        } else {
+          items.forEach((item) => (item.visible = target));
+        }
         render(); callbacks.onItemChange();
       } 
     }, [el("span", { class: "material-symbols-rounded" }, [anyVisible ? "visibility_off" : "visibility"])]);

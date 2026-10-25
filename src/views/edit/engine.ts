@@ -1,7 +1,5 @@
 import { state } from "@/state";
-import { t } from "@/lib/i18n";
 import { updateFileMetadata, getFileById, getAllRecentFiles } from "@/lib/storage";
-import { parseDistanceToPixels, offsetPath, type EditLine } from "@/lib/math/geometry";
 import paper from "paper";
 
 export * from "./engine/state";
@@ -14,143 +12,51 @@ export * from "./engine/tools";
 
 import {
   paperScope,
-  activeTracePath,
-  setPaperScope,
-  setActiveTracePath,
-  EDIT_ANNOTATION_COLOR,
-  type GrainlineArrowMode,
-  type EditNotch,
-  type EditLine,
-  type EditText,
-  type EditStamp,
-  type EditFoldLine,
-  type PatternGroup,
-  type EditGuideline,
-  type EditSettings,
   defaultSettings,
   settings,
 } from "./engine/state";
 import {
   pushHistory,
-  undo,
-  canUndo,
-  canRedo,
-  redo,
-  goToHistoryIndex,
   resetHistory,
-  getHistoryList,
   purgeHelperAndBackgroundItems,
-  getDefaultActionLabel,
   setHistoryHooks,
-  type HistoryEntry,
 } from "./engine/history";
 import {
-  activeSeamAllowancePath,
-  selectedSeamSegmentIndex,
   clearSeamSegmentHighlight,
-  highlightSeamSegment,
   setActiveSeamAllowancePath,
-  getOrCreateGroupForPath,
-  resolveSeamSourcePath,
-  applySeamAllowanceToPath,
-  updateSelectedSeamAllowanceSegment,
-  applySeamAllowanceToSelection,
-  deleteActiveSeamAllowance,
   setSeamHooks,
 } from "./engine/seam";
 import {
-  getLayerGrainInfo,
-  rotateLayerItems,
-  translateLayerItems,
   getLayerContentBounds,
-  snapLayerToGrain,
-  snapSelectedPiecesToGrain,
-  autofitPieces,
-  type LayerGrainInfo,
-  type AutofitResult,
   setLayoutHooks,
 } from "./engine/layout";
 import {
   syncGrainlineDataInItem,
-  getItemsAndCenterToTransform,
-  flipHorizontal,
-  flipVertical,
-  rotate90,
-  mirrorGroupAlongLine,
-  getSelectedOrActiveItems,
-  internalClipboard,
-  copySelection,
-  pasteClipboard,
-  duplicateSelection,
-  createLinkedMirror,
   syncLinkedPaths,
   setTransformHooks,
 } from "./engine/transforms";
 import {
-  exportSVG,
-  unpackImportedSvgLayers,
-  prepareSvgForPaperImport,
   setIOHooks,
 } from "./engine/io";
 import {
-  traceNodeGroup,
-  updateTraceNodeMarkers,
   clearTraceNodeMarkers,
-  pathHandlesGroup,
   selectedPathForHandles,
-  layoutSelectionGroup,
-  clearLayoutSelectionBoxes,
-  updateLayoutSelectionBoxes,
   clearPathHandles,
   updatePathHandles,
+  clearLayoutSelectionBoxes,
+  updateLayoutSelectionBoxes,
   setHandlesHooks,
-  guidelinesGroup,
-  liveGuidelineGroup,
-  clearGuidelinesOverlay,
-  clearLiveGuidelinePreview,
-  renderLiveGuidelinePreview,
-  updateGuidelinesOverlay,
-  addGuideline,
-  deleteSelectedGuideline,
-  updateSelectedGuidelineDistance,
-  updateSelectedGuidelineAngle,
-  flipSelectedGuidelineArrow,
   setGuidelineHooks,
-  activeRectangleItem,
-  setActiveRectangleItem,
-  getSelectedRectangleItem,
-  liveRectanglePreview,
-  renderLiveRectanglePreview,
-  clearLiveRectanglePreview,
-  createRectangle,
-  updateSelectedRectangleDimensions,
-  toggleRectangleUnit,
-  deleteSelectedRectangle,
   setRectangleHooks,
-  renderGrainlineContent,
-  activeGrainlineItem,
   setActiveGrainlineItem,
-  getSelectedGrainlineInfo,
-  updateSelectedGrainlineLength,
-  updateSelectedGrainlineAngle,
-  updateSelectedGrainlineArrows,
-  updateSelectedGrainlineLabel,
-  alignGroupToGrainline,
   setGrainlineHooks,
-  activeStampItem,
   setActiveStampItem,
-  getSelectedStampItem,
-  rotateSelectedStamp,
   setStampHooks,
-  getSelectedTextItem,
-  attachArrowsToPath,
-  finishActiveTrace,
-  setTraceArrowMode,
-  setTraceIsGrainline,
-  cancelActiveTrace,
-  deleteLastTracePoint,
   setTraceHooks,
+  getSelectedStampItem,
+  getSelectedTextItem,
 } from "./engine/tools";
+
 
 export function getWorkspaceCenter(): paper.Point {
   const w = settings.fabricDimensions.width;
@@ -194,6 +100,9 @@ export function isLayerVisible(layer: paper.Layer | null | undefined): boolean {
 
 export function setLayerVisible(layer: paper.Layer, visible: boolean) {
   pushHistory();
+  if (!layer.name) {
+    layer.name = `Layer ${layer.id ?? "1"}`;
+  }
   layer.visible = visible;
   if (!settings.hiddenLayerNames) {
     settings.hiddenLayerNames = [];
@@ -216,6 +125,41 @@ export function getSelectedLayers(): paper.Layer[] {
   if (!paperScope || !paperScope.project) return [];
   const active = getActiveLayer();
   return (active && isLayerVisible(active)) ? [active] : [];
+}
+
+export function getPatternLayers(): paper.Layer[] {
+  if (!paperScope || !paperScope.project) return [];
+  return paperScope.project.layers.filter(l => l.name !== "Background");
+}
+
+export function setAllLayersVisible(visible: boolean) {
+  if (!paperScope || !paperScope.project) return;
+  pushHistory();
+  const layers = getPatternLayers();
+  if (!settings.hiddenLayerNames) {
+    settings.hiddenLayerNames = [];
+  }
+  if (!visible) {
+    layers.forEach((layer, idx) => {
+      if (!layer.name) {
+        layer.name = `Layer ${layer.id ?? idx + 1}`;
+      }
+      layer.visible = false;
+      if (!settings.hiddenLayerNames!.includes(layer.name)) {
+        settings.hiddenLayerNames!.push(layer.name);
+      }
+      for (const item of layer.children) {
+        item.selected = false;
+      }
+    });
+    clearPathHandles();
+  } else {
+    layers.forEach(layer => {
+      layer.visible = true;
+    });
+    settings.hiddenLayerNames = [];
+  }
+  saveSettings();
 }
 
 
@@ -274,7 +218,7 @@ setHistoryHooks({
   onPreSnapshot: () => {
     clearSeamSegmentHighlight();
     clearTraceNodeMarkers();
-    clearPathHandles();
+    clearPathHandles(false);
     clearLayoutSelectionBoxes();
   },
   onPostRestore: () => {
@@ -328,7 +272,9 @@ setHandlesHooks({
   getSelectedStampItem,
   getSelectedTextItem,
   syncGrainlineDataInItem,
+  syncLinkedPaths,
   saveSettings,
+  pushHistory,
 });
 
 setGuidelineHooks({

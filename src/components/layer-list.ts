@@ -10,11 +10,13 @@ export interface Layer {
 
 export function createLayerList(
   getLayers: () => Layer[],
-  onLayerChange: () => void
+  onLayerChange: () => void,
+  onToggleAll?: (targetVisible: boolean) => void
 ) {
   const sharedList = createSharedList<Layer>({
     getItems: getLayers,
     onItemChange: onLayerChange,
+    onToggleAll,
     renderItem: (l: Layer, list: HTMLElement, updateList: () => void) => {
       const chip = el("button", { 
         class: `layer-chip ${l.visible ? "active" : ""}`, 
@@ -26,7 +28,7 @@ export function createLayerList(
         } 
       }, [l.name]);
       
-      chip.dataset.layerId = l.id.toString();
+      chip.dataset.layerId = l.id != null ? l.id.toString() : "";
       list.appendChild(chip);
     }
   });

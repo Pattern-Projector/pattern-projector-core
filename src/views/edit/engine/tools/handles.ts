@@ -7,6 +7,8 @@ export interface HandlesHooks {
   getSelectedTextItem?: () => paper.PointText | null;
   syncGrainlineDataInItem?: (item: paper.Item) => void;
   saveSettings?: () => void;
+  syncLinkedPaths?: (path: paper.Path) => void;
+  pushHistory?: (label?: string) => void;
 }
 
 let handlesHooks: HandlesHooks = {};
@@ -59,7 +61,204 @@ export function clearTraceNodeMarkers() {
 
 export let pathHandlesGroup: paper.Group | null = null;
 export let selectedPathForHandles: paper.Path | null = null;
+export let selectedSegmentsForHandles: paper.Segment[] = [];
 export let layoutSelectionGroup: paper.Group | null = null;
+
+export function setSelectedSegmentForHandles(segment: paper.Segment | null) {
+  selectedSegmentsForHandles = segment ? [segment] : [];
+}
+
+export function getSelectedSegmentForHandles(): paper.Segment | null {
+  return selectedSegmentsForHandles[0] || null;
+}
+
+export function setSelectedSegmentsForHandles(segments: paper.Segment[]) {
+  selectedSegmentsForHandles = [...segments];
+}
+
+export function getSelectedSegmentsForHandles(): paper.Segment[] {
+  return selectedSegmentsForHandles;
+}
+
+export function clearSelectedSegmentsForHandles() {
+  selectedSegmentsForHandles = [];
+}
+
+export function evaluateMathExpression(expr: string): number | null {
+  const trimmed = expr.trim();
+  if (!trimmed) return null;
+  if (!/^[\d\s+\-*/().%]+$/.test(trimmed)) {
+    return null;
+  }
+  try {
+    // eslint-disable-next-line no-new-func
+    const result = Function(`"use strict"; return (${trimmed})`)();
+    if (typeof result === "number" && Number.isFinite(result)) {
+      return result;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function projectToUnit(valPx: number, unit: "in" | "cm" | "px" | "pt"): number {
+  switch (unit) {
+    case "in":
+      return valPx / 96;
+    case "cm":
+      return (valPx / 96) * 2.54;
+    case "pt":
+      return (valPx / 96) * 72;
+    case "px":
+    default:
+      return valPx;
+  }
+}
+
+export function unitToProject(valUnit: number, unit: "in" | "cm" | "px" | "pt"): number {
+  switch (unit) {
+    case "in":
+      return valUnit * 96;
+    case "cm":
+      return (valUnit / 2.54) * 96;
+    case "pt":
+      return (valUnit / 72) * 96;
+    case "px":
+    default:
+      return valUnit;
+  }
+}
+
+export function deleteSelectedNodes(): boolean {
+  if (!paperScope || !paperScope.project) return false;
+  if (!selectedPathForHandles || selectedSegmentsForHandles.length === 0) return false;
+  const path = selectedPathForHandles;
+  const segmentsToDelete = [...selectedSegmentsForHandles];
+  const indicesToDelete = segmentsToDelete
+    .map(s => path.segments.indexOf(s))
+    .filter(idx => idx !== -1)
+    .sort((a, b) => b - a);
+
+  if (indicesToDelete.length === 0) return false;
+  if (path.segments.length - indicesToDelete.length < 2) {
+    indicesToDelete.splice(path.segments.length - 2);
+  }
+  if (indicesToDelete.length === 0) return false;
+
+  if (handlesHooks.pushHistory) {
+    handlesHooks.pushHistory("Delete Nodes");
+  }
+  selectedPathForHandles = path;
+  for (const idx of indicesToDelete) {
+    path.removeSegment(idx);
+  }
+  selectedSegmentsForHandles = [];
+  updatePathHandles(path);
+  if (handlesHooks.syncLinkedPaths) {
+    handlesHooks.syncLinkedPaths(path);
+  }
+  if (handlesHooks.saveSettings) {
+    handlesHooks.saveSettings();
+  }
+  return true;
+}
+
+export function deleteSelectedNode(): boolean {
+  return deleteSelectedNodes();
+}
+
+export function moveSelectedNodes(deltaX: number, deltaY: number): boolean {
+  if (!paperScope || !paperScope.project) return false;
+  if (!selectedPathForHandles || selectedSegmentsForHandles.length === 0) return false;
+  if (deltaX === 0 && deltaY === 0) return false;
+
+  const path = selectedPathForHandles;
+  const segmentsToMove = [...selectedSegmentsForHandles];
+
+  if (handlesHooks.pushHistory) {
+    handlesHooks.pushHistory("Move Node(s)");
+  }
+  selectedPathForHandles = path;
+  selectedSegmentsForHandles = segmentsToMove;
+
+  const delta = new paperScope.Point(deltaX, deltaY);
+  for (const seg of selectedSegmentsForHandles) {
+    seg.point = seg.point.add(delta);
+  }
+  updatePathHandles(selectedPathForHandles);
+  if (handlesHooks.syncLinkedPaths) {
+    handlesHooks.syncLinkedPaths(selectedPathForHandles);
+  }
+  if (handlesHooks.saveSettings) {
+    handlesHooks.saveSettings();
+  }
+  return true;
+}
+
+export function selectNodesInPath(selectionPath: paper.Path, append = false): paper.Segment[] {
+  if (!paperScope || !paperScope.project) return [];
+
+  let candidatePaths: paper.Path[] = [];
+  if (selectedPathForHandles) {
+    candidatePaths = [selectedPathForHandles];
+  } else {
+    const selected = paperScope.project.selectedItems.filter(
+      item => item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper
+    ) as paper.Path[];
+    if (selected.length > 0) {
+      candidatePaths = selected;
+    } else {
+      const activeLayer = paperScope.project.activeLayer;
+      if (activeLayer && activeLayer.name !== 'Background' && (!handlesHooks.isLayerLocked || !handlesHooks.isLayerLocked(activeLayer))) {
+        candidatePaths = activeLayer.getItems({
+          match: (item: paper.Item) => item.className === 'Path' && item.name !== 'fabricBoundary' && !item.data?.isHelper
+        }) as paper.Path[];
+      }
+    }
+  }
+
+  const matchedSegments: paper.Segment[] = [];
+  let matchedPath: paper.Path | null = selectedPathForHandles;
+  const isBox = !!selectionPath.data?.isBox;
+  const boxBounds = selectionPath.bounds;
+
+  for (const path of candidatePaths) {
+    for (const seg of path.segments) {
+      const globalPt = path.localToGlobal(seg.point);
+      const isInside = isBox
+        ? boxBounds.contains(globalPt)
+        : (selectionPath.contains(globalPt) || !!selectionPath.hitTest(globalPt, { stroke: true, tolerance: 6 }));
+      if (isInside) {
+        matchedSegments.push(seg);
+        if (!matchedPath) {
+          matchedPath = path;
+        }
+      }
+    }
+    if (matchedSegments.length > 0 && !selectedPathForHandles) {
+      break;
+    }
+  }
+
+  if (matchedPath) {
+    selectedPathForHandles = matchedPath;
+    matchedPath.selected = false;
+  }
+
+  if (append) {
+    for (const seg of matchedSegments) {
+      if (!selectedSegmentsForHandles.includes(seg)) {
+        selectedSegmentsForHandles.push(seg);
+      }
+    }
+  } else {
+    selectedSegmentsForHandles = matchedSegments;
+  }
+
+  updatePathHandles(selectedPathForHandles);
+  return selectedSegmentsForHandles;
+}
 
 export function clearLayoutSelectionBoxes() {
   if (layoutSelectionGroup) {
@@ -236,17 +435,23 @@ export function updateLayoutSelectionBoxes() {
   layoutSelectionGroup.bringToFront();
 }
 
-export function clearPathHandles() {
+export function clearPathHandles(clearSegment: boolean = true) {
   if (pathHandlesGroup) {
     pathHandlesGroup.remove();
     pathHandlesGroup = null;
   }
-  selectedPathForHandles = null;
+  if (clearSegment) {
+    selectedPathForHandles = null;
+    selectedSegmentsForHandles = [];
+  }
 }
 
 export function updatePathHandles(targetPath?: paper.Path | null) {
-  clearPathHandles();
-  if (!paperScope || !paperScope.project || settings.activeTool !== "node") return;
+  clearPathHandles(false);
+  if (!paperScope || !paperScope.project || settings.activeTool !== "node") {
+    selectedSegmentsForHandles = [];
+    return;
+  }
 
   let path = targetPath;
   if (!path) {
@@ -258,8 +463,12 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
     }
   }
 
-  if (!path || path.className !== 'Path' || path.segments.length === 0 || (handlesHooks.isLayerLocked && handlesHooks.isLayerLocked(path.layer))) return;
+  if (!path || path.className !== 'Path' || path.segments.length === 0 || (handlesHooks.isLayerLocked && handlesHooks.isLayerLocked(path.layer))) {
+    selectedSegmentsForHandles = [];
+    return;
+  }
   selectedPathForHandles = path;
+  selectedSegmentsForHandles = selectedSegmentsForHandles.filter(s => path.segments.includes(s));
 
   pathHandlesGroup = new paperScope.Group();
   pathHandlesGroup.data = { isHelper: true };
@@ -318,11 +527,13 @@ export function updatePathHandles(targetPath?: paper.Path | null) {
 
   // 2. Vertex markers (segments)
   path.segments.forEach((seg, index) => {
+    const isSelected = selectedSegmentsForHandles.includes(seg);
+    const size = (isSelected ? 10 : 8) / zoom;
     const vertex = new paperScope!.Path.Rectangle({
       center: seg.point,
-      size: new paperScope!.Size(8 / zoom, 8 / zoom),
-      fillColor: new paperScope!.Color('#ffffff'),
-      strokeColor: new paperScope!.Color('#2563eb'),
+      size: new paperScope!.Size(size, size),
+      fillColor: isSelected ? new paperScope!.Color('#2563eb') : new paperScope!.Color('#ffffff'),
+      strokeColor: isSelected ? new paperScope!.Color('#ffffff') : new paperScope!.Color('#2563eb'),
       strokeWidth: 2 / zoom,
       strokeScaling: false,
     });

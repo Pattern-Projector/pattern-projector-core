@@ -1526,6 +1526,238 @@ describe('Edit Engine (Paper.js version)', () => {
 
     cleanup();
   });
+
+  it('provides getPatternLayers and setAllLayersVisible to toggle all pattern layers', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    // Default layer plus background layer
+    new scope.Layer({ name: "Background" });
+    const layer1 = new scope.Layer({ name: "PatternLayer1" });
+    const layer2 = new scope.Layer({ name: "PatternLayer2" });
+
+    const patternLayers = Engine.getPatternLayers();
+    expect(patternLayers.some(l => l.name === "Background")).toBe(false);
+    expect(patternLayers.some(l => l.name === "PatternLayer1")).toBe(true);
+    expect(patternLayers.some(l => l.name === "PatternLayer2")).toBe(true);
+
+    Engine.setAllLayersVisible(false);
+    expect(layer1.visible).toBe(false);
+    expect(layer2.visible).toBe(false);
+
+    Engine.setAllLayersVisible(true);
+    expect(layer1.visible).toBe(true);
+    expect(layer2.visible).toBe(true);
+  });
+
+
+
+  it('distinguishes real SVG layers from plain groups during SVG import', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    // 1. Plain SVG without layers (groups only)
+    const plainSvg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="500" height="500">
+        <g id="Piece_1"><path d="M0 0 L100 0 L100 100 Z" stroke="black"/></g>
+        <g id="Piece_2"><path d="M150 0 L250 0 L250 100 Z" stroke="black"/></g>
+      </svg>
+    `;
+    const { svg: prepPlain } = Engine.prepareSvgForPaperImport(plainSvg);
+    const itemPlain = scope.project.importSVG(prepPlain) as paper.Item;
+    const layersPlain = Engine.unpackImportedSvgLayers(itemPlain, "test-pattern.svg");
+    // Plain SVG should only create a single base layer, keeping pieces as Groups
+    expect(layersPlain.length).toBe(1);
+    expect(layersPlain[0].name).toBe("test-pattern.svg");
+    expect(layersPlain[0].children.filter(c => c.className === "Group").length).toBe(2);
+
+    // 2. SVG with explicit Inkscape layers
+    const layeredSvg = `
+      <svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="500" height="500">
+        <g inkscape:groupmode="layer" inkscape:label="Size 10" id="layer_size_10">
+          <g id="Bodice_10"><path d="M0 0 L100 0 L100 100 Z" stroke="blue"/></g>
+        </g>
+        <g inkscape:groupmode="layer" inkscape:label="Size 12" id="layer_size_12">
+          <g id="Bodice_12"><path d="M0 0 L120 0 L120 120 Z" stroke="red"/></g>
+        </g>
+      </svg>
+    `;
+    const { svg: prepLayered } = Engine.prepareSvgForPaperImport(layeredSvg);
+    const itemLayered = scope.project.importSVG(prepLayered) as paper.Item;
+    const layersLayered = Engine.unpackImportedSvgLayers(itemLayered, "pattern.svg");
+    expect(layersLayered.length).toBe(2);
+    expect(layersLayered[0].name).toBe("Size 10");
+    expect(layersLayered[1].name).toBe("Size 12");
+  });
+
+  it('removes width and height if viewBox exists and strips clip-path attributes to fix Paper.js import bugs', () => {
+    const svgWithViewBox = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="36in" height="48in" viewBox="0 0 3456 4608">
+        <clipPath id="cp1"><rect width="100" height="100"/></clipPath>
+        <path clip-path="url(#cp1)" d="M 0 0 L 100 100" stroke="#000" />
+      </svg>
+    `;
+    const { svg: prepared } = Engine.prepareSvgForPaperImport(svgWithViewBox);
+    expect(prepared).not.toMatch(/<svg[^>]*\bwidth="/);
+    expect(prepared).not.toMatch(/<svg[^>]*\bheight="/);
+    expect(prepared).toContain('viewBox="0 0 3456 4608"');
+    expect(prepared).not.toContain('<clipPath');
+    expect(prepared).not.toContain('clip-path');
+  });
+
+  it('allows selecting a node and deleting it when path has more than 2 segments', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    Engine.settings.activeLayerName = "Layer 1";
+    Engine.settings.activeTool = "node";
+    layer.activate();
+
+    const path = new scope.Path([
+      new scope.Point(0, 0),
+      new scope.Point(50, 50),
+      new scope.Point(100, 0),
+    ]);
+    path.selected = true;
+
+    Engine.updatePathHandles(path);
+    expect(Engine.selectedPathForHandles).toBe(path);
+
+    // Select middle node
+    const segToDelete = path.segments[1];
+    Engine.setSelectedSegmentForHandles(segToDelete);
+    expect(Engine.getSelectedSegmentForHandles()).toBe(segToDelete);
+
+    // Delete node
+    const deleted = Engine.deleteSelectedNode();
+    expect(deleted).toBe(true);
+    expect(path.segments.length).toBe(2);
+    expect(Engine.getSelectedSegmentForHandles()).toBe(null);
+
+    // Should not delete when path has <= 2 segments
+    Engine.setSelectedSegmentForHandles(path.segments[0]);
+    const deleted2 = Engine.deleteSelectedNode();
+    expect(deleted2).toBe(false);
+    expect(path.segments.length).toBe(2);
+  });
+
+  it('evaluates math expressions safely and correctly converts units', () => {
+    expect(Engine.evaluateMathExpression("10 + 2")).toBe(12);
+    expect(Engine.evaluateMathExpression("10.5 - 2.5")).toBe(8);
+    expect(Engine.evaluateMathExpression("(10 + 2) * 3")).toBe(36);
+    expect(Engine.evaluateMathExpression("10 / 2")).toBe(5);
+    expect(Engine.evaluateMathExpression("alert(1)")).toBe(null);
+    expect(Engine.evaluateMathExpression("abc")).toBe(null);
+    expect(Engine.evaluateMathExpression("")).toBe(null);
+
+    // Unit conversions (96 px = 1 in = 72 pt = 2.54 cm)
+    expect(Engine.projectToUnit(96, "in")).toBe(1);
+    expect(Engine.unitToProject(1, "in")).toBe(96);
+
+    expect(Engine.projectToUnit(96, "pt")).toBe(72);
+    expect(Engine.unitToProject(72, "pt")).toBe(96);
+
+    expect(Engine.projectToUnit(96, "cm")).toBe(2.54);
+    expect(Math.round(Engine.unitToProject(2.54, "cm"))).toBe(96);
+
+    expect(Engine.projectToUnit(50, "px")).toBe(50);
+    expect(Engine.unitToProject(50, "px")).toBe(50);
+  });
+
+  it('allows batch lasso selecting, moving, and deleting multiple nodes', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    Engine.settings.activeLayerName = "Layer 1";
+    Engine.settings.activeTool = "node";
+    layer.activate();
+
+    const path = new scope.Path([
+      new scope.Point(10, 10),
+      new scope.Point(30, 30),
+      new scope.Point(50, 30),
+      new scope.Point(100, 100),
+    ]);
+    path.selected = true;
+    Engine.updatePathHandles(path);
+
+    // Lasso select a box covering (20, 20) to (60, 40) - should capture (30, 30) and (50, 30)
+    const lasso = new scope.Path.Rectangle(new scope.Point(20, 20), new scope.Point(60, 40));
+    lasso.closed = true;
+
+    const selected = Engine.selectNodesInPath(lasso);
+    expect(selected.length).toBe(2);
+    expect(Engine.getSelectedSegmentsForHandles().length).toBe(2);
+
+    // Move multiple nodes by delta (+10, -5)
+    Engine.moveSelectedNodes(10, -5);
+    expect(path.segments[1].point.x).toBe(40);
+    expect(path.segments[1].point.y).toBe(25);
+    expect(path.segments[2].point.x).toBe(60);
+    expect(path.segments[2].point.y).toBe(25);
+
+    // Batch delete selected nodes
+    const deleted = Engine.deleteSelectedNodes();
+    expect(deleted).toBe(true);
+    expect(path.segments.length).toBe(2);
+    expect(Engine.getSelectedSegmentsForHandles().length).toBe(0);
+  });
+
+  it('box selects only nodes within the box and supports shift-click addition', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "Layer 1" });
+    Engine.settings.activeLayerName = "Layer 1";
+    Engine.settings.activeTool = "node";
+    layer.activate();
+
+    const path = new scope.Path([
+      new scope.Point(0, 0),
+      new scope.Point(50, 50),
+      new scope.Point(100, 100),
+      new scope.Point(200, 200),
+    ]);
+    Engine.updatePathHandles(path);
+
+    // Box selecting only (50, 50) and (100, 100)
+    const box = new scope.Path.Rectangle(new scope.Point(25, 25), new scope.Point(120, 120));
+    box.data = { isBox: true };
+    const selected = Engine.selectNodesInPath(box);
+
+    expect(selected.length).toBe(2);
+    expect(selected).toContain(path.segments[1]);
+    expect(selected).toContain(path.segments[2]);
+    expect(selected).not.toContain(path.segments[0]);
+    expect(selected).not.toContain(path.segments[3]);
+    // Ensure path.selected is not true so paper.js doesn't highlight all nodes
+    expect(path.selected).toBe(false);
+
+    // Clicking individual node without shift selects only that node
+    Engine.setSelectedSegmentsForHandles([path.segments[0]]);
+    expect(Engine.getSelectedSegmentsForHandles().length).toBe(1);
+    expect(Engine.getSelectedSegmentsForHandles()[0]).toBe(path.segments[0]);
+
+    // Shift clicking adds each additional node
+    const current = Engine.getSelectedSegmentsForHandles();
+    Engine.setSelectedSegmentsForHandles([...current, path.segments[3]]);
+    expect(Engine.getSelectedSegmentsForHandles().length).toBe(2);
+    expect(Engine.getSelectedSegmentsForHandles()).toContain(path.segments[0]);
+    expect(Engine.getSelectedSegmentsForHandles()).toContain(path.segments[3]);
+  });
 });
+
 
 

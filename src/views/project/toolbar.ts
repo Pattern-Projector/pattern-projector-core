@@ -25,6 +25,7 @@ export interface ProjectActions {
   alignToCenter: () => void;
   flipAlong: () => void;
   export: (format: "pdf" | "svg", fileName: string, loadAfterExport: boolean) => void;
+  save?: () => void;
   translatePatternByLine: () => void;
   updateLineDistance: (distance: string) => void;
   updateLineAngle: (angle: string) => void;
@@ -110,6 +111,14 @@ export function renderProjectToolbar(s: Engine.ProjectSettings, actions: Project
       el("span", { class: "rail-btn-label" }, [t("Header.project") || "Project"]),
     ])
   ] : [
+    el("button", {
+      class: "btn-ghost",
+      title: "Save (Ctrl+S)",
+      onclick: () => {
+        if (actions.save) actions.save();
+        else actions.export("svg", "-drafted", true);
+      }
+    }, [el("span", { class: "material-symbols-rounded" }, ["save"])]),
     el("button", { 
       class: "btn-ghost", 
       title: t("SaveMenu.save") || "Export",

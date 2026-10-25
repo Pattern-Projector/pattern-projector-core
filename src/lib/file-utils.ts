@@ -102,6 +102,10 @@ export async function handleFileSelection(
   // Reset the engine's session data for the previous file
   resetSession(file.name);
 
+  if (state.fileHandle && state.fileHandle.name !== file.name) {
+    state.fileHandle = null;
+  }
+
   // Sniff the actual file type using the first 2048 bytes
   const headerBuf = await file.slice(0, 2048).arrayBuffer();
   const realMimeType = sniffMimeType(headerBuf) || file.type;

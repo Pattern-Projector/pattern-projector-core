@@ -224,10 +224,110 @@ export function renderProjectView(): ViewResult {
   dom.calibrateGridNode = calibrateGridNode;
   calWrapper.appendChild(calibrateGridNode);
 
+  const getProjectSvgWithAnnotations = (): string => {
+    const originalSvg = dom.patternLayer.querySelector("svg");
+    if (!originalSvg) return "";
+
+    const svgEl = originalSvg.cloneNode(true) as SVGSVGElement;
+
+    if (Engine.settings.rectangles.length > 0 || Engine.settings.draftingLines.length > 0 || Engine.settings.draftingTexts.length > 0) {
+      Engine.settings.rectangles.forEach((rect) => {
+        const rectEl = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        rectEl.setAttribute("x", rect.x.toString());
+        rectEl.setAttribute("y", rect.y.toString());
+        rectEl.setAttribute("width", rect.w.toString());
+        rectEl.setAttribute("height", rect.h.toString());
+        rectEl.setAttribute("fill", "none");
+        rectEl.setAttribute("stroke", "#000");
+        rectEl.setAttribute("stroke-width", "4");
+        rectEl.setAttribute("vector-effect", "non-scaling-stroke");
+        svgEl.appendChild(rectEl);
+      });
+      Engine.settings.draftingLines.forEach((line) => {
+        const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        const cx = line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2;
+        const cy = line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2;
+        const d = `M ${line.x1} ${line.y1} Q ${cx} ${cy} ${line.x2} ${line.y2}`;
+        pathEl.setAttribute("d", d);
+        pathEl.setAttribute("fill", "none");
+        pathEl.setAttribute("stroke", "#000");
+        pathEl.setAttribute("stroke-width", (line.lineWeight || 2).toString());
+        pathEl.setAttribute("vector-effect", "non-scaling-stroke");
+        svgEl.appendChild(pathEl);
+      });
+      Engine.settings.draftingTexts.forEach((textObj) => {
+        const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        textEl.setAttribute("x", textObj.x.toString());
+        textEl.setAttribute("y", textObj.y.toString());
+        textEl.setAttribute("font-size", textObj.fontSize.toString());
+        textEl.setAttribute("font-family", "sans-serif");
+        textEl.setAttribute("fill", "#000");
+        const lines = textObj.text.split("\n");
+        lines.forEach((l, i) => {
+          const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
+          tspan.setAttribute("x", textObj.x.toString());
+          if (i > 0) tspan.setAttribute("dy", "1.2em");
+          tspan.textContent = l;
+          textEl.appendChild(tspan);
+        });
+        svgEl.appendChild(textEl);
+      });
+    }
+
+    let svgContent = "";
+    try {
+      const serializer = new XMLSerializer();
+      svgContent = serializer.serializeToString(svgEl);
+    } catch (e) {
+      console.error("XMLSerializer failed, falling back to innerHTML", e);
+    }
+
+    if (!svgContent || svgContent === "undefined") {
+      svgContent = dom.patternLayer.innerHTML;
+    }
+
+    if (svgContent && !svgContent.includes('xmlns="http://www.w3.org/2000/svg"')) {
+      svgContent = svgContent.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+
+    return svgContent;
+  };
+
+  const handleProjectSave = async () => {
+    const svgContent = getProjectSvgWithAnnotations();
+    if (!svgContent) return;
+    const { saveFileDirectly, isFileSystemAccessSupported } = await import("@/lib/file-system");
+    const saved = await saveFileDirectly(svgContent);
+    if (saved) {
+      dom.patternLayer.innerHTML = svgContent;
+      Engine.settings.rectangles = [];
+      Engine.settings.draftingLines = [];
+      Engine.settings.draftingTexts = [];
+      Engine.settings.selectedRectangleIndex = -1;
+      Engine.settings.selectedDraftingLineIndex = -1;
+      Engine.settings.selectedDraftingTextIndex = -1;
+      Engine.saveSettings();
+      ctx.refreshView();
+    } else if (!isFileSystemAccessSupported()) {
+      const { showExportModal } = await import("@/components/export-modal");
+      showExportModal({
+        formats: ["svg", "pdf"],
+        defaultFormat: "svg",
+        defaultNameSuffix: "-drafted",
+        onExport: (format, fileName, extraData) => actions.export(format, fileName, extraData.loadAfterExport)
+      });
+    }
+  };
+
   const interactions = setupProjectInteractions({
     elements: { container, workspace, magnifier, magContent, crosshair, guidelinesSvg, draftingSvg },
     state: vs,
-    callbacks: { updateTransform: () => updateTransform(ctx), refreshView: ctx.refreshView, getStitchedDimensions }
+    callbacks: {
+      updateTransform: () => updateTransform(ctx),
+      refreshView: ctx.refreshView,
+      getStitchedDimensions,
+      save: handleProjectSave
+    }
   });
 
 
@@ -283,75 +383,12 @@ export function renderProjectView(): ViewResult {
     updateLineAngle: interactions.updateLineAngle,
     export: (format: "pdf" | "svg", fileName: string, loadAfterExport?: boolean) => {
       import("@/lib/pdf-export").then(({ exportSvgContent }) => {
-        const originalSvg = dom.patternLayer.querySelector("svg");
-        if (!originalSvg) return;
-        
-        const svgEl = originalSvg.cloneNode(true) as SVGSVGElement;
-
-        if (Engine.settings.rectangles.length > 0 || Engine.settings.draftingLines.length > 0 || Engine.settings.draftingTexts.length > 0) {
-          Engine.settings.rectangles.forEach((rect) => {
-            const rectEl = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-            rectEl.setAttribute("x", rect.x.toString());
-            rectEl.setAttribute("y", rect.y.toString());
-            rectEl.setAttribute("width", rect.w.toString());
-            rectEl.setAttribute("height", rect.h.toString());
-            rectEl.setAttribute("fill", "none");
-            rectEl.setAttribute("stroke", "#000");
-            rectEl.setAttribute("stroke-width", "4");
-            rectEl.setAttribute("vector-effect", "non-scaling-stroke");
-            svgEl.appendChild(rectEl);
-          });
-          Engine.settings.draftingLines.forEach((line) => {
-            const pathEl = document.createElementNS("http://www.w3.org/2000/svg", "path");
-            const cx = line.cx !== undefined ? line.cx : (line.x1 + line.x2) / 2;
-            const cy = line.cy !== undefined ? line.cy : (line.y1 + line.y2) / 2;
-            const d = `M ${line.x1} ${line.y1} Q ${cx} ${cy} ${line.x2} ${line.y2}`;
-            pathEl.setAttribute("d", d);
-            pathEl.setAttribute("fill", "none");
-            pathEl.setAttribute("stroke", "#000");
-            pathEl.setAttribute("stroke-width", (line.lineWeight || 2).toString());
-            pathEl.setAttribute("vector-effect", "non-scaling-stroke");
-            svgEl.appendChild(pathEl);
-          });
-          Engine.settings.draftingTexts.forEach((textObj) => {
-            const textEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
-            textEl.setAttribute("x", textObj.x.toString());
-            textEl.setAttribute("y", textObj.y.toString());
-            textEl.setAttribute("font-size", textObj.fontSize.toString());
-            textEl.setAttribute("font-family", "sans-serif");
-            textEl.setAttribute("fill", "#000");
-            const lines = textObj.text.split("\n");
-            lines.forEach((l, i) => {
-              const tspan = document.createElementNS("http://www.w3.org/2000/svg", "tspan");
-              tspan.setAttribute("x", textObj.x.toString());
-              if (i > 0) tspan.setAttribute("dy", "1.2em");
-              tspan.textContent = l;
-              textEl.appendChild(tspan);
-            });
-            svgEl.appendChild(textEl);
-          });
-        }
-
-        let svgContent = "";
-        try {
-          const serializer = new XMLSerializer();
-          svgContent = serializer.serializeToString(svgEl);
-        } catch (e) {
-          console.error("XMLSerializer failed, falling back to innerHTML", e);
-        }
-        
-        if (!svgContent || svgContent === "undefined") {
-          svgContent = dom.patternLayer.innerHTML;
-        }
-
-        // Ensure xmlns is present if missing
-        if (svgContent && !svgContent.includes('xmlns="http://www.w3.org/2000/svg"')) {
-            svgContent = svgContent.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
-        }
-        
-        exportSvgContent(svgContent || "<svg></svg>", format, fileName, loadAfterExport);
+        const svgContent = getProjectSvgWithAnnotations();
+        if (!svgContent) return;
+        exportSvgContent(svgContent, format, fileName, loadAfterExport);
       });
-    }
+    },
+    save: handleProjectSave
   };
 
 

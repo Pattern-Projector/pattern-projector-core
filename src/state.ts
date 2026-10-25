@@ -21,6 +21,7 @@ export class AppState {
   syncRole: SyncRole = "standalone";
 
   fileData: Blob | null = null;
+  fileHandle: FileSystemFileHandle | null = null;
   thumbnail: string = "";
   currentSvg: string | null = null;
   calibrationMatrix: number[] | null = null;
