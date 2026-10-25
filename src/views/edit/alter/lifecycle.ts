@@ -2,7 +2,7 @@ import paper from "paper";
 import * as Engine from "@/views/edit/engine";
 import { AlterMode } from "./types";
 import { alterState, clearHelpers } from "./state";
-import { initBustTemplate, refreshBustWorkflow, ensureBustExtras, getBustVariant } from "./bust";
+import { initBustTemplate, refreshBustWorkflow, ensureBustExtras, getBustVariant, trueDart } from "./bust";
 import { applySpread, performSlash } from "./slash-spread";
 import { BustTemplate } from "./types";
 
@@ -40,6 +40,14 @@ export function startAlteration(mode: AlterMode) {
   alterState.originalLayerName = activeLayer.name;
   alterState.hiddenLayerNames = [];
 
+  // Deselect any selected items so alteration starts with clean unselected pieces
+  Engine.paperScope.project.deselectAll();
+  Engine.clearPathHandles();
+  Engine.updateLayoutSelectionBoxes();
+  Engine.setActiveGrainlineItem(null);
+  Engine.setActiveStampItem(null);
+  Engine.setActiveSeamAllowancePath(null, -1);
+
   // Hide all other layers
   for (const layer of Engine.paperScope.project.layers) {
     if (layer.name !== "Background" && layer !== activeLayer && layer.visible) {
@@ -53,8 +61,9 @@ export function startAlteration(mode: AlterMode) {
   alteredLayer.name = `${activeLayer.name} (Altered)`;
 
   for (const item of activeLayer.children) {
-    if (!item.data?.isHelper && item.name !== "fabricBoundary") {
+    if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary") {
       const cloned = item.clone({ insert: false, deep: true });
+      cloned.selected = false;
       alteredLayer.addChild(cloned);
     }
   }
@@ -79,7 +88,11 @@ export function startAlteration(mode: AlterMode) {
     alterState.lowerSectionItems = [];
     alterState.spreadAmount = 0;
     alterState.spreadUnit = "in";
+    alterState.bustSeamAllowanceUnit = "in";
     alterState.spreadDirection = "add";
+    alterState.customSideSeamControl = null;
+    alterState.customSideSeamControlUpper = null;
+    alterState.customSideSeamControlLower = null;
     alterState.showOriginalPiece = true;
     Engine.settings.activeTool = "alter";
     initBustTemplate();
@@ -286,6 +299,65 @@ export function commitBustAlteration() {
       }
     }
 
+    const variant = getBustVariant(alterState.bustPatternType);
+    const hasSideDart = variant.extras.some((e) => e.key === "sideDartCentre");
+    const ep = alterState.bustTemplate?.extraPoints;
+    if (hasSideDart && ep?.sideDartPoint && ep?.sideDartUpper && ep?.sideDartLower) {
+      const t = alterState.bustTemplate;
+      const upperCtrl = t?.sideSeamControlUpper;
+      const lowerCtrl = t?.sideSeamControlLower;
+      const armPt = t?.armscyeSide || t?.armholePoint1;
+      const wSide = t?.waistSide;
+      const upperSeamDir = upperCtrl
+        ? upperCtrl.subtract(ep.sideDartUpper)
+        : (armPt ? armPt.subtract(ep.sideDartUpper) : undefined);
+      const lowerSeamDir = lowerCtrl
+        ? lowerCtrl.subtract(ep.sideDartLower)
+        : (wSide ? wSide.subtract(ep.sideDartLower) : undefined);
+      const pressDir = alterState.spreadDirection === "remove" ? "down" : "up";
+      const trued = trueDart(
+        ep.sideDartPoint,
+        ep.sideDartUpper,
+        ep.sideDartLower,
+        pressDir,
+        upperSeamDir,
+        lowerSeamDir
+      );
+      const alteredLayer = alterState.alteredLayerName
+        ? scope.project.layers.find((l) => l.name === alterState.alteredLayerName)
+        : scope.project.activeLayer;
+
+      if (alteredLayer) {
+        const baseT = alterState.baseBustTemplate;
+        const bPt = baseT?.extraPoints?.sideDartPoint;
+        const bU = baseT?.extraPoints?.sideDartUpper;
+        const bL = baseT?.extraPoints?.sideDartLower;
+        if (bPt && (bU || bL)) {
+          const toRemove = alteredLayer.children.filter((ch) => {
+            if (!(ch instanceof scope.Path) || ch.closed) return false;
+            return ch.segments.some((s) => s.point.getDistance(bPt) < 30) &&
+              ch.segments.some((s) => (bU && s.point.getDistance(bU) < 30) || (bL && s.point.getDistance(bL) < 30));
+          });
+          for (const rem of toRemove) rem.remove();
+        }
+
+        const strokeColor = new scope.Color("#000000");
+        const leg1 = new scope.Path.Line(trued.dartPoint, trued.upperLeg);
+        leg1.strokeColor = strokeColor;
+        leg1.strokeWidth = 1;
+        leg1.strokeScaling = false;
+        leg1.data = { isDartLeg: true, dartType: "side", leg: "upper" };
+        alteredLayer.addChild(leg1);
+
+        const leg2 = new scope.Path.Line(trued.dartPoint, trued.lowerLeg);
+        leg2.strokeColor = strokeColor;
+        leg2.strokeWidth = 1;
+        leg2.strokeScaling = false;
+        leg2.data = { isDartLeg: true, dartType: "side", leg: "lower" };
+        alteredLayer.addChild(leg2);
+      }
+    }
+
     for (const name of alterState.hiddenLayerNames) {
       const layer = scope.project.layers.find((l) => l.name === name);
       if (layer) layer.visible = true;
@@ -294,6 +366,42 @@ export function commitBustAlteration() {
     if (alterState.alteredLayerName) {
       const alteredLayer = scope.project.layers.find((l) => l.name === alterState.alteredLayerName);
       if (alteredLayer) {
+        if (alterState.bustTemplate?.apex) {
+          const oldMarks = alteredLayer.children.filter((ch) => ch.data?.isBustPointMark);
+          for (const old of oldMarks) old.remove();
+
+          const bp = alterState.bustTemplate.apex;
+          const uPath = alterState.upperSectionItems.find((i): i is paper.Path => i instanceof scope.Path);
+          const strokeColor = uPath?.strokeColor ? uPath.strokeColor.clone() : new scope.Color("#000000");
+          const radius = 6;
+          const arm = 10;
+
+          const circle = new scope.Path.Circle(bp, radius);
+          circle.strokeColor = strokeColor;
+          circle.strokeWidth = 1;
+          circle.strokeScaling = false;
+
+          const hLine = new scope.Path.Line(
+            new scope.Point(bp.x - arm, bp.y),
+            new scope.Point(bp.x + arm, bp.y)
+          );
+          hLine.strokeColor = strokeColor;
+          hLine.strokeWidth = 1;
+          hLine.strokeScaling = false;
+
+          const vLine = new scope.Path.Line(
+            new scope.Point(bp.x, bp.y - arm),
+            new scope.Point(bp.x, bp.y + arm)
+          );
+          vLine.strokeColor = strokeColor;
+          vLine.strokeWidth = 1;
+          vLine.strokeScaling = false;
+
+          const bpGroup = new scope.Group([circle, hLine, vLine]);
+          bpGroup.data = { isBustPointMark: true };
+          alteredLayer.addChild(bpGroup);
+        }
+
         alteredLayer.visible = true;
         Engine.settings.activeLayerName = alteredLayer.name;
         alteredLayer.data = {
@@ -308,6 +416,7 @@ export function commitBustAlteration() {
             reconnectMethod: alterState.reconnectMethod,
             bustSeamAllowanceStr: alterState.bustSeamAllowanceStr,
             bustSeamAllowancePx: alterState.bustSeamAllowancePx,
+            bustSeamAllowanceUnit: alterState.bustSeamAllowanceUnit,
             waistCutStart: alterState.baseBustTemplate?.waistCenter ? { x: alterState.baseBustTemplate.waistCenter.x, y: alterState.baseBustTemplate.waistCenter.y } : (alterState.waistCutStart ? { x: alterState.waistCutStart.x, y: alterState.waistCutStart.y } : null),
             waistCutEnd: alterState.baseBustTemplate?.waistSide ? { x: alterState.baseBustTemplate.waistSide.x, y: alterState.baseBustTemplate.waistSide.y } : (alterState.waistCutEnd ? { x: alterState.waistCutEnd.x, y: alterState.waistCutEnd.y } : null),
             bustPatternType: alterState.bustPatternType,
@@ -376,6 +485,13 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
 
   Engine.pushHistory();
 
+  scope.project.deselectAll();
+  Engine.clearPathHandles();
+  Engine.updateLayoutSelectionBoxes();
+  Engine.setActiveGrainlineItem(null);
+  Engine.setActiveStampItem(null);
+  Engine.setActiveSeamAllowancePath(null, -1);
+
   layer.remove();
 
   alterState.hiddenLayerNames = [];
@@ -389,8 +505,10 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
   const alteredLayer = new scope.Layer();
   alteredLayer.name = `${origName} (Altered)`;
   for (const item of origLayer.children) {
-    if (!item.data?.isHelper && item.name !== "fabricBoundary") {
-      alteredLayer.addChild(item.clone({ insert: false, deep: true }));
+    if (!item.data?.isHelper && !item.data?.isBustPointMark && item.name !== "fabricBoundary") {
+      const cloned = item.clone({ insert: false, deep: true });
+      cloned.selected = false;
+      alteredLayer.addChild(cloned);
     }
   }
   origLayer.visible = false;
@@ -413,6 +531,7 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
     alterState.reconnectMethod = record?.reconnectMethod ?? "auto_smooth";
     alterState.bustSeamAllowanceStr = record?.bustSeamAllowanceStr ?? "5/8 in";
     alterState.bustSeamAllowancePx = record?.bustSeamAllowancePx ?? (5 / 8) * 96;
+    alterState.bustSeamAllowanceUnit = record?.bustSeamAllowanceUnit ?? "in";
 
     if (record?.waistCutStart && record?.waistCutEnd) {
       alterState.waistCutStart = new scope.Point(record.waistCutStart.x, record.waistCutStart.y);
@@ -438,6 +557,8 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
         waistSlashStart: p(bt.waistSlashStart)!,
         waistSlashEnd: p(bt.waistSlashEnd)!,
         sideSeamControl: p(bt.sideSeamControl) || p(bt.waistSide)!,
+        sideSeamControlUpper: p(bt.sideSeamControlUpper),
+        sideSeamControlLower: p(bt.sideSeamControlLower),
       };
       alterState.baseBustTemplate = {
         apex: parsedBase.apex.clone(),
@@ -453,6 +574,8 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
         waistSlashStart: parsedBase.waistSlashStart.clone(),
         waistSlashEnd: parsedBase.waistSlashEnd.clone(),
         sideSeamControl: parsedBase.sideSeamControl ? parsedBase.sideSeamControl.clone() : parsedBase.armscyeSide.add(parsedBase.waistSide).multiply(0.5),
+        sideSeamControlUpper: parsedBase.sideSeamControlUpper ? parsedBase.sideSeamControlUpper.clone() : undefined,
+        sideSeamControlLower: parsedBase.sideSeamControlLower ? parsedBase.sideSeamControlLower.clone() : undefined,
       };
       alterState.bustTemplate = {
         apex: parsedBase.apex.clone(),
@@ -468,6 +591,8 @@ export function reopenAlteration(targetLayer?: paper.Layer) {
         waistSlashStart: parsedBase.waistSlashStart.clone(),
         waistSlashEnd: parsedBase.waistSlashEnd.clone(),
         sideSeamControl: parsedBase.sideSeamControl ? parsedBase.sideSeamControl.clone() : parsedBase.armscyeSide.add(parsedBase.waistSide).multiply(0.5),
+        sideSeamControlUpper: parsedBase.sideSeamControlUpper ? parsedBase.sideSeamControlUpper.clone() : undefined,
+        sideSeamControlLower: parsedBase.sideSeamControlLower ? parsedBase.sideSeamControlLower.clone() : undefined,
       };
       const parseExtras = () =>
         Object.fromEntries(

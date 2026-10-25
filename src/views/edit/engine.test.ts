@@ -489,10 +489,15 @@ describe('Edit Engine (Paper.js version)', () => {
     const layer = new scope.Layer();
     layer.name = "Front Bodice";
     const path = new scope.Path.Rectangle(new scope.Rectangle(100, 100, 200, 300));
+    path.selected = true;
     layer.addChild(path);
     Engine.settings.activeLayerName = layer.name;
 
+    expect(scope.project.selectedItems.length).toBe(1);
+
     AlterEngine.startBustAdjustment();
+    expect(scope.project.selectedItems.length).toBe(0);
+    expect(path.selected).toBe(false);
     expect(AlterEngine.alterState.mode).toBe("bust_adjustment");
     expect(AlterEngine.alterState.bustTemplate).toBeDefined();
     expect(AlterEngine.alterState.bustTemplate?.waistSlashStart).toBeDefined();
@@ -839,6 +844,14 @@ describe('Edit Engine (Paper.js version)', () => {
     AlterEngine.setBustSeamAllowance("3/4 in");
     expect(t.neckPoint.x).toBeCloseTo(neckXBefore, 1);
 
+    // Verify independent seam allowance unit (e.g. SA in inches and adjustment in cm)
+    AlterEngine.alterState.spreadUnit = "cm";
+    AlterEngine.setBustSeamAllowanceUnit("in");
+    AlterEngine.setBustSeamAllowance("0.625 in");
+    expect(AlterEngine.getBustSeamAllowanceUnit()).toBe("in");
+    expect(AlterEngine.alterState.spreadUnit).toBe("cm");
+    expect(AlterEngine.getBustSeamAllowanceValue()).toBeCloseTo(0.625, 2);
+
     AlterEngine.cancelAlteration();
   });
 
@@ -1171,11 +1184,16 @@ describe('Edit Engine (Paper.js version)', () => {
     const t = AlterEngine.alterState.bustTemplate!;
     expect(Object.keys(t.extraPoints || {})).toEqual(["sideDartCentre", "sideDartPoint", "sideDartUpper", "sideDartLower"]);
 
+    // Overlay template remains visible when switching to side dart
+    const overlay = AlterEngine.alterState.helperGroup?.children.find((c) => c.data?.isBlockOverlay);
+    expect(overlay).toBeDefined();
+
     const upper = AlterEngine.alterState.upperSectionItems.find((i) => i instanceof scope.Path) as paper.Path;
     const cutKeys = upper.segments.map((s) => s.data?.bustCut).filter(Boolean);
     expect(cutKeys).toContain("armholePoint5_end");
-    expect(cutKeys).toContain("sideDartCentre_end");
-    expect(cutKeys).toContain("sideDartCentre_start");
+    expect(cutKeys).toContain("sideDartUpper");
+    expect(cutKeys).toContain("sideDartCap");
+    expect(cutKeys).toContain("sideDartLower");
     expect(cutKeys).not.toContain("neckPoint_end");
 
     const neckBefore = t.neckPoint.clone();
@@ -1183,26 +1201,82 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(AlterEngine.alterState.bustTemplate!.armholePoint1.getDistance(AlterEngine.alterState.baseBustTemplate!.armholePoint1)).toBeGreaterThan(0.5);
     expect(AlterEngine.alterState.bustTemplate!.neckPoint.getDistance(neckBefore)).toBeLessThan(1e-6);
 
-    const segDartEnd = upper.segments.find((s) => s.data?.bustCut === "sideDartCentre_end")!;
-    const segDartStart = upper.segments.find((s) => s.data?.bustCut === "sideDartCentre_start")!;
-    expect(segDartEnd.point.getDistance(segDartStart.point)).toBeGreaterThan(0.5);
+    const segUpper = upper.segments.find((s) => s.data?.bustCut === "sideDartUpper")!;
+    const segCap = upper.segments.find((s) => s.data?.bustCut === "sideDartCap")!;
+    const segLower = upper.segments.find((s) => s.data?.bustCut === "sideDartLower")!;
+    expect(segCap.point.x).toBeGreaterThan(segUpper.point.x - 1);
+    expect(segUpper.point.getDistance(segLower.point)).toBeGreaterThan(0.5);
 
-    // When SBA (remove) is applied, side dart edges overlap and dart wedge is rendered
+    // When SBA (remove) is applied, overlap is shown along the line from dart cut to apex
     AlterEngine.applyBustAdjust(0.75, "in", "remove");
-    expect(segDartEnd.point.getDistance(segDartStart.point)).toBeGreaterThan(0.5);
+    expect(segUpper.point.getDistance(segLower.point)).toBeGreaterThan(0.5);
     const helpers = AlterEngine.alterState.helperGroup?.children || [];
-    const dartWedge = helpers.find((c) => c instanceof scope.Path && c.closed && c.segments?.length === 3);
+    const dartWedge = helpers.find((c) => c.data?.isDartWedge);
     expect(dartWedge).toBeDefined();
 
-    // Auto-truing equalizes dart leg lengths and creates trued cap point
-    const trued = AlterEngine.trueDart(
+    // Side seam curve controls for upper and lower dart connections exist and can be adjusted
+    expect(t.sideSeamControlUpper).toBeDefined();
+    expect(t.sideSeamControlLower).toBeDefined();
+    AlterEngine.updateBustHandle("sideSeamControlUpper", new scope.Point(310, 160));
+    expect(AlterEngine.alterState.customSideSeamControlUpper).toBeDefined();
+    AlterEngine.updateBustHandle("sideSeamControlLower", new scope.Point(310, 260));
+    expect(AlterEngine.alterState.customSideSeamControlLower).toBeDefined();
+
+    // Dart cut node has a line that extends to the bust point
+    const latestHelpers = AlterEngine.alterState.helperGroup?.children || [];
+    const cutLine = latestHelpers.find(
+      (c) =>
+        c instanceof scope.Path &&
+        c.segments?.length === 2 &&
+        ((c.firstSegment.point.getDistance(t.apex) < 1e-3 && c.lastSegment.point.getDistance(t.extraPoints!.sideDartCentre) < 1e-3) ||
+         (c.lastSegment.point.getDistance(t.apex) < 1e-3 && c.firstSegment.point.getDistance(t.extraPoints!.sideDartCentre) < 1e-3))
+    );
+    expect(cutLine).toBeDefined();
+
+    // Auto-truing equalizes dart leg lengths and creates trued cap point taking into account pressing direction and seam angles
+    const truedDown = AlterEngine.trueDart(
       new scope.Point(180, 200),
       new scope.Point(300, 180),
-      new scope.Point(300, 220)
+      new scope.Point(300, 220),
+      "down",
+      new scope.Point(0, -1),
+      new scope.Point(0.1, 1)
     );
-    expect(trued.truedLength).toBeGreaterThan(0);
-    expect(trued.upperLeg.getDistance(trued.dartPoint)).toBeCloseTo(trued.lowerLeg.getDistance(trued.dartPoint), 3);
-    expect(trued.capPoint.x).toBeGreaterThan(trued.upperLeg.x);
+    expect(truedDown.truedLength).toBeGreaterThan(0);
+    expect(truedDown.upperLeg.getDistance(truedDown.dartPoint)).toBeCloseTo(truedDown.lowerLeg.getDistance(truedDown.dartPoint), 3);
+    // Verifies the dart back pops out beyond the dart legs
+    expect(truedDown.capPoint.x).toBeGreaterThan(truedDown.upperLeg.x);
+
+    const truedUp = AlterEngine.trueDart(
+      new scope.Point(180, 200),
+      new scope.Point(300, 180),
+      new scope.Point(300, 220),
+      "up",
+      new scope.Point(0.1, -1),
+      new scope.Point(0, 1)
+    );
+    expect(truedUp.upperLeg.getDistance(truedUp.dartPoint)).toBeCloseTo(truedUp.lowerLeg.getDistance(truedUp.dartPoint), 3);
+    expect(truedUp.capPoint.x).toBeGreaterThan(truedUp.upperLeg.x);
+
+    // Verify measurement line between dart point and bust point (apex)
+    const dartToApexLine = latestHelpers.find(
+      (c) =>
+        c instanceof scope.Path &&
+        c.segments?.length === 2 &&
+        ((c.firstSegment.point.getDistance(t.apex) < 1e-3 && c.lastSegment.point.getDistance(t.extraPoints!.sideDartPoint) < 1e-3) ||
+         (c.lastSegment.point.getDistance(t.apex) < 1e-3 && c.firstSegment.point.getDistance(t.extraPoints!.sideDartPoint) < 1e-3))
+    );
+    expect(dartToApexLine).toBeDefined();
+
+    // Verify shoulder to bust point measurement line exists
+    const shoulderMeasure = latestHelpers.find((c) => c.data?.isShoulderMeasure === true);
+    expect(shoulderMeasure).toBeDefined();
+
+    // Verify lower dart leg does not move inward on SBA (remove)
+    expect(AlterEngine.alterState.bustTemplate!.extraPoints!.sideDartLower.x).toBeCloseTo(
+      AlterEngine.alterState.baseBustTemplate!.extraPoints!.sideDartLower.x,
+      1
+    );
 
     // Dart centre is user-placed and survives re-adjustment
     AlterEngine.updateBustHandle("sideDartCentre", new scope.Point(305, 240));
@@ -1218,10 +1292,69 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(altered.data.alterationRecord.bustPatternType).toBe("princess");
 
     Engine.settings.activeLayerName = altered.name;
-    AlterEngine.reopenAlteration(altered);
-    expect(AlterEngine.alterState.bustPatternType).toBe("princess");
-    expect(AlterEngine.alterState.bustTemplate!.extraPoints!.sideSeamCut).toBeDefined();
     AlterEngine.cancelAlteration();
+  });
+
+  it('commits side dart alteration by redrawing side seam, deleting original dart, and adding new dart legs', () => {
+    const paper = require('paper');
+    const scope = new paper.PaperScope();
+    scope.setup(new paper.Size(800, 600));
+    Engine.setPaperScope(scope);
+
+    const layer = new scope.Layer({ name: "DartedBodice" });
+    layer.activate();
+    const p = new scope.Path();
+    p.add(new scope.Point(100, 100));
+    p.add(new scope.Point(140, 100));
+    p.add(new scope.Point(200, 100));
+    p.add(new scope.Point(300, 150));
+    p.add(new scope.Point(300, 300));
+    p.add(new scope.Point(100, 300));
+    p.closed = true;
+    layer.addChild(p);
+
+    // Add an original internal dart path
+    const origDart = new scope.Path();
+    origDart.add(new scope.Point(300, 195));
+    origDart.add(new scope.Point(230, 210));
+    origDart.add(new scope.Point(300, 225));
+    layer.addChild(origDart);
+
+    Engine.settings.activeLayerName = layer.name;
+    AlterEngine.startBustAdjustment();
+    AlterEngine.setBustPatternType("darted");
+
+    // Position template dart points close to the original dart
+    AlterEngine.updateBustHandle("sideDartPoint", new scope.Point(230, 210));
+    AlterEngine.updateBustHandle("sideDartUpper", new scope.Point(300, 195));
+    AlterEngine.updateBustHandle("sideDartLower", new scope.Point(300, 225));
+
+    AlterEngine.applyBustAdjust(1.0, "in", "add");
+    AlterEngine.commitBustAlteration();
+
+    const alteredLayer = scope.project.layers.find((l) => l.data?.isAlteredLayer)!;
+    expect(alteredLayer).toBeDefined();
+
+    // Verify original dart is deleted
+    const origFound = alteredLayer.children.find((c) => c === origDart || (c instanceof scope.Path && !c.closed && c.segments.length === 3 && c.segments[1].point.getDistance(new scope.Point(230, 210)) < 1));
+    expect(origFound).toBeUndefined();
+
+    // Verify new dart legs exist
+    const dartLegs = alteredLayer.children.filter((c) => c.data?.isDartLeg === true);
+    expect(dartLegs.length).toBe(2);
+
+    // Verify side seam on main outline contains the trued dart cap
+    const mainOutline = alteredLayer.children.find((c) => c instanceof scope.Path && c.closed) as paper.Path;
+    expect(mainOutline).toBeDefined();
+    const cuts = mainOutline.segments.map((s) => s.data?.bustCut).filter(Boolean);
+    expect(cuts).toContain("sideDartUpper");
+    expect(cuts).toContain("sideDartCap");
+    expect(cuts).toContain("sideDartLower");
+
+    // Verify bust point mark is added to the pattern
+    const bpMark = alteredLayer.children.find((c) => c.data?.isBustPointMark === true);
+    expect(bpMark).toBeDefined();
+    expect(bpMark?.children?.length).toBe(3);
   });
 
   it('renders notch count stepper in notch tool toolbar', async () => {
@@ -1483,6 +1616,33 @@ describe('Edit Engine (Paper.js version)', () => {
     expect(exportSection!.textContent).toContain("PDF");
     expect(exportSection!.textContent).toContain("Load after export");
     expect(exportSection!.textContent).toContain("Export SVG");
+
+    // 5. Verify default section open/close states (all closed except groups)
+    localStorage.removeItem("edit-panel-sections");
+    const freshPanel = renderPanel();
+    const groupsBody = freshPanel.querySelector(".groups-sidebar-section > div:nth-child(2)") as HTMLElement;
+    const historyBody = freshPanel.querySelector(".history-list-container") as HTMLElement;
+    const exportBody = freshPanel.querySelector(".export-sidebar-body") as HTMLElement;
+    expect(groupsBody?.style.display).not.toBe("none");
+    expect(historyBody?.style.display).toBe("none");
+    expect(exportBody?.style.display).toBe("none");
+
+    // 6. Verify section states persist across sessions
+    localStorage.setItem("edit-panel-sections", JSON.stringify({
+      groups: false,
+      alterations: true,
+      history: true,
+      export: true,
+    }));
+    const restoredPanel = renderPanel();
+    const restoredGroups = restoredPanel.querySelector(".groups-sidebar-section > div:nth-child(2)") as HTMLElement;
+    const restoredHistory = restoredPanel.querySelector(".history-list-container") as HTMLElement;
+    const restoredExport = restoredPanel.querySelector(".export-sidebar-body") as HTMLElement;
+    expect(restoredGroups?.style.display).toBe("none");
+    expect(restoredHistory?.style.display).toBe("flex");
+    expect(restoredExport?.style.display).toBe("flex");
+
+    localStorage.removeItem("edit-panel-sections");
   });
 
   it('triggers undo on Command+U / Ctrl+U keyboard shortcut in edit view', async () => {

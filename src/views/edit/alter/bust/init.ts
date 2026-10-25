@@ -154,6 +154,8 @@ export function flipBustTemplate() {
   if (t.waistSide) t.waistSide.x = 2 * centerX - t.waistSide.x;
   if (t.waistCenter) t.waistCenter.x = 2 * centerX - t.waistCenter.x;
   if (t.sideSeamControl) t.sideSeamControl.x = 2 * centerX - t.sideSeamControl.x;
+  if (t.sideSeamControlUpper) t.sideSeamControlUpper.x = 2 * centerX - t.sideSeamControlUpper.x;
+  if (t.sideSeamControlLower) t.sideSeamControlLower.x = 2 * centerX - t.sideSeamControlLower.x;
   for (const p of Object.values(t.extraPoints || {})) p.x = 2 * centerX - p.x;
   t.waistSlashStart.x = 2 * centerX - t.waistSlashStart.x;
   t.waistSlashEnd.x = 2 * centerX - t.waistSlashEnd.x;
@@ -183,6 +185,8 @@ export function rotateBustTemplate(deg = 90) {
   if (t.waistSide) t.waistSide = t.waistSide.rotate(deg, center);
   if (t.waistCenter) t.waistCenter = t.waistCenter.rotate(deg, center);
   if (t.sideSeamControl) t.sideSeamControl = t.sideSeamControl.rotate(deg, center);
+  if (t.sideSeamControlUpper) t.sideSeamControlUpper = t.sideSeamControlUpper.rotate(deg, center);
+  if (t.sideSeamControlLower) t.sideSeamControlLower = t.sideSeamControlLower.rotate(deg, center);
   for (const k of Object.keys(t.extraPoints || {})) t.extraPoints![k] = t.extraPoints![k].rotate(deg, center);
   t.waistSlashStart = t.waistSlashStart.rotate(deg, center);
   t.waistSlashEnd = t.waistSlashEnd.rotate(deg, center);

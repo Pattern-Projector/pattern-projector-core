@@ -24,6 +24,8 @@ export interface BustTemplate {
   waistSlashStart: paper.Point;
   waistSlashEnd: paper.Point;
   sideSeamControl: paper.Point;
+  sideSeamControlUpper?: paper.Point;
+  sideSeamControlLower?: paper.Point;
   /** Variant-specific user-placed points (dart centres, side seam cut), keyed by BustExtraDef.key */
   extraPoints?: Record<string, paper.Point>;
 }
@@ -84,9 +86,12 @@ export interface AlterState {
   sideWaistPoint: paper.Point | null;
   bustSeamAllowanceStr: string;
   bustSeamAllowancePx: number;
+  bustSeamAllowanceUnit: SpreadUnit;
 
   // Helper visuals
   customSideSeamControl: paper.Point | null;
+  customSideSeamControlUpper?: paper.Point | null;
+  customSideSeamControlLower?: paper.Point | null;
   autoTrueDart: boolean;
   helperGroup: paper.Group | null;
 }

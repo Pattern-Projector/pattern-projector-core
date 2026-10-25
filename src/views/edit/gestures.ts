@@ -417,10 +417,17 @@ export function setupEditGestures(
               fill: true,
               stroke: true,
               tolerance: 15 / s.zoom,
-              match: (hit: paper.HitResult) => hit.item?.data?.isBustHandle === "sideSeamControl",
+              match: (hit: paper.HitResult) => {
+                const hName = hit.item?.data?.isBustHandle;
+                return (
+                  hName === "sideSeamControl" ||
+                  hName === "sideSeamControlUpper" ||
+                  hName === "sideSeamControlLower"
+                );
+              },
             });
-            if (hitHandle?.item?.data?.isBustHandle === "sideSeamControl") {
-              activeBustHandle = "sideSeamControl";
+            if (hitHandle?.item?.data?.isBustHandle) {
+              activeBustHandle = hitHandle.item.data.isBustHandle;
               return;
             }
             const t = AlterEngine.alterState.bustTemplate;
@@ -428,6 +435,14 @@ export function setupEditGestures(
             const ctrlPt = t?.sideSeamControl || (t && armPt && t.waistSide ? armPt.add(t.waistSide).multiply(0.5) : null);
             if (ctrlPt && pt.getDistance(ctrlPt) < 20 / s.zoom) {
               activeBustHandle = "sideSeamControl";
+              return;
+            }
+            if (t?.sideSeamControlUpper && pt.getDistance(t.sideSeamControlUpper) < 20 / s.zoom) {
+              activeBustHandle = "sideSeamControlUpper";
+              return;
+            }
+            if (t?.sideSeamControlLower && pt.getDistance(t.sideSeamControlLower) < 20 / s.zoom) {
+              activeBustHandle = "sideSeamControlLower";
               return;
             }
             isDraggingCanvas = true;
@@ -439,7 +454,10 @@ export function setupEditGestures(
             fill: true,
             stroke: true,
             tolerance: 15 / s.zoom,
-            match: (hit: paper.HitResult) => hit.item?.data?.isBustHandle !== undefined && hit.item?.data?.isBustHandle !== "sideSeamControl",
+            match: (hit: paper.HitResult) => {
+              const hName = hit.item?.data?.isBustHandle;
+              return hName !== undefined && !hName.startsWith("sideSeamControl");
+            },
           });
           if (hitHandle?.item?.data?.isBustHandle) {
             activeBustHandle = hitHandle.item.data.isBustHandle;

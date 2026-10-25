@@ -34,7 +34,7 @@ export interface BustVariantDef {
 }
 
 const ARMSCYE_CUT: BustCutDef = { key: "armholePoint5", hingeToward: "apex" };
-const SIDE_DART_CENTRE: BustExtraDef = { key: "sideDartCentre", label: "Dart Cut", rides: "side", dart: true, defaultRatio: 0.4 };
+const SIDE_DART_CENTRE: BustExtraDef = { key: "sideDartCentre", label: "Dart Centre", rides: "side", dart: true, defaultRatio: 0.4 };
 const SIDE_DART_POINT: BustExtraDef = { key: "sideDartPoint", label: "Dart Point", rides: "centreline", dart: true, defaultRatio: 0.35 };
 const SIDE_DART_UPPER: BustExtraDef = { key: "sideDartUpper", label: "Upper Dart Leg", rides: "side", dart: true, defaultRatio: 0.33 };
 const SIDE_DART_LOWER: BustExtraDef = { key: "sideDartLower", label: "Lower Dart Leg", rides: "side", dart: true, defaultRatio: 0.47 };
@@ -58,7 +58,6 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
     cuts: [ARMSCYE_CUT],
     lengthRef: "armholePoint5",
     extras: [SIDE_DART_CENTRE, SIDE_DART_POINT, SIDE_DART_UPPER, SIDE_DART_LOWER],
-    reminder: "Redraw the dart: connect the new dart point to the original dart ends.",
   },
   waist_darted: {
     id: "waist_darted",
@@ -70,12 +69,11 @@ export const BUST_VARIANTS: Record<BustPatternType, BustVariantDef> = {
       SIDE_DART_POINT,
       SIDE_DART_UPPER,
       SIDE_DART_LOWER,
-      { key: "waistDartCentre", label: "Waist Dart Cut", rides: "waist", dart: true, defaultRatio: 0.35 },
+      { key: "waistDartCentre", label: "Waist Dart Centre", rides: "waist", dart: true, defaultRatio: 0.35 },
       { key: "waistDartPoint", label: "Waist Dart Point", rides: "centreline_waist", dart: true, defaultRatio: 0.4 },
       { key: "waistDartLeft", label: "Waist Dart Left", rides: "waist", dart: true, defaultRatio: 0.30 },
       { key: "waistDartRight", label: "Waist Dart Right", rides: "waist", dart: true, defaultRatio: 0.40 },
     ],
-    reminder: "Redraw both darts: connect each new dart point to its original dart ends.",
   },
   princess: {
     id: "princess",
@@ -98,7 +96,10 @@ export interface TruedDartResult {
 export function trueDart(
   dartPoint: paper.Point,
   upperLeg: paper.Point,
-  lowerLeg: paper.Point
+  lowerLeg: paper.Point,
+  pressDirection: "down" | "up" = "down",
+  upperSeamDir?: paper.Point,
+  lowerSeamDir?: paper.Point
 ): TruedDartResult {
   const vu = upperLeg.subtract(dartPoint);
   const vl = lowerLeg.subtract(dartPoint);
@@ -114,8 +115,16 @@ export function trueDart(
 
   const bisect = uNorm.add(lNorm).normalize();
   const cosHalf = Math.max(bisect.dot(uNorm), 0.2);
-  const capDist = truedLength / cosHalf;
-  const capPoint = dartPoint.add(bisect.multiply(capDist));
+  const baseCapDist = (truedLength / cosHalf) * 1.03;
+
+  let capPoint = dartPoint.add(bisect.multiply(baseCapDist));
+
+  const midLegs = truedUpper.add(truedLower).multiply(0.5);
+  const outwardDist = capPoint.subtract(midLegs).dot(bisect);
+  const minOutward = Math.max((baseCapDist - truedLength * cosHalf) * 1.2, 10);
+  if (outwardDist < minOutward) {
+    capPoint = capPoint.add(bisect.multiply(minOutward - outwardDist));
+  }
 
   return {
     dartPoint: dartPoint.clone(),

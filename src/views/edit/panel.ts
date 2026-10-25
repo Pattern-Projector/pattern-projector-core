@@ -5,6 +5,7 @@ import * as AlterEngine from "@/views/edit/alter-engine";
 import { renderStepper } from "@/components/stepper";
 import { confirm } from "@/components/modal";
 import { parseDistanceToPixels } from "@/lib/math/geometry";
+import { STORAGE_KEYS } from "@/lib/storage-keys";
 import paper from "paper";
 
 export interface EditPanelOptions {
@@ -16,6 +17,11 @@ export type GroupsPanelOptions = EditPanelOptions;
 
 export function renderPanel(opts?: EditPanelOptions): HTMLElement {
   const isCollapsed = opts?.isCollapsed ?? false;
+  const currentStates = loadPanelSectionStates();
+  isGroupsSectionOpen = currentStates.groups;
+  isAlterationsSectionOpen = currentStates.alterations;
+  isHistorySectionOpen = currentStates.history;
+  isExportSectionOpen = currentStates.export;
 
   const actions = {
     refresh: () => {
@@ -157,23 +163,12 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
       onclick: () => {
         if (opts?.onToggleCollapse) opts.onToggleCollapse();
         isAlterationsSectionOpen = true;
+        savePanelSectionStates();
         isActionMenuOpen = true;
       },
       style: "width: 24px; height: 24px; margin-top: 0.5rem; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
     }, [
       el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["auto_fix_high"])
-    ]);
-
-    const historyCollapsedBtn = el("button", {
-      class: "btn-icon-sm",
-      title: "History",
-      onclick: () => {
-        if (opts?.onToggleCollapse) opts.onToggleCollapse();
-        isHistorySectionOpen = true;
-      },
-      style: "width: 24px; height: 24px; margin-top: 0.25rem; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
-    }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["history"])
     ]);
 
     const exportCollapsedBtn = el("button", {
@@ -182,10 +177,24 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
       onclick: () => {
         if (opts?.onToggleCollapse) opts.onToggleCollapse();
         isExportSectionOpen = true;
+        savePanelSectionStates();
+      },
+      style: "width: 24px; height: 24px; margin-top: 0.25rem; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
+    }, [
+      el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["download"])
+    ]);
+
+    const historyCollapsedBtn = el("button", {
+      class: "btn-icon-sm",
+      title: "History",
+      onclick: () => {
+        if (opts?.onToggleCollapse) opts.onToggleCollapse();
+        isHistorySectionOpen = true;
+        savePanelSectionStates();
       },
       style: "width: 24px; height: 24px; margin-top: auto; margin-bottom: 0.5rem; display: flex; align-items: center; justify-content: center; border: none; background: none; cursor: pointer; color: var(--text-muted); border-radius: var(--radius);"
     }, [
-      el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["download"])
+      el("span", { class: "material-symbols-rounded", style: "font-size: 18px;" }, ["history"])
     ]);
 
     const collapsedPanel = el("div", {
@@ -199,8 +208,8 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
     }, [
       collapseBtn,
       alterCollapsedBtn,
-      historyCollapsedBtn,
-      exportCollapsedBtn
+      exportCollapsedBtn,
+      historyCollapsedBtn
     ]);
     return collapsedPanel;
   }
@@ -211,6 +220,7 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
     onclick: (e: Event) => {
       e.stopPropagation();
       isGroupsSectionOpen = !isGroupsSectionOpen;
+      savePanelSectionStates();
       actions.refresh();
     }
   }, [
@@ -227,6 +237,7 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
       style: "display: flex; align-items: center; gap: 0.25rem; cursor: pointer;",
       onclick: () => {
         isGroupsSectionOpen = !isGroupsSectionOpen;
+        savePanelSectionStates();
         actions.refresh();
       }
     }, [
@@ -420,8 +431,8 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
   }, [header, groupsBody]);
 
   const alterationsSection = renderAlterationsSection(actions, opts);
-  const historySection = renderHistorySection(actions, opts);
   const exportSection = renderExportSection(actions);
+  const historySection = renderHistorySection(actions, opts);
 
   const panel = el("div", {
     class: "arrange-groups-panel",
@@ -440,18 +451,54 @@ export function renderPanel(opts?: EditPanelOptions): HTMLElement {
     }, [
       groupsSection,
       alterationsSection,
-      historySection,
-      exportSection
+      exportSection,
+      historySection
     ])
   ]);
 
   return panel;
 }
 
-let isGroupsSectionOpen = true;
-let isAlterationsSectionOpen = true;
-let isHistorySectionOpen = true;
-let isExportSectionOpen = true;
+function loadPanelSectionStates(): { groups: boolean; alterations: boolean; history: boolean; export: boolean } {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEYS.EDIT_PANEL_SECTIONS);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        groups: typeof parsed.groups === "boolean" ? parsed.groups : true,
+        alterations: typeof parsed.alterations === "boolean" ? parsed.alterations : false,
+        history: typeof parsed.history === "boolean" ? parsed.history : false,
+        export: typeof parsed.export === "boolean" ? parsed.export : false,
+      };
+    }
+  } catch {}
+  return {
+    groups: true,
+    alterations: false,
+    history: false,
+    export: false,
+  };
+}
+
+function savePanelSectionStates() {
+  try {
+    localStorage.setItem(
+      STORAGE_KEYS.EDIT_PANEL_SECTIONS,
+      JSON.stringify({
+        groups: isGroupsSectionOpen,
+        alterations: isAlterationsSectionOpen,
+        history: isHistorySectionOpen,
+        export: isExportSectionOpen,
+      })
+    );
+  } catch {}
+}
+
+const initialSectionStates = loadPanelSectionStates();
+let isGroupsSectionOpen = initialSectionStates.groups;
+let isAlterationsSectionOpen = initialSectionStates.alterations;
+let isHistorySectionOpen = initialSectionStates.history;
+let isExportSectionOpen = initialSectionStates.export;
 let exportFormat: "svg" | "pdf" = "svg";
 let exportFileName = "";
 let loadAfterExport = false;
@@ -469,6 +516,7 @@ function renderAlterationsSection(
     onclick: (e: Event) => {
       e.stopPropagation();
       isAlterationsSectionOpen = !isAlterationsSectionOpen;
+      savePanelSectionStates();
       actions.refresh();
     }
   }, [
@@ -485,6 +533,7 @@ function renderAlterationsSection(
       style: "display: flex; align-items: center; gap: 0.25rem; cursor: pointer;",
       onclick: () => {
         isAlterationsSectionOpen = !isAlterationsSectionOpen;
+        savePanelSectionStates();
         actions.refresh();
       }
     }, [
@@ -499,6 +548,7 @@ function renderAlterationsSection(
       onclick: (e: Event) => {
         e.stopPropagation();
         isAlterationsSectionOpen = true;
+        savePanelSectionStates();
         isActionMenuOpen = !isActionMenuOpen;
         actions.refresh();
       },
@@ -525,6 +575,8 @@ function renderAlterationsSection(
         style: "display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.5rem; text-align: left; border: 1px solid var(--border-main); border-radius: var(--radius); background: var(--card-bg); cursor: pointer; transition: background 0.15s; width: 100%;",
         onclick: () => {
           isActionMenuOpen = false;
+          isAlterationsSectionOpen = true;
+          savePanelSectionStates();
           AlterEngine.startAlteration("slash_spread");
           opts?.renderDrawings?.();
           actions.refresh();
@@ -541,6 +593,8 @@ function renderAlterationsSection(
         style: "display: flex; align-items: flex-start; gap: 0.5rem; padding: 0.5rem; text-align: left; border: 1px solid var(--border-main); border-radius: var(--radius); background: var(--card-bg); cursor: pointer; transition: background 0.15s; width: 100%;",
         onclick: () => {
           isActionMenuOpen = false;
+          isAlterationsSectionOpen = true;
+          savePanelSectionStates();
           AlterEngine.startBustAdjustment();
           opts?.renderDrawings?.();
           actions.refresh();
@@ -703,7 +757,7 @@ function renderAlterationsSection(
     const wizardContent = el("div", {
       style: "padding: 0.5rem; display: flex; flex-direction: column; gap: 0.5rem; font-size: 0.75rem;"
     }, [
-      el("div", { style: "display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: var(--primary);" }, [
+      el("div", { style: "display: flex; align-items: center; justify-content: space-between; font-weight: 600; color: var(--text-main);" }, [
         el("span", {}, ["Bust Adjustment"]),
         el("div", { style: "display: flex; gap: 4px; align-items: center;" }, [
           el("button", {
@@ -750,26 +804,51 @@ function renderAlterationsSection(
       ])
     ]);
 
-    const isCm = AlterEngine.alterState.spreadUnit === "cm";
-    const unitLabel = isCm ? "cm" : "in";
-    const saStep = isCm ? 0.25 : 0.125;
-    const spreadStep = isCm ? 0.5 : 0.125;
-    const formatVal = (val: number) => AlterEngine.formatFractionOrDecimal(val, AlterEngine.alterState.spreadUnit);
+    const saUnit = AlterEngine.getBustSeamAllowanceUnit();
+    const isCmSa = saUnit === "cm";
+    const saStep = isCmSa ? 0.25 : 0.125;
+    const formatSaVal = (val: number) => AlterEngine.formatFractionOrDecimal(val, saUnit);
+
+    const isCmSpread = AlterEngine.alterState.spreadUnit === "cm";
+    const spreadStep = isCmSpread ? 0.5 : 0.125;
+    const formatSpreadVal = (val: number) => AlterEngine.formatFractionOrDecimal(val, AlterEngine.alterState.spreadUnit);
 
     const saStepper = renderStepper(
       AlterEngine.getBustSeamAllowanceValue(),
       0,
       20,
       (val) => {
-        AlterEngine.setBustSeamAllowance(`${val} ${AlterEngine.alterState.spreadUnit}`);
+        AlterEngine.setBustSeamAllowance(`${val} ${AlterEngine.getBustSeamAllowanceUnit()}`);
         opts?.renderDrawings?.();
       },
       saStep,
       false,
-      formatVal
+      formatSaVal
     );
-    saStepper.style.width = "135px";
-    saStepper.style.flexShrink = "0";
+    saStepper.style.flex = "1";
+    saStepper.style.maxWidth = "none";
+
+    const saUnitBtn = el("button", {
+      type: "button",
+      class: "btn-ghost",
+      style: `${btnStyle} height: 38px; width: 44px; flex-shrink: 0;`,
+      title: "Toggle seam allowance unit (in / cm)",
+      onclick: () => {
+        const isInch = AlterEngine.getBustSeamAllowanceUnit() === "in";
+        const currentVal = AlterEngine.getBustSeamAllowanceValue();
+        if (isInch) {
+          const cmVal = Number((currentVal * 2.54).toFixed(1));
+          AlterEngine.setBustSeamAllowanceUnit("cm");
+          AlterEngine.setBustSeamAllowance(`${cmVal} cm`);
+        } else {
+          const inVal = Number((currentVal / 2.54).toFixed(3));
+          AlterEngine.setBustSeamAllowanceUnit("in");
+          AlterEngine.setBustSeamAllowance(`${inVal} in`);
+        }
+        opts?.renderDrawings?.();
+        actions.refresh();
+      }
+    }, [saUnit]);
 
     const activeVariant = AlterEngine.getBustVariant(AlterEngine.alterState.bustPatternType);
     const variantRow = el("div", { style: "display: flex; flex-wrap: wrap; gap: 4px;" },
@@ -788,33 +867,17 @@ function renderAlterationsSection(
     );
     wizardContent.appendChild(variantRow);
 
-    const saRow = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 0.375rem; width: 100%;" }, [
-      el("span", { style: "font-size: 0.75rem; color: var(--text-muted); font-weight: 500; white-space: nowrap;" }, ["Seam Allowance:"]),
-      saStepper,
+    const saRow = el("div", { style: "display: flex; flex-direction: column; gap: 0.25rem; width: 100%;" }, [
+      el("span", { style: "font-size: 0.75rem; color: var(--text-muted); font-weight: 500;" }, ["Seam Allowance:"]),
+      el("div", { style: "display: flex; gap: 0.375rem; align-items: center; width: 100%;" }, [
+        saStepper,
+        saUnitBtn
+      ]),
     ]);
     wizardContent.appendChild(saRow);
 
     if (activeVariant.reminder) {
       wizardContent.appendChild(el("p", { style: "margin: 0; font-size: 0.7rem; color: var(--text-muted); line-height: 1.3;" }, [activeVariant.reminder]));
-    }
-
-    if (activeVariant.id === "darted" || activeVariant.id === "waist_darted") {
-      const trueDartCheckbox = el("input", {
-        type: "checkbox",
-        style: "cursor: pointer; width: 14px; height: 14px; accent-color: var(--primary);",
-        onchange: (e: any) => {
-          AlterEngine.alterState.autoTrueDart = e.target.checked;
-          AlterEngine.applyBustAdjust();
-          opts?.renderDrawings?.();
-        }
-      }) as HTMLInputElement;
-      trueDartCheckbox.checked = AlterEngine.alterState.autoTrueDart ?? true;
-
-      const trueDartRow = el("label", { style: "display: flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; color: var(--text-muted); cursor: pointer; user-select: none;" }, [
-        trueDartCheckbox,
-        "Auto-true dart seam",
-      ]);
-      wizardContent.appendChild(trueDartRow);
     }
 
     const controls = el("div", { style: "display: flex; flex-direction: column; gap: 0.5rem;" });
@@ -830,34 +893,16 @@ function renderAlterationsSection(
       },
       spreadStep,
       false,
-      formatVal
+      formatSpreadVal
     );
-    spreadStepper.style.width = "135px";
-    spreadStepper.style.flexShrink = "0";
+    spreadStepper.style.flex = "1";
+    spreadStepper.style.maxWidth = "none";
 
-    const spreadRow = el("div", { style: "display: flex; align-items: center; justify-content: space-between; gap: 0.375rem; width: 100%;" }, [
-      el("span", { style: "font-size: 0.75rem; color: var(--text-muted); font-weight: 500; white-space: nowrap;" }, ["Adjustment:"]),
-      spreadStepper,
-    ]);
-    controls.appendChild(spreadRow);
-
-    const dirBtn = el("button", {
+    const spreadUnitBtn = el("button", {
       type: "button",
       class: "btn-ghost",
-      style: `flex: 1; ${btnStyle}`,
-      onclick: () => {
-        AlterEngine.alterState.spreadDirection = AlterEngine.alterState.spreadDirection === "add" ? "remove" : "add";
-        AlterEngine.applyBustAdjust();
-        opts?.renderDrawings?.();
-        actions.refresh();
-      }
-    }, [AlterEngine.alterState.spreadDirection === "remove" ? "Overlap (SBA)" : "Spread (FBA)"]);
-
-    const unitBtn = el("button", {
-      type: "button",
-      class: "btn-ghost",
-      style: `height: 32px; width: 44px; ${btnStyle}`,
-      title: "Toggle measurement unit (in / cm)",
+      style: `${btnStyle} height: 38px; width: 44px; flex-shrink: 0;`,
+      title: "Toggle adjustment unit (in / cm)",
       onclick: () => {
         const isInch = AlterEngine.alterState.spreadUnit === "in";
         AlterEngine.alterState.spreadUnit = isInch ? "cm" : "in";
@@ -872,11 +917,28 @@ function renderAlterationsSection(
       }
     }, [AlterEngine.alterState.spreadUnit]);
 
-    const dirRow = el("div", { style: "display: flex; gap: 0.375rem; width: 100%;" }, [
-      dirBtn,
-      unitBtn
+    const spreadRow = el("div", { style: "display: flex; flex-direction: column; gap: 0.25rem; width: 100%;" }, [
+      el("span", { style: "font-size: 0.75rem; color: var(--text-muted); font-weight: 500;" }, ["Adjustment:"]),
+      el("div", { style: "display: flex; gap: 0.375rem; align-items: center; width: 100%;" }, [
+        spreadStepper,
+        spreadUnitBtn
+      ]),
     ]);
-    controls.appendChild(dirRow);
+    controls.appendChild(spreadRow);
+
+    const dirBtn = el("button", {
+      type: "button",
+      class: "btn-ghost",
+      style: `width: 100%; ${btnStyle}`,
+      onclick: () => {
+        AlterEngine.alterState.spreadDirection = AlterEngine.alterState.spreadDirection === "add" ? "remove" : "add";
+        AlterEngine.applyBustAdjust();
+        opts?.renderDrawings?.();
+        actions.refresh();
+      }
+    }, [AlterEngine.alterState.spreadDirection === "remove" ? "Overlap (SBA)" : "Spread (FBA)"]);
+
+    controls.appendChild(dirBtn);
 
     wizardContent.appendChild(controls);
 
@@ -947,6 +1009,8 @@ function renderAlterationsSection(
             style: `${btnSmall}`,
             title: "Reopen and update this alteration",
             onclick: () => {
+              isAlterationsSectionOpen = true;
+              savePanelSectionStates();
               AlterEngine.reopenAlteration(activeLayer);
               opts?.renderDrawings?.();
               actions.refresh();
@@ -975,6 +1039,7 @@ function renderHistorySection(
     onclick: (e: Event) => {
       e.stopPropagation();
       isHistorySectionOpen = !isHistorySectionOpen;
+      savePanelSectionStates();
       actions.refresh();
     }
   }, [
@@ -991,6 +1056,7 @@ function renderHistorySection(
       style: "display: flex; align-items: center; gap: 0.25rem; cursor: pointer;",
       onclick: () => {
         isHistorySectionOpen = !isHistorySectionOpen;
+        savePanelSectionStates();
         actions.refresh();
       }
     }, [
@@ -1088,6 +1154,7 @@ function renderExportSection(
     onclick: (e: Event) => {
       e.stopPropagation();
       isExportSectionOpen = !isExportSectionOpen;
+      savePanelSectionStates();
       actions.refresh();
     }
   }, [
@@ -1104,6 +1171,7 @@ function renderExportSection(
       style: "display: flex; align-items: center; gap: 0.25rem; cursor: pointer;",
       onclick: () => {
         isExportSectionOpen = !isExportSectionOpen;
+        savePanelSectionStates();
         actions.refresh();
       }
     }, [
@@ -1131,12 +1199,12 @@ function renderExportSection(
   }, [
     el("button", {
       class: exportFormat === "svg" ? "btn-primary" : "btn-ghost",
-      style: `flex: 1; height: 26px; font-size: 0.72rem; padding: 0; font-weight: ${exportFormat === "svg" ? "600" : "400"}; ${exportFormat !== "svg" ? "border: 1px solid var(--border-main);" : ""}`,
+      style: `flex: 1; height: 26px; font-size: 0.72rem; padding: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: ${exportFormat === "svg" ? "600" : "400"}; ${exportFormat !== "svg" ? "border: 1px solid var(--border-main);" : ""}`,
       onclick: () => { exportFormat = "svg"; actions.refresh(); }
     }, ["SVG"]),
     el("button", {
       class: exportFormat === "pdf" ? "btn-primary" : "btn-ghost",
-      style: `flex: 1; height: 26px; font-size: 0.72rem; padding: 0; font-weight: ${exportFormat === "pdf" ? "600" : "400"}; ${exportFormat !== "pdf" ? "border: 1px solid var(--border-main);" : ""}`,
+      style: `flex: 1; height: 26px; font-size: 0.72rem; padding: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-weight: ${exportFormat === "pdf" ? "600" : "400"}; ${exportFormat !== "pdf" ? "border: 1px solid var(--border-main);" : ""}`,
       onclick: () => { exportFormat = "pdf"; actions.refresh(); }
     }, ["PDF"]),
   ]);

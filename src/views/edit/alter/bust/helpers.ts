@@ -128,10 +128,13 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     return line;
   };
 
+  const extras = t.extraPoints || {};
+  const hasSideDart = Boolean(extras.sideDartUpper && extras.sideDartLower);
+
   const defaultSideSeamCtrl = armscyePt.add(wSide).multiply(0.5);
   const sideSeamCtrl = t.sideSeamControl || defaultSideSeamCtrl;
 
-  if (!isAdjusted && variant.id === "dartless") {
+  if (!isAdjusted) {
     const shoulderDir = uSide.add(cfVec.multiply(0.38)).normalize();
     const arm4SideDist = t.armholePoint4.subtract(t.shoulderPoint).dot(uSide);
     const armLen = Math.max(
@@ -178,7 +181,19 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     }
     armholeCurve.remove();
 
+    if (extras.sideDartUpper && extras.sideDartPoint && extras.sideDartLower) {
+      templateOverlay.lineTo(extras.sideDartUpper);
+      templateOverlay.lineTo(extras.sideDartPoint);
+      templateOverlay.lineTo(extras.sideDartLower);
+    }
     templateOverlay.lineTo(wSide);
+
+    if (extras.waistDartRight && extras.waistDartPoint && extras.waistDartLeft) {
+      templateOverlay.lineTo(extras.waistDartRight);
+      templateOverlay.lineTo(extras.waistDartPoint);
+      templateOverlay.lineTo(extras.waistDartLeft);
+    }
+
     templateOverlay.lineTo(wCenter);
     templateOverlay.lineTo(cfNeck);
     templateOverlay.closed = true;
@@ -192,21 +207,61 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   }
 
   if (isAdjusted) {
-    const sideSeamLine = new scope.Path();
-    sideSeamLine.add(armscyePt);
-    if (alterState.customSideSeamControl) {
-      sideSeamLine.quadraticCurveTo(sideSeamCtrl, wSide);
-      addLine(armscyePt, sideSeamCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
-      addLine(wSide, sideSeamCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+    if (hasSideDart && extras.sideDartUpper && extras.sideDartLower) {
+      const uLeg = extras.sideDartUpper;
+      const lLeg = extras.sideDartLower;
+
+      const upperCtrl = t.sideSeamControlUpper || armscyePt.add(uLeg).multiply(0.5);
+      const lowerCtrl = t.sideSeamControlLower || lLeg.add(wSide).multiply(0.5);
+
+      const upperLine = new scope.Path();
+      upperLine.add(armscyePt);
+      if (alterState.customSideSeamControlUpper) {
+        upperLine.quadraticCurveTo(upperCtrl, uLeg);
+        addLine(armscyePt, upperCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+        addLine(uLeg, upperCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+      } else {
+        upperLine.lineTo(uLeg);
+      }
+      upperLine.strokeColor = new scope.Color(purple);
+      upperLine.strokeWidth = 1.2;
+      upperLine.dashArray = [4, 4];
+      upperLine.strokeScaling = false;
+      upperLine.data = { isHelper: true };
+      hGroup.addChild(upperLine);
+
+      const lowerLine = new scope.Path();
+      lowerLine.add(lLeg);
+      if (alterState.customSideSeamControlLower) {
+        lowerLine.quadraticCurveTo(lowerCtrl, wSide);
+        addLine(lLeg, lowerCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+        addLine(wSide, lowerCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+      } else {
+        lowerLine.lineTo(wSide);
+      }
+      lowerLine.strokeColor = new scope.Color(purple);
+      lowerLine.strokeWidth = 1.2;
+      lowerLine.dashArray = [4, 4];
+      lowerLine.strokeScaling = false;
+      lowerLine.data = { isHelper: true };
+      hGroup.addChild(lowerLine);
     } else {
-      sideSeamLine.lineTo(wSide);
+      const sideSeamLine = new scope.Path();
+      sideSeamLine.add(armscyePt);
+      if (alterState.customSideSeamControl) {
+        sideSeamLine.quadraticCurveTo(sideSeamCtrl, wSide);
+        addLine(armscyePt, sideSeamCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+        addLine(wSide, sideSeamCtrl, "rgba(126, 34, 206, 0.4)", [2, 2]);
+      } else {
+        sideSeamLine.lineTo(wSide);
+      }
+      sideSeamLine.strokeColor = new scope.Color(purple);
+      sideSeamLine.strokeWidth = 1.2;
+      sideSeamLine.dashArray = [4, 4];
+      sideSeamLine.strokeScaling = false;
+      sideSeamLine.data = { isHelper: true };
+      hGroup.addChild(sideSeamLine);
     }
-    sideSeamLine.strokeColor = new scope.Color(purple);
-    sideSeamLine.strokeWidth = 1.2;
-    sideSeamLine.dashArray = [4, 4];
-    sideSeamLine.strokeScaling = false;
-    sideSeamLine.data = { isHelper: true };
-    hGroup.addChild(sideSeamLine);
   }
 
   addLineWithInfo(wCenter, wSide, purple, [4, 4], true);
@@ -256,6 +311,104 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   addLineWithInfo(t.apex, t.armholePoint5, purple, [4, 4], true, isAdjusted ? 0.65 : 0.5);
 
   const saPx = alterState.bustSeamAllowancePx;
+
+  // Shoulder to bust point measurement line
+  if (upperPaths.length > 0 && t.neckPoint && t.shoulderPoint) {
+    const outline = upperPaths[0];
+    const ray = new scope.Path.Line(
+      new scope.Point(t.apex.x, t.apex.y),
+      new scope.Point(t.apex.x, outline.bounds.top - 100)
+    );
+    const ixs = outline.getIntersections(ray);
+    ray.remove();
+
+    let straightUpPt: paper.Point | null = null;
+    const aboveIxs = ixs.filter((ix) => ix.point.y < t.apex.y);
+    if (aboveIxs.length > 0) {
+      aboveIxs.sort((a, b) => a.point.y - b.point.y);
+      straightUpPt = aboveIxs[0].point.clone();
+    }
+
+    let bestShoulderPt = straightUpPt || t.shoulderPoint.clone();
+
+    const locNeck = outline.getNearestLocation(t.neckPoint);
+    const locSh = outline.getNearestLocation(t.shoulderPoint);
+
+    if (locNeck && locSh) {
+      const minOffset = Math.min(locNeck.offset, locSh.offset);
+      const maxOffset = Math.max(locNeck.offset, locSh.offset);
+      const span = maxOffset - minOffset;
+      const numSamples = 30;
+      for (let i = 0; i <= numSamples; i++) {
+        const off = minOffset + (span * i) / numSamples;
+        const pt = outline.getPointAt(off);
+        if (!pt || pt.y >= t.apex.y) continue;
+        const minX = Math.min(t.apex.x, t.shoulderPoint.x, t.neckPoint.x);
+        const maxX = Math.max(t.apex.x, t.shoulderPoint.x, t.neckPoint.x);
+        if (pt.x >= minX - 5 && pt.x <= maxX + 5) {
+          if (pt.y < bestShoulderPt.y) {
+            bestShoulderPt = pt.clone();
+          }
+        }
+      }
+    }
+
+    const totalDist = bestShoulderPt.getDistance(t.apex);
+    const measuredDistPx = Math.max(0, totalDist - saPx);
+
+    const shoulderLine = new scope.Path.Line(bestShoulderPt, t.apex);
+    shoulderLine.strokeColor = new scope.Color("#4c1d95");
+    shoulderLine.strokeWidth = 1.5;
+    shoulderLine.dashArray = [5, 3];
+    shoulderLine.strokeScaling = false;
+    shoulderLine.data = { isHelper: true, isShoulderMeasure: true };
+    hGroup.addChild(shoulderLine);
+
+    if (saPx > 0 && totalDist > saPx) {
+      const dirDown = t.apex.subtract(bestShoulderPt).normalize();
+      const saPt = bestShoulderPt.add(dirDown.multiply(saPx));
+      const perpTick = new scope.Point(-dirDown.y, dirDown.x).normalize(6 / zoom);
+      const saTick = new scope.Path.Line(saPt.subtract(perpTick), saPt.add(perpTick));
+      saTick.strokeColor = new scope.Color("#4c1d95");
+      saTick.strokeWidth = 1.5;
+      saTick.strokeScaling = false;
+      saTick.data = { isHelper: true };
+      hGroup.addChild(saTick);
+    }
+
+    const shDot = new scope.Path.Circle(bestShoulderPt, 3.5 / zoom);
+    shDot.strokeColor = new scope.Color("#4c1d95");
+    shDot.strokeWidth = 1.5;
+    shDot.strokeScaling = false;
+    shDot.data = { isHelper: true };
+    hGroup.addChild(shDot);
+
+    const midPt = bestShoulderPt.add(t.apex).multiply(0.5);
+    const labelPos = midPt.add(new scope.Point(10 / zoom, 0));
+    const labelText = `Shoulder: ${formatLength(measuredDistPx)}${saPx > 0 ? " (-SA)" : ""}`;
+
+    const halo = new scope.PointText(labelPos);
+    halo.content = labelText;
+    halo.strokeColor = new scope.Color("#ffffff");
+    halo.strokeWidth = 3 / zoom;
+    halo.fillColor = new scope.Color("#ffffff");
+    halo.fontSize = 9 / zoom;
+    halo.fontFamily = "Inter, sans-serif";
+    halo.fontWeight = "bold";
+    halo.justification = "left";
+    halo.data = { isHelper: true };
+    hGroup.addChild(halo);
+
+    const txt = new scope.PointText(labelPos);
+    txt.content = labelText;
+    txt.fillColor = new scope.Color("#4c1d95");
+    txt.fontSize = 9 / zoom;
+    txt.fontFamily = "Inter, sans-serif";
+    txt.fontWeight = "bold";
+    txt.justification = "left";
+    txt.data = { isHelper: true };
+    hGroup.addChild(txt);
+  }
   const getHingeInfo = (pt: paper.Point, targetPt: paper.Point) => {
     let edgePt = pt.clone();
     if (upperPaths.length > 0) {
@@ -296,7 +449,6 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       hGroup.addChild(tick);
 
       const dot = new scope.Path.Circle(hingePt, 3.5 / zoom);
-      dot.fillColor = new scope.Color("#ffffff");
       dot.strokeColor = new scope.Color(purple);
       dot.strokeWidth = 1.5;
       dot.strokeScaling = false;
@@ -378,7 +530,7 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       wedge5.strokeColor = new scope.Color(purple);
       wedge5.strokeWidth = 1;
       wedge5.dashArray = [2, 2];
-      wedge5.data = { isHelper: true };
+      wedge5.data = { isHelper: true, isArmscyeWedge: true };
       hGroup.addChild(wedge5);
     }
 
@@ -400,10 +552,12 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     const totalAngleDegHelper = (amountPx / armLengthHelper) * (180 / Math.PI) * rotSignHelper;
 
     for (const def of variant.extras) {
+      if (def.key !== "sideDartCentre" && def.key !== "sideSeamCut") continue;
       const basePt = baseT.extraPoints?.[def.key];
       if (!basePt || def.rides !== "side") continue;
       const upperDartPt = basePt.rotate(totalAngleDegHelper, arm5Hinge);
-      const lowerDartPt = basePt.add(waistDeltaHelper);
+      const sideShiftHelper = (t.waistSide || sideWaistPtHelper).subtract(baseT.waistSide || baseT.waistSlashEnd);
+      const lowerDartPt = basePt.add(sideShiftHelper);
 
       if (upperDartPt.getDistance(lowerDartPt) > 0.5) {
         const dartWedge = new scope.Path([t.apex, upperDartPt, lowerDartPt]);
@@ -412,20 +566,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
         dartWedge.strokeColor = new scope.Color(purple);
         dartWedge.strokeWidth = 1;
         dartWedge.dashArray = [2, 2];
-        dartWedge.data = { isHelper: true };
+        dartWedge.data = { isHelper: true, isDartWedge: true };
         hGroup.addChild(dartWedge);
-
-        const formattedAmount = formatFractionOrDecimal(alterState.spreadAmount, alterState.spreadUnit);
-        const overlapText = `${formattedAmount} ${alterState.spreadUnit} ${isRemove ? "Overlap" : "Spread"}`;
-        const lbl = new scope.PointText(dartWedge.bounds.center);
-        lbl.content = overlapText;
-        lbl.fillColor = isRemove ? new scope.Color("#ffffff") : new scope.Color(purple);
-        lbl.fontSize = 10 / zoom;
-        lbl.fontFamily = "Inter, sans-serif";
-        lbl.fontWeight = "bold";
-        lbl.justification = "center";
-        lbl.data = { isHelper: true };
-        hGroup.addChild(lbl);
       }
     }
 
@@ -485,7 +627,6 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   ) => {
     const r = radius / zoom;
     const c = new scope.Path.Circle(pt, r);
-    c.fillColor = new scope.Color("#ffffff");
     c.strokeColor = new scope.Color(col);
     c.strokeWidth = 2;
     c.strokeScaling = false;
@@ -570,30 +711,27 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
   if (hasBustCut(variant, "armholePoint4")) addHandle(t.armholePoint4, "armholePoint4", "Armscye Upper", purple, 6.5, new scope.Point(0, -14 / zoom));
   addHandle(t.armholePoint5, "armholePoint5", variant.id === "dartless" ? "Armscye Centre" : "Armscye Cut", purple, 6.5, new scope.Point(0, -14 / zoom));
 
-  const extras = t.extraPoints || {};
+  // Measurement between dart point and bust point
+  if (extras.sideDartPoint && t.apex && t.apex.getDistance(extras.sideDartPoint) > 5) {
+    addLineWithInfo(t.apex, extras.sideDartPoint, purple, [3, 3], true, 0.5);
+  }
 
   // Draw side dart legs & auto-trued cap if present
   if (extras.sideDartPoint && extras.sideDartUpper && extras.sideDartLower) {
     const dPt = extras.sideDartPoint;
-    const uLeg = extras.sideDartUpper;
-    const lLeg = extras.sideDartLower;
-
-    const legU = new scope.Path.Line(dPt, uLeg);
-    legU.strokeColor = new scope.Color(purple);
-    legU.strokeWidth = 1.5;
-    legU.strokeScaling = false;
-    legU.data = { isHelper: true };
-    hGroup.addChild(legU);
-
-    const legL = new scope.Path.Line(dPt, lLeg);
-    legL.strokeColor = new scope.Color(purple);
-    legL.strokeWidth = 1.5;
-    legL.strokeScaling = false;
-    legL.data = { isHelper: true };
-    hGroup.addChild(legL);
+    let uLeg = extras.sideDartUpper;
+    let lLeg = extras.sideDartLower;
 
     if (alterState.autoTrueDart) {
-      const trued = trueDart(dPt, uLeg, lLeg);
+      const pressDir = alterState.spreadDirection === "remove" ? "down" : "up";
+      const upperCtrl = t.sideSeamControlUpper;
+      const lowerCtrl = t.sideSeamControlLower;
+      const upperSeamDir = upperCtrl ? upperCtrl.subtract(uLeg) : armscyePt.subtract(uLeg);
+      const lowerSeamDir = lowerCtrl ? lowerCtrl.subtract(lLeg) : wSide.subtract(lLeg);
+      const trued = trueDart(dPt, uLeg, lLeg, pressDir, upperSeamDir, lowerSeamDir);
+      uLeg = trued.upperLeg;
+      lLeg = trued.lowerLeg;
+
       const cap1 = new scope.Path.Line(trued.upperLeg, trued.capPoint);
       cap1.strokeColor = new scope.Color("#4c1d95");
       cap1.strokeWidth = 1.5;
@@ -623,16 +761,21 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
       capMark.strokeScaling = false;
       capMark.data = { isHelper: true };
       hGroup.addChild(capMark);
-
-      const capLbl = new scope.PointText(trued.capPoint.add(new scope.Point(12 / zoom, 0)));
-      capLbl.content = `Trued dart (${formatLength(trued.truedLength)})`;
-      capLbl.fillColor = new scope.Color("#4c1d95");
-      capLbl.fontSize = 8.5 / zoom;
-      capLbl.fontFamily = "Inter, sans-serif";
-      capLbl.fontWeight = "bold";
-      capLbl.data = { isHelper: true };
-      hGroup.addChild(capLbl);
     }
+
+    const legU = new scope.Path.Line(dPt, uLeg);
+    legU.strokeColor = new scope.Color(purple);
+    legU.strokeWidth = 1.5;
+    legU.strokeScaling = false;
+    legU.data = { isHelper: true };
+    hGroup.addChild(legU);
+
+    const legL = new scope.Path.Line(dPt, lLeg);
+    legL.strokeColor = new scope.Color(purple);
+    legL.strokeWidth = 1.5;
+    legL.strokeScaling = false;
+    legL.data = { isHelper: true };
+    hGroup.addChild(legL);
   }
 
   // Draw waist dart legs & truing if present
@@ -677,29 +820,8 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
     const pt = t.extraPoints?.[def.key];
     if (!pt) continue;
     const basePt = alterState.baseBustTemplate?.extraPoints?.[def.key] || pt;
-    if (def.key === "sideDartCentre" && isAdjusted && alterState.baseBustTemplate) {
-      const bT = alterState.baseBustTemplate;
-      const amountPx = alterState.spreadUnit === "cm" ? (alterState.spreadAmount / 2.54) * 96 : alterState.spreadAmount * 96;
-      const isCfL = bT.neckPoint.x <= bT.armholePoint1.x;
-      const cfW = alterState.cfWaistPoint || (isCfL
-        ? new paper.Point(bT.neckPoint.x, bT.waistPoint.y)
-        : new paper.Point(bT.neckPoint.x, bT.waistPoint.y));
-      const sideW = alterState.sideWaistPoint || (isCfL
-        ? new paper.Point(bT.armholePoint1.x, bT.waistPoint.y)
-        : new paper.Point(bT.armholePoint1.x, bT.waistPoint.y));
-      const wV = sideW.subtract(cfW);
-      const wD = wV.length > 1e-4 ? wV.normalize() : new paper.Point(isCfL ? 1 : -1, 0);
-      const wDelta = isRemove ? wD.multiply(-amountPx) : wD.multiply(amountPx);
-      const vH = sideW.subtract(bT[variant.lengthRef]);
-      const cr = vH.x * wDelta.y - vH.y * wDelta.x;
-      const rSign = cr >= 0 ? 1 : -1;
-      const aLen = Math.max(vH.length, 50);
-      const deg = (amountPx / aLen) * (180 / Math.PI) * rSign;
-      const upperDartPt = basePt.rotate(deg, arm5Hinge);
-      const lowerDartPt = basePt.add(wDelta);
-
-      addLineWithInfo(t.apex, upperDartPt, purple, [4, 4], false);
-      addLineWithInfo(t.apex, lowerDartPt, purple, [4, 4], false);
+    if (def.key === "sideDartCentre" || def.key === "sideSeamCut") {
+      addLineWithInfo(pt, t.apex, purple, [4, 4], false);
     } else if (def.rides !== "side" && def.rides !== "centreline") {
       addLineWithInfo(pt, t.apex, purple, [6, 3], false);
     }
@@ -709,7 +831,16 @@ export function drawBustTemplateHelpers(activeTemplate?: BustTemplate) {
 
   addHandle(armscyePt, "armscyeSide", "Armscye Side", purple, 6.5, new scope.Point(0, -14 / zoom));
   if (isAdjusted) {
-    addHandle(sideSeamCtrl, "sideSeamControl", "Side Seam Curve", purple, 5.5, new scope.Point(0, -14 / zoom));
+    if (hasSideDart && extras.sideDartUpper && extras.sideDartLower) {
+      const uLeg = extras.sideDartUpper;
+      const lLeg = extras.sideDartLower;
+      const upperCtrl = t.sideSeamControlUpper || armscyePt.add(uLeg).multiply(0.5);
+      const lowerCtrl = t.sideSeamControlLower || lLeg.add(wSide).multiply(0.5);
+      addHandle(upperCtrl, "sideSeamControlUpper", "Side Seam Curve", purple, 5.5, new scope.Point(0, -14 / zoom));
+      addHandle(lowerCtrl, "sideSeamControlLower", "Side Seam Curve", purple, 5.5, new scope.Point(0, -14 / zoom));
+    } else {
+      addHandle(sideSeamCtrl, "sideSeamControl", "Side Seam Curve", purple, 5.5, new scope.Point(0, -14 / zoom));
+    }
   }
   addHandle(wSide, "waistSide", "Waist Side", purple, 6.5, new scope.Point(0, -14 / zoom));
   addHandle(wCenter, "waistCenter", "Waist Centre", purple, 6.5, new scope.Point(0, -14 / zoom));
@@ -764,6 +895,8 @@ export function getBustLandmarkLocations() {
     waistSide: calcRel(t.waistSide || t.waistSlashEnd),
     waistCenter: calcRel(t.waistCenter || t.waistSlashStart),
     sideSeamControl: t.sideSeamControl ? calcRel(t.sideSeamControl) : null,
+    sideSeamControlUpper: t.sideSeamControlUpper ? calcRel(t.sideSeamControlUpper) : null,
+    sideSeamControlLower: t.sideSeamControlLower ? calcRel(t.sideSeamControlLower) : null,
   };
 }
 

@@ -38,8 +38,11 @@ export const alterState: AlterState = {
   sideWaistPoint: null,
   bustSeamAllowanceStr: "5/8 in",
   bustSeamAllowancePx: (5 / 8) * 96,
+  bustSeamAllowanceUnit: "in",
 
   customSideSeamControl: null,
+  customSideSeamControlUpper: null,
+  customSideSeamControlLower: null,
   autoTrueDart: true,
   helperGroup: null,
 };

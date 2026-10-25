@@ -220,10 +220,8 @@ export function insertLandmarkNodesIntoPath() {
   ];
   for (const def of variant.extras) {
     if (def.rides === "side" && t.extraPoints?.[def.key]) {
-      const isCut = def.key === "sideDartCentre" || def.key === "sideSeamCut";
-      if (isCut) {
-        landmarks.push({ key: def.key, pt: t.extraPoints[def.key], isCut });
-      }
+      const isCut = def.key === "sideSeamCut";
+      landmarks.push({ key: def.key, pt: t.extraPoints[def.key], isCut });
     }
   }
 
@@ -324,21 +322,77 @@ export function backupUpperNodes() {
   const sideWaistPt = segs[n - 1].point.clone();
 
   const variant = getBustVariant(alterState.bustPatternType);
+  const hasSideDart = variant.extras.some((e) => e.key === "sideDartCentre");
+
   if (variant.id === "dartless" && Math.abs(alterState.spreadAmount) > 1e-4 && rawArm1 >= Math.floor(n / 2) && n - 2 >= rawArm1 + 1) {
     mainOutline.removeSegments(rawArm1 + 1, n - 2);
+  } else if (hasSideDart) {
+    let armIdx = rawArm1;
+    if (mainOutline.segments[armIdx].point.getDistance(t.armholePoint1) > 2) {
+      const loc = mainOutline.getNearestLocation(t.armholePoint1);
+      if (loc) {
+        const seg = mainOutline.divideAt(loc);
+        if (seg) armIdx = seg.index;
+      }
+    }
+    mainOutline.segments[armIdx].data = { ...(mainOutline.segments[armIdx].data || {}), bustCut: "armscyeSide" };
+    mainOutline.lastSegment.data = { ...(mainOutline.lastSegment.data || {}), bustCut: "waistSide" };
+
+    if (mainOutline.segments.length - 1 > armIdx + 1) {
+      mainOutline.removeSegments(armIdx + 1, mainOutline.segments.length - 1);
+    }
+
+    const extras = t.extraPoints || {};
+    const uPt = extras.sideDartUpper || mainOutline.segments[armIdx].point;
+    const cPt = extras.sideDartCentre || mainOutline.segments[armIdx].point;
+    const lPt = extras.sideDartLower || mainOutline.lastSegment.point;
+
+    const segUpper = mainOutline.insert(armIdx + 1, new Engine.paperScope.Segment(uPt));
+    segUpper.data = { bustCut: "sideDartUpper" };
+
+    const segCap = mainOutline.insert(armIdx + 2, new Engine.paperScope.Segment(cPt));
+    segCap.data = { bustCut: "sideDartCap" };
+
+    const segLower = mainOutline.insert(armIdx + 3, new Engine.paperScope.Segment(lPt));
+    segLower.data = { bustCut: "sideDartLower" };
+
+    const baseT = alterState.baseBustTemplate || t;
+    const baseDPt = baseT.extraPoints?.sideDartPoint;
+    const baseDUpper = baseT.extraPoints?.sideDartUpper;
+    const baseDLower = baseT.extraPoints?.sideDartLower;
+
+    if (baseDPt && (baseDUpper || baseDLower)) {
+      for (let i = alterState.upperSectionItems.length - 1; i >= 0; i--) {
+        const item = alterState.upperSectionItems[i];
+        if (item === mainOutline || !(item instanceof Engine.paperScope.Path)) continue;
+        const isOriginalDart = item.segments.some((s) => s.point.getDistance(baseDPt) < 30) &&
+          item.segments.some((s) => (baseDUpper && s.point.getDistance(baseDUpper) < 30) || (baseDLower && s.point.getDistance(baseDLower) < 30));
+        if (isOriginalDart) {
+          item.remove();
+          alterState.upperSectionItems.splice(i, 1);
+        }
+      }
+    }
   }
 
   const cuts = variant.cuts;
-  const sideCuts = variant.extras.filter((e) => e.rides === "side" && (e.key === "sideDartCentre" || e.key === "sideSeamCut"));
+  const sideCuts = variant.extras.filter((e) => e.rides === "side" && e.key === "sideSeamCut");
   let span = 0;
   for (let i = 0; i < mainOutline.segments.length; i++) {
     const seg = mainOutline.segments[i];
+    const isDartRedraw = hasSideDart && (
+      seg.data?.bustCut === "sideDartUpper" ||
+      seg.data?.bustCut === "sideDartCap" ||
+      seg.data?.bustCut === "sideDartLower" ||
+      seg.data?.bustCut === "waistSide"
+    );
+
     alterState.movedNodes.push({
       segment: seg,
       point: seg.point.clone(),
       handleIn: seg.handleIn.clone(),
       handleOut: seg.handleOut.clone(),
-      spanIndex: span,
+      spanIndex: isDartRedraw ? -1 : span,
     });
 
     const cutIdx = cuts.findIndex((c) => seg.data?.bustCut === `${c.key}_end`);

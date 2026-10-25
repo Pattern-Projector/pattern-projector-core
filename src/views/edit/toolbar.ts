@@ -17,7 +17,7 @@ export interface EditToolbarActions {
   onRotate: () => void;
   onRefresh: () => void;
   onRefreshCanvas: () => void;
-  onExport: () => void;
+  onExport?: () => void;
   onSave?: () => void;
 }
 
@@ -110,14 +110,9 @@ export function renderEditToolbar(actions: EditToolbarActions): { headerToolbar:
       title: "Save (Ctrl+S)",
       onclick: () => {
         if (actions.onSave) actions.onSave();
-        else actions.onExport();
+        else actions.onExport?.();
       },
     }, [el("span", { class: "material-symbols-rounded" }, ["save"])]),
-    el("button", {
-      class: "btn-ghost icon-only",
-      title: "Export",
-      onclick: actions.onExport,
-    }, [el("span", { class: "material-symbols-rounded" }, ["download"])]),
   ];
   layoutButtons.forEach((btn) => toolsGroup.appendChild(btn));
   container.appendChild(toolsGroup);
