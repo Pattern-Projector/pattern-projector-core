@@ -1,4 +1,4 @@
-import { ProjectSettings, Line, Matrix3x3, transformPoint, transformPointSafe, mmul, getPatternToMatMatrix, getPerspectiveMatrix, PDF_TO_CSS_UNITS } from "@/views/project/engine";
+import { ProjectSettings, Line, Matrix3x3, transformPoint, transformPointSafe, mmul, getPatternToMatMatrix, getPerspectiveMatrix, PDF_TO_CSS_UNITS, getFlipAlongLineMatrix } from "@/views/project/engine";
 
 export interface GuidelineContext {
   isPanning: boolean;
@@ -93,7 +93,7 @@ export function renderGuidelinesOverlay(settings: ProjectSettings, ctx: Guidelin
       paths += `<circle class="handle selected" cx="${p1.x}" cy="${p1.y}" r="24" data-line-index="${index}" data-handle-index="1" style="fill: rgba(0,0,0,0); stroke: rgba(0,0,0,0); pointer-events: all; cursor: pointer;" />`;
 
       const text = `${line.distance}${line.unit} ${getTransformedLineAngle(line, settings, ctx)}°`;
-      paths += `<text x="${pArrow.x}" y="${pArrow.y - 20}" text-anchor="middle">${text}</text>`;
+      paths += `<text class="guideline-text" x="${pArrow.x}" y="${pArrow.y - 20}" text-anchor="middle">${text}</text>`;
     }
   });
 

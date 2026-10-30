@@ -34,3 +34,15 @@
 .guideline-toolbar .flip-icon {
   transform: rotate(45deg);
 }
+
+.guideline-toolbar .btn-ghost:disabled {
+  opacity: 0.4;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+.guideline-toolbar .technical-input:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+

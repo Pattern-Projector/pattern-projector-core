@@ -308,7 +308,7 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
         }
       }
 
-      if (s.showGuideline && e.button === 0 && s.isWaitingToDrawNewLine) {
+      if (s.showGuideline && e.button === 0 && s.isWaitingToDrawNewLine && !s.isMirroring) {
         const rect = workspace.getBoundingClientRect();
         const client = { x: e.clientX - rect.left, y: e.clientY - rect.top };
         const { totalW, totalH } = getStitchedDimensions();
@@ -708,6 +708,8 @@ export function setupProjectGestures(ctx: ProjectInteractionContext) {
           if (toolbarBtn) toolbarBtn.classList.remove("active");
           const guidelineSvg = workspace.querySelector(".guidelines-overlay") as SVGElement;
           if (guidelineSvg) guidelineSvg.style.display = "none";
+          const guidelineToolbar = document.querySelector(".guideline-toolbar") as HTMLElement;
+          if (guidelineToolbar) guidelineToolbar.style.display = "none";
         }
 
         const pt = Engine.transformPoint({ x: e.clientX - rect.left, y: e.clientY - rect.top }, vs.invCal);

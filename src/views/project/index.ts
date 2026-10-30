@@ -71,6 +71,7 @@ export function renderProjectView(): ViewResult {
     Engine.settings.panY = 0;
     Engine.settings.isZoomedOut = false;
     Engine.settings.isMagnifying = false;
+    Engine.settings.isCalibrating = true;
   }
   
   lastView = "project";
@@ -79,6 +80,7 @@ export function renderProjectView(): ViewResult {
   const container = el("div", { class: "view-project" });
   const calWrapper = el("div", { class: "calibration-offset", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0;" });
   const patternLayer = el("div", { class: "pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
+  const mirroredLayer = el("div", { class: "pattern-layer mirrored-layer", style: "position: absolute; top: 0; left: 0; transform-origin: 0 0; display: none; pointer-events: none;" });
   const magContent = el("div", { class: "magnifier-content pattern-layer", style: `position: absolute; top: 0; left: 0; transform-origin: 0 0; display: ${Engine.settings.isCalibrating ? "none" : "block"};` });
   const crosshair = el("div", { class: "magnifier-crosshair" });
   const magnifier = el("div", { class: "magnifier", style: "display: none; width: 400px; height: 400px;" }, [magContent, crosshair]);
@@ -97,7 +99,7 @@ export function renderProjectView(): ViewResult {
     getFocusIndices: () => (dom.calibrateGridNode as any)?.getFocusIndices?.() ?? [],
     setFocusIndices: (indices) => (dom.calibrateGridNode as any)?.setFocusIndices?.(indices)
   });
-  const workspace = el("div", { class: "project-workspace", tabindex: "0" }, [calWrapper, patternLayer, viewportRect, guidelinesSvg, draftingSvg]);
+  const workspace = el("div", { class: "project-workspace", tabindex: "0" }, [calWrapper, patternLayer, mirroredLayer, viewportRect, guidelinesSvg, draftingSvg]);
   const mainArea = el("div", { class: "project-main-area" }, [workspace, gridOverlay, movementPad]);
   document.body.appendChild(magnifier);
 
@@ -107,7 +109,7 @@ export function renderProjectView(): ViewResult {
   let draftingToolbarElement: HTMLElement = el("div");
 
   const dom: ProjectDOM = {
-    container, workspace, calWrapper, patternLayer, magContent, crosshair, magnifier,
+    container, workspace, calWrapper, patternLayer, mirroredLayer, magContent, crosshair, magnifier,
     viewportRect, guidelinesSvg, draftingSvg, gridOverlay, movementPad, 
     calibrateGridNode: el("div"), toolbar, lineSettingsElement, guidelineToolbarElement, 
     draftingToolbarElement, recolorMatrixEl, erodeMorphologyEl, mainArea
@@ -403,7 +405,9 @@ export function renderProjectView(): ViewResult {
     onDeleteLine: interactions.deleteLine,
     onAlignToCenter: interactions.alignToCenter,
     onFlipAlong: interactions.flipAlong,
+    onToggleMirror: interactions.toggleMirror,
     onTranslatePatternByLine: interactions.translatePatternByLine,
+    onAddBookmark: interactions.addBookmark,
     onUpdateLineDistance: interactions.updateLineDistance,
     onUpdateLineAngle: interactions.updateLineAngle,
     getTransformedLineAngle: (line: any) => getTransformedLineAngle(line, Engine.settings, {
@@ -528,13 +532,6 @@ export function renderProjectView(): ViewResult {
       vs.lastObservedRect = { w: width, h: height };
       if (vs.currentUpdateTransform) vs.currentUpdateTransform();
       updateWarningBanner();
-      
-      const s = Engine.settings;
-      const isInvalidated = s.savedCalibrationContext !== null && getIsInvalidatedCalibrationContext(s.savedCalibrationContext, isFullscreen());
-      const wasInvalidated = container.querySelector('.warning-banner-container .warning-text')?.textContent?.includes('Calibration');
-      if (isInvalidated && !wasInvalidated && !s.isCalibrating) {
-        state.triggerNotify();
-      }
     });
   }
 
@@ -555,6 +552,7 @@ export function renderProjectView(): ViewResult {
         }
         updateTransform(ctx);
         (calibrateGridNode as any).updateHandlesVisibility?.();
+        ctx.refreshView();
       });
     }
   });

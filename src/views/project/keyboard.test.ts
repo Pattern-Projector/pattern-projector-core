@@ -95,6 +95,12 @@ describe("setupKeyboard", () => {
     sendKey("d");
     expect(Engine.settings.showDraftingToolbar).toBe(true);
 
+    expect(Engine.settings.showGuideline).toBe(false);
+    sendKey("l");
+    expect(Engine.settings.showGuideline).toBe(true);
+    sendKey("l");
+    expect(Engine.settings.showGuideline).toBe(false);
+
     Engine.settings.showMovement = false;
     sendKey("p");
     expect(Engine.settings.showMovement).toBe(true);

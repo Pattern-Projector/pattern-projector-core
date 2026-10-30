@@ -3,7 +3,80 @@ import * as PrepEngine from "@/views/import/engine";
 import { state } from "@/state";
 import { renderGuidelinesOverlay } from "@/components/guideline/overlay";
 import { renderDraftingOverlay } from "@/components/drafting/overlay";
+import { Point } from "@/lib/canvas-utils";
 import type { ProjectContext } from "./types";
+
+export function getMirrorClipPolygon(
+  p0: Point,
+  p1: Point,
+  side: "left" | "right",
+  w: number,
+  h: number
+): string {
+  const scale = Engine.PDF_TO_CSS_UNITS;
+  let ax = p0.x * scale;
+  let ay = p0.y * scale;
+  let bx = p1.x * scale;
+  let by = p1.y * scale;
+
+  if (ay > by || (ay === by && ax > bx)) {
+    const tx = ax; ax = bx; bx = tx;
+    const ty = ay; ay = by; by = ty;
+  }
+
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return "";
+
+  let nx: number;
+  let ny: number;
+  if (Math.abs(dy) >= Math.abs(dx)) {
+    nx = side === "left" ? -dy / len : dy / len;
+    ny = side === "left" ? dx / len : -dx / len;
+  } else {
+    nx = side === "left" ? dy / len : -dy / len;
+    ny = side === "left" ? -dx / len : dx / len;
+  }
+
+  const dist = (x: number, y: number) => (x - ax) * nx + (y - ay) * ny;
+
+  const poly: Point[] = [
+    { x: 0, y: 0 },
+    { x: w, y: 0 },
+    { x: w, y: h },
+    { x: 0, y: h }
+  ];
+
+  const output: Point[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const cur = poly[i];
+    const prev = poly[(i + poly.length - 1) % poly.length];
+    const dCur = dist(cur.x, cur.y);
+    const dPrev = dist(prev.x, prev.y);
+
+    if (dCur >= 0) {
+      if (dPrev < 0) {
+        const t = dPrev / (dPrev - dCur);
+        output.push({
+          x: Math.max(0, Math.min(w, prev.x + t * (cur.x - prev.x))),
+          y: Math.max(0, Math.min(h, prev.y + t * (cur.y - prev.y)))
+        });
+      }
+      output.push(cur);
+    } else if (dPrev >= 0) {
+      const t = dPrev / (dPrev - dCur);
+      output.push({
+        x: Math.max(0, Math.min(w, prev.x + t * (cur.x - prev.x))),
+        y: Math.max(0, Math.min(h, prev.y + t * (cur.y - prev.y)))
+      });
+    }
+  }
+
+  if (output.length === 0) return "polygon(0 0, 0 0)";
+
+  return `polygon(${output.map(p => `${p.x.toFixed(1)}px ${p.y.toFixed(1)}px`).join(", ")})`;
+}
 
 export function getStitchedDimensions() {
   const isSVG = (state.currentFileName || "").toLowerCase().endsWith(".svg");
@@ -147,6 +220,11 @@ export function updateTransform(ctx: ProjectContext) {
     const draftResult = renderDraftingOverlay(Engine.settings, guidelineCtx);
     dom.draftingSvg.style.display = draftResult.display;
     dom.draftingSvg.innerHTML = draftResult.innerHTML;
+    dom.patternLayer.style.clipPath = "";
+    if (dom.mirroredLayer) {
+      dom.mirroredLayer.style.clipPath = "";
+      dom.mirroredLayer.style.display = "none";
+    }
     return;
   }
 
@@ -156,6 +234,47 @@ export function updateTransform(ctx: ProjectContext) {
   dom.patternLayer.style.transform = finalMatrix;
   dom.patternLayer.style.width = `${patternW_px}px`;
   dom.patternLayer.style.height = `${patternH_px}px`;
+
+  if (dom.mirroredLayer) {
+    const mirrorIdx = (s.selectedLineIndex >= 0 && s.selectedLineIndex < s.lines.length)
+      ? s.selectedLineIndex
+      : (s.mirroredLineIndex ?? -1);
+    if (s.isMirroring && mirrorIdx >= 0 && mirrorIdx < s.lines.length && !s.isCalibrating) {
+      const line = s.lines[mirrorIdx];
+      const F_pattern = Engine.getFlipAlongLineMatrix(line.points);
+      const mirroredMatrix = Engine.getProjectorMatrix(s, totalW, totalH, true, F_pattern);
+
+      const side = s.mirrorSide || "left";
+      const clipPoly = getMirrorClipPolygon(line.points[0], line.points[1], side, patternW_px, patternH_px);
+      dom.patternLayer.style.clipPath = clipPoly;
+      dom.mirroredLayer.style.clipPath = clipPoly;
+
+      dom.mirroredLayer.style.display = "block";
+      dom.mirroredLayer.style.transform = mirroredMatrix;
+      dom.mirroredLayer.style.width = `${patternW_px}px`;
+      dom.mirroredLayer.style.height = `${patternH_px}px`;
+
+      if (dom.mirroredLayer.innerHTML !== dom.patternLayer.innerHTML) {
+        dom.mirroredLayer.innerHTML = dom.patternLayer.innerHTML;
+      }
+      if (dom.mirroredLayer.style.getPropertyValue("--line-weight") !== newLineWeight) {
+        dom.mirroredLayer.style.setProperty("--line-weight", newLineWeight);
+      }
+      if (dom.mirroredLayer.style.getPropertyValue("--quality-filter") !== newQualityFilter) {
+        dom.mirroredLayer.style.setProperty("--quality-filter", newQualityFilter);
+      }
+      if (dom.mirroredLayer.style.getPropertyValue("--theme-filter") !== newThemeFilter) {
+        dom.mirroredLayer.style.setProperty("--theme-filter", newThemeFilter);
+      }
+    } else {
+      dom.patternLayer.style.clipPath = "";
+      dom.mirroredLayer.style.clipPath = "";
+      dom.mirroredLayer.style.display = "none";
+      dom.mirroredLayer.innerHTML = "";
+    }
+  } else {
+    dom.patternLayer.style.clipPath = "";
+  }
   
   const overlayResult = renderGuidelinesOverlay(Engine.settings, guidelineCtx);
   if (dom.guidelinesSvg.style.display !== overlayResult.display) dom.guidelinesSvg.style.display = overlayResult.display;

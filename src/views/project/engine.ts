@@ -82,6 +82,9 @@ export interface ProjectSettings extends CalibrateSettings {
   selectedLineIndex: number;
   isDrawing: boolean;
   isWaitingToDrawNewLine: boolean;
+  isMirroring?: boolean;
+  mirrorSide?: "left" | "right";
+  mirroredLineIndex?: number;
 
   patternScale: number;
   savedCalibrationContext: CalibrationContext | null;
@@ -160,6 +163,9 @@ export const settings: ProjectSettings = {
   selectedLineIndex: -1,
   isDrawing: false,
   isWaitingToDrawNewLine: false,
+  isMirroring: false,
+  mirrorSide: "left",
+  mirroredLineIndex: -1,
 
   patternScale: 100,
   savedCalibrationContext: null,
@@ -388,6 +394,9 @@ export async function loadSettings() {
             delete res.patternScale;
             delete res.savedCalibrationContext;
             delete res.lineWeight;
+            delete res.isMirroring;
+            delete res.mirrorSide;
+            delete res.mirroredLineIndex;
             if (res.showMovement === undefined) {
               res.showMovement = isTouchScreenDevice();
             }
@@ -421,6 +430,9 @@ export function resetSession() {
   settings.panX = 0;
   settings.panY = 0;
   settings.points = [];
+  settings.isMirroring = false;
+  settings.mirrorSide = "left";
+  settings.mirroredLineIndex = -1;
   saveSettings();
 }
 
@@ -468,7 +480,7 @@ export function panPattern(
 
 
 
-export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true): string {
+export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: number, includePerspective = true, extraTransform?: Matrix3x3): string {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
 
@@ -489,7 +501,9 @@ export function getProjectorMatrix(s: ProjectSettings, pdfW: number, pdfH: numbe
   // Align center of pattern to the mat center
   const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
 
-  const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(S_patternScale, mmul(T_origin, S_to_units)))))));
+  const patternTransform = extraTransform ? mmul(S_to_units, extraTransform) : S_to_units;
+
+  const userMatrix = mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(S_patternScale, mmul(T_origin, patternTransform)))))));
   const finalMatrix = mmul(calMatrix, userMatrix);
   
   return toMatrix3dString(finalMatrix);
@@ -553,7 +567,7 @@ export function resetPoints(width: number, height: number, customSettings = sett
   ];
 }
 
-export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: number, useInversePan = false): Matrix3x3 {
+export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: number, extraTransform?: Matrix3x3): Matrix3x3 {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
   const pxToUnits = unitFactor / matDPI;
@@ -569,10 +583,12 @@ export function getPatternToMatMatrix(s: ProjectSettings, pdfW: number, pdfH: nu
   const R = matRotate(s.rotation);
   const F = matScale(s.flipH ? -1 : 1, s.flipV ? -1 : 1);
   const T_origin = matTranslate(-pdfW_units / 2, -pdfH_units / 2);
-  return mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(S_patternScale, mmul(T_origin, S_to_units)))))));
+
+  const patternTransform = extraTransform ? mmul(S_to_units, extraTransform) : S_to_units;
+  return mmul(T_pan, mmul(T_mat_center, mmul(S_zoom, mmul(R, mmul(F, mmul(S_patternScale, mmul(T_origin, patternTransform)))))));
 }
 
-export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: number): Matrix3x3 {
+export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: number, extraTransform?: Matrix3x3): Matrix3x3 {
   const unitFactor = s.unit === "in" ? 1 : 2.54, matDPI = 96;
   const mcx = s.width / 2, mcy = s.height / 2;
   const pxToUnits = unitFactor / matDPI;
@@ -589,7 +605,11 @@ export function getMatToPatternMatrix(s: ProjectSettings, pdfW: number, pdfH: nu
   const invT_origin = matTranslate(pdfW_units / 2, pdfH_units / 2);
   const invS_to_units = matScale(1 / pxToUnits, 1 / pxToUnits);
 
-  return mmul(invS_to_units, mmul(invT_origin, mmul(invS_patternScale, mmul(invF, mmul(invR, mmul(invS_zoom, mmul(invT_mat_center, invT_pan)))))));
+  let baseMatToPattern = mmul(invS_to_units, mmul(invT_origin, mmul(invS_patternScale, mmul(invF, mmul(invR, mmul(invS_zoom, mmul(invT_mat_center, invT_pan)))))));
+  if (extraTransform) {
+    baseMatToPattern = mmul(extraTransform, baseMatToPattern);
+  }
+  return baseMatToPattern;
 }
 
 export function decomposeUserMatrix(s: ProjectSettings, U: Matrix3x3, pdfW: number, pdfH: number) {

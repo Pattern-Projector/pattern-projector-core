@@ -71,7 +71,7 @@ export function panPattern(
 
 export function toggleGuideline(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
-  const isActive = s.isWaitingToDrawNewLine || (s.showGuideline && s.selectedLineIndex >= 0);
+  const isActive = s.showGuideline || s.isWaitingToDrawNewLine || s.selectedLineIndex >= 0;
   
   if (isActive) {
     s.showGuideline = false;
@@ -81,20 +81,36 @@ export function toggleGuideline(ctx: ProjectInteractionContext) {
     s.showGuideline = true;
     s.isZoomedOut = false;
     s.isMagnifying = false;
-    s.isWaitingToDrawNewLine = true;
+    s.isWaitingToDrawNewLine = !s.isMirroring;
     s.showDraftingToolbar = false;
     s.draftingMode = "none";
     s.showLineSettings = false;
+    if (s.isMirroring && s.mirroredLineIndex !== undefined && s.mirroredLineIndex >= 0 && s.mirroredLineIndex < s.lines.length) {
+      s.selectedLineIndex = s.mirroredLineIndex;
+    } else if (s.lines.length > 0 && s.selectedLineIndex < 0) {
+      s.selectedLineIndex = s.lines.length - 1;
+    }
   }
+  ctx.callbacks.updateTransform();
   ctx.callbacks.refreshView();
 }
 
 export function deleteLine(ctx: ProjectInteractionContext) {
   const s = Engine.settings;
   if (s.selectedLineIndex >= 0) {
+    const deletedIdx = s.selectedLineIndex;
     s.lines.splice(s.selectedLineIndex, 1);
     s.selectedLineIndex = s.lines.length - 1;
+    if (s.isMirroring) {
+      if (s.mirroredLineIndex === deletedIdx || s.selectedLineIndex < 0) {
+        s.isMirroring = false;
+        s.mirroredLineIndex = -1;
+      } else if (s.mirroredLineIndex !== undefined && s.mirroredLineIndex > deletedIdx) {
+        s.mirroredLineIndex--;
+      }
+    }
     Engine.saveSettings();
+    ctx.callbacks.updateTransform();
     ctx.callbacks.refreshView();
   }
 }
@@ -112,7 +128,9 @@ export function alignToCenter(ctx: ProjectInteractionContext) {
   const unitFactor = s.unit === "in" ? 1 : 2.54;
   const pxToUnits = unitFactor / 96;
 
-  const T_origin_p0 = [1, 0, -p0.x, 0, 1, -p0.y, 0, 0, 1] as Engine.Matrix3x3;
+  const midX = (p0.x + p1.x) / 2;
+  const midY = (p0.y + p1.y) / 2;
+  const T_origin_center = [1, 0, -midX, 0, 1, -midY, 0, 0, 1] as Engine.Matrix3x3;
   const rad = (-patternAngleDeg * Math.PI) / 180;
   const c = Math.cos(rad), sinVal = Math.sin(rad);
   const R_neg_angle = [c, -sinVal, 0, sinVal, c, 0, 0, 0, 1] as Engine.Matrix3x3;
@@ -121,11 +139,34 @@ export function alignToCenter(ctx: ProjectInteractionContext) {
   const S_to_units = [pxToUnits, 0, 0, 0, pxToUnits, 0, 0, 0, 1] as Engine.Matrix3x3;
   const T_mat_center = [1, 0, s.width / 2, 0, 1, s.height / 2, 0, 0, 1] as Engine.Matrix3x3;
 
-  const U_new = Engine.mmul(T_mat_center, Engine.mmul(S_zoom, Engine.mmul(F, Engine.mmul(R_neg_angle, Engine.mmul(S_to_units, T_origin_p0)))));
+  const U_new = Engine.mmul(T_mat_center, Engine.mmul(S_zoom, Engine.mmul(F, Engine.mmul(R_neg_angle, Engine.mmul(S_to_units, T_origin_center)))));
 
   const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
 
   Engine.decomposeUserMatrix(s, U_new, totalW, totalH);
+  Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+  ctx.callbacks.refreshView();
+}
+
+export function addBookmark(ctx: ProjectInteractionContext) {
+  const s = Engine.settings;
+  if (s.isMirroring) return;
+  const { totalW, totalH } = ctx.callbacks.getStitchedDimensions();
+
+  const matPt = { x: s.width / 2, y: s.height / 2 };
+  const matToPattern = Engine.getMatToPatternMatrix(s, totalW, totalH);
+  const patternCenter = Engine.transformPoint(matPt, matToPattern);
+
+  const halfLen = 48; // 1 inch total = 96px at 96 DPI
+  const p0 = { x: patternCenter.x - halfLen, y: patternCenter.y };
+  const p1 = { x: patternCenter.x + halfLen, y: patternCenter.y };
+
+  const newLine = Engine.createLine(p0, p1, s.unit);
+  s.lines.push(newLine);
+  s.selectedLineIndex = s.lines.length - 1;
+  s.isWaitingToDrawNewLine = false;
+
   Engine.saveSettings();
   ctx.callbacks.updateTransform();
   ctx.callbacks.refreshView();
@@ -144,6 +185,28 @@ export function flipAlong(ctx: ProjectInteractionContext) {
 
   Engine.decomposeUserMatrix(s, U_new, totalW, totalH);
   Engine.saveSettings();
+  ctx.callbacks.updateTransform();
+  ctx.callbacks.refreshView();
+}
+
+export function toggleMirror(ctx: ProjectInteractionContext, side: "left" | "right" = "left") {
+  const s = Engine.settings;
+  const targetIdx = s.selectedLineIndex >= 0 ? s.selectedLineIndex : (s.mirroredLineIndex ?? -1);
+  if (targetIdx < 0 || targetIdx >= s.lines.length) {
+    s.isMirroring = false;
+    s.mirroredLineIndex = -1;
+  } else {
+    if (s.isMirroring && s.mirrorSide === side) {
+      s.isMirroring = false;
+      s.mirroredLineIndex = -1;
+    } else {
+      s.isMirroring = true;
+      s.mirrorSide = side;
+      s.mirroredLineIndex = targetIdx;
+      s.selectedLineIndex = targetIdx;
+      s.isWaitingToDrawNewLine = false;
+    }
+  }
   ctx.callbacks.updateTransform();
   ctx.callbacks.refreshView();
 }

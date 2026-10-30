@@ -251,11 +251,14 @@ svg {
   flex-direction: row;
   container-type: inline-size;
   container-name: app;
+  overflow: hidden;
 }
 
 #header-container {
   /* Left rail */
-  position: relative;
+  position: sticky;
+  left: 0;
+  top: 0;
   z-index: 1500;
   flex-shrink: 0;
   height: 100%;
@@ -268,6 +271,7 @@ svg {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 
 .app-rail {

@@ -27,6 +27,7 @@ export interface ProjectDOM {
   workspace: HTMLElement;
   calWrapper: HTMLElement;
   patternLayer: HTMLElement;
+  mirroredLayer: HTMLElement;
   magContent: HTMLElement;
   crosshair: HTMLElement;
   magnifier: HTMLElement;
