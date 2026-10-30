@@ -4,6 +4,7 @@ import { createModal } from "@/components/modal";
 
 export function showOpenInstructions(reason: "open" | "install" | "unsupported" = "open") {
   const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isAndroid = /Android/.test(navigator.userAgent);
   const isSafari = /^((?!chrome|android).)*safari/i.test(navigator.userAgent);
 
   const title = reason === "open" ? t("Core.appInstalled") : t("Core.installInstructions");
@@ -12,7 +13,15 @@ export function showOpenInstructions(reason: "open" | "install" | "unsupported" 
   if (reason === "unsupported") {
     message = t("Core.installUnsupported");
   } else if (reason === "install") {
-    message = t("Core.installManual");
+    if (isIOS) {
+      message = t("Core.installIOS");
+    } else if (isSafari) {
+      message = t("Core.installSafariMac");
+    } else if (isAndroid) {
+      message = t("Core.installAndroid");
+    } else {
+      message = t("Core.installDesktop");
+    }
   } else {
     message = isIOS || isSafari ? t("Core.openIOS") : t("Core.openDesktop");
   }
