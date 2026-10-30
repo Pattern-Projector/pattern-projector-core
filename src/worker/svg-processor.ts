@@ -61,7 +61,10 @@ export function normalizeKeyPart(type: "color" | "float" | "dash", val: string |
   }
   if (type === "float") {
     const n = parseFloat(trimmed);
-    return isNaN(n) ? "0" : (Math.round(n * 10) / 10).toString();
+    if (isNaN(n)) return "0";
+    if (n === 0) return "0";
+    const rounded = Math.round(n * 1000) / 1000;
+    return (rounded === 0 ? n : rounded).toString();
   }
   if (type === "dash") {
     // Standardize dash array separators
@@ -109,18 +112,115 @@ export function makeIdsUnique(svg: string, pageIndex: number): string {
   return result;
 }
 
+export function normalizeStrokeWidthToPt(val: string | undefined): number {
+  if (!val) return 0;
+  const str = String(val).trim().toLowerCase();
+  const num = parseFloat(str);
+  if (isNaN(num)) return 0;
+  if (str.endsWith("mm")) return num * (72 / 25.4);
+  if (str.endsWith("cm")) return num * (72 / 2.54);
+  if (str.endsWith("in")) return num * 72;
+  return num;
+}
+
+/**
+ * Detects layered seam allowance stroke pairs (common in DressDeveloper and similar patterns)
+ * where an outer thick colored stroke is masked by an inner white stroke of nearly identical width.
+ * Tags both paths with data-seam-role and uniform base stroke widths so they are preserved
+ * across rendering views, line weight adjustments, and color inversions.
+ */
+export function normalizeSeamAllowanceStrokes(svg: string): string {
+  const pathRegex = /<path\s+([^>]*?)>/g;
+  const paths: {
+    fullMatch: string;
+    attrs: string;
+    stroke?: string;
+    fill?: string;
+    widthPt: number;
+    d?: string;
+  }[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = pathRegex.exec(svg)) !== null) {
+    const attrs = m[1];
+    const stroke = attrs.match(/\bstroke="([^"]+)"/)?.[1];
+    const fill = attrs.match(/\bfill="([^"]+)"/)?.[1];
+    const rawWidth = attrs.match(/\bstroke-width="([^"]+)"/)?.[1];
+    const widthPt = normalizeStrokeWidthToPt(rawWidth);
+    const d = attrs.match(/\bd="([^"]+)"/)?.[1];
+    paths.push({
+      fullMatch: m[0],
+      attrs,
+      stroke,
+      fill,
+      widthPt,
+      d
+    });
+  }
+
+  const pairs: { outer: typeof paths[0]; mask: typeof paths[0] }[] = [];
+  for (let i = 0; i < paths.length; i++) {
+    const pA = paths[i];
+    if (
+      !pA.d ||
+      !pA.stroke ||
+      pA.stroke === "none" ||
+      pA.stroke === "#ffffff" ||
+      pA.stroke === "white" ||
+      pA.stroke.toLowerCase() === "#fff" ||
+      pA.widthPt < 8
+    ) {
+      continue;
+    }
+
+    for (let j = i + 1; j < Math.min(paths.length, i + 6); j++) {
+      const pB = paths[j];
+      if (!pB.d || pB.d !== pA.d) continue;
+      const isWhite =
+        pB.stroke === "#ffffff" ||
+        pB.stroke === "white" ||
+        pB.stroke?.toLowerCase() === "#fff" ||
+        pB.stroke?.toLowerCase() === "rgb(255,255,255)" ||
+        pB.stroke?.toLowerCase() === "rgb(255, 255, 255)";
+      if (isWhite && pB.widthPt > 0 && Math.abs(pA.widthPt - pB.widthPt) <= 8) {
+        pairs.push({ outer: pA, mask: pB });
+        break;
+      }
+    }
+  }
+
+  if (pairs.length === 0) return svg;
+
+  let result = svg;
+  for (const pair of pairs) {
+    const outerUpdated = pair.outer.fullMatch.replace(
+      /<path\s+/,
+      `<path data-seam-role="outer" `
+    );
+    result = result.replace(pair.outer.fullMatch, outerUpdated);
+
+    const maskUpdated = pair.mask.fullMatch.replace(
+      /<path\s+/,
+      `<path data-seam-role="mask" `
+    );
+    result = result.replace(pair.mask.fullMatch, maskUpdated);
+  }
+
+  return result;
+}
+
 /** Extracts unique line and text styles using a more efficient single-pass attribute extractor.
  * Returns style groups with their variant selectors as a Set.
  */
 export function extractElementStyles(svg: string): any[] {
   const styleGroups = new Map<string, any>();
-  const elementRegex = /<(path|text|image|use)\s+([^>]*?)>/g;
+  const elementRegex = /<(path|line|polyline|polygon|rect|circle|ellipse|text|image|use)\s+([^>]*?)>/g;
   let match;
 
   while ((match = elementRegex.exec(svg)) !== null) {
     const [, type, attrs] = match;
+    if (attrs.includes('data-seam-role="mask"')) continue;
 
-    if (type === "path") {
+    if (type !== "text" && type !== "image" && type !== "use") {
       const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
       const fill = attrs.match(/fill="([^"]+)"/)?.[1];
       if ((!stroke || stroke === "none") && (!fill || fill === "none")) continue;
@@ -155,7 +255,7 @@ export function extractElementStyles(svg: string): any[] {
         }
 
         // Store exact raw selector for precise CSS targeting
-        let selector = `path[stroke="${stroke}"][stroke-width="${width}"]`;
+        let selector = `${type}[stroke="${stroke}"][stroke-width="${width}"]`;
         selector +=
           dash === "none"
             ? ":not([stroke-dasharray])"
@@ -185,7 +285,7 @@ export function extractElementStyles(svg: string): any[] {
           });
         }
 
-        let selector = `path[fill="${fill}"]`;
+        let selector = `${type}[fill="${fill}"]`;
         if (opacity !== "1") selector += `[opacity="${opacity}"]`;
         if (fillOpacity !== "1") selector += `[fill-opacity="${fillOpacity}"]`;
         styleGroups.get(key).variants.add(selector);
@@ -249,9 +349,17 @@ export function extractElementStyles(svg: string): any[] {
 /** Injects data-style-group-id and data-element-id attributes into SVG elements for interactive highlighting and deletion. */
 export function injectStyleIds(svg: string, pageIndex: number = 0): string {
   let elementIndex = 0;
-  return svg.replace(/<(path|text|image|use)\s+([^>]*?)>/g, (match, type, attrs) => {
+  let lastOuterKey = "";
+  let lastOuterElementId = "";
+
+  return svg.replace(/<(path|line|polyline|polygon|rect|circle|ellipse|text|image|use)\s+([^>]*?)>/g, (match, type, attrs) => {
     let key = "";
-    if (type === "path") {
+    const isSeamMask = attrs.includes('data-seam-role="mask"');
+    const isSeamOuter = attrs.includes('data-seam-role="outer"');
+
+    if (isSeamMask && lastOuterKey) {
+      key = lastOuterKey;
+    } else if (type !== "text" && type !== "image" && type !== "use") {
       const stroke = attrs.match(/stroke="([^"]+)"/)?.[1];
       const fill = attrs.match(/fill="([^"]+)"/)?.[1];
       if ((!stroke || stroke === "none") && (!fill || fill === "none")) return match;
@@ -268,6 +376,9 @@ export function injectStyleIds(svg: string, pageIndex: number = 0): string {
           "float",
           opacity
         )}__${normalizeKeyPart("float", strokeOpacity)}`;
+        if (isSeamOuter) {
+          lastOuterKey = key;
+        }
       } else if (fill && fill !== "none") {
         const opacity = attrs.match(/opacity="([^"]+)"/)?.[1] || "1";
         const fillOpacity = attrs.match(/fill-opacity="([^"]+)"/)?.[1] || "1";
@@ -294,7 +405,14 @@ export function injectStyleIds(svg: string, pageIndex: number = 0): string {
     }
 
     if (key || attrs.includes("data-style-group-id=")) {
-      const elementId = `p${pageIndex}_e${elementIndex++}`;
+      let elementId = `p${pageIndex}_e${elementIndex++}`;
+      if (isSeamOuter) {
+        lastOuterElementId = elementId;
+      } else if (isSeamMask && lastOuterElementId) {
+        elementId = lastOuterElementId;
+        lastOuterKey = "";
+        lastOuterElementId = "";
+      }
       const styleAttr = attrs.includes("data-style-group-id=") ? "" : ` data-style-group-id="${key}"`;
       const elementAttr = attrs.includes("data-element-id=") ? "" : ` data-element-id="${elementId}"`;
       if (!styleAttr && !elementAttr) return match;
@@ -312,7 +430,7 @@ export function filterSvgByElements(svg: string, deletedElementIds: string[]): s
   if (uniqueElementIds.length === 0) return svg;
 
   const css = uniqueElementIds
-    .map((eid) => `path[data-element-id="${eid}"], text[data-element-id="${eid}"], image[data-element-id="${eid}"], use[data-element-id="${eid}"] { display: none !important; }`)
+    .map((eid) => `path[data-element-id="${eid}"], text[data-element-id="${eid}"], line[data-element-id="${eid}"], rect[data-element-id="${eid}"], circle[data-element-id="${eid}"], polygon[data-element-id="${eid}"], polyline[data-element-id="${eid}"], image[data-element-id="${eid}"], use[data-element-id="${eid}"], [data-element-id="${eid}"] { display: none !important; }`)
     .join("\n");
 
   if (svg.includes("<style>")) {
@@ -344,10 +462,14 @@ export function filterSvgByStyles(svg: string, disabledStyleIds: string[]): stri
   }
 
   const css = uniqueGroupIds
-    .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"], image[data-style-group-id="${gid}"], use[data-style-group-id="${gid}"] { display: none !important; }`)
+    .map((gid) => `path[data-style-group-id="${gid}"], text[data-style-group-id="${gid}"], line[data-style-group-id="${gid}"], rect[data-style-group-id="${gid}"], circle[data-style-group-id="${gid}"], polygon[data-style-group-id="${gid}"], polyline[data-style-group-id="${gid}"], image[data-style-group-id="${gid}"], use[data-style-group-id="${gid}"], [data-style-group-id="${gid}"] { display: none !important; }`)
     .join("\n");
 
-  return ensureSvgNamespaces(filteredSvg, css);
+  if (filteredSvg.includes("<style>")) {
+    return filteredSvg.replace("<style>", `<style>\n${css}\n`);
+  } else {
+    return ensureSvgNamespaces(filteredSvg, css);
+  }
 }
 
 function ensureSvgNamespaces(svg: string, injectedCss?: string): string {
@@ -369,7 +491,7 @@ export function applyStyleOverridesToSvg(svg: string, overrides: Record<string, 
         rules += `text[data-style-group-id="${gid}"], tspan[data-style-group-id="${gid}"] { font-size: ${values.fontSize}px !important; }\n`;
       }
       if (values.strokeWidth !== undefined) {
-        rules += `path[data-style-group-id="${gid}"], line[data-style-group-id="${gid}"], rect[data-style-group-id="${gid}"], circle[data-style-group-id="${gid}"], polygon[data-style-group-id="${gid}"], polyline[data-style-group-id="${gid}"] { stroke-width: ${values.strokeWidth}px !important; }\n`;
+        rules += `[data-style-group-id="${gid}"] { stroke-width: ${values.strokeWidth}px !important; }\n`;
       }
       return rules;
     })
@@ -412,6 +534,7 @@ export function processSvgContent(svg: string, pageIndex: number): string {
   }
 
   result = inlineStyles(result);
+  result = normalizeSeamAllowanceStrokes(result);
   result = injectStyleIds(result, pageIndex);
   result = makeIdsUnique(result, pageIndex);
   return result;

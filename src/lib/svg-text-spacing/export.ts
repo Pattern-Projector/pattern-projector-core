@@ -7,9 +7,15 @@ import { adjustMultilineTextSpacing } from "./dom";
  * Operates on an SVG string (parse → mutate → serialize). Safe to call from the
  * main thread; uses DOMParser/XMLSerializer.
  */
-export function adjustSvgTextSpacingOnMainThread(svgString: string, styles: any[], format?: string): string {
-  const hasOverride = styles.some((s: any) => s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined);
-  if (!hasOverride) return svgString;
+export function adjustSvgTextSpacingOnMainThread(
+  svgString: string,
+  styles: any[],
+  format?: string,
+  elementOverrides?: Record<string, { fontSize?: number; strokeWidth?: number }>
+): string {
+  const hasStyleOverride = styles.some((s: any) => s.fontSizeOverride !== undefined || s.strokeWidthOverride !== undefined);
+  const hasElementOverride = Boolean(elementOverrides && Object.keys(elementOverrides).length > 0);
+  if (!hasStyleOverride && !hasElementOverride) return svgString;
 
   try {
     const parser = new DOMParser();
@@ -67,6 +73,30 @@ export function adjustSvgTextSpacingOnMainThread(svgString: string, styles: any[
         });
       }
     });
+
+    if (elementOverrides) {
+      Object.entries(elementOverrides).forEach(([elementId, values]) => {
+        if (!values) return;
+        const selector = `[data-element-id="${elementId}"]`;
+        doc.querySelectorAll(selector).forEach((el: any) => {
+          if (values.fontSize !== undefined) {
+            el.setAttribute("font-size", values.fontSize.toString());
+            const tStyle = el.getAttribute("style") || "";
+            el.setAttribute("style", `${tStyle}; font-size: ${values.fontSize}px !important;`);
+            el.querySelectorAll("tspan").forEach((t: any) => {
+              t.setAttribute("font-size", values.fontSize!.toString());
+              const tsStyle = t.getAttribute("style") || "";
+              t.setAttribute("style", `${tsStyle}; font-size: ${values.fontSize}px !important;`);
+            });
+          }
+          if (values.strokeWidth !== undefined) {
+            el.setAttribute("stroke-width", values.strokeWidth.toString());
+            const existingStyle = el.getAttribute("style") || "";
+            el.setAttribute("style", `${existingStyle}; stroke-width: ${values.strokeWidth}px !important;`);
+          }
+        });
+      });
+    }
 
     if (format === "pdf") {
       // Split <tspan> elements with space-separated x coordinate lists into individual character-level tspans

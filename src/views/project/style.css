@@ -174,10 +174,18 @@ html, body {
   filter: var(--theme-filter, none); /* Apply filter to the 2D inner svg */
 }
 
-.pattern-layer svg path, 
-.pattern-layer svg line {
+.pattern-layer svg path:not([data-seam-role]), 
+.pattern-layer svg line:not([data-seam-role]) {
   /* Stroke width is applied directly to SVG elements via JS for vectors */
   stroke-width: var(--line-weight, 1px) !important;
+}
+
+.pattern-layer svg [data-seam-role="outer"] {
+  stroke-width: var(--base-stroke-width) !important;
+}
+
+.pattern-layer svg [data-seam-role="mask"] {
+  stroke-width: calc(var(--base-stroke-width) - 2 * var(--line-weight, 1px)) !important;
 }
 
 .pattern-layer svg image {

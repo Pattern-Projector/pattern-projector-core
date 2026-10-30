@@ -28,9 +28,9 @@ test.describe('Import View', () => {
       fullPage: true
     });
 
-    // Test: Styles Tab
-    await page.click('.import-step-dot:has-text("Styles")');
-    await expect(page.locator('.import-step-dot:has-text("Styles")')).toHaveClass(/active/);
+    // Test: Elements Tab
+    await page.click('.import-step-dot:has-text("Elements")');
+    await expect(page.locator('.import-step-dot:has-text("Elements")')).toHaveClass(/active/);
     await page.waitForTimeout(500); // Allow render to settle
     
     // Capture snapshot of the fully rendered state on Styles tab
@@ -372,9 +372,9 @@ test.describe('Import View', () => {
     await expect(page.locator('.page-item svg text:has-text("Loading...")')).toHaveCount(0, { timeout: 15000 });
     await page.waitForTimeout(500);
 
-    // Verify Styles tab is active
-    await page.click('.import-step-dot:has-text("Styles")');
-    await expect(page.locator('.import-step-dot:has-text("Styles")')).toHaveClass(/active/);
+    // Verify Elements tab is active
+    await page.click('.import-step-dot:has-text("Elements")');
+    await expect(page.locator('.import-step-dot:has-text("Elements")')).toHaveClass(/active/);
     await page.waitForSelector('.styles-tab-container');
     await expect(page.locator('.styles-tab-container')).toBeVisible();
     

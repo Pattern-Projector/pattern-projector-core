@@ -47,7 +47,11 @@ export function createStyleList(
     }
 
     const anyVisible = styles.some((s) => s.visible !== false);
+    const selectedId = callbacks.getSelectedStyleGroupId
+      ? callbacks.getSelectedStyleGroupId()
+      : localSelectedStyleGroupId;
     const anyBookmarked = styles.some((s) => !!s.bookmarked);
+    const hasSelection = anyBookmarked || Boolean(selectedId);
 
     const toggleAllBtn = el("button", {
       class: "btn-ghost icon-only",
@@ -61,7 +65,7 @@ export function createStyleList(
       }
     }, [el("span", { class: "material-symbols-rounded" }, [anyVisible ? "visibility_off" : "visibility"])]);
 
-    const isIsolateActive = styles.length > 0 && styles.every((s) => (s.visible !== false) === !!s.bookmarked);
+    const isIsolateActive = styles.length > 0 && styles.every((s) => (s.visible !== false) === (!!s.bookmarked || (Boolean(selectedId) && s.id.split(":::")[0].replace("#", "") === selectedId)));
 
     const keepSelectedBtn = el("button", {
       class: "btn-ghost keep-selected-btn",
@@ -72,7 +76,8 @@ export function createStyleList(
           styles.forEach((s) => (s.visible = true));
         } else {
           styles.forEach((s) => {
-            s.visible = !!s.bookmarked;
+            const sid = s.id.split(":::")[0].replace("#", "");
+            s.visible = !!s.bookmarked || (Boolean(selectedId) && sid === selectedId);
           });
         }
         render();
@@ -81,13 +86,14 @@ export function createStyleList(
     }, [isIsolateActive ? (t("LayerMenu.showAll") || "Show All") : (t("LayerMenu.keepSelected") || "Keep Selected")]);
 
     const hideSelectedBtn = el("button", {
-      class: `btn-ghost keep-selected-btn ${!anyBookmarked ? "disabled" : ""}`,
-      disabled: !anyBookmarked,
+      class: `btn-ghost keep-selected-btn ${!hasSelection ? "disabled" : ""}`,
+      disabled: !hasSelection,
       title: t("LayerMenu.hideSelection") || "Hide Selection",
       onclick: () => {
         if (callbacks.onHighlightStyle) callbacks.onHighlightStyle(null);
         styles.forEach((s) => {
-          if (s.bookmarked) {
+          const sid = s.id.split(":::")[0].replace("#", "");
+          if (s.bookmarked || (selectedId && sid === selectedId)) {
             s.visible = false;
             s.bookmarked = false;
           }
@@ -108,10 +114,6 @@ export function createStyleList(
     container.appendChild(stickyControls);
     container.appendChild(list);
 
-    const selectedId = callbacks.getSelectedStyleGroupId
-      ? callbacks.getSelectedStyleGroupId()
-      : localSelectedStyleGroupId;
-
     const selectedStyle = selectedId
       ? styles.find((s) => s.id.split(":::")[0].replace("#", "") === selectedId)
       : null;
@@ -124,12 +126,12 @@ export function createStyleList(
         if (selectedStyle.fill && (!selectedStyle.stroke || selectedStyle.stroke === "none")) {
           sampleDiv.innerHTML = `<svg width="32" height="20"><rect x="4" y="3" width="24" height="14" fill="${selectedStyle.fill || '#000000'}" rx="2" /></svg>`;
         } else {
-          const strokeWidth = selectedStyle.strokeWidthOverride !== undefined ? selectedStyle.strokeWidthOverride : (selectedStyle.width || 2);
+          const strokeWidth = selectedStyle.strokeWidthOverride !== undefined ? Number(selectedStyle.strokeWidthOverride) : (parseFloat(String(selectedStyle.width)) || 2);
           const strokeColor = selectedStyle.stroke && selectedStyle.stroke !== "currentColor" ? selectedStyle.stroke : "#000000";
           sampleDiv.innerHTML = `<svg width="32" height="20"><line x1="0" y1="10" x2="32" y2="10" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-dasharray="${selectedStyle.dash || ''}" /></svg>`;
         }
       } else if (selectedStyle.type === "text") {
-        const fontSize = selectedStyle.fontSizeOverride !== undefined ? selectedStyle.fontSizeOverride : (selectedStyle.fontSize || 12);
+        const fontSize = selectedStyle.fontSizeOverride !== undefined ? Number(selectedStyle.fontSizeOverride) : (parseFloat(String(selectedStyle.fontSize)) || 12);
         let displaySize = "0.75rem";
         if (fontSize > 24) displaySize = "1.1rem";
         else if (fontSize > 14) displaySize = "0.9rem";
@@ -146,8 +148,8 @@ export function createStyleList(
 
       if (selectedStyle.type === "path") {
         const currentWidth = selectedStyle.strokeWidthOverride !== undefined
-          ? selectedStyle.strokeWidthOverride
-          : (selectedStyle.width || 2);
+          ? Number(selectedStyle.strokeWidthOverride)
+          : (parseFloat(String(selectedStyle.width)) || 2);
         const stepper = renderStepper(currentWidth, 0.5, 50, (val) => {
           selectedStyle.strokeWidthOverride = val;
           callbacks.onLiveUpdateStyle(selectedId!, false, val);
@@ -161,8 +163,8 @@ export function createStyleList(
         ]));
       } else if (selectedStyle.type === "text") {
         const currentFontSize = selectedStyle.fontSizeOverride !== undefined
-          ? selectedStyle.fontSizeOverride
-          : (selectedStyle.fontSize || 12);
+          ? Number(selectedStyle.fontSizeOverride)
+          : (parseFloat(String(selectedStyle.fontSize)) || 12);
         const stepper = renderStepper(currentFontSize, 4, 144, (val) => {
           selectedStyle.fontSizeOverride = val;
           callbacks.onLiveUpdateStyle(selectedId!, true, val);

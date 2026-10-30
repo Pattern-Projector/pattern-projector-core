@@ -67,9 +67,8 @@
     "warningScaleImage": "Check scale before cutting (Image file)",
     "warningScaleChanged": "Scale is off",
     "warningCornersConvex": "Adjust corners outward to form a 4-sided grid",
-    "autoFullScreen": "Auto Full Screen",
     "autoFullScreenModalTitle": "Auto Full Screen",
-    "autoFullScreenModalMessage": "Auto full screen is on by default. You can change this behavior at any time in the sidebar menu.",
+    "autoFullScreenModalMessage": "Auto full screen is on by default. It will automatically put in you full screen. You can change this behavior at any time in the sidebar menu.",
     "autoFullScreenModalTurnOff": "Turn Off",
     "autoFullScreenModalKeepOn": "Keep On",
     "idbWarning": "Your calibration and settings cannot be saved because your browser is blocking data storage. This often happens in Private/Incognito mode or if strict privacy settings are enabled. To fix this, try using a regular browsing window or allow site data for this site.",
@@ -204,5 +203,22 @@
       "points2": "Click two matching points on the SECOND piece (Start to End).",
       "apply": "Click Check to join pieces."
     }
+  },
+  "Import": {
+    "editTitle": "Edit (SVG)",
+    "editDescription": "Alter pattern pieces, add seam allowances, or rearrange layouts before projecting or exporting to print.",
+    "editButton": "Import to Edit →",
+    "projectTitle": "Project (SVG)",
+    "projectDescription": "Stitch pages and customize line styles to start projecting immediately without editing pieces.",
+    "projectButton": "Import to Project →",
+    "printTitle": "Print (PDF)",
+    "printDescription": "Skip importing into the app and simply export a new PDF with layers hidden or line styles modified for printing.",
+    "printButton": "Export for Printing →",
+    "imageAsIsTitle": "Import As Is",
+    "imageAsIsDescription": "Import the image directly into the workspace without any perspective correction.",
+    "imageAsIsButton": "Import →",
+    "imageWarpTitle": "Perspective Warp",
+    "imageWarpDescription": "Correct a skewed photo of a pattern by matching the corners to a grid before importing.",
+    "imageWarpButton": "Calibrate →"
   }
 }

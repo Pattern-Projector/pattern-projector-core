@@ -350,12 +350,6 @@ html[data-theme="green"] .page-more-btn.active {
   overflow: visible !important;
 }
 
-.page-item svg :is(path, line, polyline, polygon, rect, circle, ellipse):not(defs *, clipPath *, .hit-targets-group *) {
-  stroke-width: max(
-    var(--base-stroke-width, 1px),
-    calc(1px / (var(--svg-scale, 1) * var(--el-scale, 1) * var(--zoom-scale, 1)))
-  ) !important;
-}
 
 .view-prep .page-item svg image,
 .view-prep .page-item svg use {
@@ -367,29 +361,40 @@ html[data-theme="green"] .page-more-btn.active {
     cursor: pointer;
   }
 
-  /* Selected SVG lines (green) */
-  .bookmarked-line {
-    stroke: var(--highlight) !important;
+  /* Selected SVG lines (one single color for all selected lines) */
+  .bookmarked-line:not([data-seam-role="mask"]) {
+    stroke: var(--color-purple) !important;
   }
 
-  /* Highlighting for SVG lines (hover / most recently selected - blue) */
-  .highlighted-line {
+  text.bookmarked-line,
+  text.bookmarked-line tspan,
+  path.bookmarked-line:not([stroke]):not([data-seam-role="mask"]),
+  path.bookmarked-line[stroke="none"]:not([data-seam-role="mask"]) {
+    fill: var(--color-purple) !important;
+  }
+
+  /* Unselected lines that are hovered */
+  :not(.bookmarked-line).highlighted-line:not([data-seam-role="mask"]) {
     stroke: var(--contrast) !important;
-    transition: stroke 0.1s ease-out;
   }
 
-  .active-tab-paths text.bookmarked-line,
-  .active-tab-paths text.bookmarked-line tspan,
-  .active-tab-paths path.bookmarked-line:not([stroke]),
-  .active-tab-paths path.bookmarked-line[stroke="none"] {
-    fill: var(--highlight) !important;
-  }
-
-  .active-tab-paths text.highlighted-line,
-  .active-tab-paths text.highlighted-line tspan,
-  .active-tab-paths path.highlighted-line:not([stroke]),
-  .active-tab-paths path.highlighted-line[stroke="none"] {
+  text:not(.bookmarked-line).highlighted-line,
+  text:not(.bookmarked-line).highlighted-line tspan,
+  path:not(.bookmarked-line).highlighted-line:not([stroke]),
+  path:not(.bookmarked-line).highlighted-line[stroke="none"] {
     fill: var(--contrast) !important;
+  }
+
+  /* Hover highlight around the line */
+  .highlighted-line {
+    filter: drop-shadow(0 0 2px var(--contrast)) drop-shadow(0 0 3px var(--contrast)) !important;
+    transition: filter 0.1s ease-out;
+  }
+
+  /* Highlight around the one currently selected */
+  .currently-selected-line {
+    filter: drop-shadow(0 0 2px var(--contrast)) drop-shadow(0 0 4px var(--contrast)) drop-shadow(0 0 6px var(--contrast)) !important;
+    transition: filter 0.1s ease-out;
   }
 
 /* Floating wizard button (Next: <step> / Import) */

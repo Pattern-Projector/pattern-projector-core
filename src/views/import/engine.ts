@@ -117,6 +117,7 @@ export const settings: ToolbarState = {
   pageRotation: 0,
   lineOffsets: {},
   deletedElementIds: [],
+  elementOverrides: {},
 }; 
 const initialSettings = { ...settings };
 
@@ -178,7 +179,7 @@ export function requestRender(
     const taskId = currentSessionId;
     try {
       const data = await runTask(currentPdfBuffer!, runMime, {
-        type: "RENDER", enabledLayers, disabledStyleIds, pageRange: settings.currentPageRange, cols: settings.currentLineCount,
+        type: "RENDER", enabledLayers, disabledStyleIds, deletedElementIds: settings.deletedElementIds, pageRange: settings.currentPageRange, cols: settings.currentLineCount,
         renderIndividual: true, gridDimensions: cachedPrepData!.dimensions, pageCount: cachedPrepData!.pageCount, mimeType: runMime,
         styleOverrides: getStyleOverrides(),
         pageRotation: settings.pageRotation || 0
@@ -432,6 +433,7 @@ export function resetSession(fileName: string) {
   Object.assign(settings, initialSettings);
   settings.lineOffsets = {};
   settings.deletedElementIds = [];
+  settings.elementOverrides = {};
   settings.currentPageRange = "1-";
 }
 

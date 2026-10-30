@@ -36,9 +36,11 @@ describe("svg-processor", () => {
       expect(normalizeKeyPart("color", undefined)).toBe("none");
     });
 
-    it("should normalize floats", () => {
-      expect(normalizeKeyPart("float", "1.234")).toBe("1.2");
+    it("should normalize floats without cutting off small values", () => {
+      expect(normalizeKeyPart("float", "1.234")).toBe("1.234");
       expect(normalizeKeyPart("float", "1.0")).toBe("1");
+      expect(normalizeKeyPart("float", "0.01")).toBe("0.01");
+      expect(normalizeKeyPart("float", "0.04")).toBe("0.04");
       expect(normalizeKeyPart("float", undefined)).toBe("1");
     });
 
@@ -141,6 +143,33 @@ describe("svg-processor", () => {
       const result = processSvgContent('<svg viewBox="10 20 100 100"><path/></svg>', 0);
       expect(result).toContain('viewBox="0 0 100 100"');
       expect(result).toContain('<g transform="translate(-10, -20)"><path/></g>');
+    });
+
+    it("should detect and preserve layered seam allowance stroke pairs", () => {
+      const svg = `
+        <svg>
+          <path stroke="#000000" stroke-width="85.066" fill="none" d="M 0 0 L 10 10" />
+          <path fill="#ffffff" d="M 0 0 L 10 10" />
+          <path stroke="#ffffff" stroke-width="83.932" fill="none" d="M 0 0 L 10 10" />
+        </svg>
+      `;
+      const result = processSvgContent(svg, 0);
+      expect(result).toContain('data-seam-role="outer"');
+      expect(result).toContain('data-seam-role="mask"');
+
+      // Both outer and mask should share identical style group id and element id
+      const outerMatch = result.match(/<path[^>]*data-seam-role="outer"[^>]*>/)?.[0];
+      const maskMatch = result.match(/<path[^>]*data-seam-role="mask"[^>]*>/)?.[0];
+      expect(outerMatch).toBeDefined();
+      expect(maskMatch).toBeDefined();
+
+      const outerGroupId = outerMatch?.match(/data-style-group-id="([^"]+)"/)?.[1];
+      const maskGroupId = maskMatch?.match(/data-style-group-id="([^"]+)"/)?.[1];
+      expect(outerGroupId).toBe(maskGroupId);
+
+      const outerElementId = outerMatch?.match(/data-element-id="([^"]+)"/)?.[1];
+      const maskElementId = maskMatch?.match(/data-element-id="([^"]+)"/)?.[1];
+      expect(outerElementId).toBe(maskElementId);
     });
   });
 });

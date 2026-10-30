@@ -60,7 +60,7 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
     onPointerUp: (e, clickDist) => {
 
 
-      if (clickDist < 5 && vs.activeTab === "styles") {
+      if (clickDist < 5 && (vs.activeTab === "styles" || (vs.activeTab === "elements" && vs.elementsMode === "style"))) {
         const targetElement = initialTapTarget?.closest("[data-style-group-id]");
         const styleGroupId = targetElement?.getAttribute("data-style-group-id")?.replace("#", "");
         if (styleGroupId) {
@@ -80,10 +80,12 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
               vs.selectedStyleGroupId = remainingSelected ? remainingSelected.id.split(":::")[0].replace("#", "") : null;
             }
             updateLineStyleList();
+            deps.updatePathList?.();
+            deps.applyHighlight?.();
             actions.triggerRender();
           }
         }
-      } else if (clickDist < 5 && vs.activeTab === "paths") {
+      } else if (clickDist < 5 && (vs.activeTab === "paths" || (vs.activeTab === "elements" && vs.elementsMode === "path"))) {
         const targetElement = initialTapTarget?.closest("[data-element-id]");
         const elementId = targetElement?.getAttribute("data-element-id");
         if (elementId) {
@@ -97,8 +99,12 @@ export function setupPrepInteractions(deps: PrepInteractionDeps) {
             const targetIds = rawGroup.filter((id) => !deletedSet.has(id));
             if (vs.selectedElementIds.has(elementId)) {
               targetIds.forEach((id) => vs.selectedElementIds.delete(id));
+              if (vs.selectedElementId && targetIds.includes(vs.selectedElementId)) {
+                vs.selectedElementId = Array.from(vs.selectedElementIds).pop() || null;
+              }
             } else {
               targetIds.forEach((id) => vs.selectedElementIds.add(id));
+              vs.selectedElementId = elementId;
             }
             if (Engine.cachedPrepData) {
               Engine.cachedPrepData.selectedElementIds = Array.from(vs.selectedElementIds);
